@@ -5,8 +5,10 @@ import java.util.Collections;
 import java.util.List;
 
 import javafx.css.CssMetaData;
+import javafx.css.SimpleStyleableDoubleProperty;
 import javafx.css.StyleOrigin;
 import javafx.css.Styleable;
+import javafx.css.StyleableDoubleProperty;
 import javafx.css.StyleableProperty;
 import javafx.css.converter.PaintConverter;
 import javafx.css.converter.SizeConverter;
@@ -29,6 +31,17 @@ import tools.maran.svgnode.SvgNode;
 /// Works whether used bare (via [JabRefIcon#getGraphicNode()], as in the toolbar/menus) or inside a
 /// [JabRefIconView]. `-fx-icon-size`, when present, takes precedence over `-fx-font-size`.
 public class JabRefSvgIcon extends SvgNode {
+
+    private static final double FONT_SIZE_SCALE = 0.84;
+    private final StyleableDoubleProperty fontSize =
+            new SimpleStyleableDoubleProperty(FONT_SIZE, this, "fontSize") {
+                @Override
+                protected void invalidated() {
+                    if (!sizeProperty().isBound()) {
+                        setSize(get() * FONT_SIZE_SCALE);
+                    }
+                }
+            };
 
     private static final CssMetaData<JabRefSvgIcon, Paint> ICON_COLOR =
             new CssMetaData<>("-fx-icon-color", PaintConverter.getInstance()) {
@@ -82,7 +95,7 @@ public class JabRefSvgIcon extends SvgNode {
 
                 @Override
                 public StyleableProperty<Number> getStyleableProperty(JabRefSvgIcon node) {
-                    return node.sizeProperty();
+                    return node.fontSize;
                 }
             };
 
