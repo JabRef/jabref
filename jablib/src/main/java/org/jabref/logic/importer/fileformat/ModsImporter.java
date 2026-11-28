@@ -111,7 +111,7 @@ public class ModsImporter extends Importer implements Parser {
     private void parseModsGroup(Map<Field, String> fields, XMLStreamReader reader, BibEntry entry) throws XMLStreamException {
         List<String> notes = new ArrayList<>();
         List<String> keywords = new ArrayList<>();
-        Map<StandardField, List<String>> contributors = new HashMap<>();
+        Map<Field, List<String>> contributors = new HashMap<>();
         TypeHints typeHints = new TypeHints();
 
         while (reader.hasNext()) {
@@ -298,10 +298,10 @@ public class ModsImporter extends Importer implements Parser {
     }
 
     // [impl->req~export.mods.names~1]
-    private void parseName(XMLStreamReader reader, Map<Field, String> fields, Map<StandardField, List<String>> contributors) throws XMLStreamException {
+    private void parseName(XMLStreamReader reader, Map<Field, String> fields, Map<Field, List<String>> contributors) throws XMLStreamException {
         boolean corporate = "corporate".equals(reader.getAttributeValue(null, "type"));
         List<Name> names = new ArrayList<>();
-        Set<StandardField> contributorFields = new LinkedHashSet<>();
+        Set<Field> contributorFields = new LinkedHashSet<>();
         boolean hasRoleTerm = false;
 
         while (reader.hasNext()) {
@@ -333,8 +333,8 @@ public class ModsImporter extends Importer implements Parser {
             }
         }
 
-        if (!hasRoleTerm) {
-            contributorFields.add(StandardField.AUTHOR);
+        if (contributorFields.isEmpty()) {
+            contributorFields.add(hasRoleTerm ? new UnknownField("contributor") : StandardField.AUTHOR);
         }
         List<String> contributorNames = new ArrayList<>();
         if (corporate) {
@@ -351,12 +351,12 @@ public class ModsImporter extends Importer implements Parser {
         } else {
             handleAuthorsInNamePart(names, contributorNames);
         }
-        for (StandardField field : contributorFields) {
+        for (Field field : contributorFields) {
             contributors.computeIfAbsent(field, ignored -> new ArrayList<>()).addAll(contributorNames);
         }
     }
 
-    private Optional<StandardField> contributorField(String role) {
+    private Optional<Field> contributorField(String role) {
         return switch (role) {
             case "ann",
                  "annotator" ->
@@ -369,15 +369,27 @@ public class ModsImporter extends Importer implements Parser {
                  "cre",
                  "creator" ->
                     Optional.of(StandardField.AUTHOR);
+            case "cmp",
+                 "composer" ->
+                    Optional.of(new UnknownField("composer"));
+            case "ctb",
+                 "contributor" ->
+                    Optional.of(new UnknownField("contributor"));
             case "cwt",
                  "commentator for written text" ->
                     Optional.of(StandardField.COMMENTATOR);
             case "edt",
                  "editor" ->
                     Optional.of(StandardField.EDITOR);
+            case "ill",
+                 "illustrator" ->
+                    Optional.of(new UnknownField("illustrator"));
             case "pth",
                  "patent holder" ->
                     Optional.of(StandardField.HOLDER);
+            case "ths",
+                 "thesis advisor" ->
+                    Optional.of(new UnknownField("thesisadvisor"));
             case "trl",
                  "translator" ->
                     Optional.of(StandardField.TRANSLATOR);

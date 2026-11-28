@@ -11,6 +11,7 @@ import org.jabref.logic.importer.ImportException;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.field.UnknownField;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +75,18 @@ class ModsImporterFilesTest {
                             <roleTerm type="code" authority="marcrelator">ill</roleTerm>
                         </role>
                     </name>
+                    <name>
+                        <namePart>Reed, Robert</namePart>
+                        <role><roleTerm type="text" authority="marcrelator">Thesis advisor</roleTerm></role>
+                    </name>
+                    <name>
+                        <namePart>Jones, Alice</namePart>
+                        <role><roleTerm type="code" authority="marcrelator">ctb</roleTerm></role>
+                    </name>
+                    <name>
+                        <namePart>Baker, Alex</namePart>
+                        <role><roleTerm type="text">Custom credit</roleTerm></role>
+                    </name>
                 </mods>
                 """;
         ModsImporter importer = new ModsImporter(importFormatPreferences);
@@ -83,6 +96,9 @@ class ModsImporterFilesTest {
         assertEquals(Optional.of("Doe, John"), entry.getField(StandardField.AUTHOR));
         assertEquals(Optional.of("Sanders, Sandra"), entry.getField(StandardField.EDITOR));
         assertEquals(Optional.of("Sanders, Sandra"), entry.getField(StandardField.TRANSLATOR));
+        assertEquals(Optional.of("Smith, Jane"), entry.getField(new UnknownField("illustrator")));
+        assertEquals(Optional.of("Reed, Robert"), entry.getField(new UnknownField("thesisadvisor")));
+        assertEquals(Optional.of("Jones, Alice and Baker, Alex"), entry.getField(new UnknownField("contributor")));
     }
 
     @Test

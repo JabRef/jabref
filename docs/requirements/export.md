@@ -65,10 +65,12 @@ Needs: impl, utest
 
 MODS exports preserve supported contributor names without incorrectly splitting names containing "and".
 Brace-protected organizations are exported as corporate names, personal suffixes as `termsOfAddress`, and the BibTeX `and others` placeholder is omitted.
+Exports preserve initial punctuation and attached prefixes. Explicit initials supply the given name when it is unavailable, and an extended name with no standard parts is exported as literal name text.
 See the [MODS name guidelines](https://www.loc.gov/standards/mods/userguide/name.html) and the [MODS 3.6 to MARC 21 mapping](https://www.loc.gov/standards/mods/v3/mods2marc-mapping-3-6.html).
 
 Each supported contributor field is exported with its corresponding [MARC relator code](https://www.loc.gov/marc/relators/relaterm.html).
 Re-importing the export restores each supported contributor role to its corresponding field.
+Composer (`cmp`), illustrator (`ill`), and thesis advisor (`ths`) use custom fields. Generic contributors (`ctb`) and names with only unmapped roles use the `contributor` field.
 Patent assignees and patent holders share the `pth` relator and re-import as patent holders.
 
 See [issue 17898](https://github.com/JabRef/jabref/issues/17898).

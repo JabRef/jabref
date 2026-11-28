@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -14,7 +15,9 @@ import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.fileformat.ModsImporter;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.IEEETranEntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
@@ -213,10 +216,14 @@ class ModsExportFormatTest {
                 Arguments.of(StandardField.ASSIGNEE, "asg"),
                 Arguments.of(StandardField.AUTHOR, "aut"),
                 Arguments.of(StandardField.COMMENTATOR, "cwt"),
+                Arguments.of(new UnknownField("composer"), "cmp"),
+                Arguments.of(new UnknownField("contributor"), "ctb"),
                 Arguments.of(StandardField.EDITOR, "edt"),
                 Arguments.of(StandardField.FOREWORD, "wfw"),
                 Arguments.of(StandardField.HOLDER, "pth"),
+                Arguments.of(new UnknownField("illustrator"), "ill"),
                 Arguments.of(StandardField.INTRODUCTION, "win"),
+                Arguments.of(new UnknownField("thesisadvisor"), "ths"),
                 Arguments.of(StandardField.TRANSLATOR, "trl")
         );
     }
@@ -225,7 +232,7 @@ class ModsExportFormatTest {
     @ParameterizedTest
     @MethodSource("contributorRoles")
     void exportNamesWithContributorRoles(
-            StandardField field,
+            Field field,
             String expectedRole,
             @TempDir Path tempDir) throws Exception {
         BibEntry entry = new BibEntry(StandardEntryType.Book)
@@ -261,5 +268,48 @@ class ModsExportFormatTest {
         assertEquals("Sanders", family.getTextContent());
         assertEquals("Sandra", given.getTextContent());
         assertEquals(expectedRole, role.getTextContent());
+
+        ModsImporter importer = new ModsImporter(mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS));
+        try (var reader = Files.newBufferedReader(file)) {
+            BibEntry imported = importer.importDatabase(reader).getDatabase().getEntries().getFirst();
+            assertEquals(Optional.of("Sanders, Sandra"), imported.getField(field));
+        }
+    }
+
+    static Stream<Arguments> namePartsWithOriginalSpelling() {
+        return Stream.of(
+                Arguments.of("family=Antin, given=Guy, prefix=d’, useprefix=true", List.of("family|d’Antin", "given|Guy")),
+                Arguments.of("family=Antin, given=Guy, prefix=d', useprefix=false", List.of("family|d'Antin", "given|Guy")),
+                Arguments.of("nickname=Jane", List.of("|nickname=Jane")),
+                Arguments.of("Smith, J", List.of("family|Smith", "given|J")),
+                Arguments.of("Smith, A.A.", List.of("family|Smith", "given|A.A.")),
+                Arguments.of("given-i={JPS}, family=Harman", List.of("family|Harman", "given|JPS")),
+                Arguments.of("given=Jean, given-i=J, family=Harman", List.of("family|Harman", "given|Jean"))
+        );
+    }
+
+    // [utest->req~export.mods.names~1]
+    @ParameterizedTest
+    @MethodSource("namePartsWithOriginalSpelling")
+    void exportsNamePartsWithOriginalSpelling(String input, List<String> expected, @TempDir Path tempDir) throws Exception {
+        BibEntry entry = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.AUTHOR, input)
+                .withField(StandardField.EDITOR, input);
+        Path file = tempDir.resolve("names.xml");
+        modsExportFormat.export(databaseContext, file, List.of(entry));
+
+        var document = documentBuilderFactory.newDocumentBuilder().parse(file.toFile());
+        String namespace = "http://www.loc.gov/mods/v3";
+        var names = document.getElementsByTagNameNS(namespace, "name");
+        assertEquals(2, names.getLength());
+        for (int index = 0; index < names.getLength(); index++) {
+            Element name = (Element) names.item(index);
+            var parts = name.getElementsByTagNameNS(namespace, "namePart");
+            assertEquals(expected, IntStream.range(0, parts.getLength())
+                                            .mapToObj(parts::item)
+                                            .map(Element.class::cast)
+                                            .map(part -> part.getAttribute("type") + "|" + part.getTextContent())
+                                            .toList());
+        }
     }
 }
