@@ -25,6 +25,7 @@ import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.Author;
 import org.jabref.model.entry.AuthorList;
@@ -34,6 +35,7 @@ import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
+import org.jabref.model.entry.types.IEEETranEntryType;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -46,7 +48,9 @@ class ModsExporter extends Exporter {
     private static final String MINUS = "-";
     private static final String DOUBLE_MINUS = "--";
     private static final String MODS_SCHEMA_LOCATION = "http://www.loc.gov/standards/mods/v3/mods-3-6.xsd";
+    private static final Pattern REPEATED_HORIZONTAL_WHITESPACE = Pattern.compile("\\h{2,}");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
+    // https://www.loc.gov/marc/relators/relaterm.html
     private static final Map<StandardField, String> PERSON_NAME_ROLES = Map.ofEntries(
             Map.entry(StandardField.AFTERWORD, "waw"),
             Map.entry(StandardField.ANNOTATOR, "ann"),
@@ -101,7 +105,11 @@ class ModsExporter extends Exporter {
 
                     if (field.getProperties().contains(FieldProperty.PERSON_NAMES)
                             && PERSON_NAME_ROLES.containsKey(field)) {
-                        handleNames(writer, value, PERSON_NAME_ROLES.get(field));
+                        // MARC asg denotes a printing or publishing license assignee.
+                        String role = field == StandardField.ASSIGNEE && bibEntry.getType() == IEEETranEntryType.Patent
+                                      ? "pth"
+                                      : PERSON_NAME_ROLES.get(field);
+                        handleNames(writer, value, role);
                     } else if (new UnknownField("affiliation").equals(field)) {
                         addAffiliation(writer, value);
                     } else if (StandardField.ABSTRACT == field) {
@@ -379,30 +387,20 @@ class ModsExporter extends Exporter {
 
     // [impl->req~export.mods.names~1]
     private void handleNames(XMLStreamWriter writer, String value, String role) throws XMLStreamException {
-        AuthorList authors = AuthorList.parse(value);
-
-        for (Author author : authors) {
+        // BibTeX names use "and" as a separator. The shared parser also accepts repeated spaces in pasted lists.
+        String names = REPEATED_HORIZONTAL_WHITESPACE.matcher(value).replaceAll(" ");
+        for (Author author : AuthorList.parse(names).getNamedAuthors()) {
             writer.writeStartElement("mods", "name", MODS_NAMESPACE_URI);
-            writer.writeAttribute("type", "personal");
-
             String familyName = author.getNamePrefixAndFamilyName();
-
-            if (!familyName.isEmpty()) {
+            // https://www.loc.gov/standards/mods/userguide/name.html
+            if (StringUtil.isInCurlyBrackets(familyName) && author.getGivenName().isEmpty() && author.getNameSuffix().isEmpty()) {
+                writer.writeAttribute("type", "corporate");
                 writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
-                writer.writeAttribute("type", "family");
-                writer.writeCharacters(familyName);
+                writer.writeCharacters(Author.FORMATTER.format(familyName));
                 writer.writeEndElement();
-            }
-
-            String givenName = author.getGivenName().orElse("");
-
-            if (!givenName.isEmpty()) {
-                for (String given : WHITESPACE_PATTERN.split(givenName)) {
-                    writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
-                    writer.writeAttribute("type", "given");
-                    writer.writeCharacters(given);
-                    writer.writeEndElement();
-                }
+            } else {
+                writer.writeAttribute("type", "personal");
+                writePersonalNameParts(writer, author, familyName);
             }
 
             writer.writeStartElement("mods", "role", MODS_NAMESPACE_URI);
@@ -414,6 +412,31 @@ class ModsExporter extends Exporter {
             writer.writeEndElement();
             writer.writeEndElement();
         }
+    }
+
+    private void writePersonalNameParts(XMLStreamWriter writer, Author author, String familyName) throws XMLStreamException {
+        if (!familyName.isEmpty()) {
+            writeNamePart(writer, "family", familyName);
+        }
+        String givenName = author.getGivenName().orElse("");
+        if (!givenName.isEmpty()) {
+            for (String given : WHITESPACE_PATTERN.split(givenName)) {
+                writeNamePart(writer, "given", given);
+            }
+        }
+        String suffix = author.getNameSuffix().orElse("");
+        if (!suffix.isEmpty()) {
+            // termsOfAddress maps to MARC 100/700 $c.
+            // https://www.loc.gov/standards/mods/v3/mods2marc-mapping-3-6.html
+            writeNamePart(writer, "termsOfAddress", suffix);
+        }
+    }
+
+    private void writeNamePart(XMLStreamWriter writer, String type, String name) throws XMLStreamException {
+        writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
+        writer.writeAttribute("type", type);
+        writer.writeCharacters(name);
+        writer.writeEndElement();
     }
 
     private void addIdentifier(XMLStreamWriter writer, Field field, String value) throws XMLStreamException {
