@@ -4,16 +4,22 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
+import org.jabref.logic.importer.fileformat.RisImporter;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
+import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.metadata.SaveOrder;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -128,6 +134,77 @@ class TemplateExporterTest {
         try (Stream<Path> files = Files.list(outputDirectory)) {
             assertEquals(List.of(output), files.toList());
         }
+    }
+
+    // RIS defines SP and EP as alphanumeric page numbers:
+    // https://web.archive.org/web/20100726184637/http://www.refman.com/support/risformat_tags_06.asp
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            345-350, 345, 350
+            ' 345-350', 345, 350
+            S12–S18, S12, S18
+            App.1-App.3, App.1, App.3
+            """)
+    void risExportSplitsPageRange(String pages, String firstPage, String lastPage) throws IOException {
+        BibEntry article = new BibEntry(StandardEntryType.Article).withField(StandardField.PAGES, pages);
+
+        List<String> pageLines = Files.readAllLines(exportRis(article)).stream()
+                                      .filter(line -> line.startsWith("SP  - ") || line.startsWith("EP  - "))
+                                      .toList();
+        assertEquals(List.of("SP  - " + firstPage, "EP  - " + lastPage), pageLines);
+    }
+
+    // [utest->req~ris.secondary-author~1,req~ris.serial-numbers~1,req~ris.pdf-links~1]
+    @Test
+    void risBookRoundTripPreservesEditorIdentifiersAndPdf() throws IOException {
+        List<LinkedFile> files = List.of(new LinkedFile("", "papers/book.pdf", StandardFileType.PDF));
+        BibEntry book = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.AUTHOR, "Smith, Jane")
+                .withField(StandardField.EDITOR, "Jones, Alice")
+                .withField(StandardField.ISBN, "978-0-596-52068-7")
+                .withField(StandardField.ISSN, "1537-744X")
+                .withFiles(files);
+
+        Path risOutput = exportRis(book);
+        List<String> serialNumbers = Files.readAllLines(risOutput).stream()
+                                          .filter(line -> line.startsWith("SN  - "))
+                                          .toList();
+        assertEquals(List.of("SN  - 978-0-596-52068-7", "SN  - 1537-744X"), serialNumbers);
+        BibEntry imported = new RisImporter().importDatabase(Files.readString(risOutput)).getDatabase().getEntries().getFirst();
+        assertEquals(Optional.of("Smith, Jane"), imported.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of("Jones, Alice"), imported.getField(StandardField.EDITOR));
+        assertEquals(Optional.of("978-0-596-52068-7"), imported.getField(StandardField.ISBN));
+        assertEquals(Optional.of("1537-744X"), imported.getField(StandardField.ISSN));
+        assertEquals(files, imported.getFiles());
+    }
+
+    // [utest->req~ris.publication-date~1]
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            2024, , 2024///
+            2024, may, 2024/05//
+            , may, /05//
+            , ,
+            """)
+    void risExportKeepsDateComponentSeparators(@Nullable String year, @Nullable String month, @Nullable String expected) throws IOException {
+        BibEntry article = new BibEntry(StandardEntryType.Article);
+        Optional.ofNullable(year).ifPresent(value -> article.withField(StandardField.YEAR, value));
+        Optional.ofNullable(month).ifPresent(value -> article.withField(StandardField.MONTH, value));
+
+        List<String> dateLines = Files.readAllLines(exportRis(article)).stream()
+                                      .filter(line -> line.startsWith("Y1  - "))
+                                      .toList();
+        assertEquals(Optional.ofNullable(expected).map(value -> List.of("Y1  - " + value)).orElseGet(List::of), dateLines);
+    }
+
+    private Path exportRis(BibEntry entry) throws IOException {
+        TemplateExporter risExporter = new TemplateExporter(
+                "RIS", "ris", "ris", "ris", StandardFileType.RIS,
+                LayoutFormatterPreferences.getDefault(), SaveOrder.getDefaultSaveOrder(), BlankLineBehaviour.DELETE_BLANKS);
+        Path risOutput = outputDirectory.resolve("references.ris");
+        List<BibEntry> risEntries = List.of(entry);
+        risExporter.export(new BibDatabaseContext(new BibDatabase(risEntries)), risOutput, risEntries);
+        return risOutput;
     }
 
     @Test
