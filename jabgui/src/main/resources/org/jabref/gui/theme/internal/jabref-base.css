@@ -1406,6 +1406,11 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-color: -color-accent;
 }
 
+/* As specific as the card states above, so a search match shows on a hovered or selected card too. */
+.theme-gallery .theme-card:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
 .preferences-dialog *:search-highlight {
     -fx-background-color: -color-danger;
 }
