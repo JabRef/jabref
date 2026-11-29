@@ -628,6 +628,22 @@ class JabFixCommandTest extends AbstractJabKitTest {
                 commandLine.executeToLog("fix", "--in-place", "--check", inputFile));
     }
 
+    /// With --porcelain, standard output holds the findings and nothing else, so that a script can
+    /// take each line for one.
+    @Test
+    void checkWithPorcelainWritesOnlyTheFindings(@TempDir Path tempDir) throws IOException {
+        Path library = Files.writeString(tempDir.resolve("sloppy.bib"), """
+                @Article{knuth1984,
+                  author = { Knuth, Donald E. },
+                }
+                """);
+
+        assertEquals(1, commandLine.executeToLog("fix", "--check", "-p", "--mode", "whitespace", library.toString()));
+
+        assertEquals(List.of(library + ":2:3:knuth1984:author: value has leading or trailing whitespace [surrounding-whitespace]"),
+                commandLine.getStandardOutput().lines().toList());
+    }
+
     /// The rest of the value would otherwise pass for a finding of its own.
     @Test
     void aFindingQuotingAValueOfSeveralLinesStaysOnOneLine(@TempDir Path tempDir) throws IOException {

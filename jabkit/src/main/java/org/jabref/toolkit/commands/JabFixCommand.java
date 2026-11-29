@@ -331,7 +331,9 @@ class JabFixCommand implements Callable<Integer> {
             }
             return CommandLine.ExitCode.OK;
         }
-        System.out.println(Localization.lang("'%0' would be reformatted.", inputFile));
+        if (!sharedOptions.porcelain) {
+            System.out.println(Localization.lang("'%0' would be reformatted.", inputFile));
+        }
         return NOT_CLEAN;
     }
 
