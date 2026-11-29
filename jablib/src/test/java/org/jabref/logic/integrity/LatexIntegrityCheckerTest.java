@@ -125,7 +125,7 @@ class LatexIntegrityCheckerTest {
                 // Source: https://github.com/JabRef/jabref/issues/8712#issuecomment-1730441206
                 Arguments.of(StandardField.ABSTRACT, "\\textless{}xml\\textgreater{} \\textbar something \textbackslash"),
 
-                // Mirrored from org.jabref.logic.integrity.AmpersandCheckerTest.provideAcceptedInputs
+                // Mirrored from org.jabref.logic.integrity.LatexSpecialCharacterCheckerTest.provideAcceptedInputs
                 Arguments.of(StandardField.TITLE, "No ampersand at all"),
                 Arguments.of(StandardField.FOREWORD, "Properly escaped \\&"),
                 Arguments.of(StandardField.AUTHOR, "\\& Multiple properly escaped \\&"),

@@ -27,7 +27,11 @@ class LatexCleanupFormatterTest {
             // Preserve and escape percent signs
             "\\%, %",
             "\\%, \\%",
-            "50\\%, 50\\%"
+            "50\\%, 50\\%",
+            "\\%\\%, %%",
+            "\\\\\\%, \\\\%",
+            "\\verb|50%| and 60\\%, \\verb|50%| and 60%",
+            "\\url{https://example.org/file%20name}, \\url{https://example.org/file%20name}"
     })
     void test(String expected, String oldString) {
         assertEquals(expected, formatter.format(oldString));

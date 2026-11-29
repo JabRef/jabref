@@ -592,7 +592,7 @@ public class BibDatabase {
                     break;
                 }
             }
-            if (piv < (res.length() - 1)) {
+            if (piv < res.length()) {
                 newRes.append(res.substring(piv));
             }
             res = newRes.toString();

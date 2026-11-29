@@ -1,0 +1,119 @@
+package org.jabref.logic.integrity;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.jabref.model.database.BibDatabase;
+import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibtexString;
+import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.InternalField;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.field.UserSpecificCommentField;
+
+import org.jspecify.annotations.NullMarked;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// [utest->req~entry-editor.latex-special-characters~1]
+@NullMarked
+@ResourceLock("Localization.lang")
+class LatexSpecialCharacterCheckerTest {
+
+    private final BibDatabase database = new BibDatabase();
+    private final LatexSpecialCharacterChecker checker = new LatexSpecialCharacterChecker(database);
+
+    @ParameterizedTest
+    @MethodSource("provideAcceptedInputs")
+    void acceptsAllowedInputs(Field field, String value) {
+        BibEntry entry = new BibEntry().withField(field, value);
+        assertEquals(List.of(), checker.check(entry));
+    }
+
+    private static Stream<Arguments> provideAcceptedInputs() {
+        return Stream.of(
+                Arguments.of(StandardField.TITLE, "No ampersand at all"),
+                Arguments.of(StandardField.FOREWORD, "Properly escaped \\&"),
+                Arguments.of(StandardField.AUTHOR, "\\& Multiple properly escaped \\&"),
+                Arguments.of(StandardField.BOOKTITLE, "\\\\\\& With multiple backslashes"),
+                Arguments.of(StandardField.COMMENT, "\\\\\\& With multiple backslashes multiple times \\\\\\\\\\&"),
+                Arguments.of(StandardField.NOTE, "In the \\& middle of \\\\\\& something"),
+                Arguments.of(StandardField.FILE, "one & another.pdf"),
+                Arguments.of(StandardField.URL, "https://example.org?key=value&key2=value2"),
+                Arguments.of(StandardField.TITLE, "No percent sign at all"),
+                Arguments.of(StandardField.TITLE, "\\".repeat(50_000)),
+                Arguments.of(StandardField.TITLE, "Properly escaped 50\\%"),
+                Arguments.of(StandardField.ABSTRACT, "\\% Multiple properly escaped \\%"),
+                Arguments.of(StandardField.BOOKTITLE, "\\\\\\% With three backslashes"),
+                Arguments.of(StandardField.URL, "https://example.com/my%20paper.pdf"),
+                Arguments.of(StandardField.PDF, "my%20paper.pdf"),
+                Arguments.of(StandardField.PS, "my%20paper.ps"),
+                Arguments.of(StandardField.TITLE, "\\verb|100% literal|"),
+                Arguments.of(StandardField.TITLE, "\\verb*+100% literal+"),
+                Arguments.of(StandardField.TITLE, "\\url{https://example.org/file%20name}"),
+                Arguments.of(StandardField.TITLE, "\\nolinkurl{https://example.org/file%20name}"),
+                Arguments.of(StandardField.TITLE, "\\verb|%&_$$|"),
+                Arguments.of(StandardField.TITLE, "\\url{https://example.org/my_file?a=$1&b=%20}"),
+                Arguments.of(StandardField.TITLE, "Price \\$5 and file\\_name"),
+                Arguments.of(StandardField.TITLE, "$x_1$ and $$y_2$$"),
+                Arguments.of(StandardField.TITLE, "$x_1$$y_2$"),
+                Arguments.of(StandardField.TITLE, "\\(x_1\\) and \\[y_2\\]"),
+                Arguments.of(StandardField.TITLE, "\\begin{align*} x_1 &= y_2 \\end{align*}"),
+                Arguments.of(InternalField.KEY_FIELD, "cite_key"),
+                Arguments.of(StandardField.COMMENT, "50% unescaped in comment is fine"),
+                Arguments.of(new UserSpecificCommentField("test"), "100% fine in user comment")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideUnacceptedInputs")
+    void rejectsDisallowedInputs(String expectedMessage, Field field, String value) {
+        BibEntry entry = new BibEntry().withField(field, value);
+        assertEquals(List.of(new IntegrityMessage(expectedMessage, entry, field)), checker.check(entry));
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideStringReferences")
+    void checksResolvedStrings(String definition, String title) {
+        database.addString(new BibtexString("example", definition));
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, title);
+
+        assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '%'", entry, StandardField.TITLE)), checker.check(entry));
+    }
+
+    private static Stream<Arguments> provideStringReferences() {
+        return Stream.of(
+                Arguments.of("50%", "#example#"),
+                Arguments.of("50", "#example#%"));
+    }
+
+    private static Stream<Arguments> provideUnacceptedInputs() {
+        return Stream.of(
+                Arguments.of("Found 1 unescaped '&'", StandardField.SUBTITLE, "A single &"),
+                Arguments.of("Found 2 unescaped '&'", StandardField.ABSTRACT, "Multiple \\\\& not properly & escaped"),
+                Arguments.of("Found 1 unescaped '&'", StandardField.AUTHOR, "To many backslashes \\\\&"),
+                Arguments.of("Found 2 unescaped '&'", StandardField.LABEL, "\\\\\\\\& Multiple times \\\\& multiple backslashes"),
+                Arguments.of("Found 1 unescaped '&'", StandardField.TITLE, "Jack \\& Jill & more"),
+                Arguments.of("Found 4 unescaped '&'", StandardField.AFTERWORD, "May the force be with you & live long \\\\& prosper \\& to infinity \\\\\\& beyond & assemble \\\\\\\\& excelsior!"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "50% accuracy"),
+                Arguments.of("Found 2 unescaped '%'", StandardField.ABSTRACT, "From 10% to 90%"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.NOTE, "10\\% escaped and 20% unescaped"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.BOOKTITLE, "\\\\% With two backslashes"),
+                Arguments.of("Found 2 unescaped '%'", StandardField.TITLE, "\\\\% First and \\\\\\\\% second"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb|100% literal| and 50%"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\url{https://example.org/file%20name} and 50%"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\\\verb|100% literal|"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb|100% with no closing delimiter"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "$x_1 = 100%$"),
+                Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "Price $5"),
+                Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "Formula $$x_1"),
+                Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "\\(x$y\\)"),
+                Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "$x_1$ and file_name"),
+                Arguments.of("Found 2 unescaped '_'", StandardField.TITLE, "file_name and second_file")
+        );
+    }
+}
