@@ -106,10 +106,14 @@ public class ThemeGalleryView extends FlowPane {
         List<ToggleButton> all = cards();
         int index = all.indexOf(card);
         Optional<ToggleButton> target = switch (code) {
-            case LEFT -> index > 0 ? Optional.of(all.get(index - 1)) : Optional.empty();
-            case RIGHT -> index < all.size() - 1 ? Optional.of(all.get(index + 1)) : Optional.empty();
-            case UP -> cardInNeighbouringRow(card, all, false);
-            default -> cardInNeighbouringRow(card, all, true);
+            case LEFT ->
+                    index > 0 ? Optional.of(all.get(index - 1)) : Optional.empty();
+            case RIGHT ->
+                    index < all.size() - 1 ? Optional.of(all.get(index + 1)) : Optional.empty();
+            case UP ->
+                    cardInNeighbouringRow(card, all, false);
+            default ->
+                    cardInNeighbouringRow(card, all, true);
         };
         boolean forward = code == KeyCode.RIGHT || code == KeyCode.DOWN;
         target.ifPresentOrElse(Node::requestFocus,
