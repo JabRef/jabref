@@ -8,8 +8,8 @@ import org.jabref.model.entry.identifier.DOI;
 
 /// Used to fix [1588028] export HTML table DOI URL.
 ///
-/// Will prepend "<a href="http://doi.org/">http://doi.org/</a>" or the DOI url with a custom base URL defined in the [DOIPreferences]
-/// if only DOI and not an URL is given.
+/// Turns a DOI into a link with the resolver set in the [DOIPreferences] (see [DOIPreferences#getExternalURI]).
+/// Text that is no DOI is returned as is.
 public class DOICheck implements LayoutFormatter {
 
     private final DOIPreferences doiPreferences;

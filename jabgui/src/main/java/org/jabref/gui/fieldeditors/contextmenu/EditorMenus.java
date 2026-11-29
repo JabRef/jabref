@@ -5,21 +5,14 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import javafx.scene.control.MenuItem;
-import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
 
-import org.jabref.gui.DialogService;
-import org.jabref.gui.actions.ActionFactory;
-import org.jabref.gui.actions.StandardActions;
-import org.jabref.gui.clipboard.ClipBoardManager;
-import org.jabref.gui.edit.CopyDoiUrlAction;
 import org.jabref.logic.formatter.bibtexfields.CleanupUrlFormatter;
 import org.jabref.logic.formatter.bibtexfields.NormalizeNamesFormatter;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.StringUtil;
 
-import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 
 /// Provides context menus for the text fields of the entry editor. Note that we use [Supplier] to prevent an early
@@ -39,25 +32,6 @@ public class EditorMenus {
             List<MenuItem> menuItems = new ArrayList<>(6);
             menuItems.add(normalizeNames);
             menuItems.addAll(new DefaultMenu(textInput).get());
-            return menuItems;
-        };
-    }
-
-    /// The default context menu with a specific menu copying a DOI/ DOI URL.
-    ///
-    /// @param textField text-field that this menu will be connected to
-    /// @return menu containing items of the default menu and an item for copying a DOI/DOI URL
-    public static Supplier<List<MenuItem>> getDOIMenu(TextField textField, DialogService dialogService) {
-        return () -> {
-            ActionFactory factory = new ActionFactory();
-            ClipBoardManager clipBoardManager = Injector.instantiateModelOrService(ClipBoardManager.class);
-            MenuItem copyDoiMenuItem = factory.createMenuItem(StandardActions.COPY_DOI, new CopyDoiUrlAction(textField, StandardActions.COPY_DOI, dialogService, clipBoardManager));
-            MenuItem copyDoiUrlMenuItem = factory.createMenuItem(StandardActions.COPY_DOI_URL, new CopyDoiUrlAction(textField, StandardActions.COPY_DOI_URL, dialogService, clipBoardManager));
-            List<MenuItem> menuItems = new ArrayList<>();
-            menuItems.add(copyDoiMenuItem);
-            menuItems.add(copyDoiUrlMenuItem);
-            menuItems.add(new SeparatorMenuItem());
-            menuItems.addAll(new DefaultMenu(textField).get());
             return menuItems;
         };
     }
