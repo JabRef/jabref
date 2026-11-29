@@ -11,7 +11,11 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added a preference for the web service that opens ISBN links. [JabRef/jabref-koppor#796](https://github.com/JabRef/jabref-koppor/issues/796)
+
 ### Changed
+
+- We changed the ISBN link in the entry editor to OpenLibrary, as in the main table. [JabRef/jabref-koppor#796](https://github.com/JabRef/jabref-koppor/issues/796)
 
 ### Fixed
 

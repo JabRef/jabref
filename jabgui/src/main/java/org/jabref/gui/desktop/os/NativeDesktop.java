@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -21,7 +20,6 @@ import org.jabref.gui.externalfiletype.ExternalFileType;
 import org.jabref.gui.externalfiletype.ExternalFileTypes;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
 import org.jabref.gui.preferences.GuiPreferences;
-import org.jabref.logic.importer.util.IdentifierParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.CommandLineParser;
 import org.jabref.logic.os.OS;
@@ -30,11 +28,7 @@ import org.jabref.logic.util.HeadlessExecutorService;
 import org.jabref.logic.util.URLUtil;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
-import org.jabref.model.entry.field.StandardField;
-import org.jabref.model.entry.identifier.DOI;
-import org.jabref.model.entry.identifier.Identifier;
 
 import com.dlsc.gemsfx.infocenter.Notification.OnClickBehaviour;
 import org.jspecify.annotations.NullMarked;
@@ -79,9 +73,7 @@ public abstract class NativeDesktop {
     /// Opening a PDF file at the file field is done at [org.jabref.gui.fieldeditors.LinkedFileViewModel#open]
     public void openExternalViewer(BibDatabaseContext databaseContext,
                                    String initialLink,
-                                   Field initialField,
-                                   DialogService dialogService,
-                                   BibEntry entry)
+                                   Field initialField)
             throws IOException {
         String link = initialLink;
         Field field = initialField;
@@ -107,31 +99,6 @@ public abstract class NativeDesktop {
                     field = PS;
                 }
             }
-        } else if (StandardField.DOI == field) {
-            openDoi(link);
-            return;
-        } else if (StandardField.ISBN == field) {
-            openIsbn(link);
-            return;
-        } else if (StandardField.EPRINT == field) {
-            IdentifierParser identifierParser = new IdentifierParser(entry);
-
-            link = identifierParser.parse(StandardField.EPRINT)
-                                   .flatMap(Identifier::getExternalURI)
-                                   .map(URI::toASCIIString)
-                                   .orElse(link);
-
-            if (Objects.equals(link, initialLink)) {
-                Optional<String> eprintTypeOpt = entry.getField(StandardField.EPRINTTYPE);
-                Optional<String> archivePrefixOpt = entry.getField(StandardField.ARCHIVEPREFIX);
-                if (eprintTypeOpt.isEmpty() && archivePrefixOpt.isEmpty()) {
-                    dialogService.showErrorDialogAndWait(Localization.lang("Unable to open linked eprint. Please set the eprinttype field"));
-                } else {
-                    dialogService.showErrorDialogAndWait(Localization.lang("Unable to open linked eprint. Please verify that the eprint field has a valid '%0' id", link));
-                }
-            }
-            // should be opened in browser
-            field = URL;
         }
 
         switch (field) {
@@ -144,20 +111,6 @@ public abstract class NativeDesktop {
                  default ->
                     LoggerFactory.getLogger(NativeDesktop.class).info("Message: currently only PDF, PS and HTML files can be opened by double clicking");
         }
-    }
-
-    /// Opens the DOI with the resolver set in the preferences. Text that is no DOI is opened as is.
-    public void openDoi(String doi) throws IOException {
-        String link = DOI.parse(doi)
-                         .flatMap(preferences.getDOIPreferences()::getExternalURI)
-                         .map(URI::toASCIIString)
-                         .orElse(doi);
-        openBrowser(link);
-    }
-
-    private void openIsbn(String isbn) throws IOException {
-        String link = "https://openlibrary.org/isbn/" + isbn;
-        openBrowser(link);
     }
 
     /// Open an external file, attempting to use the correct viewer for it.

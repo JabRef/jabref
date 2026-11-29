@@ -55,6 +55,7 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
                 preferences,
                 preferences.getGrobidPreferences(),
                 preferences.getDOIPreferences(),
+                preferences.getISBNPreferences(),
                 preferences.getFilePreferences(),
                 preferences.getImportFormatPreferences(),
                 preferences.getLibraryPreferences(),
@@ -98,6 +99,10 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
 
                 .section(Localization.lang("Custom DOI URI"), doi -> doi
                         .checkWithField(Localization.lang("Use custom DOI base URI for article access"), viewModel.useCustomDOIProperty(), viewModel.useCustomDOINameProperty(),
+                                PreferencesFormBuilder.InputElement::grow))
+
+                .section(Localization.lang("Custom ISBN URI"), isbn -> isbn
+                        .checkWithField(Localization.lang("Use custom ISBN base URI for book access"), viewModel.useCustomISBNProperty(), viewModel.useCustomISBNNameProperty(),
                                 PreferencesFormBuilder.InputElement::grow))
 
                 .section(Localization.lang("Remote services"), remote -> remote

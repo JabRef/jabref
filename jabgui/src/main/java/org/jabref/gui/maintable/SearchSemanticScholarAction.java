@@ -46,7 +46,7 @@ public class SearchSemanticScholarAction extends SimpleCommand {
             final List<BibEntry> bibEntries = stateManager.getSelectedEntries();
             externalLinkCreator.getSemanticScholarSearchURL(bibEntries.getFirst()).ifPresent(url -> {
                 try {
-                    nativeDesktop.openExternalViewer(databaseContext, url, StandardField.URL, dialogService, bibEntries.getFirst());
+                    nativeDesktop.openExternalViewer(databaseContext, url, StandardField.URL);
                 } catch (IOException ex) {
                     LOGGER.warn("Could not open Semantic Scholar", ex);
                     dialogService.notify(Localization.lang("Unable to open Semantic Scholar.") + " " + ex.getMessage());

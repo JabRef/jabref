@@ -40,6 +40,7 @@ import org.jabref.logic.importer.util.GrobidPreferences;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.preferences.DOIPreferences;
+import org.jabref.logic.preferences.ISBNPreferences;
 import org.jabref.logic.preferences.FetcherApiKey;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
@@ -62,6 +63,9 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty useCustomDOIProperty = new SimpleBooleanProperty();
     private final StringProperty useCustomDOINameProperty = new SimpleStringProperty("");
 
+    private final BooleanProperty useCustomISBNProperty = new SimpleBooleanProperty();
+    private final StringProperty useCustomISBNNameProperty = new SimpleStringProperty("");
+
     private final ObservableList<FetcherViewModel> fetchers = FXCollections.observableArrayList();
     private final BooleanProperty grobidEnabledProperty = new SimpleBooleanProperty();
     private final StringProperty grobidURLProperty = new SimpleStringProperty("");
@@ -72,6 +76,7 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
     private final ObservableList<SearchEngineItem> searchEngines = FXCollections.observableArrayList();
 
     private final DOIPreferences doiPreferences;
+    private final ISBNPreferences isbnPreferences;
     private final GrobidPreferences grobidPreferences;
     private final ImporterPreferences importerPreferences;
     private final FilePreferences filePreferences;
@@ -85,6 +90,7 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
     public WebSearchTabViewModel(CliPreferences preferences,
                                  GrobidPreferences grobidPreferences,
                                  DOIPreferences doiPreferences,
+                                 ISBNPreferences isbnPreferences,
                                  FilePreferences filePreferences,
                                  ImportFormatPreferences importFormatPreferences,
                                  LibraryPreferences libraryPreferences,
@@ -96,6 +102,7 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
         this.importerPreferences = preferences.getImporterPreferences();
         this.grobidPreferences = grobidPreferences;
         this.doiPreferences = doiPreferences;
+        this.isbnPreferences = isbnPreferences;
         this.filePreferences = filePreferences;
         this.importFormatPreferences = importFormatPreferences;
         this.libraryPreferences = libraryPreferences;
@@ -169,6 +176,9 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
 
         useCustomDOIProperty.setValue(doiPreferences.shouldUseCustom());
         useCustomDOINameProperty.setValue(doiPreferences.getDefaultBaseURI());
+
+        useCustomISBNProperty.setValue(isbnPreferences.shouldUseCustom());
+        useCustomISBNNameProperty.setValue(isbnPreferences.getDefaultBaseURI());
 
         grobidEnabledProperty.setValue(grobidPreferences.isGrobidEnabled());
         grobidURLProperty.setValue(grobidPreferences.getGrobidURL());
@@ -253,6 +263,8 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
         grobidPreferences.setGrobidURL(grobidURLProperty.getValue());
         doiPreferences.setUseCustom(useCustomDOIProperty.get());
         doiPreferences.setDefaultBaseURI(useCustomDOINameProperty.getValue().trim());
+        isbnPreferences.setUseCustom(useCustomISBNProperty.get());
+        isbnPreferences.setDefaultBaseURI(useCustomISBNNameProperty.getValue().trim());
 
         importerPreferences.setCatalogs(
                 fetchers.stream()
@@ -310,6 +322,14 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
 
     public StringProperty useCustomDOINameProperty() {
         return this.useCustomDOINameProperty;
+    }
+
+    public BooleanProperty useCustomISBNProperty() {
+        return this.useCustomISBNProperty;
+    }
+
+    public StringProperty useCustomISBNNameProperty() {
+        return this.useCustomISBNNameProperty;
     }
 
     public ObservableList<FetcherViewModel> getFetchers() {

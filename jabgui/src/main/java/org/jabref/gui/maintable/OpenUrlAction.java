@@ -1,6 +1,7 @@
 package org.jabref.gui.maintable;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,7 +12,10 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionHelper;
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.desktop.os.NativeDesktop;
+import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.logic.importer.util.IdentifierParser;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
@@ -20,15 +24,17 @@ public class OpenUrlAction extends SimpleCommand {
 
     private final DialogService dialogService;
     private final StateManager stateManager;
+    private final GuiPreferences preferences;
     private final NativeDesktop nativeDesktop;
 
-    public OpenUrlAction(DialogService dialogService, StateManager stateManager, NativeDesktop nativeDesktop) {
+    public OpenUrlAction(DialogService dialogService, StateManager stateManager, GuiPreferences preferences, NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
         this.stateManager = stateManager;
+        this.preferences = preferences;
         this.nativeDesktop = nativeDesktop;
 
         BooleanExpression fieldIsSet = ActionHelper.isAnyFieldSetForSelectedEntry(
-                List.of(StandardField.URL, StandardField.DOI, StandardField.URI, StandardField.EPRINT),
+                List.of(StandardField.URL, StandardField.DOI, StandardField.URI, StandardField.EPRINT, StandardField.ISBN),
                 stateManager);
         // [impl->req~ux.disabled-vs-hidden~1]
         this.executable.bind(ActionHelper.needsEntriesSelected(1, stateManager).and(fieldIsSet));
@@ -68,12 +74,40 @@ public class OpenUrlAction extends SimpleCommand {
             }
 
             if (link.isPresent()) {
-                try {
-                    nativeDesktop.openExternalViewer(databaseContext, link.get(), field, dialogService, entry);
-                } catch (IOException e) {
-                    dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
-                }
+                open(databaseContext, entry, field);
             }
         });
+    }
+
+    /// Opens the field of the entry: identifiers with the services set in the preferences, files with their viewer, URLs in the browser.
+    public void open(BibDatabaseContext databaseContext, BibEntry entry, Field field) {
+        try {
+            if ((StandardField.DOI == field) || (StandardField.ISBN == field) || (StandardField.EPRINT == field)) {
+                Optional<URI> identifierLink = new IdentifierParser(entry).parseLink(field, preferences.getDOIPreferences(), preferences.getISBNPreferences());
+                if (identifierLink.isPresent()) {
+                    nativeDesktop.openBrowser(identifierLink.get());
+                } else {
+                    showInvalidIdentifier(entry, field);
+                }
+                return;
+            }
+            Optional<String> link = entry.getField(field);
+            if (link.isPresent()) {
+                nativeDesktop.openExternalViewer(databaseContext, link.get(), field);
+            }
+        } catch (IOException e) {
+            dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
+        }
+    }
+
+    private void showInvalidIdentifier(BibEntry entry, Field field) {
+        String value = entry.getField(field).orElse("");
+        if (StandardField.EPRINT != field) {
+            dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), Localization.lang("Invalid identifier: '%0'.", value));
+        } else if (entry.getField(StandardField.EPRINTTYPE).isEmpty() && entry.getField(StandardField.ARCHIVEPREFIX).isEmpty()) {
+            dialogService.showErrorDialogAndWait(Localization.lang("Unable to open linked eprint. Please set the eprinttype field"));
+        } else {
+            dialogService.showErrorDialogAndWait(Localization.lang("Unable to open linked eprint. Please verify that the eprint field has a valid '%0' id", value));
+        }
     }
 }

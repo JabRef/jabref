@@ -24,6 +24,7 @@ import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.preferences.DOIPreferences;
 import org.jabref.logic.util.URLUtil;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.identifier.DOI;
@@ -45,6 +46,7 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
 
     private static final PseudoClass SELECTED_PSEUDO_CLASS = PseudoClass.getPseudoClass("selected");
 
+    private final DOIPreferences doiPreferences;
     private final NativeDesktop nativeDesktop;
     private final StateManager stateManager;
 
@@ -58,9 +60,10 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
     private final HBox actionsContainer = new HBox();
     private final FieldValueCellViewModel viewModel;
 
-    public FieldValueCell(String text, int rowIndex, NativeDesktop nativeDesktop, StateManager stateManager) {
+    public FieldValueCell(String text, int rowIndex, DOIPreferences doiPreferences, NativeDesktop nativeDesktop, StateManager stateManager) {
         super(text, rowIndex);
 
+        this.doiPreferences = doiPreferences;
         this.nativeDesktop = nativeDesktop;
         this.stateManager = stateManager;
         this.factory = new ActionFactory();
@@ -144,7 +147,7 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
         Node openLinkIcon = IconTheme.JabRefIcons.OPEN_LINK.getGraphicNode();
         openLinkIcon.getStyleClass().add("action-icon");
 
-        Button openLinkButton = factory.createIconButton(() -> Localization.lang("Open Link"), new OpenExternalLinkAction(getText(), nativeDesktop));
+        Button openLinkButton = factory.createIconButton(() -> Localization.lang("Open Link"), new OpenExternalLinkAction(getText(), doiPreferences, nativeDesktop));
         openLinkButton.setGraphic(openLinkIcon);
         openLinkButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         openLinkButton.setMaxHeight(Double.MAX_VALUE);

@@ -1,7 +1,5 @@
 package org.jabref.gui.fieldeditors.identifier;
 
-import java.io.IOException;
-
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.autocompleter.SuggestionProvider;
@@ -68,17 +66,6 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
                         .fetchAndMerge(entry, field),
                 () -> dialogService.notify(Localization.lang("No library selected"))
         );
-    }
-
-    @Override
-    public void openExternalLink() {
-        identifier.get().map(DOI::asString).ifPresent(doi -> {
-            try {
-                nativeDesktop.openDoi(doi);
-            } catch (IOException e) {
-                dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
-            }
-        });
     }
 
     @Override

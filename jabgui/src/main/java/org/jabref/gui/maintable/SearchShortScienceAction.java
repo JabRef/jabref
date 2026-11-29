@@ -52,7 +52,7 @@ public class SearchShortScienceAction extends SimpleCommand {
             }
             externalLinkCreator.getShortScienceSearchURL(bibEntries.getFirst()).ifPresent(url -> {
                 try {
-                    nativeDesktop.openExternalViewer(databaseContext, url, StandardField.URL, dialogService, bibEntries.getFirst());
+                    nativeDesktop.openExternalViewer(databaseContext, url, StandardField.URL);
                 } catch (IOException ex) {
                     LOGGER.warn("Could not open ShortScience", ex);
                     dialogService.notify(Localization.lang("Unable to open ShortScience.") + " " + ex.getMessage());

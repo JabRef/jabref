@@ -180,7 +180,10 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
     }
 
     public void openExternalLink() {
-        identifier.get().flatMap(Identifier::getExternalURI).ifPresent(url -> {
+        if (identifierParser == null) {
+            return;
+        }
+        identifierParser.parseLink(field, preferences.getDOIPreferences(), preferences.getISBNPreferences()).ifPresent(url -> {
                     try {
                         nativeDesktop.openBrowser(url);
                     } catch (IOException ex) {

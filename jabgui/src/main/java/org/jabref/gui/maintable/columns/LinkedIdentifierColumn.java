@@ -1,6 +1,5 @@
 package org.jabref.gui.maintable.columns;
 
-import java.io.IOException;
 import java.util.Map;
 
 import javafx.scene.Node;
@@ -27,14 +26,13 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldTextMapper;
 
-/// A clickable icons column for DOIs, URLs, URIs and EPrints.
+/// A clickable icons column for DOIs, ISBNs, URLs, URIs and EPrints.
 public class LinkedIdentifierColumn extends MainTableColumn<Map<Field, String>> {
 
     private final BibDatabaseContext database;
     private final CellFactory cellFactory;
     private final DialogService dialogService;
-    private final GuiPreferences preferences;
-    private final NativeDesktop nativeDesktop;
+    private final OpenUrlAction openUrlAction;
 
     public LinkedIdentifierColumn(MainTableColumnModel model,
                                   CellFactory cellFactory,
@@ -47,8 +45,7 @@ public class LinkedIdentifierColumn extends MainTableColumn<Map<Field, String>> 
         this.database = database;
         this.cellFactory = cellFactory;
         this.dialogService = dialogService;
-        this.preferences = preferences;
-        this.nativeDesktop = nativeDesktop;
+        this.openUrlAction = new OpenUrlAction(dialogService, stateManager, preferences, nativeDesktop);
 
         Node headerGraphic = IconTheme.JabRefIcons.WWW.getGraphicNode();
         Tooltip.install(headerGraphic, new Tooltip(Localization.lang("Linked identifiers")));
@@ -65,7 +62,7 @@ public class LinkedIdentifierColumn extends MainTableColumn<Map<Field, String>> 
                 .withOnMouseClickedEvent((_, linkedFiles) -> event -> {
                     // If we only have one identifier, open directly
                     if ((linkedFiles.size() == 1) && (event.getButton() == MouseButton.PRIMARY)) {
-                        new OpenUrlAction(dialogService, stateManager, nativeDesktop).execute();
+                        openUrlAction.execute();
                     }
                 })
                 .install(this);
@@ -99,11 +96,7 @@ public class LinkedIdentifierColumn extends MainTableColumn<Map<Field, String>> 
                     ControlHelper.truncateString(values.get(field), -1, "...", ControlHelper.EllipsisPosition.CENTER),
                     cellFactory.getTableIcon(field));
             menuItem.setOnAction(event -> {
-                try {
-                    nativeDesktop.openExternalViewer(database, values.get(field), field, dialogService, entry.getEntry());
-                } catch (IOException e) {
-                    dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
-                }
+                openUrlAction.open(database, entry.getEntry(), field);
                 event.consume();
             });
             contextMenu.getItems().add(menuItem);
