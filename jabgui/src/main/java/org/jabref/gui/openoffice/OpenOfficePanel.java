@@ -51,10 +51,10 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.openoffice.OpenOfficeFileSearch;
 import org.jabref.logic.openoffice.OpenOfficePreferences;
+import org.jabref.logic.openoffice.bst.BstStyleLoader;
 import org.jabref.logic.openoffice.engine.StyleCapabilities;
-import org.jabref.logic.openoffice.style.BstStyleLoader;
-import org.jabref.logic.openoffice.style.JStyle;
-import org.jabref.logic.openoffice.style.JStyleLoader;
+import org.jabref.logic.openoffice.jstyle.JStyle;
+import org.jabref.logic.openoffice.jstyle.JStyleLoader;
 import org.jabref.logic.openoffice.style.OOStyle;
 import org.jabref.logic.openoffice.uno.WriterOperationException;
 import org.jabref.logic.util.BackgroundTask;
@@ -170,7 +170,7 @@ public class OpenOfficePanel {
         manualConnect.setTooltip(new Tooltip(Localization.lang("Manual connect")));
         manualConnect.setMaxWidth(Double.MAX_VALUE);
 
-        help = factory.createIconButton(StandardActions.HELP, new HelpAction(HelpFile.OPENOFFICE_LIBREOFFICE, dialogService, preferences.getExternalApplicationsPreferences()));
+        help = factory.createIconButton(StandardActions.HELP, new HelpAction(HelpFile.OPENOFFICE_LIBREOFFICE, dialogService, nativeDesktop));
         help.setMaxWidth(Double.MAX_VALUE);
 
         selectDocument = new Button();
@@ -672,7 +672,7 @@ public class OpenOfficePanel {
         MenuItem clearConnectionSettings = new MenuItem(Localization.lang("Clear connection settings"));
         // [impl->req~openoffice.preferences-shortcut~1]
         MenuItem moreSettings = new ActionFactory().createMenuItem(
-                StandardActions.SHOW_PREFS.withText(Localization.lang("More settings")),
+                StandardActions.PREFERENCES_CONTEXT,
                 new ShowPreferencesAction(tabContainer, OpenOfficeTab.class, dialogService));
 
         autoSync.setOnAction(_ -> openOfficePreferences.setSyncWhenCiting(autoSync.isSelected()));
