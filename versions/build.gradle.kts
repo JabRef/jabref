@@ -12,10 +12,9 @@ javaPlatform {
 val os = DefaultNativePlatform.getCurrentOperatingSystem()
 val arch = DefaultNativePlatform.getCurrentArchitecture()
 
-// Dependabot updates the default JavaFX version through jfx-static-libs.
-// Review the separate JavaFX pins in the build-support JBang generators when this changes.
-extra["javafxDefault"] = "27.0.1"
-val javafxDefault = extra["javafxDefault"] as String
+// Renovate updates the default JavaFX version from jfx-static-libs releases.
+// Keep the //DEPS JavaFX pins in JournalListMvGenerator.java and LtwaListMvGenerator.java in sync.
+val javafxDefault = "27.0.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`.
 val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
 
