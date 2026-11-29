@@ -77,9 +77,17 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
         AbstractGroup oldGroup = getGroup();
         groupProperty.set(newGroup);
 
-        List<FieldChange> changes = new ArrayList<>();
         boolean shouldRemoveFromOldGroup = shouldRemovePreviousAssignments && (oldGroup instanceof GroupEntryChanger);
         boolean shouldAddToNewGroup = shouldKeepPreviousAssignments && (newGroup instanceof GroupEntryChanger);
+        // [impl->req~groups.edit.preserve-unchanged-assignments~1]
+        if (shouldRemoveFromOldGroup && shouldAddToNewGroup
+                && oldGroup instanceof WordKeywordGroup previous && newGroup instanceof WordKeywordGroup replacement
+                && previous.getClass() == replacement.getClass()
+                && previous.hasSameAssignmentRule(replacement)) {
+            return List.of();
+        }
+
+        List<FieldChange> changes = new ArrayList<>();
         if (shouldAddToNewGroup || shouldRemoveFromOldGroup) {
             List<BibEntry> entriesMatchedByOldGroup = entriesInDatabase.stream().filter(oldGroup::isMatch)
                                                                        .collect(Collectors.toList());
