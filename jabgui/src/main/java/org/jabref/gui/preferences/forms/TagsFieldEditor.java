@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Function;
 
 import javafx.beans.property.ListProperty;
@@ -75,11 +76,31 @@ public final class TagsFieldEditor {
                                                             .filter(field -> FieldTextMapper.getDisplayName(field).toLowerCase(Locale.ROOT).contains(typed))
                                                             .sorted(Comparator.comparing(FieldTextMapper::getDisplayName))
                                                             .toList());
-        Field requested = FieldFactory.parseField(request.trim());
-        if (!request.isBlank() && !suggestions.contains(requested)) {
-            suggestions.addFirst(requested);
+        String name = request.trim();
+        if (name.isEmpty() || namesCandidate(candidates, name)) {
+            return suggestions;
         }
+        typedField(name).filter(field -> !suggestions.contains(field))
+                        .ifPresent(suggestions::addFirst);
         return suggestions;
+    }
+
+    /// A candidate typed by its name or its display name (e.g. "Citation key" for `citationkey`) is
+    /// that candidate, not a new field that merely looks the same.
+    private static boolean namesCandidate(Collection<Field> candidates, String name) {
+        return candidates.stream()
+                         .anyMatch(field -> field.getName().equalsIgnoreCase(name)
+                                 || FieldTextMapper.getDisplayName(field).equalsIgnoreCase(name));
+    }
+
+    /// Text typed so far need not be a valid field yet: properties after `|` are parsed by their
+    /// enum name, so a half-typed property is no field to offer.
+    private static Optional<Field> typedField(String name) {
+        try {
+            return Optional.of(FieldFactory.parseField(name));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
     }
 
     private static <T> Node createTag(TagsField<T> tagsField, T item, Callback<T, String> displayName) {
