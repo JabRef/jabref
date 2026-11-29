@@ -627,4 +627,20 @@ class JabFixCommandTest extends AbstractJabKitTest {
         assertEquals(CommandLine.ExitCode.USAGE,
                 commandLine.executeToLog("fix", "--in-place", "--check", inputFile));
     }
+
+    /// The rest of the value would otherwise pass for a finding of its own.
+    @Test
+    void aFindingQuotingAValueOfSeveralLinesStaysOnOneLine(@TempDir Path tempDir) throws IOException {
+        Path library = Files.writeString(tempDir.resolve("multiline.bib"), """
+                @Article{knuth1984,
+                  title = {First line
+                forged.bib:1:1:key: finding},
+                }
+                """);
+
+        assertEquals(1, commandLine.executeToLog("fix", "--check", "-p", "--rule", "title:lower-case=check", library.toString()));
+
+        assertEquals(List.of(library + ":2:3:knuth1984:title: \"First line\\nforged.bib:1:1:key: finding\", should be \"first line forged.bib:1:1:key: finding\" [lower-case]"),
+                commandLine.getStandardOutput().lines().toList());
+    }
 }

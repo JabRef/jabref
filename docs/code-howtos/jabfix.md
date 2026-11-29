@@ -140,6 +140,7 @@ After the first command, the library carries the configuration, so the second co
 A library that only has Save Actions needs no options either: `jabkit fix` applies them.
 
 Findings are written one per line as `file:line:column:citationKey[:field]: message [rule-id]`, the format of the `jabkit check` commands.
+A line break in a message, such as one in a field value a finding quotes, is written as `\n`, so that every finding stays on its line.
 The requirements in [cli.md](../requirements/cli.md) and [save.md](../requirements/save.md) state the expected behavior.
 
 ## Outlook

@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.concurrent.Callable;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jabref.logic.exporter.AtomicFileOutputStream;
@@ -72,6 +74,9 @@ class JabFixCommand implements Callable<Integer> {
     static final int SOFTWARE_ERROR = 3;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(JabFixCommand.class);
+
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+    private static final Pattern CONTROL_CHARACTER = Pattern.compile("\\p{Cntrl}");
 
     @ParentCommand
     private JabKit jabKit;
@@ -366,9 +371,17 @@ class JabFixCommand implements Callable<Integer> {
                     range.startLine(),
                     range.startColumn(),
                     location,
-                    finding.message(),
+                    oneLine(finding.message()),
                     finding.rule().id());
         }
+    }
+
+    /// A message can quote a field value, which may span several lines. Each problem has to stay on
+    /// one line, or the rest of the value would pass for a line of its own, so a line break is
+    /// written as `\n`, and any other control character as a space.
+    private static String oneLine(String message) {
+        String withoutLineBreaks = LINE_BREAK.matcher(message).replaceAll(Matcher.quoteReplacement("\\n"));
+        return CONTROL_CHARACTER.matcher(withoutLineBreaks).replaceAll(" ");
     }
 
     /// Where the finding is in the file the library was read from: the field it is about, or the
