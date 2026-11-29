@@ -15,7 +15,9 @@ repositories {
     maven { url = uri("https://jitpack.io") }
 }
 
-val openfasttrace = "4.12.1"
+// Dependabot updates this shared version for all OpenFastTrace modules.
+extra["openfasttrace"] = "4.12.1"
+val openfasttrace = extra["openfasttrace"] as String
 
 dependencies {
     implementation("com.adarshr:gradle-test-logger-plugin:4.0.0")

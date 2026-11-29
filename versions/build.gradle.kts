@@ -12,8 +12,10 @@ javaPlatform {
 val os = DefaultNativePlatform.getCurrentOperatingSystem()
 val arch = DefaultNativePlatform.getCurrentArchitecture()
 
-// Keep version in sync build-support/src/main/java/JournalListMvGenerator.java and build-support/src/main/java/LtwaListMvGenerator.java
-val javafxDefault = "27.0.1"
+// Dependabot updates the default JavaFX version through jfx-static-libs.
+// Review the separate JavaFX pins in the build-support JBang generators when this changes.
+extra["javafxDefault"] = "27.0.1"
+val javafxDefault = extra["javafxDefault"] as String
 // The JavaFX version can be overridden via the gradle property `javafxVersion`.
 val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
 
@@ -167,7 +169,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.0.1")
-    // jfx-static-libs must match the JavaFX version above
     api("us.hebi.graalvm:jfx-static-feature:1.1.1")
-    api("us.hebi.graalvm:jfx-static-libs:27.0.1")
+    api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }

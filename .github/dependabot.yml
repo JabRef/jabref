@@ -19,8 +19,6 @@ updates:
       - dependency-name: com.microsoft.azure:applicationinsights-logging-log4j2
         versions:
           - ">= 2.5.a" # Blocked by https://github.com/microsoft/ApplicationInsights-Java/issues/1155
-      # Must match the JavaFX version (javafxDefault in versions/build.gradle.kts), which Dependabot does not update. Bump both by hand.
-      - dependency-name: us.hebi.graalvm:jfx-static-libs
 
   - package-ecosystem: "github-actions"
     directory: "/"
