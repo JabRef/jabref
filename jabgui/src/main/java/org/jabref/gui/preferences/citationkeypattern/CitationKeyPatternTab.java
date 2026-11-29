@@ -39,7 +39,7 @@ public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKey
 
                 .section(Localization.lang("General"), general -> general
                         .checkbox(Localization.lang("Overwrite existing keys"), viewModel.overwriteAllowProperty(),
-                                overwrite -> overwrite.enabledWhenOn(keys -> keys
+                                overwrite -> overwrite.dependents(keys -> keys
                                         .checkbox(Localization.lang("Warn before overwriting existing keys"), viewModel.overwriteWarningProperty())))
                         .checkbox(Localization.lang("Generate keys before saving (only for entries without a key)"), viewModel.generateOnSaveProperty())
                         .checkbox(Localization.lang("Generate new keys for imported entries (overwriting their default)"), viewModel.generateKeyOnImportProperty())

@@ -12,7 +12,6 @@ import javafx.beans.property.StringProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -31,7 +30,6 @@ import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -178,20 +176,6 @@ public class PreferencesFormBuilder {
         return configured(new InputElement<>(this, label), config);
     }
 
-    /// An indented, italic explanatory line below the control it comments on. To describe a setting
-    /// tile, use [InputElement#description] instead.
-    public PreferencesFormBuilder info(String text) {
-        return info(text, noConfig());
-    }
-
-    public PreferencesFormBuilder info(String text, Consumer<InputElement<Label>> config) {
-        return label(text, info -> {
-            info.styleClass("italic")
-                .configure(label -> label.setPadding(new Insets(0, 0, 0, FormMetrics.INFO_LABEL_INDENT)));
-            config.accept(info);
-        });
-    }
-
     // endregion
 
     // region controls
@@ -201,7 +185,7 @@ public class PreferencesFormBuilder {
     }
 
     /// A boolean setting: a tile captioned `text` with a switch on its right. Settings that only
-    /// apply while it is on go into [InputElement#whenOn], below it.
+    /// apply while it is on go into [InputElement#dependents], below it.
     public PreferencesFormBuilder checkbox(String text, Property<Boolean> value, Consumer<InputElement<ToggleSwitch>> config) {
         ToggleSwitch toggle = new ToggleSwitch();
         toggle.selectedProperty().bindBidirectional(value);
@@ -394,12 +378,6 @@ public class PreferencesFormBuilder {
         return configured(new InputElement<>(this, control, tile), config);
     }
 
-    /// A labeled row whose value is not a control, e.g. an image; nothing to validate or focus.
-    public PreferencesFormBuilder field(String label, Node node) {
-        addField(label, node);
-        return this;
-    }
-
     /// A tile captioned `label` with `control` beside the caption. Combo boxes and text fields get a
     /// common width, so that the inputs of the dialog are alike; other controls (spinners, previews)
     /// take the width they need, as does a field whose width the tab set.
@@ -537,16 +515,6 @@ public class PreferencesFormBuilder {
 
     public PreferencesFormBuilder columns(Consumer<PreferencesFormBuilder> content, Consumer<FormRegion<HBox>> config) {
         return configured(new FormRegion<>(region(new HBox(GAP), content)), config);
-    }
-
-    /// A wrapping region: elements flow left to right and wrap onto the next line as the dialog
-    /// narrows.
-    public PreferencesFormBuilder flow(Consumer<PreferencesFormBuilder> content) {
-        return flow(content, noConfig());
-    }
-
-    public PreferencesFormBuilder flow(Consumer<PreferencesFormBuilder> content, Consumer<FormRegion<FlowPane>> config) {
-        return configured(new FormRegion<>(region(new FlowPane(), content)), config);
     }
 
     /// Everything added inside becomes a sub-region of the form. Nesting is the lambda's, so a
@@ -772,7 +740,7 @@ public class PreferencesFormBuilder {
     /// This works because the placements that can take attachments sit in an [HBox] row of their
     /// own — a tile ([#field]/[#stringField]/the combos/[#tagsField] via [#addField], and
     /// [#checkbox]), or a row ([#radio], [#stackedField] and a [#section] header). [#label],
-    /// [#info], [#button] and [#hyperlink] do *not*: they go straight into the surrounding
+    /// [#button] and [#hyperlink] do *not*: they go straight into the surrounding
     /// container, so attaching to one is unsupported and reports itself here rather than failing
     /// as a cast.
     private void attachTo(Node primary, Node attachment) {
@@ -860,17 +828,13 @@ public class PreferencesFormBuilder {
         }
 
         /// Overrides the gap between the region's elements (default {@value FormMetrics#GAP}).
-        /// The three cases are the three panes a region is ever made of; see [#region].
+        /// The two cases are the two panes a region is ever made of; see [#region].
         public S spacing(double value) {
             switch (region) {
                 case VBox box ->
                         box.setSpacing(value);
                 case HBox box ->
                         box.setSpacing(value);
-                case FlowPane pane -> {
-                    pane.setHgap(value);
-                    pane.setVgap(value);
-                }
                 default ->
                         throw new IllegalStateException(
                                 "spacing() does not apply to a " + region.getClass().getSimpleName() + " region");
@@ -879,7 +843,7 @@ public class PreferencesFormBuilder {
         }
     }
 
-    /// A plain region: a [#group], [#columns] or [#flow] block, which has contents
+    /// A plain region: a [#group] or [#columns] block, which has contents
     /// but no heading of its own.
     public static final class FormRegion<T extends Pane> extends RegionBase<FormRegion<T>, T> {
 
@@ -953,11 +917,6 @@ public class PreferencesFormBuilder {
             this.layoutRoot = layoutRoot;
         }
 
-        /// The control itself, for the rare caller that has to reach past the builder.
-        public N getNode() {
-            return node;
-        }
-
         /// Adds `condition` to the combination of things that disable this element; see
         /// [#combinedDisable].
         final void addDisableCondition(ObservableValue<? extends Boolean> condition) {
@@ -999,13 +958,6 @@ public class PreferencesFormBuilder {
         public S visibleWhen(ObservableValue<? extends Boolean> condition) {
             layoutRoot.visibleProperty().bind(condition);
             layoutRoot.managedProperty().bind(condition);
-            return self();
-        }
-
-        /// Statically disables the node (for platform-capability checks, not reactive state). Use
-        /// [#disableWhen] for anything that can change while the dialog is open.
-        public S disable() {
-            node.setDisable(true);
             return self();
         }
 
@@ -1077,20 +1029,12 @@ public class PreferencesFormBuilder {
             return this;
         }
 
-        /// Settings that only apply while this checkbox is on. They show below its tile while it
-        /// is on, and are hidden while it is off; see [#enabledWhenOn] for keeping them in sight.
-        public InputElement<N> whenOn(Consumer<PreferencesFormBuilder> content) {
-            SettingTile tile = tile("whenOn()");
-            tile.revealDetailsWhenOn(toggle("whenOn()"));
-            form.nest(tile, content);
-            return this;
-        }
-
-        /// Settings that only apply while this checkbox is on. They always show below its tile, and
-        /// are disabled while it is off, so one sees what turning it on offers.
-        public InputElement<N> enabledWhenOn(Consumer<PreferencesFormBuilder> content) {
-            SettingTile tile = tile("enabledWhenOn()");
-            tile.enableDetailsWhenOn(toggle("enabledWhenOn()"));
+        /// The settings that depend on this switch: below its tile, always in sight, so that one sees
+        /// what turning it on offers, but editable only while it is on (and while the switch itself
+        /// can be changed).
+        public InputElement<N> dependents(Consumer<PreferencesFormBuilder> content) {
+            SettingTile tile = tile("dependents()");
+            tile.enableDetailsWhenOn(toggle("dependents()"));
             form.nest(tile, content);
             return this;
         }

@@ -25,7 +25,7 @@ public class AutoCompletionTab extends AbstractPreferenceTabView<AutoCompletionT
 
         setContent(form()
                 .checkbox(Localization.lang("Use autocompletion"), viewModel.enableAutoCompleteProperty(),
-                        useAutoCompletion -> useAutoCompletion.enabledWhenOn(autoComplete -> autoComplete
+                        useAutoCompletion -> useAutoCompletion.dependents(autoComplete -> autoComplete
                                 .tagsField(Localization.lang("Affected fields"), autoCompleteFields)
 
                                 .label(Localization.lang("Name format"))

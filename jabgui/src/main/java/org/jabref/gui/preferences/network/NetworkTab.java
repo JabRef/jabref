@@ -42,13 +42,13 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
 
                 .section(Localization.lang("Proxy configuration"), proxy -> proxy
                         .checkbox(Localization.lang("Use custom proxy configuration"), viewModel.proxyUseProperty(),
-                                proxyUse -> proxyUse.enabledWhenOn(server -> server
+                                proxyUse -> proxyUse.dependents(server -> server
                                         .stringField(Localization.lang("Hostname"), viewModel.proxyHostnameProperty(),
                                                 hostname -> hostname.validate(viewModel.proxyHostnameValidationStatus()))
                                         .stringField(Localization.lang("Port"), viewModel.proxyPortProperty(),
                                                 port -> port.validate(viewModel.proxyPortValidationStatus()))
                                         .checkbox(Localization.lang("Proxy requires authentication"), viewModel.proxyUseAuthenticationProperty(),
-                                                authentication -> authentication.enabledWhenOn(credentials -> credentials
+                                                authentication -> authentication.dependents(credentials -> credentials
                                                         .stringField(Localization.lang("Username"), viewModel.proxyUsernameProperty(),
                                                                 username -> username.validate(viewModel.proxyUsernameValidationStatus()))
                                                         .field(Localization.lang("Password"),

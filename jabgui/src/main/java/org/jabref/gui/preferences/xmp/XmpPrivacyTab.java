@@ -25,7 +25,7 @@ public class XmpPrivacyTab extends AbstractPreferenceTabView<XmpPrivacyTabViewMo
     private void buildView() {
         setContent(form()
                 .checkbox(Localization.lang("Do not write the following fields to XMP Metadata"), viewModel.xmpFilterEnabledProperty(),
-                        filter -> filter.enabledWhenOn(fields -> fields
+                        filter -> filter.dependents(fields -> fields
                                 .tagsField(Localization.lang("Affected fields"),
                                         TagsFieldEditor.createForFields(FieldFactory.getCommonFields(), viewModel.filterListProperty()),
                                         filterList -> filterList.validate(viewModel.xmpFilterListValidationStatus()))))

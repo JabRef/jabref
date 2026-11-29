@@ -110,8 +110,10 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
 
                 .section(Localization.lang("Expert settings"), expertSettings -> expertSettings
                                 .checkbox(Localization.lang("Customize expert settings"), viewModel.customizeExpertSettingsProperty(),
-                                        customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty()))
-                                .group(expert -> expert
+                                        // Its band is disabled while it is off or AI is off, which covers every expert
+                                        // control; individual controls only add their own extra conditions on top.
+                                        customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty())
+                                                              .dependents(expert -> expert
                                                 .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
                                                         baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
                                                                           .validate(viewModel.getApiBaseUrlValidationStatus()))
@@ -143,11 +145,7 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                                                 .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
                                                                         overlapSize -> overlapSize.validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
                                                 .checkbox(Localization.lang("Enable AI provider debugging"), viewModel.enableAiDebugProviderProperty())
-                                                .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings),
-                                        // Disabling the group covers every expert control above; individual controls
-                                        // only add their own extra conditions on top.
-                                        expertGroup -> expertGroup.visibleWhen(viewModel.customizeExpertSettingsProperty())
-                                                                  .disableWhen(viewModel.disableExpertSettingsProperty())),
+                                                .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings))),
                         expertSection -> expertSection.help(HelpFile.AI_EXPERT_SETTINGS))
 
                 // [impl->feat~ai.expert-settings.templates~1]
@@ -164,7 +162,7 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                 summaries -> summaries.disableWhen(Bindings.or(aiDisabled, viewModel.disableAutoGenerateSummaries())))
                         .checkbox(Localization.lang("Generate follow-up questions after AI response"), viewModel.generateFollowUpQuestionsProperty(),
                                 followUp -> followUp.disableWhen(viewModel.disableBasicSettingsProperty())
-                                                    .enabledWhenOn(questions -> questions
+                                                    .dependents(questions -> questions
                                                             .field(Localization.lang("Number of follow-up questions"), buildFollowUpQuestionsCountSpinner())))
                         // [impl->feat~ai.response-engines.default~1]
                         .combo(Localization.lang("Default response engine"),

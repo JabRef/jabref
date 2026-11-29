@@ -24,7 +24,7 @@ public class ExternalStoragesTab extends AbstractPreferenceTabView<ExternalStora
         setContent(form()
                 .section(Localization.lang("CiteDrive"), citeDrive -> citeDrive
                         .checkbox(Localization.lang("Enable CiteDrive"), viewModel.citeDriveEnabledProperty(),
-                                enable -> enable.enabledWhenOn(settings -> settings
+                                enable -> enable.dependents(settings -> settings
                                         .checkbox(Localization.lang("Remember the login between sessions"), viewModel.rememberCiteDriveLoginProperty())
                                         .stringField(Localization.lang("Server address"), viewModel.citeDriveApiBaseUrlProperty(),
                                                 field -> field.validate(viewModel.apiBaseUrlValidationStatus()))

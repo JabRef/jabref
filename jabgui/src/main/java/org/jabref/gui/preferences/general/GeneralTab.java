@@ -71,10 +71,10 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                         colorScheme -> colorScheme.validate(viewModel.themeColorSchemeValidationStatus()))
                                 .expander(Localization.lang("Theme"), buildThemeSummary(), theme -> theme
                                         .custom(buildThemeGallery())
-                                        .group(custom -> custom
-                                                        .stringField(Localization.lang("Custom theme"), viewModel.customPathToThemeProperty(),
-                                                                path -> path.grow().browse(viewModel::importCSSFile)),
-                                                custom -> custom.visibleWhen(viewModel.customThemeEnabledProperty()))
+                                        .stringField(Localization.lang("Custom theme"), viewModel.customPathToThemeProperty(),
+                                                path -> path.grow()
+                                                            .browse(viewModel::importCSSFile)
+                                                            .disableWhen(viewModel.customThemeEnabledProperty().not()))
                                         .hyperlink(Localization.lang("Get more themes..."), viewModel::openBrowser))
                                 .checkbox(Localization.lang("Override default font settings"), viewModel.fontOverrideProperty(),
                                         fontOverride -> fontOverride.attach(buildFontSizeSpinner(),

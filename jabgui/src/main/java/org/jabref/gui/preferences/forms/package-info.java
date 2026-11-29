@@ -24,21 +24,24 @@
 ///
 /// ## Texts and settings that depend on a switch
 ///
-/// - `label(...)` is a line of its own that introduces what follows; `info(...)` an indented,
-///   italic remark of its own; `description(...)` a line inside a setting tile, below its caption,
-///   that explains that one setting. Prefer `description` wherever the text belongs to a setting.
+/// - `label(...)` is a line of its own that introduces what follows; `description(...)` a line
+///   inside a setting tile, below its caption, that explains that one setting. Prefer `description` wherever the text belongs to a setting.
 ///   Why a setting is unavailable goes into `disableWhen(condition, reason)`, which shows the
 ///   reason the same way while it applies; a tooltip would not show on a disabled control.
-/// - A setting that only applies while a switch is on goes into that switch's `whenOn(...)` (shown
-///   only while on) or `enabledWhenOn(...)` (always shown, disabled while off), not into a separate
-///   row disabled with `disableWhen(switch.not())`. Short values of the switch itself (a port, a
+/// - A setting that only applies while a switch is on goes into that switch's `dependents(...)`
+///   (always shown, editable only while on), not into a separate row disabled with
+///   `disableWhen(switch.not())`. Short values of the switch itself (a port, a
 ///   size) are attached to it instead.
+/// - Settings are never hidden: what does not apply right now is disabled, with
+///   `disableWhen(condition, reason)` where the reason is not obvious from the dialog itself. Only an
+///   `expander` keeps what it holds out of sight until it is opened; `visibleWhen` is for output
+///   that is empty otherwise, such as a connection test's details.
 /// - Inside builder-placed elements, disable and hide via `disableWhen`/`visibleWhen`: the builder
 ///   combines its own conditions with them, and replaces a binding made on the node directly.
 ///
 /// ## Misuse
 ///
-/// Calls that do not fit the element (a radio outside a `radioGroup`, `whenOn` on something that
+/// Calls that do not fit the element (a radio outside a `radioGroup`, `dependents` on something that
 /// is no switch, ...) throw when the tab is built. They are programming errors, not runtime states:
 /// `PreferencesSearchCoverageTest` builds every tab, so such a mistake fails the build rather than
 /// reaching a user.

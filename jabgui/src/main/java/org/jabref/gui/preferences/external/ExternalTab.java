@@ -52,14 +52,14 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
 
                 .section(Localization.lang("Custom applications"), applications -> applications
                         .checkbox(Localization.lang("Use custom terminal emulator"), viewModel.useCustomTerminalProperty(),
-                                terminal -> terminal.enabledWhenOn(command -> command
+                                terminal -> terminal.dependents(command -> command
                                         .field(Localization.lang("Application"), commandArea(viewModel.customTerminalCommandProperty()),
                                                 field -> field.description(commandHint)
                                                               .validate(viewModel.terminalCommandValidationStatus())
                                                               .grow()
                                                               .browse(viewModel::customTerminalBrowse))))
                         .checkbox(Localization.lang("Use custom file browser"), viewModel.useCustomFileBrowserProperty(),
-                                fileBrowser -> fileBrowser.enabledWhenOn(command -> command
+                                fileBrowser -> fileBrowser.dependents(command -> command
                                         .field(Localization.lang("Application"), commandArea(viewModel.customFileBrowserCommandProperty()),
                                                 field -> field.description(commandHint)
                                                               .validate(viewModel.fileBrowserCommandValidationStatus())

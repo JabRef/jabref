@@ -46,7 +46,7 @@ public class EntryTab extends AbstractPreferenceTabView<EntryTabViewModel> {
                                 viewModel.importDelimiterParsingStrategyProperty(),
                                 viewModel::getImportDelimiterParsingStrategyDisplayName)
                         .checkbox(Localization.lang("Resolve BibTeX strings"), viewModel.resolveStringsProperty(),
-                                resolve -> resolve.enabledWhenOn(strings -> strings
+                                resolve -> resolve.dependents(strings -> strings
                                         .tagsField(Localization.lang("Affected fields"), resolvableTags)))
                         .tagsField(Localization.lang("Do not wrap when saving"), nonWrappableTags))
 
@@ -55,7 +55,7 @@ public class EntryTab extends AbstractPreferenceTabView<EntryTabViewModel> {
                                 markOwner -> markOwner
                                         .attachField(viewModel.markOwnerNameProperty(), PreferencesFormBuilder.InputElement::grow)
                                         .help(HelpFile.OWNER)
-                                        .whenOn(ownerSettings -> ownerSettings
+                                        .dependents(ownerSettings -> ownerSettings
                                                 .checkbox(Localization.lang("Overwrite"), viewModel.markOwnerOverwriteProperty(),
                                                         overwrite -> overwrite.description(Localization.lang("If a pasted or imported entry already has the field set, overwrite."))))))
 

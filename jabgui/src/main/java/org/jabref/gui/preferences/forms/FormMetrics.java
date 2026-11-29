@@ -29,8 +29,6 @@ public final class FormMetrics {
     /// scrolling sideways; its caption wraps more then.
     static final double TILE_CAPTION_MIN_WIDTH = 120.0;
 
-    static final double INFO_LABEL_INDENT = 20.0;
-
     static final double ICON_BUTTON_SIZE = 20.0;
 
     private FormMetrics() {

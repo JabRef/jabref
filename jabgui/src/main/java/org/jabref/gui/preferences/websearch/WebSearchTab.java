@@ -100,7 +100,7 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
 
                 .section(Localization.lang("Remote services"), remote -> remote
                         .checkbox(Localization.lang("Allow sending PDF files and raw citation strings to a JabRef online service (Grobid) to determine Metadata. This produces better results."), viewModel.grobidEnabledProperty(),
-                                grobid -> grobid.enabledWhenOn(service -> service
+                                grobid -> grobid.dependents(service -> service
                                         .stringField(Localization.lang("Grobid URL"), viewModel.grobidURLProperty()))))
 
                 .section(Localization.lang("Search Engine URL Templates"), searchEngines -> searchEngines

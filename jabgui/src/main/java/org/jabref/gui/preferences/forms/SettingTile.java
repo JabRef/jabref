@@ -32,8 +32,8 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// One setting as a row of its own: the caption (with optional description lines beneath) on the
-/// left, then the controls. Below that row, a tile can hold details: settings that only apply while
-/// its switch is on, shown only then.
+/// left, then the controls. Below that row, a tile can hold details: the settings that depend on
+/// its switch, or what an expanding tile opens.
 ///
 /// Controls start at a common line, the end of a caption column of fixed width, so that the
 /// controls of all tiles line up whatever their captions; a control that shows more than a single
@@ -117,15 +117,9 @@ final class SettingTile extends VBox {
         return details;
     }
 
-    /// Shows the details only while the switch is on.
-    void revealDetailsWhenOn(ToggleSwitch toggle) {
-        details.visibleProperty().bind(toggle.selectedProperty().and(Bindings.isNotEmpty(details.getChildren())));
-        // A setting that depends on a switch cannot be changed while the switch itself cannot.
-        details.disableProperty().bind(toggle.disabledProperty());
-    }
-
     /// Shows the details whether the switch is on or off, but enables them only while it is on, so
-    /// that one sees what turning it on offers.
+    /// that one sees what turning it on offers. A setting that depends on a switch cannot be changed
+    /// while the switch itself cannot.
     void enableDetailsWhenOn(ToggleSwitch toggle) {
         details.visibleProperty().bind(Bindings.isNotEmpty(details.getChildren()));
         details.disableProperty().bind(toggle.selectedProperty().not().or(toggle.disabledProperty()));

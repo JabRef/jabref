@@ -265,29 +265,12 @@ class PreferencesFormBuilderTest {
     }
 
     @Test
-    void whenOnShowsDependentSettingsOnlyWhileSwitchIsOn() {
+    void dependentsStayInSightButAreDisabledWhileSwitchIsOff() {
         SimpleBooleanProperty overwrite = new SimpleBooleanProperty(false);
         VBox root = form()
                 .section("Section", section -> section
                         .checkbox("Overwrite existing keys", overwrite,
-                                keys -> keys.whenOn(dependent -> dependent
-                                        .checkbox("Warn before overwriting", new SimpleBooleanProperty()))))
-                .build();
-
-        SettingTile tile = onlyTileIn(sectionGroup(root));
-        assertEquals("Warn before overwriting", onlyTileIn(tile.details()).title().getText());
-        assertFalse(tile.details().isVisible());
-        overwrite.set(true);
-        assertTrue(tile.details().isVisible());
-    }
-
-    @Test
-    void enabledWhenOnKeepsDependentSettingsInSightButDisabledWhileSwitchIsOff() {
-        SimpleBooleanProperty overwrite = new SimpleBooleanProperty(false);
-        VBox root = form()
-                .section("Section", section -> section
-                        .checkbox("Overwrite existing keys", overwrite,
-                                keys -> keys.enabledWhenOn(dependent -> dependent
+                                keys -> keys.dependents(dependent -> dependent
                                         .checkbox("Warn before overwriting", new SimpleBooleanProperty()))))
                 .build();
 
@@ -305,7 +288,7 @@ class PreferencesFormBuilderTest {
                 .section("Section", section -> section
                         .checkbox("Generate follow-up questions", new SimpleBooleanProperty(true),
                                 followUp -> followUp.disableWhen(aiDisabled)
-                                                    .enabledWhenOn(questions -> questions
+                                                    .dependents(questions -> questions
                                                             .stringField("Number of follow-up questions", new SimpleStringProperty("3")))))
                 .build();
 
