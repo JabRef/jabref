@@ -10,7 +10,7 @@ import com.oracle.svm.core.annotate.TargetClass;
 /// DJL can compile `.java` files that a model ships with (`ServingTranslatorFactory.findTranslator`).
 /// That path calls `ToolProvider.getSystemJavaCompiler()`, so native-image includes all of `jdk.compiler`
 /// (about 13,000 reachable methods) although JabRef never uses it and DJL disables it by default.
-/// A native image cannot load classes compiled at runtime, so this path can never work there anyway.
+/// JabRef sets its own translator factory (`DeepJavaEmbeddingModel`), so DJL never takes this path.
 @TargetClass(className = "ai.djl.util.ClassLoaderUtils")
 final class Target_ai_djl_util_ClassLoaderUtils {
 
