@@ -491,8 +491,13 @@ public class JabRefDialogService implements DialogService {
 
     @Override
     public Optional<Path> showFileSaveDialog(FileDialogConfiguration fileDialogConfiguration) {
+        return showFileSaveDialog(fileDialogConfiguration, mainWindow);
+    }
+
+    @Override
+    public Optional<Path> showFileSaveDialog(FileDialogConfiguration fileDialogConfiguration, Window owner) {
         FileChooser chooser = getConfiguredFileChooser(fileDialogConfiguration);
-        File file = chooser.showSaveDialog(mainWindow);
+        File file = chooser.showSaveDialog(owner);
         Optional.ofNullable(chooser.getSelectedExtensionFilter()).ifPresent(fileDialogConfiguration::setSelectedExtensionFilter);
         return Optional.ofNullable(file).map(File::toPath);
     }
