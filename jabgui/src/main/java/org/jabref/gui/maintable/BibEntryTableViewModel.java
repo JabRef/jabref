@@ -14,6 +14,7 @@ import javafx.beans.Observable;
 import javafx.beans.binding.Binding;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
+import javafx.beans.binding.StringBinding;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleObjectProperty;
@@ -59,7 +60,7 @@ public class BibEntryTableViewModel {
 
     private final BibEntry entry;
     private final ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter;
-    @Nullable private Map<OrFields, ObservableValue<String>> fieldValues;
+    @Nullable private Map<OrFields, StringBinding> fieldValues;
     @Nullable private Map<OrFields, ObjectBinding<NameValue>> nameValues;
     @Nullable private Map<SpecialField, OptionalBinding<SpecialFieldValueViewModel>> specialFieldValues;
     private final BibDatabaseContext bibDatabaseContext;
@@ -161,7 +162,7 @@ public class BibEntryTableViewModel {
     }
 
     public ObservableValue<String> getFields(OrFields fields) {
-        ObservableValue<String> value = getFieldValues().get(fields);
+        StringBinding value = getFieldValues().get(fields);
         if (value != null) {
             return value;
         }
@@ -216,7 +217,18 @@ public class BibEntryTableViewModel {
         return Optional.empty();
     }
 
-    private Map<OrFields, ObservableValue<String>> getFieldValues() {
+    /// Recomputes displayed field values that may be inherited from other entries (crossref, xdata) or strings.
+    /// Their bindings only observe this entry, so a change elsewhere in the library does not invalidate them.
+    public void invalidateFieldValues() {
+        if (fieldValues != null) {
+            fieldValues.values().forEach(StringBinding::invalidate);
+        }
+        if (nameValues != null) {
+            nameValues.values().forEach(ObjectBinding::invalidate);
+        }
+    }
+
+    private Map<OrFields, StringBinding> getFieldValues() {
         assert Platform.isFxApplicationThread();
         if (fieldValues == null) {
             fieldValues = new HashMap<>();

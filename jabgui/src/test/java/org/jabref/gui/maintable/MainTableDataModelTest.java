@@ -44,6 +44,7 @@ import org.jabref.model.entry.BibEntryPreferences;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
+import org.jabref.model.entry.field.OrFields;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
@@ -53,6 +54,7 @@ import org.jabref.model.search.event.IndexAddedOrUpdatedEvent;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.search.query.SearchResults;
 
+import com.google.common.collect.MoreCollectors;
 import com.tobiasdiez.easybind.EasyBind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -661,18 +663,9 @@ class MainTableDataModelTest {
             context.getDatabase().insertEntries(matchesBoth, matchesGroupOnly, matchesSearchOnly);
             context.getDatabase().insertEntries(toDelete);
 
-            GuiPreferences preferences = mock(GuiPreferences.class);
-            when(preferences.getGroupsPreferences()).thenReturn(GroupsPreferences.getDefault());
-            when(preferences.getSearchPreferences()).thenReturn(SearchPreferences.getDefault());
-            when(preferences.getNameDisplayPreferences()).thenReturn(NameDisplayPreferences.getDefault());
-            SearchContext search = new SearchContext(
-                    new SimpleBooleanProperty(false),
-                    () -> new InMemorySearchBackend(context, new BibEntryPreferences(',')),
-                    () -> new InMemorySearchBackend(context, new BibEntryPreferences(',')));
             SimpleListProperty<GroupTreeNode> selectedGroups = new SimpleListProperty<>(FXCollections.observableArrayList());
             OptionalObjectProperty<SearchQuery> query = OptionalObjectProperty.empty();
-            MainTableDataModel model = new MainTableDataModel(context, preferences, new CurrentThreadTaskExecutor(),
-                    search, selectedGroups, query, new SimpleIntegerProperty());
+            MainTableDataModel model = createModel(context, selectedGroups, query);
             try {
                 selectedGroups.set(FXCollections.observableArrayList(getKeywordGroup(StandardField.TITLE, "Reviewed")));
                 query.setValue(Optional.of(new SearchQuery("author=Alice")));
@@ -687,6 +680,93 @@ class MainTableDataModelTest {
                 model.unbind();
             }
         });
+    }
+
+    @Test
+    void bulkDeletionClearsValueInheritedFromDeletedEntry() {
+        JavaFxExtension.invokeAndWait(() -> {
+            BibDatabaseContext context = new BibDatabaseContext();
+            // Deleting an entry clears direct references to it, which already refreshes direct children.
+            // A grandchild keeps its own fields, so only the row refresh can update its inherited value.
+            BibEntry source = new BibEntry().withCitationKey("source").withField(StandardField.YEAR, "2020");
+            BibEntry parent = new BibEntry().withCitationKey("parent").withField(StandardField.XDATA, "source");
+            BibEntry inheriting = new BibEntry().withCitationKey("inheriting").withField(StandardField.XDATA, "parent");
+            List<BibEntry> unrelated = createUnrelatedEntries(10);
+            context.getDatabase().insertEntries(source, parent, inheriting);
+            context.getDatabase().insertEntries(unrelated);
+            MainTableDataModel model = createModel(context,
+                    new SimpleListProperty<>(FXCollections.observableArrayList()), OptionalObjectProperty.empty());
+            try {
+                BibEntryTableViewModel row = findRow(model, inheriting);
+                var year = row.getFields(new OrFields(StandardField.YEAR));
+                assertEquals("2020", year.getValue());
+
+                List<BibEntry> toDelete = new ArrayList<>(unrelated);
+                toDelete.add(source);
+                context.getDatabase().removeEntries(toDelete);
+
+                assertSame(row, findRow(model, inheriting));
+                assertEquals("", year.getValue());
+            } finally {
+                model.unbind();
+            }
+        });
+    }
+
+    @Test
+    void bulkDeletionKeepsSeparateRowsForEntriesWithIdenticalFields() {
+        JavaFxExtension.invokeAndWait(() -> {
+            BibDatabaseContext context = new BibDatabaseContext();
+            BibEntry original = new BibEntry().withField(StandardField.AUTHOR, "Alice").withField(StandardField.TITLE, "Reviewed");
+            BibEntry duplicate = new BibEntry().withField(StandardField.AUTHOR, "Alice").withField(StandardField.TITLE, "Reviewed");
+            List<BibEntry> toDelete = createUnrelatedEntries(11);
+            context.getDatabase().insertEntries(original, duplicate);
+            context.getDatabase().insertEntries(toDelete);
+            MainTableDataModel model = createModel(context,
+                    new SimpleListProperty<>(FXCollections.observableArrayList()), OptionalObjectProperty.empty());
+            try {
+                BibEntryTableViewModel originalRow = findRow(model, original);
+                BibEntryTableViewModel duplicateRow = findRow(model, duplicate);
+
+                context.getDatabase().removeEntries(toDelete);
+
+                List<BibEntryTableViewModel> rows = model.getEntriesFilteredAndSorted();
+                assertEquals(2, rows.size());
+                assertSame(originalRow, findRow(model, original));
+                assertSame(duplicateRow, findRow(model, duplicate));
+                assertSame(original, originalRow.getEntry());
+                assertSame(duplicate, duplicateRow.getEntry());
+            } finally {
+                model.unbind();
+            }
+        });
+    }
+
+    private static List<BibEntry> createUnrelatedEntries(int count) {
+        return IntStream.range(0, count)
+                        .mapToObj(i -> new BibEntry().withCitationKey("unrelated" + i))
+                        .toList();
+    }
+
+    private static BibEntryTableViewModel findRow(MainTableDataModel model, BibEntry entry) {
+        return model.getEntriesFilteredAndSorted().stream()
+                    .filter(row -> row.getEntry() == entry)
+                    .collect(MoreCollectors.onlyElement());
+    }
+
+    private static MainTableDataModel createModel(BibDatabaseContext context,
+                                                  SimpleListProperty<GroupTreeNode> selectedGroups,
+                                                  OptionalObjectProperty<SearchQuery> query) {
+        GuiPreferences preferences = mock(GuiPreferences.class);
+        when(preferences.getGroupsPreferences()).thenReturn(GroupsPreferences.getDefault());
+        when(preferences.getSearchPreferences()).thenReturn(SearchPreferences.getDefault());
+        when(preferences.getNameDisplayPreferences()).thenReturn(NameDisplayPreferences.getDefault());
+        SearchContext search = new SearchContext(
+                new SimpleBooleanProperty(false),
+                () -> new InMemorySearchBackend(context, new BibEntryPreferences(',')),
+                () -> new InMemorySearchBackend(context, new BibEntryPreferences(',')));
+        return new MainTableDataModel(context, preferences, new CurrentThreadTaskExecutor(),
+                search, selectedGroups, query, new SimpleIntegerProperty());
     }
 
     private static GroupTreeNode getKeywordGroup(Field field, String searchExpression) {

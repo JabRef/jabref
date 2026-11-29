@@ -129,7 +129,11 @@ public class MainTableDataModel {
             while (change.next()) {
                 // A bulk replacement reports surviving rows as both removed and added.
                 change.getRemoved().forEach(row -> rowsByEntry.remove(row.getEntry()));
-                change.getAddedSubList().forEach(row -> rowsByEntry.put(row.getEntry(), row));
+                change.getAddedSubList().forEach(row -> {
+                    rowsByEntry.put(row.getEntry(), row);
+                    // A reused row may show values inherited from an entry that was just removed.
+                    row.invalidateFieldValues();
+                });
             }
         });
         return rows;
