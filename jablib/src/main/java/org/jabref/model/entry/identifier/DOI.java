@@ -330,19 +330,15 @@ public class DOI implements Identifier {
 
     /// Return a URI presentation for the DOI/Short DOI
     ///
+    /// Always links to https://doi.org, as fetchers that query that service need.
+    /// Links shown to or opened for the user honor the DOI resolver set in the preferences: use `DOIPreferences#getExternalURI(DOI)`.
+    ///
     /// TODO: Bad design, because Optional is used for Exception handling. Should be rewritten to throw a malformed URL exception.
     ///
     /// @return an encoded URI representation of the DOI/Short DOI
     @Override
     public Optional<URI> getExternalURI() {
-        // TODO: We need dependency injection here. It should never happen that this method is called.
-        //       Always, the user preferences should be honored --> #getExternalURIWithCustomBase.
-        //       However, OpenAlex fetcher relies on this.
         return getExternalURIFromBase(RESOLVER);
-    }
-
-    public Optional<URI> getExternalURIWithCustomBase(String customBase) {
-        return getExternalURIFromBase(URLUtil.createUri(customBase));
     }
 
     public Optional<URI> getExternalURIFromBase(URI base) {

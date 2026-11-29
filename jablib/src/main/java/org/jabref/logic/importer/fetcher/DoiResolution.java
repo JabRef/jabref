@@ -50,19 +50,12 @@ public class DoiResolution implements FulltextFetcher {
             return Optional.empty();
         }
 
-        URL base;
-
-        String doiLink;
-        if (doiPreferences.shouldUseCustom()) {
-            base = URLUtil.create(doiPreferences.getDefaultBaseURI());
-            doiLink = doi.get()
-                         .getExternalURIWithCustomBase(base.toString())
-                         .map(URI::toASCIIString)
-                         .orElse("");
-        } else {
-            base = DOI.RESOLVER.toURL();
-            doiLink = doi.get().getURIAsASCIIString();
-        }
+        URL base = doiPreferences.shouldUseCustom()
+                   ? URLUtil.create(doiPreferences.getDefaultBaseURI())
+                   : DOI.RESOLVER.toURL();
+        String doiLink = doiPreferences.getExternalURI(doi.get())
+                                       .map(URI::toASCIIString)
+                                       .orElse("");
         if (doiLink.isEmpty()) {
             return Optional.empty();
         }

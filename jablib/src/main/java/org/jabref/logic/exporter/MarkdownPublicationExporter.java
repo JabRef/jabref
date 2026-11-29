@@ -349,7 +349,7 @@ public class MarkdownPublicationExporter extends Exporter {
 
         entry.getResolvedFieldOrAlias(StandardField.DOI, databaseContext.getDatabase())
              .flatMap(DOI::parse)
-             .flatMap(DOI::getExternalURI)
+             .flatMap(layoutPreferences.getDoiPreferences()::getExternalURI)
              .map(URI::toASCIIString)
              .flatMap(this::normalizeOnlineLink)
              .or(() -> entry.getResolvedFieldOrAlias(StandardField.URL, databaseContext.getDatabase())

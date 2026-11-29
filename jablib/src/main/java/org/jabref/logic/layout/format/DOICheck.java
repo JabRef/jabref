@@ -4,7 +4,6 @@ import java.net.URI;
 
 import org.jabref.logic.layout.LayoutFormatter;
 import org.jabref.logic.preferences.DOIPreferences;
-import org.jabref.logic.util.URLUtil;
 import org.jabref.model.entry.identifier.DOI;
 
 /// Used to fix [1588028] export HTML table DOI URL.
@@ -29,13 +28,8 @@ public class DOICheck implements LayoutFormatter {
             result = result.substring(1);
         }
 
-        if (doiPreferences.shouldUseCustom()) {
-            URI base = URLUtil.createUri(doiPreferences.getDefaultBaseURI());
-            return DOI.parse(result).flatMap(doi -> doi.getExternalURIFromBase(base))
-                      .map(URI::toASCIIString)
-                      .orElse(result);
-        }
-
-        return DOI.parse(result).map(DOI::getURIAsASCIIString).orElse(result);
+        return DOI.parse(result).flatMap(doiPreferences::getExternalURI)
+                  .map(URI::toASCIIString)
+                  .orElse(result);
     }
 }

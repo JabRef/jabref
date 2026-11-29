@@ -1,9 +1,15 @@
 package org.jabref.logic.preferences;
 
+import java.net.URI;
+import java.util.Optional;
+
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
+
+import org.jabref.logic.util.URLUtil;
+import org.jabref.model.entry.identifier.DOI;
 
 public class DOIPreferences {
     private final BooleanProperty useCustom;
@@ -47,5 +53,12 @@ public class DOIPreferences {
 
     public void setDefaultBaseURI(String defaultBaseURI) {
         this.defaultBaseURI.set(defaultBaseURI);
+    }
+
+    /// Builds the link the user gets for the DOI: with the custom resolver if the user enabled one, otherwise with https://doi.org.
+    /// Fetchers that query a service's API need that service instead and use [DOI#getExternalURI()].
+    public Optional<URI> getExternalURI(DOI doi) {
+        URI base = shouldUseCustom() ? URLUtil.createUri(getDefaultBaseURI()) : DOI.RESOLVER;
+        return doi.getExternalURIFromBase(base);
     }
 }

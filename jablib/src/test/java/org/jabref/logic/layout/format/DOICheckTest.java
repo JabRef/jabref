@@ -11,13 +11,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class DOICheckTest {
 
-    private final DOIPreferences doiPreferences = mock(DOIPreferences.class);
-    private final LayoutFormatter layoutFormatter = new DOICheck(doiPreferences);
+    private final LayoutFormatter layoutFormatter = new DOICheck(DOIPreferences.getDefault());
 
     @ParameterizedTest
     @MethodSource("provideDOI")
@@ -27,9 +24,8 @@ class DOICheckTest {
 
     @Test
     void formatDOIWithCustomBase() {
-        when(doiPreferences.shouldUseCustom()).thenReturn(true);
-        when(doiPreferences.getDefaultBaseURI()).thenReturn("http://example.org");
-        assertEquals("http://example.org/10.1000/ISBN1-900512-44-0", layoutFormatter.format("10.1000/ISBN1-900512-44-0"));
+        LayoutFormatter customBaseFormatter = new DOICheck(new DOIPreferences(true, "http://example.org"));
+        assertEquals("http://example.org/10.1000/ISBN1-900512-44-0", customBaseFormatter.format("10.1000/ISBN1-900512-44-0"));
     }
 
     private static Stream<Arguments> provideDOI() {

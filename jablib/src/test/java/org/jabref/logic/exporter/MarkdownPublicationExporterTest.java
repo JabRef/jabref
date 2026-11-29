@@ -5,9 +5,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import javafx.beans.property.SimpleObjectProperty;
+
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.journals.JournalAbbreviationLoader;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
+import org.jabref.logic.layout.format.NameFormatterPreferences;
+import org.jabref.logic.preferences.DOIPreferences;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -277,6 +281,25 @@ class MarkdownPublicationExporterTest {
                 * [Paper 2025](<%s>). 2025
 
                 """.formatted(expectedLink), recentSection(output));
+    }
+
+    @Test
+    void linksTitleUsingCustomDoiResolver(@TempDir Path tempDir) throws Exception {
+        BibEntry entry = publication(2025).withField(StandardField.DOI, "10.1000/182");
+        Path output = tempDir.resolve("publications.md");
+        LayoutFormatterPreferences preferences = new LayoutFormatterPreferences(
+                new NameFormatterPreferences(List.of(), List.of()),
+                new DOIPreferences(true, "https://resolver.example.org"),
+                new SimpleObjectProperty<>(tempDir));
+
+        new MarkdownPublicationExporter(preferences).export(new BibDatabaseContext(), output, List.of(entry));
+
+        assertEquals("""
+                ## Recent publications
+
+                * [Paper 2025](<https://resolver.example.org/10.1000/182>). 2025
+
+                """, recentSection(output));
     }
 
     @Test
