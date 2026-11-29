@@ -8,11 +8,13 @@
  */
 package org.jabref.logic.layout.format;
 
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.jabref.logic.formatter.bibtexfields.NormalizePagesFormatter;
 import org.jabref.logic.util.strings.NormalizeUtils;
 
+import com.google.common.base.CharMatcher;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -31,6 +33,10 @@ enum PageRangeFormatter {
             return this == FIRST ? pageParts[0] : pageParts[1];
         }
         if (this == FIRST) {
+            if (pageParts.length == 1 && normalizedPages.endsWith("--")) {
+                // Keep the original spelling of an incomplete range.
+                return Optional.ofNullable(pages).map(CharMatcher.whitespace()::trimFrom).orElse("");
+            }
             return normalizedPages;
         }
         return pageParts.length == 0 ? "" : pageParts[0];
