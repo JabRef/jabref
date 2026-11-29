@@ -352,7 +352,7 @@ public class ModsImporter extends Importer implements Parser {
             handleAuthorsInNamePart(names, contributorNames);
         }
         for (Field field : contributorFields) {
-            contributors.computeIfAbsent(field, ignored -> new ArrayList<>()).addAll(contributorNames);
+            contributors.computeIfAbsent(field, _ -> new ArrayList<>()).addAll(contributorNames);
         }
     }
 
