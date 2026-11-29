@@ -12,8 +12,9 @@ javaPlatform {
 val os = DefaultNativePlatform.getCurrentOperatingSystem()
 val arch = DefaultNativePlatform.getCurrentArchitecture()
 
-// Keep version in sync build-support/src/main/java/JournalListMvGenerator.java and build-support/src/main/java/LtwaListMvGenerator.java
-val javafxDefault = "27"
+// Renovate updates the default JavaFX version from jfx-static-libs releases.
+// Keep the //DEPS JavaFX pins in JournalListMvGenerator.java and LtwaListMvGenerator.java in sync.
+val javafxDefault = "27.0.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`.
 val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
 
@@ -28,7 +29,7 @@ extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.40.0"))
-    api(platform("com.konghq:unirest-java-bom:4.11.11"))
+    api(platform("com.konghq:unirest-java-bom:4.12.0"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.0"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -68,7 +69,7 @@ dependencies.constraints {
     api("com.github.sialcasa.mvvmFX:mvvmfx-validation:f195849ca9") //jitpack
     api("com.google.errorprone:error_prone_core:2.53.0")
     api("com.google.guava:guava:33.8.0-jre")
-    api("com.googlecode.plist:dd-plist:1.30")
+    api("com.googlecode.plist:dd-plist:1.31")
     api("com.h2database:h2-mvstore:2.5.252")
     api("com.knuddels:jtokkit:1.1.0")
     api("com.nimbusds:oauth2-oidc-sdk:11.39")
@@ -137,7 +138,8 @@ dependencies.constraints {
     api("org.fxmisc.flowless:flowless:0.7.4")
     api("org.fxmisc.richtext:richtextfx:0.11.7")
     api("org.glassfish.jaxb:jaxb-runtime:4.0.9")
-    api("org.graalvm.sdk:nativeimage:25.5.5.0.3")
+    api("org.graalvm.sdk:nativeimage:25.6.5.1")
+    api("org.graalvm.nativeimage:svm:25.0.5")
     api("org.hamcrest:hamcrest:3.0")
     api("org.hibernate.validator:hibernate-validator:9.2.0.Final")
     api("org.hisp.dhis:json-tree:1.14.0")
@@ -166,7 +168,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.0.1")
-    // jfx-static-libs must match the JavaFX version above
     api("us.hebi.graalvm:jfx-static-feature:1.1.1")
-    api("us.hebi.graalvm:jfx-static-libs:27.0.1")
+    api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
