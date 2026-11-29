@@ -39,7 +39,7 @@ public class FileLink implements ParamLayoutFormatter {
     public String formatRisPdfLinks(@Nullable String field) {
         return formatLinks(field, Optional.of(StandardFileType.PDF.getName()))
                 .filter(link -> !RIS_LINE_BREAK.matcher(link).find())
-                .map(link -> "L1  - " + link)
+                .map(link -> "L1  - " + link.replace(";", "\\;"))
                 .collect(Collectors.joining(OS.NEWLINE));
     }
 

@@ -238,6 +238,19 @@ class TemplateExporterTest {
 
     // [utest->req~ris.pdf-link-export~1]
     @ParameterizedTest
+    @ValueSource(strings = {"papers/part;1.pdf", "https://example.org/paper;download.pdf"})
+    void risRoundTripKeepsSemicolonInSecondPdfLink(String secondLink) throws IOException {
+        List<LinkedFile> files = List.of(
+                new LinkedFile("", "papers/article.pdf", StandardFileType.PDF),
+                new LinkedFile("", secondLink, StandardFileType.PDF));
+        String ris = Files.readString(exportRis(new BibEntry(StandardEntryType.Article).withFiles(files)));
+
+        BibEntry imported = new RisImporter().importDatabase(ris).getDatabase().getEntries().getFirst();
+        assertEquals(files, imported.getFiles());
+    }
+
+    // [utest->req~ris.pdf-link-export~1]
+    @ParameterizedTest
     @ValueSource(strings = {"\n", "\r", "\r\n", "\u2028"})
     void risPdfLinkWithLineBreakCannotCreateAnotherRecord(String lineBreak) throws IOException {
         List<LinkedFile> safeFiles = List.of(

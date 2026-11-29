@@ -131,6 +131,7 @@ Needs: impl, utest
 
 Write one `L1` tag per PDF attachment.
 Omit links containing line breaks to keep attachment data within a single RIS field.
+JabRef escapes literal semicolons as `\;` and treats unescaped semicolons as link separators on import.
 See the [RIS link tags](https://web.archive.org/web/20120415162531/http://refman.com/support/risformat_tags_07.asp).
 
 Needs: impl, utest
@@ -138,7 +139,8 @@ Needs: impl, utest
 ## RIS import must retain a publication month when the year is absent
 `req~ris.month-only-date~1`
 
-For a date such as `/05//`, set the month field to May and leave the year empty.
+For a date such as `/05//`, retain May when a date with a year supplies no month.
+Leave the year empty when a month-only date is present and no date supplies a valid year.
 See the [RIS date tags](https://web.archive.org/web/20100726182353/http://www.refman.com/support/risformat_tags_03.asp).
 
 Needs: impl, utest

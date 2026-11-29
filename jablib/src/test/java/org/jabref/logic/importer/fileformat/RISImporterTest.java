@@ -11,6 +11,7 @@ import java.util.Optional;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
@@ -181,6 +182,25 @@ class RISImporterTest {
         assertEquals(List.of(
                 new BibEntry(StandardEntryType.Article).withField(StandardField.TITLE, "LASER - calibration").withField(StandardField.AUTHOR, "Smith, Jane"),
                 new BibEntry(StandardEntryType.Article).withField(StandardField.TITLE, "A second article")), entries);
+    }
+
+    // [utest->req~ris.month-only-date~1]
+    @ParameterizedTest
+    @CsvSource({
+            "Y1  - /05//, PY  - 2020, MAY",
+            "PY  - 2020, Y1  - /05//, MAY",
+            "Y1  - /05//, PY  - 2020/11//, NOVEMBER"
+    })
+    void monthOnlyDateDoesNotReplaceYear(String firstTag, String secondTag, Month expected) throws IOException {
+        BibEntry entry = importOne("""
+                TY  - JOUR
+                %s
+                %s
+                ER  -
+                """.formatted(firstTag, secondTag));
+
+        assertEquals(Optional.of("2020"), entry.getField(StandardField.YEAR));
+        assertEquals(Optional.of(expected), entry.getMonth());
     }
 
     private BibEntry importOne(String ris) throws IOException {
