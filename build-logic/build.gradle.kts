@@ -32,5 +32,5 @@ dependencies {
     implementation("org.itsallcode.openfasttrace:openfasttrace-api:4.11.0")
     implementation("org.itsallcode.openfasttrace:openfasttrace-core:4.11.0")
     implementation("org.itsallcode.openfasttrace:openfasttrace-exporter-specobject:4.11.0")
-    implementation("org.itsallcode.openfasttrace:openfasttrace:4.11.0")
+    implementation("org.itsallcode.openfasttrace:openfasttrace:4.12.1")
 }
