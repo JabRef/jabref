@@ -38,7 +38,7 @@ public final class BstPreviewLayout implements PreviewLayout {
 
     private static final Pattern COMMENT_PATTERN = Pattern.compile("%.*");
     private static final Pattern BIBITEM_PATTERN = Pattern.compile("\\\\bibitem[{].*[}]");
-    private static final Pattern BIBITEM_LINE_START_PATTERN = Pattern.compile("(?m)^\\\\bibitem");
+    private static final Pattern BIBITEM_START_PATTERN = Pattern.compile("(?m)^[ \\t]*(?:\\\\begin\\{(?:mcite)?thebibliography\\}\\{[^}]*\\}[ \\t]*)?(\\\\bibitem)");
     private static final Pattern LATEX_COMMAND_PATTERN = Pattern.compile("(?m)^\\\\.*$");
     private static final Pattern MULTIPLE_SPACES_PATTERN = Pattern.compile("  +");
 
@@ -133,9 +133,9 @@ public final class BstPreviewLayout implements PreviewLayout {
         String result = bstVM.renderWithoutPreamble(List.of(entry), databaseContext.getDatabase());
         // Exactly one entry is rendered, so everything before its \bibitem is style preamble
         // (e.g., multi-line \providecommand definitions of amsalpha.bst or IEEEtran.bst)
-        Matcher bibitemStart = BIBITEM_LINE_START_PATTERN.matcher(result);
+        Matcher bibitemStart = BIBITEM_START_PATTERN.matcher(result);
         if (bibitemStart.find()) {
-            result = result.substring(bibitemStart.start());
+            result = result.substring(bibitemStart.start(1));
         }
         // Remove all comments
         result = COMMENT_PATTERN.matcher(result).replaceAll("");
