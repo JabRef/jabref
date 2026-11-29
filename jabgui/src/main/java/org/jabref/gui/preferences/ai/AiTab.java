@@ -114,38 +114,38 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                         // control; individual controls only add their own extra conditions on top.
                                         customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty())
                                                               .dependents(expert -> expert
-                                                .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
-                                                        baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
-                                                                          .validate(viewModel.getApiBaseUrlValidationStatus()))
-                                                .searchableCombo(Localization.lang("Embedding model"),
-                                                        viewModel.embeddingModelsProperty(),
-                                                        viewModel.selectedEmbeddingModelProperty(),
-                                                        model -> model != null ? model : "",
-                                                        embedding -> embedding.validate(viewModel.getEmbeddingModelValidationStatus()))
-                                                .field(Localization.lang("Embedding model size"), embeddingModelSizeField)
-                                                .field(Localization.lang("Embedding model maximum chunk size"), embeddingModelMaxChunkSizeField)
-                                                // The six numeric expert settings, as two columns of caption-above-field cells.
-                                                // [impl->feat~ai.expert-settings.chat-inference-global~1]
-                                                // [impl->feat~ai.expert-settings.rag-global~1]
-                                                .columns(expertColumns -> expertColumns
-                                                        .group(leftColumn -> leftColumn
-                                                                .stackedField(Localization.lang("Context window size"), integerField(viewModel.contextWindowSizeProperty()),
-                                                                        windowSize -> windowSize.validate(viewModel.getMessageWindowSizeValidationStatus()))
-                                                                .stackedField(Localization.lang("RAG - maximum results count"), integerField(viewModel.ragMaxResultsCountProperty()),
-                                                                        resultsCount -> resultsCount.validate(viewModel.getRagMaxResultsCountValidationStatus()))
-                                                                .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
-                                                                        chunkSize -> chunkSize.validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
-                                                        .group(rightColumn -> rightColumn
-                                                                .stackedField(Localization.lang("Temperature"), textField(viewModel.temperatureProperty()),
-                                                                        temperature -> temperature.validate(viewModel.getTemperatureTypeValidationStatus())
-                                                                                                  .validate(viewModel.getTemperatureRangeValidationStatus()))
-                                                                .stackedField(Localization.lang("RAG - minimum score"), textField(viewModel.ragMinScoreProperty()),
-                                                                        minScore -> minScore.validate(viewModel.getRagMinScoreTypeValidationStatus())
-                                                                                            .validate(viewModel.getRagMinScoreRangeValidationStatus()))
-                                                                .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
-                                                                        overlapSize -> overlapSize.validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
-                                                .checkbox(Localization.lang("Enable AI provider debugging"), viewModel.enableAiDebugProviderProperty())
-                                                .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings))),
+                                                                      .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
+                                                                              baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
+                                                                                                .validate(viewModel.getApiBaseUrlValidationStatus()))
+                                                                      .searchableCombo(Localization.lang("Embedding model"),
+                                                                              viewModel.embeddingModelsProperty(),
+                                                                              viewModel.selectedEmbeddingModelProperty(),
+                                                                              model -> model != null ? model : "",
+                                                                              embedding -> embedding.validate(viewModel.getEmbeddingModelValidationStatus()))
+                                                                      .field(Localization.lang("Embedding model size"), embeddingModelSizeField)
+                                                                      .field(Localization.lang("Embedding model maximum chunk size"), embeddingModelMaxChunkSizeField)
+                                                                      // The six numeric expert settings, as two columns of caption-above-field cells.
+                                                                      // [impl->feat~ai.expert-settings.chat-inference-global~1]
+                                                                      // [impl->feat~ai.expert-settings.rag-global~1]
+                                                                      .columns(expertColumns -> expertColumns
+                                                                              .group(leftColumn -> leftColumn
+                                                                                      .stackedField(Localization.lang("Context window size"), integerField(viewModel.contextWindowSizeProperty()),
+                                                                                              windowSize -> windowSize.validate(viewModel.getMessageWindowSizeValidationStatus()))
+                                                                                      .stackedField(Localization.lang("RAG - maximum results count"), integerField(viewModel.ragMaxResultsCountProperty()),
+                                                                                              resultsCount -> resultsCount.validate(viewModel.getRagMaxResultsCountValidationStatus()))
+                                                                                      .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
+                                                                                              chunkSize -> chunkSize.validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
+                                                                              .group(rightColumn -> rightColumn
+                                                                                      .stackedField(Localization.lang("Temperature"), textField(viewModel.temperatureProperty()),
+                                                                                              temperature -> temperature.validate(viewModel.getTemperatureTypeValidationStatus())
+                                                                                                                        .validate(viewModel.getTemperatureRangeValidationStatus()))
+                                                                                      .stackedField(Localization.lang("RAG - minimum score"), textField(viewModel.ragMinScoreProperty()),
+                                                                                              minScore -> minScore.validate(viewModel.getRagMinScoreTypeValidationStatus())
+                                                                                                                  .validate(viewModel.getRagMinScoreRangeValidationStatus()))
+                                                                                      .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
+                                                                                              overlapSize -> overlapSize.validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
+                                                                      .checkbox(Localization.lang("Enable AI provider debugging"), viewModel.enableAiDebugProviderProperty())
+                                                                      .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings))),
                         expertSection -> expertSection.help(HelpFile.AI_EXPERT_SETTINGS))
 
                 // [impl->feat~ai.expert-settings.templates~1]
