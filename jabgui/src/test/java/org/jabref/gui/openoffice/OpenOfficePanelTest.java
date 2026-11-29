@@ -28,11 +28,11 @@ import org.jabref.logic.citationstyle.CSLStyleLoader;
 import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.openoffice.OpenOfficePreferences;
+import org.jabref.logic.openoffice.bst.BstStyle;
+import org.jabref.logic.openoffice.bst.BstStyleLoader;
 import org.jabref.logic.openoffice.engine.StyleCapabilities;
-import org.jabref.logic.openoffice.style.BstStyle;
-import org.jabref.logic.openoffice.style.BstStyleLoader;
-import org.jabref.logic.openoffice.style.JStyle;
-import org.jabref.logic.openoffice.style.JStyleLoader;
+import org.jabref.logic.openoffice.jstyle.JStyle;
+import org.jabref.logic.openoffice.jstyle.JStyleLoader;
 import org.jabref.logic.openoffice.style.OOStyle;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -294,7 +294,7 @@ class OpenOfficePanelTest {
                 try (MockedConstruction<PreferencesDialogView> views = mockConstruction(PreferencesDialogView.class, (_, context) ->
                         assertEquals(List.of(OpenOfficeTab.class), context.arguments()))) {
                     MenuItem moreSettings = settings.getContextMenu().getItems().stream()
-                                                    .filter(item -> lang("More settings").equals(item.getText())).findFirst().orElseThrow();
+                                                    .filter(item -> lang("More options...").equals(item.getText())).findFirst().orElseThrow();
                     assertFalse(moreSettings.isDisable());
 
                     moreSettings.fire();
