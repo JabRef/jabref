@@ -10,8 +10,12 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -81,7 +85,7 @@ final class SettingTile extends VBox {
         if (control instanceof ToggleSwitch toggle) {
             header.getChildren().add(toggle);
             header.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-                if (!toggle.isDisabled() && !hitsControls(event)) {
+                if (isPlainClick(event) && !toggle.isDisabled() && !hitsControls(event)) {
                     toggle.setSelected(!toggle.isSelected());
                 }
             });
@@ -132,8 +136,28 @@ final class SettingTile extends VBox {
         chevron.rotateProperty().bind(Bindings.when(expanded).then(180).otherwise(0));
         header.getChildren().add(chevron);
         header.getStyleClass().add("setting-tile-expander");
-        header.addEventHandler(MouseEvent.MOUSE_CLICKED, _ -> expanded.set(!expanded.get()));
+        header.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
+            if (isPlainClick(event)) {
+                expanded.set(!expanded.get());
+            }
+        });
+        // The row is the only way to open the details, so it has to work without a mouse, too.
+        header.setFocusTraversable(true);
+        header.setAccessibleRole(AccessibleRole.BUTTON);
+        header.setAccessibleText(title.getText());
+        header.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.SPACE || event.getCode() == KeyCode.ENTER) {
+                expanded.set(!expanded.get());
+                event.consume();
+            }
+        });
         details.visibleProperty().bind(expanded);
+    }
+
+    /// A click of the primary button that was no drag. A double click toggles twice, as two clicks
+    /// on the switch itself would.
+    private static boolean isPlainClick(MouseEvent event) {
+        return event.getButton() == MouseButton.PRIMARY && event.isStillSincePress();
     }
 
     /// Whether `child` is the details of this tile and only hidden because the tile is closed.

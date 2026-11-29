@@ -594,7 +594,7 @@ public class PreferencesFormBuilder {
     /// @return whether `node` is shown now
     public static boolean reveal(Node node) {
         List<SettingTile> closed = new ArrayList<>();
-        for (Node current = node; current != null; current = current.getParent()) {
+        for (@Nullable Node current = node; current != null; current = current.getParent()) {
             if (current.isVisible()) {
                 continue;
             }
