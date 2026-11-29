@@ -254,6 +254,16 @@ class EntryBracketsRuleTest {
         assertEquals(EntryBracket.BRACES, EntryBracketsRule.bracketOf(LintSettings.NONE));
     }
 
+    /// The rule reports on no field, so a selector naming one lets it report nothing -- and must not
+    /// have a save rewrite the brackets of every entry in its stead.
+    @Test
+    void aSaveEnclosesAnEntryInBracesWhereOnlyASelectorNamingAFieldLetsTheRuleRun() {
+        LintSettings settings = configuredForParentheses(RuleMode.OFF)
+                .and(RuleSelector.on(StandardField.TITLE, EntryBracketsRule.ID), RuleMode.FIX);
+
+        assertEquals(EntryBracket.BRACES, EntryBracketsRule.bracketOf(settings));
+    }
+
     @Test
     void aSaveEnclosesAnEntryInBracesWhereTheRuleCannotReadItsValue() {
         LintSettings settings = LintSettings.NONE.and(RuleSelector.of(EntryBracketsRule.ID),

@@ -13,6 +13,7 @@ import org.jabref.logic.lint.rule.Rule;
 import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.metadata.LintSettings;
+import org.jabref.model.metadata.RuleMode;
 
 import org.jspecify.annotations.NullMarked;
 
@@ -54,8 +55,12 @@ public class EntryBracketsRule implements Rule {
 
     /// What a save configured by `settings` encloses an entry in that it writes anew: the bracket
     /// this rule goes by where it runs, and braces, as ever, where it does not.
+    ///
+    /// The rule reports on the entry as a whole, never on a field, so only a selector naming no
+    /// field lets it run here: `title:entry-brackets` reports nothing, and must not rewrite the
+    /// brackets of every entry instead.
     public static EntryBracket bracketOf(LintSettings settings) {
-        if (!settings.runs(ID)) {
+        if (settings.modeOf(ID, Optional.empty()) == RuleMode.OFF) {
             return EntryBracket.BRACES;
         }
         return bracketIn(settings.valuesOf(ID)).orElse(EntryBracket.BRACES);
