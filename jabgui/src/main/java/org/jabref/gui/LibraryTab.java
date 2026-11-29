@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ListProperty;
@@ -29,10 +30,12 @@ import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
 
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.autocompleter.AutoCompletePreferences;
@@ -63,6 +66,7 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.shared.SharedDatabaseCleanup;
 import org.jabref.gui.shared.SharedDatabaseUIManager;
 import org.jabref.gui.undo.GuiUndoManager;
+import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.InsertUtil;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.ai.AiService;
@@ -179,6 +183,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final Subscription activeDatabaseSubscription;
     private final ListChangeListener<BibDatabaseContext> openDatabasesListener = _ -> updateTabTitle(changedProperty.getValue());
     private boolean titleListenersRegistered;
+
+    private final Label entryCountBadge = new Label();
+    /// The tab's graphic: the library kind icon, followed by [#entryCountBadge]
+    private final HBox tabGraphic = new HBox(entryCountBadge);
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
@@ -334,6 +342,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         this.journalAbbreviationRepository = Injector.instantiateModelOrService(JournalAbbreviationRepository.class);
         this.nativeDesktop = Injector.instantiateModelOrService(NativeDesktop.class);
+        entryCountBadge.getStyleClass().add("tab-entry-count");
+        tabGraphic.getStyleClass().add("tab-graphic");
         initializeComponentsAndListeners(isDummyContext);
 
         // set LibraryTab ID for drag'n'drop
@@ -399,6 +409,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         coarseChangeFilter.registerListener(autoRenameFileOnEntryChange);
 
         aiService.setupDatabase(bibDatabaseContext, isDummyContext);
+
+        // [impl->req~ux.tabs.library-entry-count~1]
+        // forUI: entries may be added from a background thread (e.g., an import), the label must only change on the JavaFX thread
+        entryCountBadge.textProperty().bind(Bindings.size(BindingsHelper.forUI(bibDatabaseContext.getDatabase().getEntries())).asString());
 
         Platform.runLater(() -> {
             // The tab was closed before this ran: registering now would add listeners no one removes.
@@ -664,11 +678,13 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         UiTaskExecutor.runInJavaFXThread(() -> {
             textProperty().setValue(tabTitle.toString());
             setTooltip(new Tooltip(toolTipText.toString()));
-            if (getGraphic() == null || !icon.matches(getGraphic())) {
+            Node shownIcon = tabGraphic.getChildren().getFirst();
+            if (shownIcon == entryCountBadge || !icon.matches(shownIcon)) {
                 Node graphic = icon.getGraphicNode();
                 graphic.getStyleClass().add("tab-icon");
-                setGraphic(graphic);
+                tabGraphic.getChildren().setAll(graphic, entryCountBadge);
             }
+            setGraphic(tabGraphic);
         });
     }
 
