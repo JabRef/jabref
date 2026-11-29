@@ -64,6 +64,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     }
 
     /// Associates the specified group with this node while also providing the possibility to modify previous matched entries so that they are now matched by the new group.
+    /// The group editor publishes the update when it writes the edited tree back to the library metadata.
     ///
     /// @param newGroup                        the new group (has to be non-null)
     /// @param shouldKeepPreviousAssignments   specifies whether previous matched entries should be added to the new group
@@ -92,7 +93,6 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
                 changes.addAll(entryChanger.add(entriesMatchedByOldGroup));
             }
         }
-        notifyAboutDescendantChange(this);
         return changes;
     }
 
