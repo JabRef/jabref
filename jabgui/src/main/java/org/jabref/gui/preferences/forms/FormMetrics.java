@@ -25,6 +25,10 @@ public final class FormMetrics {
     /// captions wrap.
     static final double TILE_CAPTION_COLUMN_WIDTH = 240.0;
 
+    /// How narrow the caption column may get in a narrow dialog, so that a tile fits without
+    /// scrolling sideways; its caption wraps more then.
+    static final double TILE_CAPTION_MIN_WIDTH = 120.0;
+
     static final double INFO_LABEL_INDENT = 20.0;
 
     static final double ICON_BUTTON_SIZE = 20.0;

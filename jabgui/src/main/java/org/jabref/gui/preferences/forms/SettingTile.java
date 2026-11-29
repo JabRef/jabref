@@ -14,6 +14,7 @@ import javafx.scene.AccessibleAction;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -70,7 +71,6 @@ final class SettingTile extends VBox {
         captions.setAlignment(Pos.CENTER_LEFT);
 
         controls.setAlignment(Pos.CENTER_LEFT);
-        controls.setMinWidth(Region.USE_PREF_SIZE);
         HBox.setHgrow(controls, Priority.ALWAYS);
 
         header = new Header(captions, controls);
@@ -213,6 +213,10 @@ final class SettingTile extends VBox {
     /// common line and the switch stays at the end of the row.
     void attach(Node attachment) {
         attachment.getProperties().put(SettingTile.class, this);
+        // In a narrow dialog the input before it shrinks; a button keeps its whole text.
+        if (attachment instanceof ButtonBase button) {
+            button.setMinWidth(Region.USE_PREF_SIZE);
+        }
         controls.getChildren().add(attachment);
     }
 
@@ -224,11 +228,13 @@ final class SettingTile extends VBox {
     }
 
     /// With controls in the row, the caption is a column of fixed width, so that the controls start
-    /// at the same line in every tile; with only a switch, the caption takes the whole row.
+    /// at the same line in every tile; with only a switch, the caption takes the whole row. In a
+    /// dialog too narrow for that column and the controls' preferred widths, both shrink rather
+    /// than the tab scrolling sideways, and the controls no longer line up exactly.
     private void fitCaption() {
         boolean hasControls = !controls.getChildren().isEmpty();
         double width = hasControls ? FormMetrics.TILE_CAPTION_COLUMN_WIDTH : Region.USE_COMPUTED_SIZE;
-        captions.setMinWidth(hasControls ? width : 0);
+        captions.setMinWidth(hasControls ? FormMetrics.TILE_CAPTION_MIN_WIDTH : 0);
         captions.setPrefWidth(width);
         captions.setMaxWidth(hasControls ? width : Double.MAX_VALUE);
         HBox.setHgrow(captions, hasControls ? Priority.NEVER : Priority.ALWAYS);

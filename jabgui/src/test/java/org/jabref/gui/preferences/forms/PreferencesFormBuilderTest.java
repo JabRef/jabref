@@ -6,6 +6,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -326,6 +327,19 @@ class PreferencesFormBuilderTest {
         assertEquals(List.of(summary), tile.controls());
         assertFalse(tile.details().isVisible());
         assertEquals(1, tile.details().getChildren().size());
+    }
+
+    /// The dialog can be 600 px narrow, which leaves a tab less than the caption column and a field
+    /// at their preferred widths: a tile has to shrink rather than make the tab scroll sideways.
+    @Test
+    void labelledTileShrinksBelowItsPreferredWidth() {
+        VBox root = form()
+                .section("Section", section -> section
+                        .stringField("Name", new SimpleStringProperty(""), name -> name.attach(new Button("Reset"))))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        assertTrue(tile.minWidth(-1) < FormMetrics.TILE_CAPTION_COLUMN_WIDTH + FormMetrics.TILE_CONTROL_WIDTH);
     }
 
     @Test
