@@ -1,14 +1,22 @@
 package org.jabref.gui.theme;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.Property;
 import javafx.beans.value.ObservableValue;
+import javafx.scene.Node;
+import javafx.scene.TraversalDirection;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.StackPane;
 
@@ -29,6 +37,7 @@ public class ThemeGalleryView extends FlowPane {
     private static final double THUMBNAIL_WIDTH = 160;
     private static final double THUMBNAIL_HEIGHT = 100;
     private static final double GAP = 12;
+    private static final Set<KeyCode> ARROWS = EnumSet.of(KeyCode.LEFT, KeyCode.RIGHT, KeyCode.UP, KeyCode.DOWN);
 
     private final ToggleGroup cards = new ToggleGroup();
     private final List<ToggleButton> presetCards = new ArrayList<>();
@@ -37,6 +46,7 @@ public class ThemeGalleryView extends FlowPane {
     public ThemeGalleryView() {
         super(GAP, GAP);
         getStyleClass().add("theme-gallery");
+        addEventFilter(KeyEvent.KEY_PRESSED, this::moveFocus);
     }
 
     /// Shows `themes` plus the custom card and keeps the selected card in sync with `theme` and
@@ -82,6 +92,46 @@ public class ThemeGalleryView extends FlowPane {
         });
         getChildren().add(card);
         return card;
+    }
+
+    /// The cards share a toggle group, whose arrow keys cycle through all cards and never leave
+    /// them. In the gallery the arrows move through the grid instead, and past its first or last
+    /// card out of it, so that the row above and the settings below stay reachable by keyboard.
+    private void moveFocus(KeyEvent event) {
+        KeyCode code = event.getCode();
+        if (!ARROWS.contains(code) || !(event.getTarget() instanceof ToggleButton card) || !getChildren().contains(card)) {
+            return;
+        }
+        event.consume();
+        List<ToggleButton> all = cards();
+        int index = all.indexOf(card);
+        Optional<ToggleButton> target = switch (code) {
+            case LEFT -> index > 0 ? Optional.of(all.get(index - 1)) : Optional.empty();
+            case RIGHT -> index < all.size() - 1 ? Optional.of(all.get(index + 1)) : Optional.empty();
+            case UP -> cardInNeighbouringRow(card, all, false);
+            default -> cardInNeighbouringRow(card, all, true);
+        };
+        boolean forward = code == KeyCode.RIGHT || code == KeyCode.DOWN;
+        target.ifPresentOrElse(Node::requestFocus,
+                () -> (forward ? all.getLast() : all.getFirst())
+                        .requestFocusTraversal(forward ? TraversalDirection.NEXT : TraversalDirection.PREVIOUS));
+    }
+
+    private List<ToggleButton> cards() {
+        return getChildren().stream()
+                            .filter(ToggleButton.class::isInstance)
+                            .map(ToggleButton.class::cast)
+                            .toList();
+    }
+
+    /// The card in the row above or below `card` that is closest to it horizontally.
+    private static Optional<ToggleButton> cardInNeighbouringRow(ToggleButton card, List<ToggleButton> all, boolean below) {
+        double top = card.getBoundsInParent().getMinY();
+        double center = card.getBoundsInParent().getCenterX();
+        return all.stream()
+                  .filter(other -> below ? other.getBoundsInParent().getMinY() > top : other.getBoundsInParent().getMinY() < top)
+                  .min(Comparator.comparingDouble((ToggleButton other) -> Math.abs(other.getBoundsInParent().getMinY() - top))
+                                 .thenComparingDouble(other -> Math.abs(other.getBoundsInParent().getCenterX() - center)));
     }
 
     private void show(ThemeColorScheme colorScheme) {
