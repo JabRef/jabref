@@ -119,7 +119,7 @@ class JsonMetaDataParserTest {
 
     /// The caller keeps the text of a comment it could not read, so saying so is the whole job.
     @ParameterizedTest
-    @ValueSource(strings = {"{\"a\": }", "{", "", "[1, 2]", "\"a string\"", "12"})
+    @ValueSource(strings = {"{\"a\": }", "{", "", "[1, 2]", "\"a string\"", "12", "{\"a\": 1} trailing", "{\"a\": 1} {\"b\": 2}"})
     void aCommentThatDoesNotHoldAnObjectIsRejected(String json) {
         assertThrows(ParseException.class, () -> new JsonMetaDataParser().read(json));
     }
