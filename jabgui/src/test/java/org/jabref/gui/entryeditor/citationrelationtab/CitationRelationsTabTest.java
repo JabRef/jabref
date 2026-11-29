@@ -9,6 +9,7 @@ import javafx.collections.FXCollections;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.clipboard.ClipBoardManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.entryeditor.EntryEditorPreferences;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -122,7 +123,8 @@ class CitationRelationsTabTest {
                     taskExecutor,
                     new BibEntryTypesManager(),
                     searchService,
-                    mock(BibTeXSyntaxHighlighter.class)
+                    mock(BibTeXSyntaxHighlighter.class),
+                    mock(NativeDesktop.class)
             );
         });
     }
