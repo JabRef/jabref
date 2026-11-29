@@ -1,5 +1,6 @@
 package org.jabref.logic.lint.rules;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,6 +11,7 @@ import org.jabref.logic.bibtex.EntryBracket;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.lint.rule.Finding;
 import org.jabref.logic.lint.rule.Rule;
+import org.jabref.logic.lint.rule.Suppressions;
 import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.metadata.LintSettings;
@@ -66,6 +68,20 @@ public class EntryBracketsRule implements Rule {
         return bracketIn(settings.valuesOf(ID)).orElse(EntryBracket.BRACES);
     }
 
+    /// What a save encloses `entry` in where it writes it anew: `configured`, unless the magic
+    /// comments above the entry switch this rule off. The entry then keeps the bracket it was read
+    /// with, since a suppressed finding is neither reported nor repaired.
+    public static EntryBracket bracketFor(BibEntry entry, EntryBracket configured) {
+        if (!Suppressions.in(entry).suppresses(ID, Optional.empty())) {
+            return configured;
+        }
+        return delimitedEntry(entry)
+                .flatMap(matcher -> Arrays.stream(EntryBracket.values())
+                                          .filter(bracket -> bracket.getOpening().equals(matcher.group(2)))
+                                          .findFirst())
+                .orElse(configured);
+    }
+
     private static Optional<EntryBracket> bracketIn(Map<String, String> values) {
         if (values.isEmpty()) {
             return Optional.of(EntryBracket.BRACES);
@@ -120,19 +136,24 @@ public class EntryBracketsRule implements Rule {
 
     /// The serialization `entry` was read from, enclosed in the bracket; nothing where it is enclosed
     /// in it already, or where it was not read from a file at all.
+    private Optional<String> enclosed(BibEntry entry) {
+        return delimitedEntry(entry)
+                .filter(matcher -> !(bracket.getOpening().equals(matcher.group(2)) && bracket.getClosing().equals(matcher.group(4))))
+                .map(matcher -> entry.getUserComments() + matcher.group(1) + bracket.getOpening() + matcher.group(3) + bracket.getClosing() + matcher.group(5));
+    }
+
+    /// The serialization `entry` was read from, past the comments above it, taken apart by
+    /// [#DELIMITED_ENTRY]; nothing where it was not read from a file at all.
     ///
     /// The comments above the entry are skipped by their length rather than searched for an `@`,
     /// since they may hold one -- and a parenthesis after it.
-    private Optional<String> enclosed(BibEntry entry) {
+    private static Optional<Matcher> delimitedEntry(BibEntry entry) {
         String serialization = entry.getParsedSerialization();
         String comments = entry.getUserComments();
         if (!serialization.startsWith(comments)) {
             return Optional.empty();
         }
         Matcher matcher = DELIMITED_ENTRY.matcher(serialization).region(comments.length(), serialization.length());
-        if (!matcher.matches() || (bracket.getOpening().equals(matcher.group(2)) && bracket.getClosing().equals(matcher.group(4)))) {
-            return Optional.empty();
-        }
-        return Optional.of(comments + matcher.group(1) + bracket.getOpening() + matcher.group(3) + bracket.getClosing() + matcher.group(5));
+        return matcher.matches() ? Optional.of(matcher) : Optional.empty();
     }
 }

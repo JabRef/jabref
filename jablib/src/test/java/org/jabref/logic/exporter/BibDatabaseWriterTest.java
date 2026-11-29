@@ -1506,6 +1506,20 @@ class BibDatabaseWriterTest {
         assertEquals(List.of("@Article(key,", "  title = {Another title},", ")"), stringWriter.toString().lines().limit(3).toList());
     }
 
+    /// A suppressed finding is neither reported nor repaired, so the writer must not repair it
+    /// either when it writes the entry anew -- which a formatter run does to every entry.
+    @Test
+    void anEditedEntryWhoseCommentSwitchesTheRuleOffKeepsItsBracket() throws IOException {
+        ParserResult result = new BibtexParser(importFormatPreferences).parse(Reader.of("% jabref-format-ignore entry-brackets\n" + IN_PARENTHESES));
+        result.getMetaData().setFormatting(LintSettings.of(RuleSelector.of(EntryBracketsRule.ID), RuleMode.FIX));
+        result.getDatabase().getEntries().getFirst().setField(StandardField.TITLE, "Another title");
+
+        writeParsed(result);
+
+        assertEquals(List.of("% jabref-format-ignore entry-brackets", "@Article(key,", "  title = {Another title},", ")"), stringWriter.toString().lines().limit(4).toList());
+        assertEquals(List.of(), databaseWriter.getFindings());
+    }
+
     /// There is nothing read to repair, so the writer alone decides what this entry is enclosed in.
     @Test
     void aNewEntryIsWrittenInTheBracketTheLibraryAsksFor() throws IOException {

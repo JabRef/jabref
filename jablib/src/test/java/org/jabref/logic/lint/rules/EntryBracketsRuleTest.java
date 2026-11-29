@@ -265,6 +265,26 @@ class EntryBracketsRuleTest {
     }
 
     @Test
+    void anEntryWhoseCommentSwitchesTheRuleOffKeepsTheBracketItWasReadWith() throws IOException {
+        BibEntry entry = parse("% jabref-format-ignore entry-brackets\n" + IN_PARENTHESES);
+
+        assertEquals(EntryBracket.PARENTHESES, EntryBracketsRule.bracketFor(entry, EntryBracket.BRACES));
+    }
+
+    @Test
+    void anEntryWithoutSuchACommentIsEnclosedInTheConfiguredBracket() throws IOException {
+        assertEquals(EntryBracket.BRACES, EntryBracketsRule.bracketFor(parse(IN_PARENTHESES), EntryBracket.BRACES));
+    }
+
+    /// There is no bracket it was read with to keep.
+    @Test
+    void anEntryNotReadFromAFileIsEnclosedInTheConfiguredBracketDespiteSuchAComment() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article).withUserComments("% jabref-format-ignore entry-brackets");
+
+        assertEquals(EntryBracket.PARENTHESES, EntryBracketsRule.bracketFor(entry, EntryBracket.PARENTHESES));
+    }
+
+    @Test
     void aSaveEnclosesAnEntryInBracesWhereTheRuleCannotReadItsValue() {
         LintSettings settings = LintSettings.NONE.and(RuleSelector.of(EntryBracketsRule.ID),
                 new RuleSettings(RuleMode.FIX, new LinkedHashMap<>(Map.of(EntryBracketsRule.BRACKET, "angle-brackets"))));

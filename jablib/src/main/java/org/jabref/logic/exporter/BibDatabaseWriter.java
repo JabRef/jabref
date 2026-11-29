@@ -91,7 +91,8 @@ public class BibDatabaseWriter {
     private Optional<LintSettings> formatterRun = Optional.empty();
     /// What encloses an entry this save writes anew, which the rules it applies settle. A rule can
     /// only repair what was read, and what is written anew must not be what it reports next time.
-    private EntryBracket entryBracket = EntryBracket.BRACES;
+    /// Empty where JabFix does not format the save, which writes braces as it always has.
+    private Optional<EntryBracket> entryBracket = Optional.empty();
     private boolean useFJournalField;
     private Consumer<Runnable> mutationScheduler = Runnable::run;
 
@@ -177,7 +178,7 @@ public class BibDatabaseWriter {
         MetaData metaData = bibDatabaseContext.getMetaData();
         LintSettings applied = JabFixConfiguration.applied(metaData, formatterRun.orElse(LintSettings.NONE));
         RuleSet rules = RuleSet.configuredBy(applied, metaData, fieldPreferences);
-        entryBracket = EntryBracketsRule.bracketOf(applied);
+        entryBracket = Optional.of(EntryBracketsRule.bracketOf(applied));
 
         JabFixResult result = new JabFix(rules).apply(entries, mutationScheduler);
         findings.addAll(result.findings());
@@ -358,7 +359,9 @@ public class BibDatabaseWriter {
 
     // [impl->req~logic.exporter.entry-bracket~1]
     protected void writeEntry(BibEntry entry, BibDatabaseMode mode) throws IOException {
-        BibEntryWriter bibtexEntryWriter = new BibEntryWriter(new FieldWriter(fieldPreferences), entryTypesManager, entryBracket);
+        EntryBracket bracket = entryBracket.map(configured -> EntryBracketsRule.bracketFor(entry, configured))
+                                           .orElse(EntryBracket.BRACES);
+        BibEntryWriter bibtexEntryWriter = new BibEntryWriter(new FieldWriter(fieldPreferences), entryTypesManager, bracket);
         bibtexEntryWriter.write(entry, bibWriter, mode, saveConfiguration.shouldReformatFile());
     }
 
