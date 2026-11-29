@@ -207,11 +207,7 @@ public class PreferencesFormBuilder {
         toggle.selectedProperty().bindBidirectional(value);
         // The tile's caption names the switch; the switch itself shows no text.
         toggle.setAccessibleText(text);
-
-        SettingTile tile = new SettingTile(text, toggle);
-        tile.title().setLabelFor(toggle);
-        searchable(text, tile.title());
-        addTile(tile);
+        SettingTile tile = placeTile(text, toggle);
         return configured(new InputElement<>(this, toggle, tile), config);
     }
 
@@ -335,11 +331,9 @@ public class PreferencesFormBuilder {
     public <X> PreferencesFormBuilder tagsField(String label,
                                                 TagsField<X> tagsField,
                                                 Consumer<InputElement<TagsField<X>>> config) {
-        // A list of tags needs all the room the caption leaves.
-        tagsField.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(tagsField, Priority.ALWAYS);
         SettingTile tile = addField(label, tagsField);
-        return configured(new InputElement<>(this, tagsField, tile), config);
+        // A list of tags needs all the room the caption leaves.
+        return configured(new InputElement<>(this, tagsField, tile).grow(), config);
     }
 
     // endregion
@@ -385,10 +379,8 @@ public class PreferencesFormBuilder {
     /// from: a tile that shows `summary` (the current value) and opens on a click to show
     /// `content` below its row.
     public PreferencesFormBuilder expander(String title, Node summary, Consumer<PreferencesFormBuilder> content) {
-        SettingTile tile = new SettingTile(title, summary);
+        SettingTile tile = placeTile(title, summary);
         tile.expandOnClick();
-        searchable(title, tile.title());
-        addTile(tile);
         nest(tile, content);
         return this;
     }
@@ -417,9 +409,15 @@ public class PreferencesFormBuilder {
                 && region.getPrefWidth() == Region.USE_COMPUTED_SIZE) {
             region.setPrefWidth(FormMetrics.TILE_CONTROL_WIDTH);
         }
-        SettingTile tile = new SettingTile(label, control);
+        return placeTile(label, control);
+    }
+
+    /// Places a setting tile with `control` beside `caption`. Whatever kind of setting it is, the
+    /// caption names the control and is what the search highlights.
+    private SettingTile placeTile(String caption, Node control) {
+        SettingTile tile = new SettingTile(caption, control);
         tile.title().setLabelFor(control);
-        searchable(label, control);
+        searchable(caption, tile.title());
         addTile(tile);
         return tile;
     }
@@ -561,14 +559,21 @@ public class PreferencesFormBuilder {
         } else {
             addNode(region);
         }
-        containers.push(region);
+        buildInto(region, content);
+        return region;
+    }
+
+    /// Builds `content` into `container`, which stays the open container until `content` returns.
+    /// A run of non-tile elements does not continue across its borders, in either direction.
+    private void buildInto(Pane container, Consumer<PreferencesFormBuilder> content) {
+        flushCard();
+        containers.push(container);
         try {
             content.accept(this);
         } finally {
             flushCard();
             containers.pop();
         }
-        return region;
     }
 
     // endregion
@@ -706,14 +711,7 @@ public class PreferencesFormBuilder {
 
     /// Builds `content` into the details of `tile`, below its row.
     private void nest(SettingTile tile, Consumer<PreferencesFormBuilder> content) {
-        flushCard();
-        containers.push(tile.details());
-        try {
-            content.accept(this);
-        } finally {
-            flushCard();
-            containers.pop();
-        }
+        buildInto(tile.details(), content);
     }
 
     /// Adds a tile. Consecutive tiles outside a section share one block, as they would in a section
@@ -1157,10 +1155,8 @@ public class PreferencesFormBuilder {
 
         public InputElement<N> attachField(StringProperty value, Consumer<InputElement<TextField>> config) {
             TextField field = new TextField();
-            field.setMaxWidth(Double.MAX_VALUE);
             field.textProperty().bindBidirectional(value);
-            HBox.setHgrow(field, Priority.ALWAYS);
-            InputElement<TextField> element = new InputElement<>(form, field);
+            InputElement<TextField> element = new InputElement<>(form, field).grow();
             element.followDisable(node);
             if (node instanceof ToggleSwitch toggleSwitch) {
                 element.addDisableCondition(toggleSwitch.selectedProperty().not());

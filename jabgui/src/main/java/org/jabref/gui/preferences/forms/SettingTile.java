@@ -65,6 +65,7 @@ final class SettingTile extends VBox {
 
         title = new Label(titleText);
         title.getStyleClass().add("setting-tile-title");
+        wrap(title);
         followControl(title);
 
         captions = new VBox(2, title);
@@ -203,18 +204,20 @@ final class SettingTile extends VBox {
     }
 
     void addDescription(Label description) {
-        description.getStyleClass().add("setting-tile-description");
         followControl(description);
-        captions.getChildren().add(description);
+        addCaptionLine(description);
     }
 
     /// Adds the line saying why the setting is disabled. Unlike a description, it does not follow
     /// the control's disabled state, which it explains, and so stays readable.
     void addReason(Label reason) {
-        reason.getStyleClass().add("setting-tile-description");
-        reason.setWrapText(true);
-        reason.setMaxWidth(Double.MAX_VALUE);
-        captions.getChildren().add(reason);
+        addCaptionLine(reason);
+    }
+
+    private void addCaptionLine(Label line) {
+        line.getStyleClass().add("setting-tile-description");
+        wrap(line);
+        captions.getChildren().add(line);
     }
 
     /// Places `attachment` after what the row's controls hold so far, so attachments follow in the
@@ -258,9 +261,13 @@ final class SettingTile extends VBox {
                      .anyMatch(node -> node == control || node.getParent() == controls);
     }
 
+    /// Greys `caption` out with the control, so that a disabled setting reads as disabled as a whole.
     private void followControl(Label caption) {
+        caption.disableProperty().bind(control.disabledProperty());
+    }
+
+    private static void wrap(Label caption) {
         caption.setWrapText(true);
         caption.setMaxWidth(Double.MAX_VALUE);
-        caption.disableProperty().bind(control.disabledProperty());
     }
 }
