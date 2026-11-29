@@ -37,7 +37,7 @@ public class Author {
 
     private static final RemoveEnclosingBracesFormatter ENCLOSING_BRACES_FORMATTER = new RemoveEnclosingBracesFormatter();
 
-    private final String givenName;
+    private final @Nullable String givenName;
     private final @Nullable String givenNameWithOriginalPunctuation;
     private final String givenNameAbbreviated;
     private final String namePrefix;
@@ -136,7 +136,7 @@ public class Author {
         return equals(OTHERS) ? this : new Author(this, usePrefix);
     }
 
-    public static String addDotIfAbbreviation(String name) {
+    public static @Nullable String addDotIfAbbreviation(@Nullable String name) {
         if ((name == null) || name.isEmpty()) {
             return name;
         }
