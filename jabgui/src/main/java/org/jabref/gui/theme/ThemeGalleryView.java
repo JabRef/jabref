@@ -142,9 +142,10 @@ public class ThemeGalleryView extends FlowPane {
         for (ToggleButton card : presetCards) {
             ThemePreset preset = (ThemePreset) card.getUserData();
             card.setText(preset.getLocalizedName(colorScheme));
-            card.setGraphic(preset.getPreview(colorScheme)
-                                  .map(url -> ThemePreviewView.screenshot(url, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT))
-                                  .orElse(null));
+            // A theme without a screenshot for this color scheme shows its name only.
+            preset.getPreview(colorScheme)
+                  .map(url -> ThemePreviewView.screenshot(url, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT))
+                  .ifPresentOrElse(card::setGraphic, () -> card.setGraphic(null));
         }
     }
 
