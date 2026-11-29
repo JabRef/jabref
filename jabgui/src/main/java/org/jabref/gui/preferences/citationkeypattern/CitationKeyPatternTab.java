@@ -1,9 +1,7 @@
 package org.jabref.gui.preferences.citationkeypattern;
 
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.layout.AnchorPane;
 
 import org.jabref.gui.commonfxcontrols.CitationKeyPatternsPanel;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
@@ -64,26 +62,24 @@ public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKey
 
                 .section(Localization.lang("Key patterns"), patterns -> patterns
                                 .label(Localization.lang("( Note: Press return to commit changes in the table! )"))
-                                .custom(buildKeyPatternsRegion()),
+                                .table(buildKeyPatternsTable())
+                                .buttonRow(buildResetAllButton()),
                         patternsSection -> patternsSection.help(KEY_PATTERNS_HELP_URL))
 
                 .build());
     }
 
-    /// The pattern table with a "Reset All" button overlaid in its top-right corner.
-    private Node buildKeyPatternsRegion() {
+    private CitationKeyPatternsPanel buildKeyPatternsTable() {
         keyPatternsPanel.patternListProperty().bindBidirectional(viewModel.patternListProperty());
         keyPatternsPanel.defaultKeyPatternProperty().bindBidirectional(viewModel.defaultKeyPatternProperty());
         keyPatternsPanel.setPrefHeight(180.0);
-        AnchorPane.setLeftAnchor(keyPatternsPanel, 0.0);
-        AnchorPane.setRightAnchor(keyPatternsPanel, 0.0);
+        return keyPatternsPanel;
+    }
 
+    private Button buildResetAllButton() {
         Button resetAll = new Button(Localization.lang("Reset All"));
         resetAll.setOnAction(_ -> keyPatternsPanel.resetAll());
-        AnchorPane.setRightAnchor(resetAll, 0.0);
-        AnchorPane.setTopAnchor(resetAll, 0.0);
-
-        return new AnchorPane(keyPatternsPanel, resetAll);
+        return resetAll;
     }
 
     @Override
