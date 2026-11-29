@@ -16,8 +16,9 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// Which fields that leaves alone -- the ones holding no text, a URL or several lines -- is decided
 /// by [NormalizeWhitespacesCleanup], the very cleanup a save has always applied, so a library
-/// formatted by JabFix and one saved by JabRef come out the same. Whitespace at the ends of a value
-/// is left to [SurroundingWhitespaceRule].
+/// formatted by JabFix and one saved by JabRef come out the same. That includes a run of whitespace
+/// at either end of a value, which is collapsed to a single space as well; removing it is left to
+/// [SurroundingWhitespaceRule].
 @NullMarked
 public class RepeatedWhitespaceRule extends CleanupRule {
     public static final String ID = "repeated-whitespace";

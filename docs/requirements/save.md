@@ -102,7 +102,8 @@ While the library still has its `saveActions` metadata item, its save actions ar
 A rule id that this version does not know is skipped, so that a library configured by a newer version still saves.
 Repairs are recorded as field changes, so that they can be undone.
 Citation keys are still generated and journals abbreviated, except in a formatter run such as `jabkit fix`.
-A library that enables no rules is saved as before.
+A library without a formatting configuration is saved as before.
+A configured library is saved by its configuration alone, even where it enables no rule, so that a whitespace rule switched off stays off.
 
 Needs: impl, utest
 
