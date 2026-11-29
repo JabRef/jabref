@@ -20,6 +20,9 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed nested LaTeX formatting, spacing, and ampersand escaping in HTML output and JStyle bibliographies. [#17921](https://github.com/JabRef/jabref/pull/17921)
 - We fixed an issue where RIS import stored a book's ISBN in the ISSN field. [#17889](https://github.com/JabRef/jabref/issues/17889)
 - We fixed an issue with wrong text shown for preferences menu item and the preferences dialog shortcut opening directly LibreOffice panel in preferences. [#17966](https://github.com/JabRef/jabref/issues/17966)
+- We fixed MODS contributor name and role handling, including names containing “and”, organizations, suffixes, and patent assignees. [#17898](https://github.com/JabRef/jabref/issues/17898)
+- We fixed the RIS export writing wrong start and end pages when the pages field started with whitespace. [#17774](https://github.com/JabRef/jabref/issues/17774)
+- We fixed RIS handling of editors, ISBNs, ISSNs, PDF attachments, record boundaries, and publication dates. [#17866](https://github.com/JabRef/jabref/pull/17866)
 
 ### Removed
 
@@ -149,6 +152,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed HTML export displaying uppercase named entities as text. [#17776](https://github.com/JabRef/jabref/issues/17776)
 - We fixed book page ranges appearing in the Journal/Proceedings column of HTML table exports. [#10118](https://github.com/JabRef/jabref/issues/10118)
 - We fixed an issue where the "Simple HTML" export separated author initials with spaces. [#17306](https://github.com/JabRef/jabref/pull/17306)
+- We fixed LaTeX commands appearing in exported PDF metadata instead of readable text. [#12270](https://github.com/JabRef/jabref/issues/12270)
 - We fixed an issue where the Hayagriva YAML export wrote braced author names, such as company names, as invalid YAML. [#17316](https://github.com/JabRef/jabref/issues/17316)
 - We fixed an issue where the Hayagriva YAML export failed for libraries containing performance or custom entry types. [#17620](https://github.com/JabRef/jabref/issues/17620)
 - We fixed an issue where "Community forum" in the Help menu opened the donation page instead of the forum. [#17162](https://github.com/JabRef/jabref/pull/17162)
@@ -225,6 +229,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed LibreOffice/OpenOffice citation updates modifying citations marked for deletion through Track Changes after change recording was disabled. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We fixed edits to selected JStyle files not taking effect when inserting or refreshing citations in LibreOffice/OpenOffice. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We fixed an issue where the generate citation keys toolbar button stopped working after canceling an overwrite. [#17748](https://github.com/JabRef/jabref/issues/17748)
+- We fixed an issue where RIS export split organization authors containing "and" into multiple authors. [#17821](https://github.com/JabRef/jabref/issues/17821)
 
 ### Removed
 

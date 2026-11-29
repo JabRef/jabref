@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -24,12 +25,16 @@ import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.Author;
+import org.jabref.model.entry.AuthorList;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
+import org.jabref.model.entry.types.IEEETranEntryType;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -42,6 +47,25 @@ class ModsExporter extends Exporter {
     private static final String MINUS = "-";
     private static final String DOUBLE_MINUS = "--";
     private static final String MODS_SCHEMA_LOCATION = "http://www.loc.gov/standards/mods/v3/mods-3-6.xsd";
+    private static final Pattern REPEATED_HORIZONTAL_WHITESPACE = Pattern.compile("\\h{2,}");
+    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
+    // https://www.loc.gov/marc/relators/relaterm.html
+    private static final Map<Field, String> PERSON_NAME_ROLES = Map.ofEntries(
+            Map.entry(StandardField.AFTERWORD, "waw"),
+            Map.entry(StandardField.ANNOTATOR, "ann"),
+            Map.entry(StandardField.ASSIGNEE, "asg"),
+            Map.entry(StandardField.AUTHOR, "aut"),
+            Map.entry(StandardField.COMMENTATOR, "cwt"),
+            Map.entry(new UnknownField("composer"), "cmp"),
+            Map.entry(new UnknownField("contributor"), "ctb"),
+            Map.entry(StandardField.EDITOR, "edt"),
+            Map.entry(StandardField.FOREWORD, "wfw"),
+            Map.entry(StandardField.HOLDER, "pth"),
+            Map.entry(new UnknownField("illustrator"), "ill"),
+            Map.entry(StandardField.INTRODUCTION, "win"),
+            Map.entry(new UnknownField("thesisadvisor"), "ths"),
+            Map.entry(StandardField.TRANSLATOR, "trl")
+    );
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ModsExporter.class);
 
@@ -82,8 +106,12 @@ class ModsExporter extends Exporter {
                     Field field = entry.getKey();
                     String value = entry.getValue();
 
-                    if (StandardField.AUTHOR == field) {
-                        handleAuthors(writer, value);
+                    if (PERSON_NAME_ROLES.containsKey(field)) {
+                        // MARC asg denotes a printing or publishing license assignee.
+                        String role = field == StandardField.ASSIGNEE && bibEntry.getType() == IEEETranEntryType.Patent
+                                      ? "pth"
+                                      : PERSON_NAME_ROLES.get(field);
+                        handleNames(writer, value, role);
                     } else if (new UnknownField("affiliation").equals(field)) {
                         addAffiliation(writer, value);
                     } else if (StandardField.ABSTRACT == field) {
@@ -359,42 +387,63 @@ class ModsExporter extends Exporter {
         }
     }
 
-    private void handleAuthors(XMLStreamWriter writer, String value) throws XMLStreamException {
-        String[] authors = value.split("and");
-        for (String author : authors) {
+    // [impl->req~export.mods.names~1]
+    private void handleNames(XMLStreamWriter writer, String value, String role) throws XMLStreamException {
+        // BibTeX names use "and" as a separator. The shared parser also accepts repeated spaces in pasted lists.
+        String names = REPEATED_HORIZONTAL_WHITESPACE.matcher(value).replaceAll(" ");
+        for (Author author : AuthorList.parse(names).getNamedAuthors()) {
             writer.writeStartElement("mods", "name", MODS_NAMESPACE_URI);
-            writer.writeAttribute("type", "personal");
-
-            if (author.contains(",")) {
-                // if author contains ","  then this indicates that the author has a forename and family name
-                int commaIndex = author.indexOf(',');
-                String familyName = author.substring(0, commaIndex);
-                writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
-                writer.writeAttribute("type", "family");
-                writer.writeCharacters(familyName);
-                writer.writeEndElement();
-
-                // now take care of the forenames
-                String forename = author.substring(commaIndex + 1);
-                String[] forenames = forename.split(" ");
-                for (String given : forenames) {
-                    if (!given.isEmpty()) {
-                        writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
-                        writer.writeAttribute("type", "given");
-                        writer.writeCharacters(given);
-                        writer.writeEndElement();
-                    }
-                }
-                writer.writeEndElement();
+            String familyName = author.getNamePrefixAndFamilyNameForDisplay();
+            String givenName = author.getGivenNameWithOriginalPunctuation()
+                                     .or(() -> author.getExplicitGivenNameInitials().filter(initials -> !initials.isEmpty()))
+                                     .orElse("");
+            String suffix = author.getNameSuffix().orElse("");
+            // https://www.loc.gov/standards/mods/userguide/name.html
+            if (StringUtil.isInCurlyBrackets(familyName) && givenName.isEmpty() && suffix.isEmpty()) {
+                writer.writeAttribute("type", "corporate");
+                writeNamePart(writer, "", Author.FORMATTER.format(familyName));
+            } else if (familyName.isEmpty() && givenName.isEmpty() && suffix.isEmpty()) {
+                // A custom extended name may have no standard BibLaTeX name parts.
+                writeNamePart(writer, "", author.getAsBibtex());
             } else {
-                // no "," indicates that there should only be a family name
-                writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
-                writer.writeAttribute("type", "family");
-                writer.writeCharacters(author);
-                writer.writeEndElement();
-                writer.writeEndElement();
+                writer.writeAttribute("type", "personal");
+                writePersonalNameParts(writer, familyName, givenName, suffix);
+            }
+
+            writer.writeStartElement("mods", "role", MODS_NAMESPACE_URI);
+            writer.writeStartElement("mods", "roleTerm", MODS_NAMESPACE_URI);
+            writer.writeAttribute("type", "code");
+            writer.writeAttribute("authority", "marcrelator");
+            writer.writeCharacters(role);
+            writer.writeEndElement();
+            writer.writeEndElement();
+            writer.writeEndElement();
+        }
+    }
+
+    private void writePersonalNameParts(XMLStreamWriter writer, String familyName, String givenName, String suffix) throws XMLStreamException {
+        if (!familyName.isEmpty()) {
+            writeNamePart(writer, "family", familyName);
+        }
+        if (!givenName.isEmpty()) {
+            for (String given : WHITESPACE_PATTERN.split(givenName)) {
+                writeNamePart(writer, "given", given);
             }
         }
+        if (!suffix.isEmpty()) {
+            // termsOfAddress maps to MARC 100/700 $c.
+            // https://www.loc.gov/standards/mods/v3/mods2marc-mapping-3-6.html
+            writeNamePart(writer, "termsOfAddress", suffix);
+        }
+    }
+
+    private void writeNamePart(XMLStreamWriter writer, String type, String name) throws XMLStreamException {
+        writer.writeStartElement("mods", "namePart", MODS_NAMESPACE_URI);
+        if (!type.isEmpty()) {
+            writer.writeAttribute("type", type);
+        }
+        writer.writeCharacters(name);
+        writer.writeEndElement();
     }
 
     private void addIdentifier(XMLStreamWriter writer, Field field, String value) throws XMLStreamException {
