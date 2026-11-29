@@ -10,6 +10,7 @@ import java.util.Set;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.Property;
 import javafx.beans.value.ObservableValue;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.TraversalDirection;
 import javafx.scene.control.ContentDisplay;
@@ -129,13 +130,28 @@ public class ThemeGalleryView extends FlowPane {
     }
 
     /// The card in the row above or below `card` that is closest to it horizontally.
+    ///
+    /// Cards differ in height (a name on two lines, the custom card) and each row is centred
+    /// vertically, so the cards of one row do not share a top edge. The row is therefore found
+    /// first, as the cards overlapping the nearest card vertically, and only then the column.
     private static Optional<ToggleButton> cardInNeighbouringRow(ToggleButton card, List<ToggleButton> all, boolean below) {
-        double top = card.getBoundsInParent().getMinY();
-        double center = card.getBoundsInParent().getCenterX();
-        return all.stream()
-                  .filter(other -> below ? other.getBoundsInParent().getMinY() > top : other.getBoundsInParent().getMinY() < top)
-                  .min(Comparator.comparingDouble((ToggleButton other) -> Math.abs(other.getBoundsInParent().getMinY() - top))
-                                 .thenComparingDouble(other -> Math.abs(other.getBoundsInParent().getCenterX() - center)));
+        Bounds from = card.getBoundsInParent();
+        List<ToggleButton> beyond = all.stream()
+                                       .filter(other -> below
+                                                        ? other.getBoundsInParent().getMinY() >= from.getMaxY()
+                                                        : other.getBoundsInParent().getMaxY() <= from.getMinY())
+                                       .toList();
+        return beyond.stream()
+                     .min(Comparator.comparingDouble(other -> below ? other.getBoundsInParent().getMinY() : -other.getBoundsInParent().getMaxY()))
+                     .flatMap(nearest -> beyond.stream()
+                                               .filter(other -> overlapVertically(other, nearest))
+                                               .min(Comparator.comparingDouble(other -> Math.abs(other.getBoundsInParent().getCenterX() - from.getCenterX()))));
+    }
+
+    private static boolean overlapVertically(Node first, Node second) {
+        Bounds a = first.getBoundsInParent();
+        Bounds b = second.getBoundsInParent();
+        return a.getMinY() < b.getMaxY() && b.getMinY() < a.getMaxY();
     }
 
     private void show(ThemeColorScheme colorScheme) {
