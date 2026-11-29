@@ -14,7 +14,9 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.IEEETranEntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.metadata.SaveOrder;
 
@@ -195,6 +197,54 @@ class TemplateExporterTest {
                                       .filter(line -> line.startsWith("Y1  - "))
                                       .toList();
         assertEquals(Optional.ofNullable(expected).map(value -> List.of("Y1  - " + value)).orElseGet(List::of), dateLines);
+    }
+
+    // [utest->req~ris.patent-assignee~1]
+    @Test
+    void risPatentRoundTripKeepsAssigneeAndIssuingOrganization() throws IOException {
+        BibEntry patent = new BibEntry(IEEETranEntryType.Patent)
+                .withField(StandardField.ASSIGNEE, "Example Research")
+                .withField(StandardField.ORGANIZATION, "Patent Office");
+        Path risOutput = exportRis(patent);
+
+        List<String> patentFields = Files.readAllLines(risOutput).stream()
+                                         .filter(line -> line.startsWith("PB  - ") || line.startsWith("A2  - "))
+                                         .toList();
+        assertEquals(List.of("PB  - Example Research", "A2  - Patent Office"), patentFields);
+
+        BibEntry imported = new RisImporter().importDatabase(Files.readString(risOutput)).getDatabase().getEntries().getFirst();
+        assertEquals(Optional.of("Example Research"), imported.getField(StandardField.ASSIGNEE));
+        assertEquals(Optional.of("Patent Office"), imported.getField(StandardField.ORGANIZATION));
+        assertEquals(Optional.empty(), imported.getField(StandardField.EDITOR));
+    }
+
+    // [utest->req~ris.pdf-link-export~1]
+    @Test
+    void risRoundTripKeepsMultiplePdfLinks() throws IOException {
+        List<LinkedFile> files = List.of(
+                new LinkedFile("", "papers/article.pdf", StandardFileType.PDF),
+                new LinkedFile("", "https://example.org/supplement.pdf", StandardFileType.PDF));
+        BibEntry article = new BibEntry(StandardEntryType.Article).withFiles(files);
+
+        Path risOutput = exportRis(article);
+        List<String> pdfLines = Files.readAllLines(risOutput).stream()
+                                     .filter(line -> line.startsWith("L1  - "))
+                                     .toList();
+        assertEquals(List.of("L1  - papers/article.pdf", "L1  - https://example.org/supplement.pdf"), pdfLines);
+
+        BibEntry imported = new RisImporter().importDatabase(Files.readString(risOutput)).getDatabase().getEntries().getFirst();
+        assertEquals(files, imported.getFiles());
+    }
+
+    // [utest->req~ris.month-only-date~1]
+    @Test
+    void risRoundTripKeepsMonthWithoutYear() throws IOException {
+        BibEntry article = new BibEntry(StandardEntryType.Article).withField(StandardField.MONTH, "may");
+        Path risOutput = exportRis(article);
+
+        BibEntry imported = new RisImporter().importDatabase(Files.readString(risOutput)).getDatabase().getEntries().getFirst();
+        assertEquals(Optional.of(Month.MAY), imported.getMonth());
+        assertEquals(Optional.empty(), imported.getField(StandardField.YEAR));
     }
 
     private Path exportRis(BibEntry entry) throws IOException {

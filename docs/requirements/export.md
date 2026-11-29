@@ -80,7 +80,7 @@ Needs: impl, utest
 ## RIS import must preserve secondary authors as editors
 `req~ris.secondary-author~1`
 
-Import both `A2` and `ED` into the editor field, leaving `A1` and `AU` in the author field.
+Import secondary authors from `A2` and `ED` into the editor field, leaving `A1` and `AU` in the author field.
 See the [RIS author tags](https://web.archive.org/web/20110827121250/http://www.refman.com/support/risformat_tags_02.asp).
 
 Needs: impl, utest
@@ -114,6 +114,30 @@ Needs: impl, utest
 `req~ris.publication-date~1`
 
 Write `Y1` using `YYYY/MM/DD/other info` with all three slashes, including when a component is absent.
+See the [RIS date tags](https://web.archive.org/web/20100726182353/http://www.refman.com/support/risformat_tags_03.asp).
+
+Needs: impl, utest
+
+## RIS patents must preserve the assignee in `PB`
+`req~ris.patent-assignee~1`
+
+For `PAT` records, `PB` identifies the assignee and `A2` identifies the issuing organization.
+See the Patent worksheet in the [2011 Reference Manager RIS documentation](https://web.archive.org/web/20120717122530id_/http://refman.com/support/direct%20export.zip).
+
+Needs: impl, utest
+
+## RIS export must preserve each linked PDF
+`req~ris.pdf-link-export~1`
+
+Write one `L1` tag per PDF attachment.
+See the [RIS link tags](https://web.archive.org/web/20120415162531/http://refman.com/support/risformat_tags_07.asp).
+
+Needs: impl, utest
+
+## RIS import must retain a publication month when the year is absent
+`req~ris.month-only-date~1`
+
+For a date such as `/05//`, set the month field to May and leave the year empty.
 See the [RIS date tags](https://web.archive.org/web/20100726182353/http://www.refman.com/support/risformat_tags_03.asp).
 
 Needs: impl, utest
