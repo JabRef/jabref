@@ -236,6 +236,24 @@ class TemplateExporterTest {
         assertEquals(files, imported.getFiles());
     }
 
+    // [utest->req~ris.pdf-link-export~1]
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r", "\r\n", "\u2028"})
+    void risPdfLinkWithLineBreakCannotCreateAnotherRecord(String lineBreak) throws IOException {
+        List<LinkedFile> safeFiles = List.of(
+                new LinkedFile("", "papers/article.pdf", StandardFileType.PDF),
+                new LinkedFile("", "papers/supplement.pdf", StandardFileType.PDF));
+        String unsafePath = String.join(lineBreak, "papers/unsafe.pdf", "ER  - ", "TY  - JOUR", "TI  - Injected");
+        BibEntry article = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.TITLE, "Original")
+                .withFiles(List.of(safeFiles.getFirst(), new LinkedFile("", unsafePath, StandardFileType.PDF), safeFiles.getLast()));
+
+        String ris = Files.readString(exportRis(article));
+        assertEquals(List.of("TY  - JOUR"), ris.lines().filter(line -> line.startsWith("TY  - ")).toList());
+        List<BibEntry> imported = new RisImporter().importDatabase(ris).getDatabase().getEntries();
+        assertEquals(List.of(article.withFiles(safeFiles)), imported);
+    }
+
     // [utest->req~ris.month-only-date~1]
     @Test
     void risRoundTripKeepsMonthWithoutYear() throws IOException {

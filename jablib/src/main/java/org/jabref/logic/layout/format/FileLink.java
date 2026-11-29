@@ -3,6 +3,7 @@ package org.jabref.logic.layout.format;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -17,6 +18,8 @@ import org.jspecify.annotations.Nullable;
 /// Export formatter that handles the file link list of JabRef 2.3 and later, by
 /// selecting the first file link, if any, specified by the field.
 public class FileLink implements ParamLayoutFormatter {
+
+    private static final Pattern RIS_LINE_BREAK = Pattern.compile("\\R");
 
     private final List<Path> fileDirectories;
     private final @Nullable Path mainFileDirectory;
@@ -35,6 +38,7 @@ public class FileLink implements ParamLayoutFormatter {
     // [impl->req~ris.pdf-link-export~1]
     public String formatRisPdfLinks(@Nullable String field) {
         return formatLinks(field, Optional.of(StandardFileType.PDF.getName()))
+                .filter(link -> !RIS_LINE_BREAK.matcher(link).find())
                 .map(link -> "L1  - " + link)
                 .collect(Collectors.joining(OS.NEWLINE));
     }

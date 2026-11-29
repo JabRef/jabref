@@ -130,6 +130,7 @@ Needs: impl, utest
 `req~ris.pdf-link-export~1`
 
 Write one `L1` tag per PDF attachment.
+Omit links containing line breaks to keep attachment data within a single RIS field.
 See the [RIS link tags](https://web.archive.org/web/20120415162531/http://refman.com/support/risformat_tags_07.asp).
 
 Needs: impl, utest
