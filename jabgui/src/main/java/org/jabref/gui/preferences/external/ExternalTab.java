@@ -16,8 +16,6 @@ import org.controlsfx.control.SearchableComboBox;
 
 public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel> {
 
-    // Kept as fields so validation can be attached after the grids are assembled.
-
     public ExternalTab() {
         this.viewModel = new ExternalTabViewModel(
                 dialogService,

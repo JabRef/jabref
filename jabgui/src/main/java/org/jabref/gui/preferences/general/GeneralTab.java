@@ -79,7 +79,8 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 .checkbox(Localization.lang("Override default font settings"), viewModel.fontOverrideProperty(),
                                         fontOverride -> fontOverride.attach(buildFontSizeSpinner(),
                                                 size -> size.disableWhen(viewModel.fontOverrideProperty().not())
-                                                            .validate(viewModel.fontSizeValidationStatus(), size.node())))
+                                                            .validate(viewModel.fontSizeValidationStatus(), size.node())
+                                                            .searchable(Localization.lang("Size"))))
                                 .checkbox(Localization.lang("Taller rows in lists and tables (long text wraps)"), viewModel.wrapMainTableTextProperty()),
                         appearance -> appearance.help(URLs.CUSTOM_THEME_DOC))
 

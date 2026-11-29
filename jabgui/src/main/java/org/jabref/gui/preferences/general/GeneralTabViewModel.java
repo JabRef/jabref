@@ -368,10 +368,6 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return fontSizeValidator.getValidationStatus();
     }
 
-    public ValidationStatus themeValidationStatus() {
-        return themeValidator.getValidationStatus();
-    }
-
     public ValidationStatus themeColorSchemeValidationStatus() {
         return themeColorSchemeValidator.getValidationStatus();
     }

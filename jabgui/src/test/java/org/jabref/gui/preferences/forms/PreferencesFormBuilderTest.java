@@ -329,6 +329,34 @@ class PreferencesFormBuilderTest {
     }
 
     @Test
+    void revealOpensTheClosedExpanderOfAMatch() {
+        Label gallery = new Label("Custom theme");
+        VBox root = form()
+                .section("Section", section -> section
+                        .expander("Theme", new Label("Light"), theme -> theme.custom(gallery)))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        assertTrue(PreferencesFormBuilder.reveal(gallery));
+        assertTrue(tile.details().isVisible());
+    }
+
+    @Test
+    void revealLeavesTheExpanderClosedForAMatchHiddenOtherwise() {
+        Label path = new Label("Custom theme");
+        VBox root = form()
+                .section("Section", section -> section
+                        .expander("Theme", new Label("Light"), theme -> theme
+                                .group(custom -> custom.custom(path),
+                                        custom -> custom.visibleWhen(new SimpleBooleanProperty(false)))))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        assertFalse(PreferencesFormBuilder.reveal(path));
+        assertFalse(tile.details().isVisible());
+    }
+
+    @Test
     void descriptionAddsALineBelowTheCaption() {
         PreferencesFormBuilder form = form();
         form.section("Section", section -> section

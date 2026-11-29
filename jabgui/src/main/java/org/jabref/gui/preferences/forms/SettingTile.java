@@ -47,7 +47,9 @@ final class SettingTile extends VBox {
     private final HBox header;
     /// No spacing: its rows touch, so that each row's hover covers the band edge to edge.
     private final VBox details = new VBox();
+    private final BooleanProperty expanded = new SimpleBooleanProperty(false);
     private final Node control;
+    private boolean expandable;
 
     SettingTile(String titleText, Node control) {
         this.control = control;
@@ -125,13 +127,22 @@ final class SettingTile extends VBox {
     /// showing which way: for a setting whose options need more room than fits in the row, such as
     /// a gallery to pick from.
     void expandOnClick() {
-        BooleanProperty expanded = new SimpleBooleanProperty(false);
+        expandable = true;
         Node chevron = IconTheme.JabRefIcons.EXPAND.getGraphicNode();
         chevron.rotateProperty().bind(Bindings.when(expanded).then(180).otherwise(0));
         header.getChildren().add(chevron);
         header.getStyleClass().add("setting-tile-expander");
         header.addEventHandler(MouseEvent.MOUSE_CLICKED, _ -> expanded.set(!expanded.get()));
         details.visibleProperty().bind(expanded);
+    }
+
+    /// Whether `child` is the details of this tile and only hidden because the tile is closed.
+    boolean isClosedDetails(Node child) {
+        return expandable && child == details && !expanded.get();
+    }
+
+    void expand() {
+        expanded.set(true);
     }
 
     void addDescription(Label description) {

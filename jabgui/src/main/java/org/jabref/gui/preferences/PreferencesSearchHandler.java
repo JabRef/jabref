@@ -14,6 +14,8 @@ import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.scene.Node;
 
+import org.jabref.gui.preferences.forms.PreferencesFormBuilder;
+
 /// Filters the preference tabs by a search query and highlights the matching elements.
 ///
 /// Tabs declare what is searchable themselves: the visible texts (with the node they caption)
@@ -67,29 +69,22 @@ class PreferencesSearchHandler {
         return keywordMatches || !matches.isEmpty();
     }
 
-    /// A node in a region hidden by `visibleWhen` (e.g. the AI tab's expert settings) is not laid
-    /// out and thus useless as a scroll target - the first *visible* match is what to scroll to.
-    /// Checked when scrolling, not when searching: the region can be toggled in between.
-    private static boolean isShown(Node node) {
-        for (Node current = node; current != null; current = current.getParent()) {
-            if (!current.isVisible()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private void clearHighlights() {
         searchableElements.values().stream()
                           .flatMap(List::stream)
                           .forEach(element -> element.node().pseudoClassStateChanged(SEARCH_HIGHLIGHT, false));
     }
 
-    /// @return the first currently visible element the current query highlighted in the given tab, if any
+    /// A node in a region hidden by `visibleWhen` (e.g. the AI tab's expert settings) is not laid
+    /// out and thus useless as a scroll target - the first match that is shown is what to scroll to.
+    /// A match inside a closed expander (e.g. the theme gallery) counts as shown: the expander is
+    /// opened for it. Checked when scrolling, not when searching: the region can be toggled in between.
+    ///
+    /// @return the first element the current query highlighted in the given tab that is shown, if any
     // [impl->req~ux.preferences.search-scroll~1]
     public Optional<Node> firstMatch(PreferencesTab tab) {
         return matchedNodes.getOrDefault(tab, List.of()).stream()
-                           .filter(PreferencesSearchHandler::isShown)
+                           .filter(PreferencesFormBuilder::reveal)
                            .findFirst();
     }
 

@@ -587,6 +587,27 @@ public class PreferencesFormBuilder {
         return List.copyOf(searchableElements);
     }
 
+    /// Opens the closed [#expander]s `node` sits in, but only if that shows it: a search match
+    /// inside a closed expander can then be scrolled to. A node hidden for another reason, e.g. by
+    /// `visibleWhen`, leaves every expander as it is.
+    ///
+    /// @return whether `node` is shown now
+    public static boolean reveal(Node node) {
+        List<SettingTile> closed = new ArrayList<>();
+        for (Node current = node; current != null; current = current.getParent()) {
+            if (current.isVisible()) {
+                continue;
+            }
+            if (current.getParent() instanceof SettingTile tile && tile.isClosedDetails(current)) {
+                closed.add(tile);
+            } else {
+                return false;
+            }
+        }
+        closed.forEach(SettingTile::expand);
+        return true;
+    }
+
     // region internals
 
     private void searchable(String text, Node node) {
