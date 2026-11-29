@@ -33,6 +33,15 @@ class AuthorTest {
     }
 
     @Test
+    void retainsOriginalGivenNamePunctuationAlongsideDisplayForm() {
+        Author author = AuthorList.parse("Smith, A.A.").getAuthor(0);
+
+        assertEquals(Optional.of("A.A."), author.getGivenNameWithOriginalPunctuation());
+        assertEquals(Optional.of("A. A."), author.getGivenName());
+        assertEquals(Optional.of("A.A."), author.latexFree().getGivenNameWithOriginalPunctuation());
+    }
+
+    @Test
     void absentInitialsRemainDistinctFromExplicitlyEmptyInitials() {
         Author conventional = new Author("Hado P.", "H. P.", "van", "Hasselt", "");
         Author extended = new Author("Hado P.", "H. P.", "van", "Hasselt", "",
