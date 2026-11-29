@@ -104,7 +104,11 @@ public class WordKeywordGroup extends KeywordGroup implements GroupEntryChanger 
         }
         return Objects.equals(getName(), other.getName())
                 && Objects.equals(getHierarchicalContext(), other.getHierarchicalContext())
-                && Objects.equals(searchField, other.searchField)
+                && hasSameAssignmentRule(other);
+    }
+
+    boolean hasSameAssignmentRule(WordKeywordGroup other) {
+        return Objects.equals(searchField, other.searchField)
                 && Objects.equals(searchExpression, other.searchExpression)
                 && Objects.equals(caseSensitive, other.caseSensitive)
                 && Objects.equals(keywordSeparator, other.keywordSeparator)

@@ -31,4 +31,11 @@ See <https://github.com/JabRef/jabref/issues/8824#issuecomment-1169216030>.
 
 Needs: impl, utest
 
+## Group appearance edits must preserve entry assignments without scanning the library
+`req~groups.edit.preserve-unchanged-assignments~1`
+
+Changing a group's color, icon, or description leaves entry fields untouched when its assignment rule stays the same.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
