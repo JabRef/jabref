@@ -1106,6 +1106,17 @@ public class PreferencesFormBuilder {
             return this;
         }
 
+        /// Disables the setting while `condition` holds and, for that time, gives `reason` as a
+        /// line below its caption. A tooltip would not do: a disabled control never shows one.
+        public InputElement<N> disableWhen(ObservableValue<? extends Boolean> condition, String reason) {
+            disableWhen(condition);
+            Label note = new Label(reason);
+            note.visibleProperty().bind(condition);
+            note.managedProperty().bind(condition);
+            tile("disableWhen(condition, reason)").addReason(note);
+            return this;
+        }
+
         /// The tile this control is the control of.
         private SettingTile tile(String method) {
             return SettingTile.holding(node)

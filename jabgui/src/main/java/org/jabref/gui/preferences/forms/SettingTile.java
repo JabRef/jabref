@@ -208,6 +208,15 @@ final class SettingTile extends VBox {
         captions.getChildren().add(description);
     }
 
+    /// Adds the line saying why the setting is disabled. Unlike a description, it does not follow
+    /// the control's disabled state, which it explains, and so stays readable.
+    void addReason(Label reason) {
+        reason.getStyleClass().add("setting-tile-description");
+        reason.setWrapText(true);
+        reason.setMaxWidth(Double.MAX_VALUE);
+        captions.getChildren().add(reason);
+    }
+
     /// Places `attachment` after what the row's controls hold so far, so attachments follow in the
     /// order they were attached. An attachment to a switch goes there too, so that it starts at the
     /// common line and the switch stays at the end of the row.

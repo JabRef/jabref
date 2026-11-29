@@ -27,6 +27,8 @@
 /// - `label(...)` is a line of its own that introduces what follows; `info(...)` an indented,
 ///   italic remark of its own; `description(...)` a line inside a setting tile, below its caption,
 ///   that explains that one setting. Prefer `description` wherever the text belongs to a setting.
+///   Why a setting is unavailable goes into `disableWhen(condition, reason)`, which shows the
+///   reason the same way while it applies; a tooltip would not show on a disabled control.
 /// - A setting that only applies while a switch is on goes into that switch's `whenOn(...)` (shown
 ///   only while on) or `enabledWhenOn(...)` (always shown, disabled while off), not into a separate
 ///   row disabled with `disableWhen(switch.not())`. Short values of the switch itself (a port, a

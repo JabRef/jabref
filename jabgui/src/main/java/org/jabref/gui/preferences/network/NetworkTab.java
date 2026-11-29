@@ -3,23 +3,11 @@ package org.jabref.gui.preferences.network;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
-import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
-import javafx.geometry.HPos;
-import javafx.geometry.VPos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.Label;
-import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
-import javafx.scene.control.Tooltip;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.Priority;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
@@ -27,18 +15,9 @@ import org.jabref.gui.preferences.forms.PasswordFieldEditor;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.logic.l10n.Localization;
 
-import com.dlsc.gemsfx.EnhancedPasswordField;
 import com.tobiasdiez.easybind.EasyBind;
 
-import static org.jabref.gui.preferences.forms.FormMetrics.GAP;
-
 public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
-
-    // Kept as fields so validation can be attached after the grids are assembled.
-    private TextField proxyHostname;
-    private TextField proxyPort;
-    private TextField proxyUsername;
-    private EnhancedPasswordField proxyPassword;
 
     public NetworkTab(ReadOnlyBooleanProperty keyringAvailable) {
         this.viewModel = new NetworkTabViewModel(
@@ -57,87 +36,37 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
     }
 
     private void buildView() {
-        Label hint = new Label(Localization.lang("If you encounter an issue or a bug, please check the latest version, whether the issue is still present."));
-        hint.setWrapText(true);
-
         setContent(form()
-                .checkbox(Localization.lang("Check for updates on startup"), viewModel.versionCheckProperty())
-                .custom(hint)
+                .checkbox(Localization.lang("Check for updates on startup"), viewModel.versionCheckProperty(),
+                        versionCheck -> versionCheck.description(Localization.lang("If you encounter an issue or a bug, please check the latest version, whether the issue is still present.")))
 
                 .section(Localization.lang("Proxy configuration"), proxy -> proxy
-                        .custom(buildProxyGrid(), grid -> grid
-                                .validate(viewModel.proxyHostnameValidationStatus(), proxyHostname)
-                                .validate(viewModel.proxyPortValidationStatus(), proxyPort)
-                                .validate(viewModel.proxyUsernameValidationStatus(), proxyUsername)
-                                .validate(viewModel.proxyPasswordValidationStatus(), proxyPassword)))
+                        .checkbox(Localization.lang("Use custom proxy configuration"), viewModel.proxyUseProperty(),
+                                proxyUse -> proxyUse.enabledWhenOn(server -> server
+                                        .stringField(Localization.lang("Hostname"), viewModel.proxyHostnameProperty(),
+                                                hostname -> hostname.validate(viewModel.proxyHostnameValidationStatus()))
+                                        .stringField(Localization.lang("Port"), viewModel.proxyPortProperty(),
+                                                port -> port.validate(viewModel.proxyPortValidationStatus()))
+                                        .checkbox(Localization.lang("Proxy requires authentication"), viewModel.proxyUseAuthenticationProperty(),
+                                                authentication -> authentication.enabledWhenOn(credentials -> credentials
+                                                        .stringField(Localization.lang("Username"), viewModel.proxyUsernameProperty(),
+                                                                username -> username.validate(viewModel.proxyUsernameValidationStatus()))
+                                                        .field(Localization.lang("Password"),
+                                                                PasswordFieldEditor.create(viewModel.proxyPasswordProperty()).withRevealButton().withClearButton().field(),
+                                                                password -> password.validate(viewModel.proxyPasswordValidationStatus()))
+                                                        .checkbox(Localization.lang("Persist password between sessions"), viewModel.proxyPersistPasswordProperty(),
+                                                                persist -> persist.disableWhen(viewModel.passwordPersistAvailable().not(),
+                                                                        Localization.lang("Credential store not available.")))))))
+                        .button(Localization.lang("Check connection"), viewModel::checkConnection))
 
                 .section(Localization.lang("SSL configuration"), ssl -> ssl
-                        .custom(buildSslGrid()))
+                        .table(buildCertificateTable())
+                        .buttonRow(buildAddCertificateButton()))
 
                 .build());
     }
 
-    private GridPane buildProxyGrid() {
-        CheckBox proxyUse = new CheckBox(Localization.lang("Use custom proxy configuration"));
-        proxyUse.selectedProperty().bindBidirectional(viewModel.proxyUseProperty());
-        BooleanBinding proxyOff = proxyUse.selectedProperty().not();
-
-        Label hostnameLabel = disabledWhen(new Label(Localization.lang("Hostname")), proxyOff);
-        proxyHostname = new TextField();
-        proxyHostname.setPrefWidth(200.0);
-        proxyHostname.textProperty().bindBidirectional(viewModel.proxyHostnameProperty());
-        proxyHostname.disableProperty().bind(proxyOff);
-
-        Label portLabel = disabledWhen(new Label(Localization.lang("Port")), proxyOff);
-        proxyPort = new TextField();
-        proxyPort.setMaxWidth(100.0);
-        proxyPort.textProperty().bindBidirectional(viewModel.proxyPortProperty());
-        proxyPort.disableProperty().bind(proxyOff);
-
-        CheckBox proxyUseAuthentication = new CheckBox(Localization.lang("Proxy requires authentication"));
-        proxyUseAuthentication.selectedProperty().bindBidirectional(viewModel.proxyUseAuthenticationProperty());
-        proxyUseAuthentication.disableProperty().bind(proxyOff);
-
-        BooleanBinding proxyAuthOn = proxyUse.selectedProperty().and(proxyUseAuthentication.selectedProperty());
-        BooleanBinding proxyAuthOff = proxyAuthOn.not();
-
-        Label usernameLabel = disabledWhen(new Label(Localization.lang("Username")), proxyAuthOff);
-        proxyUsername = new TextField();
-        proxyUsername.setPrefWidth(200.0);
-        proxyUsername.textProperty().bindBidirectional(viewModel.proxyUsernameProperty());
-        proxyUsername.disableProperty().bind(proxyAuthOff);
-
-        Label passwordLabel = disabledWhen(new Label(Localization.lang("Password")), proxyAuthOff);
-        proxyPassword = PasswordFieldEditor.create(viewModel.proxyPasswordProperty()).withRevealButton().withClearButton().field();
-        proxyPassword.setPrefWidth(200.0);
-        proxyPassword.disableProperty().bind(proxyAuthOff);
-
-        CheckBox proxyPersistPassword = new CheckBox(Localization.lang("Persist password between sessions"));
-        proxyPersistPassword.selectedProperty().bindBidirectional(viewModel.proxyPersistPasswordProperty());
-        proxyPersistPassword.disableProperty().bind(proxyAuthOn.and(viewModel.passwordPersistAvailable()).not());
-        SplitPane persistWrapper = credentialTooltipWrapper(proxyPersistPassword);
-
-        Button checkConnection = new Button(Localization.lang("Check connection"));
-        checkConnection.setPrefWidth(200.0);
-        checkConnection.setOnAction(_ -> viewModel.checkConnection());
-
-        GridPane grid = threeColumnGrid();
-        addSpanning(grid, proxyUse, 0, 3);
-        grid.add(hostnameLabel, 0, 1);
-        grid.add(proxyHostname, 1, 1);
-        grid.add(portLabel, 0, 2);
-        grid.add(proxyPort, 1, 2);
-        addSpanning(grid, proxyUseAuthentication, 3, 3);
-        grid.add(usernameLabel, 0, 4);
-        grid.add(proxyUsername, 1, 4);
-        grid.add(passwordLabel, 0, 5);
-        grid.add(proxyPassword, 1, 5);
-        grid.add(persistWrapper, 2, 5);
-        grid.add(checkConnection, 1, 6);
-        return grid;
-    }
-
-    private GridPane buildSslGrid() {
+    private TableView<CustomCertificateViewModel> buildCertificateTable() {
         TableView<CustomCertificateViewModel> table = new TableView<>();
         table.setPrefHeight(200.0);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
@@ -164,18 +93,15 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
         table.getColumns().add(actions);
 
         table.itemsProperty().set(viewModel.customCertificateListProperty());
+        return table;
+    }
 
+    private Button buildAddCertificateButton() {
         Button addCertificate = new Button(Localization.lang("Browse for certificate..."));
         addCertificate.setGraphic(IconTheme.JabRefIcons.ADD_NOBOX.getGraphicNode());
         addCertificate.getStyleClass().add("add-certificate");
         addCertificate.setOnAction(_ -> viewModel.addCertificateFile());
-        GridPane.setHalignment(addCertificate, HPos.RIGHT);
-        GridPane.setValignment(addCertificate, VPos.TOP);
-
-        GridPane grid = threeColumnGrid();
-        addSpanning(grid, table, 0, 3);
-        grid.add(addCertificate, 2, 1);
-        return grid;
+        return addCertificate;
     }
 
     private TableColumn<CustomCertificateViewModel, String> column(
@@ -184,37 +110,6 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
         TableColumn<CustomCertificateViewModel, String> column = new TableColumn<>(title);
         column.setCellValueFactory(valueFactory);
         return column;
-    }
-
-    private SplitPane credentialTooltipWrapper(Node content) {
-        // A disabled node swallows mouse events and so never shows its tooltip; the wrapper carries it instead.
-        // It is a SplitPane because setTooltip needs a Control, which Pane and StackPane are not.
-        SplitPane wrapper = new SplitPane(content);
-        EasyBind.subscribe(viewModel.passwordPersistAvailable(), available ->
-                wrapper.setTooltip(available ? null : new Tooltip(Localization.lang("Credential store not available."))));
-        return wrapper;
-    }
-
-    private static Label disabledWhen(Label label, BooleanBinding condition) {
-        label.disableProperty().bind(condition);
-        return label;
-    }
-
-    private static void addSpanning(GridPane grid, Node node, int row, int columnSpan) {
-        grid.add(node, 0, row);
-        GridPane.setColumnSpan(node, columnSpan);
-    }
-
-    private static GridPane threeColumnGrid() {
-        GridPane grid = new GridPane();
-        grid.setHgap(GAP);
-        grid.setVgap(GAP);
-        for (int i = 0; i < 3; i++) {
-            ColumnConstraints constraints = new ColumnConstraints();
-            constraints.setHgrow(Priority.SOMETIMES);
-            grid.getColumnConstraints().add(constraints);
-        }
-        return grid;
     }
 
     private String formatDate(LocalDate localDate) {

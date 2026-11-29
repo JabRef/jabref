@@ -371,6 +371,27 @@ class PreferencesFormBuilderTest {
     }
 
     @Test
+    void disableWithReasonShowsTheReasonOnlyWhileDisabled() {
+        SimpleBooleanProperty unavailable = new SimpleBooleanProperty(true);
+        VBox root = form()
+                .section("Section", section -> section
+                        .checkbox("Persist password", new SimpleBooleanProperty(),
+                                persist -> persist.disableWhen(unavailable, "Credential store not available.")))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        Label reason = (Label) childrenOf(tile.title().getParent()).get(1);
+        assertEquals("Credential store not available.", reason.getText());
+        assertTrue(tile.control().isDisabled());
+        assertTrue(reason.isVisible());
+        assertFalse(reason.isDisabled(), "the reason stays readable");
+
+        unavailable.set(false);
+        assertFalse(tile.control().isDisabled());
+        assertFalse(reason.isVisible());
+    }
+
+    @Test
     void descriptionAddsALineBelowTheCaption() {
         PreferencesFormBuilder form = form();
         form.section("Section", section -> section
