@@ -42,7 +42,9 @@ public class AutomaticFieldEditorViewModel extends AbstractViewModel {
     }
 
     public void saveChanges() {
-        undoManager.addEdit(dialogEdits.toChangeSet());
+        if (dialogEdits.hasEdits()) {
+            undoManager.addEdit(dialogEdits.toChangeSet());
+        }
     }
 
     /// Reverts what the tabs already wrote to the library, without recording anything.

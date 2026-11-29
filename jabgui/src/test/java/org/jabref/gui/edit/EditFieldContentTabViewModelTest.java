@@ -127,4 +127,48 @@ class EditFieldContentTabViewModelTest {
     void getSelectedFieldShouldHaveADefaultValue() {
         assertNotEquals(null, editFieldContentViewModel.getSelectedField());
     }
+
+    @Test
+    void setFieldValueShouldReportZeroAffectedEntriesWhenAllValuesAreIdentical() {
+        entryB.setField(StandardField.YEAR, "2015");
+        editFieldContentViewModel.overwriteFieldContentProperty().set(true);
+        editFieldContentViewModel.selectedFieldProperty().set(StandardField.YEAR);
+        editFieldContentViewModel.fieldValueProperty().set("2015");
+        editFieldContentViewModel.setFieldValue();
+
+        Notification<Object> notification = notificationGroup.getNotifications().getLast();
+        assertEquals("0 / 2 affected entries", notification.getSummary());
+    }
+
+    @Test
+    void setFieldValueShouldReportCorrectAffectedEntriesCountWhenPartiallyModified() {
+        editFieldContentViewModel.overwriteFieldContentProperty().set(true);
+        editFieldContentViewModel.selectedFieldProperty().set(StandardField.YEAR);
+        editFieldContentViewModel.fieldValueProperty().set("2015");
+        editFieldContentViewModel.setFieldValue();
+
+        Notification<Object> notification = notificationGroup.getNotifications().getLast();
+        assertEquals("1 / 2 affected entries", notification.getSummary());
+    }
+
+    @Test
+    void appendToFieldValueShouldReportZeroAffectedEntriesWhenAppendValueIsEmpty() {
+        editFieldContentViewModel.overwriteFieldContentProperty().set(true);
+        editFieldContentViewModel.selectedFieldProperty().set(StandardField.YEAR);
+        editFieldContentViewModel.fieldValueProperty().set("");
+        editFieldContentViewModel.appendToFieldValue();
+
+        Notification<Object> notification = notificationGroup.getNotifications().getLast();
+        assertEquals("0 / 2 affected entries", notification.getSummary());
+    }
+
+    @Test
+    void setFieldValueShouldClearFieldValueAfterExecution() {
+        editFieldContentViewModel.overwriteFieldContentProperty().set(true);
+        editFieldContentViewModel.selectedFieldProperty().set(StandardField.YEAR);
+        editFieldContentViewModel.fieldValueProperty().set("2024");
+        editFieldContentViewModel.setFieldValue();
+
+        assertEquals("", editFieldContentViewModel.fieldValueProperty().get());
+    }
 }
