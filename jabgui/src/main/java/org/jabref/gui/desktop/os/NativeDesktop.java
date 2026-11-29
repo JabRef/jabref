@@ -146,21 +146,13 @@ public abstract class NativeDesktop {
         }
     }
 
-    private void openDoi(String doi) throws IOException {
-        String link = DOI.parse(doi).map(DOI::getURIAsASCIIString).orElse(doi);
+    /// Opens the DOI with the resolver set in the preferences. Text that is no DOI is opened as is.
+    public void openDoi(String doi) throws IOException {
+        String link = DOI.parse(doi)
+                         .flatMap(preferences.getDOIPreferences()::getExternalURI)
+                         .map(URI::toASCIIString)
+                         .orElse(doi);
         openBrowser(link);
-    }
-
-    public void openCustomDoi(String link, DialogService dialogService) {
-        DOI.parse(link)
-           .flatMap(doi -> doi.getExternalURIWithCustomBase(preferences.getDOIPreferences().getDefaultBaseURI()))
-           .ifPresent(uri -> {
-               try {
-                   openBrowser(uri);
-               } catch (IOException e) {
-                   dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
-               }
-           });
     }
 
     private void openIsbn(String isbn) throws IOException {

@@ -626,7 +626,7 @@ public class CitationRelationsTab extends EntryEditorTab {
                         Button openWeb = ControlHelper.iconButton(IconTheme.JabRefIcons.OPEN_LINK);
                         openWeb.setTooltip(new Tooltip(Localization.lang("Open URL or DOI")));
                         openWeb.setOnMouseClicked(_ -> {
-                            String url = entry.entry().getDOI().flatMap(DOI::getExternalURI).map(URI::toString)
+                            String url = entry.entry().getDOI().flatMap(preferences.getDOIPreferences()::getExternalURI).map(URI::toString)
                                               .or(() -> entry.entry().getField(StandardField.URL)).orElse("");
                             if (StringUtil.isNullOrEmpty(url)) {
                                 return;

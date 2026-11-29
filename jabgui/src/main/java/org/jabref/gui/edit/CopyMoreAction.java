@@ -2,6 +2,7 @@ package org.jabref.gui.edit;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.net.URI;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -97,8 +98,9 @@ public class CopyMoreAction extends SimpleCommand {
         // Collect all non-null DOI or DOI urls
         if (action == StandardActions.COPY_DOI_URL) {
             copyDoiList(entries.stream()
-                               .filter(entry -> entry.getDOI().isPresent())
-                               .map(entry -> entry.getDOI().get().getURIAsASCIIString())
+                               .flatMap(entry -> entry.getDOI().stream())
+                               .flatMap(doi -> preferences.getDOIPreferences().getExternalURI(doi).stream())
+                               .map(URI::toASCIIString)
                                .toList(), entries.size());
         } else {
             copyDoiList(entries.stream()

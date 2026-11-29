@@ -65,7 +65,7 @@ public class LinkedIdentifierColumn extends MainTableColumn<Map<Field, String>> 
                 .withOnMouseClickedEvent((_, linkedFiles) -> event -> {
                     // If we only have one identifier, open directly
                     if ((linkedFiles.size() == 1) && (event.getButton() == MouseButton.PRIMARY)) {
-                        new OpenUrlAction(dialogService, stateManager, preferences, nativeDesktop).execute();
+                        new OpenUrlAction(dialogService, stateManager, nativeDesktop).execute();
                     }
                 })
                 .install(this);

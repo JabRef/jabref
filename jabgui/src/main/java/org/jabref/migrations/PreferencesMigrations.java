@@ -538,6 +538,7 @@ public class PreferencesMigrations {
     /// - Since v5.0-alpha the custom preview layout shows the 'comment' field instead of the 'review' field (<a href="https://github.com/JabRef/jabref/pull/4100">#4100</a>).
     /// - Since v5.1 a marker enables markdown in comments (<a href="https://github.com/JabRef/jabref/pull/6232">#6232</a>).
     /// - Since v5.2 'bibtexkey' is rebranded as citationkey (<a href="https://github.com/JabRef/jabref/pull/6875">#6875</a>).
+    /// - Since v6.0 the DOI link follows the DOI resolver set in the preferences instead of always pointing to https://doi.org.
     ///
     protected static void upgradePreviewStyle(JabRefGuiPreferences prefs) {
         String currentPreviewStyle = prefs.get(JabRefGuiPreferences.PREVIEW_STYLE, TextBasedPreviewLayout.DEFAULT);
@@ -552,7 +553,8 @@ public class PreferencesMigrations {
                                                           \\begin{doi}<BR>doi <a href="https://doi.org/\\format[DOIStrip]{\\doi}">\\format[DOIStrip]{\\doi}</a>\\end{doi}__NEWLINE__\
                                                           \\begin{url}<BR>URL <a href="\\url">\\url</a>\\end{url}__NEWLINE__\
                                                           \\begin{abstract}\
-                                                          """);
+                                                          """)
+                                                  .replace("<a href=\"https://doi.org/\\format[DOIStrip]{\\doi}\">", "<a href=\"\\format[DOICheck]{\\doi}\">");
         prefs.put(JabRefGuiPreferences.PREVIEW_STYLE, migratedStyle);
     }
 

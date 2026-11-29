@@ -95,7 +95,7 @@ public class RightClickMenu {
                 extractFileReferencesOffline,
                 factory.createMenuItem(StandardActions.EXTRACT_RELATED_WORK_COMMENTS, new RelatedWorkAction(dialogService, stateManager, preferences)),
 
-                factory.createMenuItem(StandardActions.OPEN_URL, new OpenUrlAction(dialogService, stateManager, preferences, nativeDesktop)),
+                factory.createMenuItem(StandardActions.OPEN_URL, new OpenUrlAction(dialogService, stateManager, nativeDesktop)),
 
                 createSearchSubMenu(factory, dialogService, stateManager, preferences, nativeDesktop),
 

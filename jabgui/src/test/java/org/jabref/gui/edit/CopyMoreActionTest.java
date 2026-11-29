@@ -17,6 +17,7 @@ import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.preferences.DOIPreferences;
 import org.jabref.logic.push.CitationCommandString;
 import org.jabref.logic.push.PushToApplicationPreferences;
 import org.jabref.model.database.BibDatabase;
@@ -203,6 +204,19 @@ class CopyMoreActionTest {
         verify(clipBoardManager, times(1)).setContent(expectedClipboard);
         verify(dialogService, times(1)).notify(Localization.lang("Copied '%0' to clipboard.",
                 JabRefDialogService.shortenDialogMessage(expectedClipboard)));
+    }
+
+    @Test
+    void copyDoiUrlUsesCustomDoiResolver() {
+        ObservableList<BibEntry> entries = FXCollections.observableArrayList(entry);
+        when(stateManager.getActiveDatabase()).thenReturn(Optional.of(new BibDatabaseContext(new BibDatabase(entries))));
+        when(stateManager.getSelectedEntries()).thenReturn(entries);
+        when(preferences.getDOIPreferences()).thenReturn(new DOIPreferences(true, "https://resolver.example.org"));
+        copyMoreAction = new CopyMoreAction(StandardActions.COPY_DOI_URL, dialogService, stateManager, clipBoardManager, preferences, abbreviationRepository);
+
+        copyMoreAction.execute();
+
+        verify(clipBoardManager, times(1)).setContent("https://resolver.example.org/10.1145/3377811.3380330");
     }
 
     private String expectedClipboardString(StandardActions action) {
