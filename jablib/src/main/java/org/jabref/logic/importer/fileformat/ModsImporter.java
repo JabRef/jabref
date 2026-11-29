@@ -33,6 +33,7 @@ import org.jabref.logic.importer.fileformat.mods.Name;
 import org.jabref.logic.importer.fileformat.mods.RecordInfo;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Date;
 import org.jabref.model.entry.field.Field;
@@ -341,6 +342,7 @@ public class ModsImporter extends Importer implements Parser {
             // MODS uses successive name parts for organizational subdivisions.
             // https://www.loc.gov/standards/mods/userguide/name.html
             String organization = names.stream()
+                                       .filter(name -> StringUtil.isBlank(name.type()))
                                        .map(Name::value)
                                        .map(String::strip)
                                        .filter(value -> !value.isEmpty())
@@ -769,14 +771,21 @@ public class ModsImporter extends Importer implements Parser {
     }
 
     private void addPersonalName(List<String> authors, String familyName, List<String> termsOfAddress, List<String> givenNames) {
+        String givenName = String.join(" ", givenNames);
+        if (givenName.isBlank()) {
+            // BibTeX removes trailing name commas, which would make the suffix a given name.
+            // See section 387 of the BibTeX source.
+            // https://mirror.las.iastate.edu/tex-archive/info/knuth-pdf/bibtex/bibtex.pdf
+            authors.add(familyName.trim());
+            return;
+        }
+
         StringJoiner name = new StringJoiner(", ");
         name.add(familyName);
         if (!termsOfAddress.isEmpty()) {
             name.add(String.join(" ", termsOfAddress));
         }
-        if (!givenNames.isEmpty()) {
-            name.add(String.join(" ", givenNames));
-        }
+        name.add(givenName);
         authors.add(name.toString().trim());
     }
 

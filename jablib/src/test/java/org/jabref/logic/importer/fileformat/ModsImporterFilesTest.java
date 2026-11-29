@@ -9,6 +9,8 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.importer.ImportException;
 import org.jabref.logic.importer.ImportFormatPreferences;
+import org.jabref.model.entry.Author;
+import org.jabref.model.entry.AuthorList;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
@@ -99,6 +101,46 @@ class ModsImporterFilesTest {
         assertEquals(Optional.of("Smith, Jane"), entry.getField(new UnknownField("illustrator")));
         assertEquals(Optional.of("Reed, Robert"), entry.getField(new UnknownField("thesisadvisor")));
         assertEquals(Optional.of("Jones, Alice and Baker, Alex"), entry.getField(new UnknownField("contributor")));
+    }
+
+    @Test
+    void importsCorporateNameWithoutTypedDatePart() throws IOException {
+        String xml = """
+                <mods xmlns="http://www.loc.gov/mods/v3">
+                    <name type="corporate">
+                        <namePart>Example University</namePart>
+                        <namePart>Research Institute</namePart>
+                        <namePart type="date">1890-1940</namePart>
+                    </name>
+                </mods>
+                """;
+        ModsImporter importer = new ModsImporter(importFormatPreferences);
+
+        BibEntry entry = importer.importDatabase(new BufferedReader(Reader.of(xml))).getDatabase().getEntries().getFirst();
+
+        assertEquals(Optional.of("{Example University. Research Institute}"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void importsFamilyNameWhenOnlySuffixIsPresent() throws IOException {
+        String xml = """
+                <mods xmlns="http://www.loc.gov/mods/v3">
+                    <name type="personal">
+                        <namePart type="family">Smith</namePart>
+                        <namePart type="termsOfAddress">Jr.</namePart>
+                    </name>
+                </mods>
+                """;
+        ModsImporter importer = new ModsImporter(importFormatPreferences);
+
+        BibEntry entry = importer.importDatabase(new BufferedReader(Reader.of(xml))).getDatabase().getEntries().getFirst();
+
+        String authorField = entry.getField(StandardField.AUTHOR).orElseThrow();
+        assertEquals("Smith", authorField);
+        Author author = AuthorList.parse(authorField).getAuthor(0);
+        assertEquals(Optional.of("Smith"), author.getFamilyName());
+        assertEquals(Optional.empty(), author.getNameSuffix());
+        assertEquals(Optional.empty(), author.getGivenName());
     }
 
     @Test
