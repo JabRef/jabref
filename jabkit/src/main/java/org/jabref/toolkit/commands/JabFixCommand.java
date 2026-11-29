@@ -116,6 +116,13 @@ class JabFixCommand implements Callable<Integer> {
                     Localization.lang("Only one of --in-place and --check can be given."),
                     CommandLine.ExitCode.USAGE);
         }
+        // A URL or a shared database is read from a temporary copy, and writing that copy back would
+        // report a save that never reached the library.
+        if (inPlace && !inputOption.isLocalFile()) {
+            throw new CliException("--in-place needs a local file",
+                    Localization.lang("Only a local file can be formatted with --in-place, not a URL or a shared database."),
+                    CommandLine.ExitCode.USAGE);
+        }
 
         Path inputFile = inputOption.getInputFile(jabKit.cliPreferences);
 
@@ -123,6 +130,15 @@ class JabFixCommand implements Callable<Integer> {
         // importer's progress chatter has to be suppressed there to keep the output pipeable.
         boolean quiet = sharedOptions.porcelain || !(inPlace || checkOnly);
         ParserResult parserResult = ImportService.importBibTexFile(inputFile, jabKit.cliPreferences, quiet);
+
+        // The parser leaves out what it cannot read, such as an entry with a syntax error, so writing
+        // the library back would delete that from the file.
+        reportParserWarnings(inputFile, parserResult);
+        if (inPlace && parserResult.hasWarnings()) {
+            throw new CliException("Not writing back a library with parser warnings: " + inputFile,
+                    Localization.lang("'%0' was left unchanged, since it could not be read without problems. Without --in-place, the formatted library goes to standard output.", inputFile),
+                    CommandLine.ExitCode.USAGE);
+        }
 
         BibDatabaseContext databaseContext = parserResult.getDatabaseContext();
         MetaData metaData = databaseContext.getMetaData();
@@ -376,6 +392,13 @@ class JabFixCommand implements Callable<Integer> {
                     oneLine(finding.message()),
                     finding.rule().id());
         }
+    }
+
+    /// Writes one line per problem the parser had, in the same `file:line:column: message` format,
+    /// to standard error, since none of them is a finding of a rule.
+    private static void reportParserWarnings(Path inputFile, ParserResult parserResult) {
+        parserResult.getWarningsMap().forEach((range, warning) ->
+                System.err.printf("%s:%d:%d: %s%n", inputFile, range.startLine(), range.startColumn(), oneLine(warning)));
     }
 
     /// A message can quote a field value, which may span several lines. Each problem has to stay on

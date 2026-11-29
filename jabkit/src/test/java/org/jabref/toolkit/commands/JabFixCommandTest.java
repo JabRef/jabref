@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import picocli.CommandLine;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -626,6 +627,39 @@ class JabFixCommandTest extends AbstractJabKitTest {
     void inPlaceAndCheckCannotBeCombined() {
         assertEquals(CommandLine.ExitCode.USAGE,
                 commandLine.executeToLog("fix", "--in-place", "--check", inputFile));
+    }
+
+    /// Such an input is read from a temporary copy, so writing it back would reach nothing but that
+    /// copy. It is turned down before it is fetched.
+    @ParameterizedTest
+    @ValueSource(strings = {"https://example.org/library.bib", "postgresql://localhost:1/library"})
+    void inPlaceCannotWriteBackToAUrlOrASharedDatabase(String input) {
+        assertEquals(CommandLine.ExitCode.USAGE, commandLine.executeToLog("fix", "--in-place", input));
+
+        String errors = commandLine.getErrorOutput();
+        assertTrue(errors.contains(Localization.lang("Only a local file can be formatted with --in-place, not a URL or a shared database.")), errors);
+    }
+
+    /// The parser leaves out what it cannot read -- here the second of two strings of one name -- so
+    /// writing the library back would delete it.
+    @Test
+    void inPlaceLeavesALibraryThatCouldNotBeReadWithoutProblemsAsItWas(@TempDir Path tempDir) throws IOException {
+        String original = """
+                @String(jot = {Journal of Tests})
+                @String(jot = {Other Journal})
+
+                @Article{knuth1984,
+                  author = { Knuth, Donald E. },
+                }
+                """;
+        Path library = Files.writeString(tempDir.resolve("broken.bib"), original);
+
+        assertEquals(CommandLine.ExitCode.USAGE, commandLine.executeToLog("fix", "--in-place", "-p", "--mode", "whitespace", library.toString()));
+
+        assertEquals(original, Files.readString(library));
+        String errors = commandLine.getErrorOutput();
+        assertTrue(errors.contains(library + ":"), errors);
+        assertTrue(errors.contains(Localization.lang("'%0' was left unchanged, since it could not be read without problems. Without --in-place, the formatted library goes to standard output.", library)), errors);
     }
 
     /// With --porcelain, standard output holds the findings and nothing else, so that a script can

@@ -126,6 +126,8 @@ Both sides are comma-separated lists, and an item between slashes is a regular e
 
 `jabkit fix` (`JabFixCommand`) writes the formatted library to standard output, or with `--in-place` back to the file.
 Either way it writes in the encoding the library states, as a save in JabRef does, and a character that encoding cannot hold is an error that leaves the library as it was.
+The parser leaves out what it cannot read, such as an entry with a syntax error, so `--in-place` leaves a library the parser reported a problem in unchanged; each problem is written to standard error.
+A URL or a shared database is read from a temporary copy, so `--in-place` is a usage error for them.
 With `--check`, it only reports, and exits with 1 unless the library is clean, that is, unless it found something or the bytes it would write differ from the file.
 A usage error exits with 2 and any other error with 3, since picocli's code for a software error is 1 as well.
 `JabFixCommand` declares 3 as its `exitCodeOnExecutionException`, which `CliExceptionHandler` uses for a software error.
