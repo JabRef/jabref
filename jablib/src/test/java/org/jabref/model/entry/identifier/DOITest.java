@@ -1,5 +1,6 @@
 package org.jabref.model.entry.identifier;
 
+import java.net.URI;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -370,5 +371,16 @@ class DOITest {
     @Test
     void rejectNullDoiParameter() {
         assertThrows(NullPointerException.class, () -> new DOI(null));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://doi.org/, https://doi.org/10.1006/jmbi.1998.2354",
+            "https://resolver.example.org, https://resolver.example.org/10.1006/jmbi.1998.2354",
+            "https://resolver.example.org:8443/resolve/, https://resolver.example.org:8443/resolve/10.1006/jmbi.1998.2354",
+            "https://resolver.example.org/resolve, https://resolver.example.org/resolve/10.1006/jmbi.1998.2354"
+    })
+    void externalUriFromBaseKeepsPortAndPathOfBase(String base, String expected) {
+        assertEquals(Optional.of(URI.create(expected)), new DOI("10.1006/jmbi.1998.2354").getExternalURIFromBase(URI.create(base)));
     }
 }

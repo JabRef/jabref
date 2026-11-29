@@ -30,6 +30,14 @@ class DOIPreferencesTest {
     }
 
     @Test
+    void externalUriKeepsPortAndPathOfCustomBase() {
+        DOIPreferences preferences = new DOIPreferences(true, "https://resolver.example.org:8443/resolve/");
+
+        assertEquals(Optional.of(URI.create("https://resolver.example.org:8443/resolve/10.1145/354401.354407")),
+                preferences.getExternalURI(DOI_10_1145));
+    }
+
+    @Test
     void externalUriIgnoresCustomBaseWhenDisabled() {
         DOIPreferences preferences = new DOIPreferences(false, "https://resolver.example.org");
 

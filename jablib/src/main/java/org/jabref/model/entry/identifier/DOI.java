@@ -341,9 +341,13 @@ public class DOI implements Identifier {
         return getExternalURIFromBase(RESOLVER);
     }
 
+    /// Appends the DOI to the path of the base, keeping its port and path (e.g., `https://resolver.example.org:8443/resolve/`).
     public Optional<URI> getExternalURIFromBase(URI base) {
+        String basePath = Optional.ofNullable(base.getPath())
+                                  .map(path -> path.endsWith("/") ? path.substring(0, path.length() - 1) : path)
+                                  .orElse("");
         try {
-            URI uri = new URI(base.getScheme(), base.getHost(), "/" + doi, null);
+            URI uri = new URI(base.getScheme(), base.getUserInfo(), base.getHost(), base.getPort(), basePath + "/" + doi, null, null);
             return Optional.of(uri);
         } catch (URISyntaxException e) {
             // should never happen
