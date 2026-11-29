@@ -82,10 +82,7 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                 // [impl->feat~ai.llms.providers~1]
                                 .checkbox(Localization.lang("Enable AI functionality in JabRef"), viewModel.enableAi(),
                                         enableAi -> enableAi
-                                                .description(Localization.lang("AI functionality in Jabref includes:"))
-                                                .description(Localization.lang("• Chatting with entries."))
-                                                .description(Localization.lang("• Summarizing entries."))
-                                                .description(Localization.lang("• Turn a citation into a BibTeX or BibLaTeX entry."))),
+                                                .description(Localization.lang("Chat with entries, summarize them, and turn citations into BibTeX or BibLaTeX entries."))),
                         generalSection -> generalSection.help(HelpFile.AI_GENERAL_SETTINGS))
 
                 .section(Localization.lang("Connection"), connection -> connection

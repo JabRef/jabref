@@ -59,7 +59,7 @@ public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKey
                                 regex -> regex.attach(new Label(Localization.lang("by")))
                                               .attachField(viewModel.keyPatternReplacementProperty())
                                               .help(REGEX_HELP_URL))
-                        .stringField(Localization.lang("Remove the following characters:"), viewModel.unwantedCharactersProperty())
+                        .stringField(Localization.lang("Remove the following characters"), viewModel.unwantedCharactersProperty())
                         .checkbox(Localization.lang("Transliterate fields that are used for generating the citation key"), viewModel.transliterateFieldsForCitationKeyProperty()))
 
                 .section(Localization.lang("Key patterns"), patterns -> patterns

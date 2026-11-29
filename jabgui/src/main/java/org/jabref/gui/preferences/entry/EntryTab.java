@@ -56,8 +56,8 @@ public class EntryTab extends AbstractPreferenceTabView<EntryTabViewModel> {
                                         .attachField(viewModel.markOwnerNameProperty(), PreferencesFormBuilder.InputElement::grow)
                                         .help(HelpFile.OWNER)
                                         .whenOn(ownerSettings -> ownerSettings
-                                                .checkbox(Localization.lang("Overwrite"), viewModel.markOwnerOverwriteProperty())
-                                                .info(Localization.lang("If a pasted or imported entry already has the field set, overwrite.")))))
+                                                .checkbox(Localization.lang("Overwrite"), viewModel.markOwnerOverwriteProperty(),
+                                                        overwrite -> overwrite.description(Localization.lang("If a pasted or imported entry already has the field set, overwrite."))))))
 
                 .section(Localization.lang("Time stamp"), timeStamp -> timeStamp
                         .checkbox(Localization.lang("Add timestamp to new entries (field \"creationdate\")"), viewModel.addCreationDateProperty())
