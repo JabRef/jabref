@@ -1,6 +1,7 @@
 package org.jabref.model.entry.identifier;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -26,6 +27,14 @@ public interface Identifier {
     Field getDefaultField();
 
     Optional<URI> getExternalURI();
+
+    /// Appends the identifier to the path of the base, keeping its user info, port and path (e.g., `https://resolver.example.org:8443/resolve/`).
+    static URI appendToBase(URI base, String identifier) throws URISyntaxException {
+        String basePath = Optional.ofNullable(base.getPath())
+                                  .map(path -> path.endsWith("/") ? path.substring(0, path.length() - 1) : path)
+                                  .orElse("");
+        return new URI(base.getScheme(), base.getUserInfo(), base.getHost(), base.getPort(), basePath + "/" + identifier, null, null);
+    }
 
     /// @implNote Should be consistent with [org.jabref.logic.importer.WebFetchers#getIdBasedFetcherFoIdentifier(Identifier, ImportFormatPreferences)
     static Optional<Identifier> from(String identifier) {

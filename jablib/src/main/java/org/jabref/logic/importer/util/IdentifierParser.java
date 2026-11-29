@@ -1,7 +1,10 @@
 package org.jabref.logic.importer.util;
 
+import java.net.URI;
 import java.util.Optional;
 
+import org.jabref.logic.preferences.DOIPreferences;
+import org.jabref.logic.preferences.ISBNPreferences;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -40,6 +43,16 @@ public class IdentifierParser {
         }
 
         return Optional.empty();
+    }
+
+    /// Builds the link the user gets for the identifier in the field, with the DOI and ISBN services set in the preferences.
+    public Optional<URI> parseLink(Field field, DOIPreferences doiPreferences, ISBNPreferences isbnPreferences) {
+        if (StandardField.DOI == field) {
+            return parse(field).map(DOI.class::cast).flatMap(doiPreferences::getExternalURI);
+        } else if (StandardField.ISBN == field) {
+            return parse(field).map(ISBN.class::cast).flatMap(isbnPreferences::getExternalURI);
+        }
+        return parse(field).flatMap(Identifier::getExternalURI);
     }
 
     private Optional<? extends Identifier> parseEprint(String eprint) {

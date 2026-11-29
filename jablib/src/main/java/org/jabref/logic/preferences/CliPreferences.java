@@ -90,6 +90,8 @@ public interface CliPreferences {
 
     DOIPreferences getDOIPreferences();
 
+    ISBNPreferences getISBNPreferences();
+
     OwnerPreferences getOwnerPreferences();
 
     TimestampPreferences getTimestampPreferences();

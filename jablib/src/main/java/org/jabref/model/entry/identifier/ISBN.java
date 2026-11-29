@@ -19,6 +19,8 @@ import org.jspecify.annotations.NonNull;
 
 public class ISBN implements Identifier {
 
+    public static final URI RESOLVER = URI.create("https://openlibrary.org/isbn/");
+
     private static final Pattern ISBN_PATTERN = Pattern.compile("^(\\d{9}[\\dxX]|\\d{13})$");
 
     /// Between two digits: any Unicode dash or soft hyphen (optionally followed by whitespace, because
@@ -209,10 +211,17 @@ public class ISBN implements Identifier {
         return isbnString;
     }
 
+    /// Links to OpenLibrary.
+    /// Links shown to or opened for the user honor the ISBN service set in the preferences: use `ISBNPreferences#getExternalURI(ISBN)`.
     @Override
     public Optional<URI> getExternalURI() {
+        return getExternalURIFromBase(RESOLVER);
+    }
+
+    /// Appends the ISBN to the path of the base, keeping its port and path (e.g., `https://www.worldcat.org/isbn/`).
+    public Optional<URI> getExternalURIFromBase(URI base) {
         try {
-            return Optional.of(new URI("https://www.worldcat.org/isbn/" + isbnString));
+            return Optional.of(Identifier.appendToBase(base, isbnString));
         } catch (URISyntaxException _) {
             return Optional.empty();
         }

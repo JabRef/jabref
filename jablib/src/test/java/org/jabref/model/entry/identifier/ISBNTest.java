@@ -1,6 +1,8 @@
 package org.jabref.model.entry.identifier;
 
+import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -161,5 +163,10 @@ class ISBNTest {
     })
     void findAllInTextFindsNothing(String text) {
         assertEquals(List.of(), findAllInTextAsStrings(text));
+    }
+
+    @Test
+    void externalUriLinksToOpenLibrary() {
+        assertEquals(Optional.of(URI.create("https://openlibrary.org/isbn/9780306406157")), new ISBN("978-0-306-40615-7").getExternalURI());
     }
 }

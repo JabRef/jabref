@@ -190,6 +190,11 @@ public class JabRefCliPreferences implements CliPreferences {
     public static final String DOI_USE_CUSTOM_URI = "useCustomDOIURI";
     // endregion
 
+    // region ISBNPreferences
+    public static final String ISBN_BASE_URI = "baseISBNURI";
+    public static final String ISBN_USE_CUSTOM_URI = "useCustomISBNURI";
+    // endregion
+
     // region OwnerPreferences
     public static final String OWNER_ENABLE = "useOwner";
     public static final String OWNER_DEFAULT = "defaultOwner";
@@ -496,6 +501,7 @@ public class JabRefCliPreferences implements CliPreferences {
     /// Cache variables
     private LibraryPreferences libraryPreferences;
     private DOIPreferences doiPreferences;
+    private ISBNPreferences isbnPreferences;
     private OwnerPreferences ownerPreferences;
     private TimestampPreferences timestampPreferences;
     private OpenOfficePreferences openOfficePreferences;
@@ -1226,6 +1232,7 @@ public class JabRefCliPreferences implements CliPreferences {
         getProxyPreferences();
         getLibraryPreferences();
         getDOIPreferences();
+        getISBNPreferences();
         getOwnerPreferences();
         getTimestampPreferences();
         getRemotePreferences();
@@ -1536,6 +1543,26 @@ public class JabRefCliPreferences implements CliPreferences {
         bindString(doiPreferences.defaultBaseURIProperty(), DOI_BASE_URI, defaultValues.getDefaultBaseURI());
 
         return doiPreferences;
+    }
+    // endregion
+
+    // region ISBNPreferences
+    @Override
+    public ISBNPreferences getISBNPreferences() {
+        if (isbnPreferences != null) {
+            return isbnPreferences;
+        }
+
+        ISBNPreferences defaultValues = ISBNPreferences.getDefault();
+
+        isbnPreferences = new ISBNPreferences(
+                getBoolean(ISBN_USE_CUSTOM_URI, defaultValues.shouldUseCustom()),
+                get(ISBN_BASE_URI, defaultValues.getDefaultBaseURI()));
+
+        bindBoolean(isbnPreferences.useCustomProperty(), ISBN_USE_CUSTOM_URI, defaultValues.shouldUseCustom());
+        bindString(isbnPreferences.defaultBaseURIProperty(), ISBN_BASE_URI, defaultValues.getDefaultBaseURI());
+
+        return isbnPreferences;
     }
     // endregion
 
