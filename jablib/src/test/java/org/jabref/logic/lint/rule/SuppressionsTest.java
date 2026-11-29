@@ -189,6 +189,14 @@ class SuppressionsTest {
                 Suppressions.parse("% jabref-format-ignore author:title:page-ranges"));
     }
 
+    /// JabRef reads what follows a `|` in a field name as the properties of the field, and fails on
+    /// a property it does not know -- which must not fail the save the comment is read in.
+    @Test
+    void aTokenWithAPipeInAFieldNameStaysOneRuleId() {
+        assertEquals(suppressing(forEntry("custom|NOT_A_PROPERTY:page-ranges")),
+                Suppressions.parse("% jabref-format-ignore custom|NOT_A_PROPERTY:page-ranges"));
+    }
+
     @Test
     void aRegexThatIsNotClosedStaysOneRuleId() {
         assertEquals(suppressing(forEntry("/comment-.*:page-ranges")),

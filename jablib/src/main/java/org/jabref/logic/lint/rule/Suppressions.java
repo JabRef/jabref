@@ -39,7 +39,8 @@ import org.slf4j.LoggerFactory;
 ///
 /// A field name may itself contain a colon, as in `note:de`. Where the entry has such a field, its
 /// name is read as a whole, so `note:de:surrounding-whitespace` switches the rule off for that
-/// field. A field name cannot contain a comma: BibTeX does not allow one.
+/// field. A field name cannot contain a comma: BibTeX does not allow one. Nor can it contain a `|`,
+/// which JabRef reads as the start of the properties of a field.
 ///
 /// A comment with no token at all switches every rule off for the entry. Several such comments
 /// above one entry add up, and every other comment line is left to whoever wrote it.
@@ -65,6 +66,9 @@ public record Suppressions(boolean wholeEntry, List<Token> tokens) {
     /// What stands between the slashes of a regex; a backslash escapes the character after it.
     private static final String REGEX = "(?:\\\\.|[^\\\\/])*";
     private static final String NAME = "[^,:/][^,:]*";
+    /// A `|` is left out: [FieldFactory#parseField] takes what follows it for the properties of the
+    /// field and throws on one it does not know.
+    private static final String FIELD_NAME = "[^,:/|][^,:|]*";
     private static final Pattern RULE_ITEM = Pattern.compile(item(NAME));
 
     public Suppressions {
@@ -169,7 +173,7 @@ public record Suppressions(boolean wholeEntry, List<Token> tokens) {
     /// @param token     a whole token, with the `fields` and the `rules` side as groups
     /// @param fieldItem one item of the `fields` side
     private record Syntax(Pattern token, Pattern fieldItem) {
-        private static final Syntax WITHOUT_COLON_FIELDS = of(NAME);
+        private static final Syntax WITHOUT_COLON_FIELDS = of(FIELD_NAME);
 
         static Syntax forFields(Set<Field> fieldsOfEntry) {
             List<String> colonNames = fieldsOfEntry.stream()
@@ -182,7 +186,7 @@ public record Suppressions(boolean wholeEntry, List<Token> tokens) {
             if (colonNames.isEmpty()) {
                 return WITHOUT_COLON_FIELDS;
             }
-            return of("(?:%s|%s)".formatted(String.join("|", colonNames), NAME));
+            return of("(?:%s|%s)".formatted(String.join("|", colonNames), FIELD_NAME));
         }
 
         private static Syntax of(String fieldName) {
