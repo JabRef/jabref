@@ -77,5 +77,46 @@ See [issue 17898](https://github.com/JabRef/jabref/issues/17898).
 
 Needs: impl, utest
 
+## RIS import must preserve secondary authors as editors
+`req~ris.secondary-author~1`
+
+Import both `A2` and `ED` into the editor field, leaving `A1` and `AU` in the author field.
+See the [RIS author tags](https://web.archive.org/web/20110827121250/http://www.refman.com/support/risformat_tags_02.asp).
+
+Needs: impl, utest
+
+## RIS exchanges must preserve ISBNs and ISSNs
+`req~ris.serial-numbers~1`
+
+Export both identifiers as `SN` and restore each to its own field when both occur in a record.
+When the identifier type is ambiguous, treat `SN` on a book or chapter as ISBN and on other entry types as ISSN.
+See the [RIS periodical and publisher tags](https://web.archive.org/web/20100726184637/http://www.refman.com/support/risformat_tags_06.asp) and [PR 17891](https://github.com/JabRef/jabref/pull/17891).
+
+Needs: impl, utest
+
+## RIS import must retain PDF links as attachments
+`req~ris.pdf-links~1`
+
+Import repeated `L1` tags and semicolon-separated values as PDF attachments.
+See the [RIS link tags](https://web.archive.org/web/20120415162531/http://refman.com/support/risformat_tags_07.asp).
+
+Needs: impl, utest
+
+## RIS import must recognize record terminators only at the beginning of a line
+`req~ris.record-terminator~1`
+
+An `ER  -` substring within a field value remains part of that field.
+See the [RIS record structure](https://web.archive.org/web/20100726184547/http://www.refman.com/support/risformat_fields_02.asp).
+
+Needs: impl, utest
+
+## RIS export must retain all date separators
+`req~ris.publication-date~1`
+
+Write `Y1` using `YYYY/MM/DD/other info` with all three slashes, including when a component is absent.
+See the [RIS date tags](https://web.archive.org/web/20100726182353/http://www.refman.com/support/risformat_tags_03.asp).
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD013 MD033 MD041 -->
 <!-- markdownlint-disable-file MD022 -->
