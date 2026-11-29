@@ -13,7 +13,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ListProperty;
@@ -24,6 +23,7 @@ import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -66,7 +66,6 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.shared.SharedDatabaseCleanup;
 import org.jabref.gui.shared.SharedDatabaseUIManager;
 import org.jabref.gui.undo.GuiUndoManager;
-import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.InsertUtil;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.ai.AiService;
@@ -187,6 +186,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final Label entryCountBadge = new Label();
     /// The tab's graphic: the library kind icon, followed by [#entryCountBadge]
     private final HBox tabGraphic = new HBox(entryCountBadge);
+
+    private Runnable entryCountRegistration = () -> {
+    };
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
@@ -411,8 +413,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         aiService.setupDatabase(bibDatabaseContext, isDummyContext);
 
         // [impl->req~ux.tabs.library-entry-count~1]
-        // forUI: entries may be added from a background thread (e.g., an import), the label must only change on the JavaFX thread
-        entryCountBadge.textProperty().bind(Bindings.size(BindingsHelper.forUI(bibDatabaseContext.getDatabase().getEntries())).asString());
+        entryCountRegistration.run();
+        entryCountRegistration = showEntryCount(entryCountBadge, bibDatabaseContext.getDatabase().getEntries());
 
         Platform.runLater(() -> {
             // The tab was closed before this ran: registering now would add listeners no one removes.
@@ -686,6 +688,22 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             }
             setGraphic(tabGraphic);
         });
+    }
+
+    /// Keeps the text of the label equal to the number of entries.
+    ///
+    /// Entries are also added from background threads (e.g., an import), so the label is changed later on the JavaFX thread.
+    /// The size is read when the list changes: the updates stay in order, and the changing thread never waits for the JavaFX thread.
+    ///
+    /// @return a way to stop following the list
+    static Runnable showEntryCount(Label label, ObservableList<BibEntry> entries) {
+        UiTaskExecutor.runInJavaFXThread(() -> label.setText(String.valueOf(entries.size())));
+        ListChangeListener<BibEntry> listener = _ -> {
+            String count = String.valueOf(entries.size());
+            UiTaskExecutor.runInJavaFXThread(() -> label.setText(count));
+        };
+        entries.addListener(listener);
+        return () -> entries.removeListener(listener);
     }
 
     // [impl->req~ux.tabs.library-kind-icon~1]

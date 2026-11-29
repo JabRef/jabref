@@ -254,7 +254,7 @@ Needs: impl
 
 Every library tab shows the number of entries in its library next to the library kind icon. The number follows additions and removals of entries. It always counts the whole library; it does not change with the selection or the search ([JabRef issue #15246](https://github.com/JabRef/jabref/issues/15246)).
 
-Needs: impl
+Needs: impl,utest
 
 ## Preferences search must bring the first visible match in the selected tab into view
 `req~ux.preferences.search-scroll~1`

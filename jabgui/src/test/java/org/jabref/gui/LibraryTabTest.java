@@ -11,6 +11,9 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.scene.control.Label;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.shared.SharedDatabaseCleanup;
@@ -24,6 +27,7 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
+import org.jabref.model.entry.BibEntry;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
@@ -57,6 +61,42 @@ class LibraryTabTest {
     })
     void tabIconTellsLibraryKind(DatabaseLocation location, BibDatabaseMode mode, IconTheme.JabRefIcons expected) {
         assertEquals(expected, LibraryTab.tabIcon(location, mode));
+    }
+
+    // [utest->req~ux.tabs.library-entry-count~1]
+    @Test
+    void entryCountFollowsEntriesAddedInBackgroundThread() throws Exception {
+        ObservableList<BibEntry> entries = FXCollections.observableArrayList(new BibEntry());
+        Label label = new Label();
+        LibraryTab.showEntryCount(label, entries);
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+        assertEquals("1", label.getText());
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            worker.submit(() -> entries.addAll(new BibEntry(), new BibEntry())).get(5, TimeUnit.SECONDS);
+        }
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        assertEquals("3", label.getText());
+    }
+
+    // [utest->req~ux.tabs.library-entry-count~1]
+    @Test
+    void entryCountStopsFollowingEntriesWhenStopped() throws Exception {
+        ObservableList<BibEntry> entries = FXCollections.observableArrayList(new BibEntry());
+        Label label = new Label();
+        Runnable stop = LibraryTab.showEntryCount(label, entries);
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        stop.run();
+        entries.add(new BibEntry());
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        assertEquals("1", label.getText());
     }
 
     @Test
