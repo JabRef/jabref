@@ -143,6 +143,9 @@ public class MetaData {
             groupsRoot.setValue(root);
             root.subscribeToDescendantChanged(_ -> groupsRootBinding.invalidate());
             root.subscribeToDescendantChanged(_ -> eventBus.post(new GroupUpdatedEvent(this)));
+        } else {
+            // The editor can replace a group definition while keeping the same root.
+            groupsRootBinding.invalidate();
         }
         eventBus.post(new GroupUpdatedEvent(this));
         postChange(source);
