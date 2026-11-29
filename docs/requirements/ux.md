@@ -252,7 +252,7 @@ Needs: impl
 ## Library tabs must display number of entries in library
 `req~ux.tabs.library-entry-count~1`
 
-Every library tab shows the number of entries in its library next to the library kind icon. The number follows additions and removals of entries. It always counts the whole library; it does not change with the selection or the search ([JabRef issue #15246](https://github.com/JabRef/jabref/issues/15246)).
+Every library tab shows the number of entries in its library after the library's title. The number follows additions and removals of entries. It always counts the whole library; it does not change with the selection or the search ([JabRef issue #15246](https://github.com/JabRef/jabref/issues/15246)).
 
 Needs: impl,utest
 

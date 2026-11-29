@@ -27,10 +27,13 @@ import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
@@ -183,9 +186,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final ListChangeListener<BibDatabaseContext> openDatabasesListener = _ -> updateTabTitle(changedProperty.getValue());
     private boolean titleListenersRegistered;
 
+    private final Label titleLabel = new Label();
     private final Label entryCountBadge = new Label();
-    /// The tab's graphic: the library kind icon, followed by [#entryCountBadge]
-    private final HBox tabGraphic = new HBox(entryCountBadge);
+    /// Icon, title, and entry count; shown instead of the tab's own text, so the count can follow the title
+    private final HBox tabGraphic = new HBox(titleLabel, entryCountBadge);
 
     private Runnable entryCountRegistration = () -> {
     };
@@ -346,6 +350,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         this.nativeDesktop = Injector.instantiateModelOrService(NativeDesktop.class);
         entryCountBadge.getStyleClass().add("tab-entry-count");
         tabGraphic.getStyleClass().add("tab-graphic");
+        titleLabel.textProperty().bind(textProperty());
+        tabGraphic.parentProperty().subscribe(this::showGraphicOnly);
         initializeComponentsAndListeners(isDummyContext);
 
         // set LibraryTab ID for drag'n'drop
@@ -426,6 +432,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             if (!titleListenersRegistered) {
                 EasyBind.subscribe(changedProperty, this::updateTabTitle);
                 stateManager.getOpenDatabases().addListener(openDatabasesListener);
+                entryCountRegistration.run();
                 titleListenersRegistered = true;
             }
         });
@@ -681,13 +688,25 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             textProperty().setValue(tabTitle.toString());
             setTooltip(new Tooltip(toolTipText.toString()));
             Node shownIcon = tabGraphic.getChildren().getFirst();
-            if (shownIcon == entryCountBadge || !icon.matches(shownIcon)) {
+            if (shownIcon == titleLabel || !icon.matches(shownIcon)) {
                 Node graphic = icon.getGraphicNode();
                 graphic.getStyleClass().add("tab-icon");
-                tabGraphic.getChildren().setAll(graphic, entryCountBadge);
+                tabGraphic.getChildren().setAll(graphic, titleLabel, entryCountBadge);
             }
             setGraphic(tabGraphic);
         });
+    }
+
+    /// Hides the tab's own text; [Tab#getText()] stays set for code that reads it.
+    /// The title copies the color and font of the tab's label, so it follows the theme in every state.
+    private void showGraphicOnly(@Nullable Parent tabLabel) {
+        titleLabel.textFillProperty().unbind();
+        titleLabel.fontProperty().unbind();
+        if (tabLabel instanceof Labeled labeled) {
+            labeled.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            titleLabel.textFillProperty().bind(labeled.textFillProperty());
+            titleLabel.fontProperty().bind(labeled.fontProperty());
+        }
     }
 
     /// Keeps the text of the label equal to the number of entries.
