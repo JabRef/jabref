@@ -155,7 +155,7 @@ dependencies.constraints {
     api("org.jspecify:jspecify:1.0.1")
     api("org.libreoffice:libreoffice:26.2.2")
     api("org.libreoffice:unoloader:26.2.2")
-    api("org.mockito:mockito-core:5.24.0")
+    api("org.mockito:mockito-core:5.25.0")
     api("org.ow2.asm:asm:9.11.1")
     api("org.postgresql:postgresql:42.7.15")
     api("org.tinylog:slf4j-tinylog:2.8.1")
