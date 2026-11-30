@@ -78,19 +78,18 @@ public class JabRefUndoManager implements UndoManager {
     /// Putting it on the change would also cost `inverted()` its involution: it would have to
     /// either copy the id, giving two distinct positions the same identity, or drop it.
     @NullMarked
-    private record UndoJournalEntry(long id, BibChange latestChange, Optional<UndoJournalEntry> previousInGroup) {
+    private record UndoJournalEntry(long id, BibChange latestChange, @Nullable UndoJournalEntry previousInGroup) {
 
         /// Grouped callbacks share immutable history. Assemble it iteratively at replay time so
         /// neither recording nor the call stack grows with the length of the existing group.
         BibChange changeForReplay() {
-            if (previousInGroup.isEmpty()) {
+            if (!(previousInGroup instanceof UndoJournalEntry previous)) {
                 return latestChange;
             }
             List<BibChange> changes = new ArrayList<>();
-            for (Optional<UndoJournalEntry> position = Optional.of(this); position.isPresent();) {
-                UndoJournalEntry entry = position.orElseThrow();
+            changes.add(latestChange);
+            for (UndoJournalEntry position = previous; position instanceof UndoJournalEntry entry; position = entry.previousInGroup()) {
                 changes.add(entry.latestChange());
-                position = entry.previousInGroup();
             }
             // Only a named callback can extend a journal entry.
             return new ChangeSet(((ChangeSet) latestChange).name(), changes.reversed());
@@ -307,10 +306,10 @@ public class JabRefUndoManager implements UndoManager {
     /// Callers hold this object's monitor: the stack transition is what the monitor protects,
     /// and [#applyEdit] needs the model write to happen inside the same acquisition.
     private void push(BibChange change) {
-        push(change, Optional.empty());
+        push(change, null);
     }
 
-    private void push(BibChange change, Optional<UndoJournalEntry> previousInGroup) {
+    private void push(BibChange change, @Nullable UndoJournalEntry previousInGroup) {
         assert Thread.holdsLock(this);
 
         undoStack.push(new UndoJournalEntry(nextId++, change, previousInGroup));
@@ -349,10 +348,13 @@ public class JabRefUndoManager implements UndoManager {
         AtomicLong previousPosition = new AtomicLong(ORIGIN);
         return mutation -> addEdit(name, _ -> mutation.run(), changeSet -> {
             synchronized (this) {
-                Optional<UndoJournalEntry> previous = Optional.ofNullable(undoStack.peek())
-                        .filter(entry -> entry.id() == previousPosition.get() && entry.id() != savedId);
-                previous.ifPresent(_ -> undoStack.pop());
-                push(changeSet, previous);
+                if (undoStack.peek() instanceof UndoJournalEntry previous
+                        && previous.id() == previousPosition.get()
+                        && previous.id() != savedId) {
+                    push(changeSet, undoStack.pop());
+                } else {
+                    push(changeSet);
+                }
                 stepFinished = true;
                 previousPosition.set(currentPosition());
             }
