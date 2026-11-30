@@ -99,6 +99,8 @@ class MetaDataOverwriteWithTest {
         metaData.putUnknownMetaDataItem("unknown", List.of("value"));
         metaData.putUnknownJsonMetaDataItem("unknownJson", "{\"a\":1}");
         metaData.setBlgFilePath("user-host", Path.of("/tmp/library.blg"));
+        metaData.markGroupsAsLegacy();
+        metaData.setSkippedMigrations(List.of("markings"));
         return metaData;
     }
 
