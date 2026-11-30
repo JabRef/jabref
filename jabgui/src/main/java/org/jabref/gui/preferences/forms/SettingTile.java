@@ -52,12 +52,20 @@ final class SettingTile extends VBox {
     private final Label title;
     private final VBox captions;
     private final HBox controls = new HBox(FormMetrics.GAP);
+    /// The end of the row, before the switch or chevron: help, which is about the setting as a
+    /// whole, so that the help buttons of a page line up whatever the setting is.
+    private final HBox trailing = new HBox(FormMetrics.GAP);
     private final Header header;
     /// No spacing: its rows touch, so that each row's hover covers the band edge to edge.
     private final VBox details = new VBox();
     private final BooleanProperty expanded = new SimpleBooleanProperty(false);
+    /// The vertical line along the details of a switch, in their indent; laid out by [#layoutChildren],
+    /// so that it takes no room of its own.
+    private final Region guide = new Region();
     private final Node control;
     private boolean expandable;
+    /// How deep the tile sits in the details of other tiles; see [#setLevel].
+    private int level;
 
     SettingTile(String titleText, Node control) {
         this.control = control;
@@ -74,7 +82,11 @@ final class SettingTile extends VBox {
         controls.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(controls, Priority.ALWAYS);
 
-        header = new Header(captions, controls);
+        trailing.setAlignment(Pos.CENTER_RIGHT);
+        trailing.visibleProperty().bind(Bindings.isNotEmpty(trailing.getChildren()));
+        trailing.managedProperty().bind(trailing.visibleProperty());
+
+        header = new Header(captions, controls, trailing);
         header.getStyleClass().add("setting-tile-header");
         header.setAlignment(Pos.CENTER_LEFT);
 
@@ -121,6 +133,10 @@ final class SettingTile extends VBox {
     /// that one sees what turning it on offers. A setting that depends on a switch cannot be changed
     /// while the switch itself cannot.
     void enableDetailsWhenOn(ToggleSwitch toggle) {
+        guide.getStyleClass().add("setting-tile-guide");
+        guide.setManaged(false);
+        guide.visibleProperty().bind(details.visibleProperty());
+        getChildren().add(guide);
         details.visibleProperty().bind(Bindings.isNotEmpty(details.getChildren()));
         details.disableProperty().bind(toggle.selectedProperty().not().or(toggle.disabledProperty()));
     }
@@ -214,6 +230,31 @@ final class SettingTile extends VBox {
         captions.getChildren().add(line);
     }
 
+    @Override
+    protected void layoutChildren() {
+        super.layoutChildren();
+        if (guide.getParent() == this) {
+            // Below where the caption of this tile's row starts, so that the rows below hang from it.
+            double x = (level + 1) * FormMetrics.TILE_SUBLEVEL_INDENT;
+            guide.resizeRelocate(snapPositionX(x), details.getLayoutY(), guide.prefWidth(-1), details.getHeight());
+        }
+    }
+
+    /// Marks the tile as a setting that depends on another, `level` steps deep. Its row is indented
+    /// by that many [FormMetrics#TILE_SUBLEVEL_INDENT]s (in the stylesheet), and its caption column
+    /// is narrower by as much, so that its controls still start at the common line.
+    void setLevel(int level) {
+        this.level = level;
+        fitCaption();
+    }
+
+    /// Places `node` at the end of the row, before the switch or chevron. It does not follow the
+    /// control's disabled state: help stays available while the setting is not.
+    void attachTrailing(Node node) {
+        node.getProperties().put(SettingTile.class, this);
+        trailing.getChildren().add(node);
+    }
+
     /// Places `attachment` after what the row's controls hold so far, so attachments follow in the
     /// order they were attached. An attachment to a switch goes there too, so that it starts at the
     /// common line and the switch stays at the end of the row.
@@ -239,8 +280,9 @@ final class SettingTile extends VBox {
     /// than the tab scrolling sideways, and the controls no longer line up exactly.
     private void fitCaption() {
         boolean hasControls = !controls.getChildren().isEmpty();
-        double width = hasControls ? FormMetrics.TILE_CAPTION_COLUMN_WIDTH : Region.USE_COMPUTED_SIZE;
-        captions.setMinWidth(hasControls ? FormMetrics.TILE_CAPTION_MIN_WIDTH : 0);
+        double indent = level * FormMetrics.TILE_SUBLEVEL_INDENT;
+        double width = hasControls ? FormMetrics.TILE_CAPTION_COLUMN_WIDTH - indent : Region.USE_COMPUTED_SIZE;
+        captions.setMinWidth(hasControls ? FormMetrics.TILE_CAPTION_MIN_WIDTH - indent : 0);
         captions.setPrefWidth(width);
         captions.setMaxWidth(hasControls ? width : Double.MAX_VALUE);
         HBox.setHgrow(captions, hasControls ? Priority.NEVER : Priority.ALWAYS);
@@ -248,11 +290,12 @@ final class SettingTile extends VBox {
         controls.setManaged(hasControls);
     }
 
-    /// Whether the click went to a control itself. The controls' row stretches up to the switch, so
-    /// a click on its empty part is a click on the tile and toggles it.
+    /// Whether the click went to a control, an attachment or a help button itself. The controls'
+    /// row stretches up to the switch, so a click on its empty part is a click on the tile and
+    /// toggles it.
     private boolean hitsControls(MouseEvent event) {
         return Stream.iterate(event.getPickResult().getIntersectedNode(), Objects::nonNull, Node::getParent)
-                     .anyMatch(node -> node == control || node.getParent() == controls);
+                     .anyMatch(node -> node == control || node.getParent() == controls || node.getParent() == trailing);
     }
 
     /// Greys `caption` out with the control, so that a disabled setting reads as disabled as a whole.

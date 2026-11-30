@@ -686,8 +686,9 @@ public class PreferencesFormBuilder {
     /// without a heading; inside a tile's details they stay plain rows of that tile.
     private void addTile(SettingTile tile) {
         Pane container = container();
-        boolean inDetails = containers.stream().anyMatch(open -> open.getParent() instanceof SettingTile);
-        if (container instanceof TileGroup || inDetails) {
+        int level = (int) containers.stream().filter(open -> open.getParent() instanceof SettingTile).count();
+        if (container instanceof TileGroup || level > 0) {
+            tile.setLevel(level);
             addDirectly(tile);
             return;
         }
@@ -713,11 +714,13 @@ public class PreferencesFormBuilder {
         if (built) {
             throw new IllegalStateException("build() was already called; the form is finished and cannot take more elements");
         }
-        // The rows of a section share one surface, divided by a thin line between neighbors. The line
-        // is a node of its own rather than a border of the row: a border's insets would narrow the row.
-        if (container instanceof TileGroup && !container.getChildren().isEmpty()) {
+        // The rows of a section share one surface, divided by a thin line between neighbors; so do the
+        // rows of a tile's details. The line is a node of its own rather than a border of the row: a
+        // border's insets would narrow the row.
+        boolean inDetails = container.getParent() instanceof SettingTile;
+        if ((container instanceof TileGroup || inDetails) && !container.getChildren().isEmpty()) {
             Region divider = new Region();
-            divider.getStyleClass().add("setting-row-divider");
+            divider.getStyleClass().add(inDetails ? "setting-subrow-divider" : "setting-row-divider");
             divider.visibleProperty().bind(node.visibleProperty());
             divider.managedProperty().bind(node.managedProperty());
             container.getChildren().add(divider);
@@ -757,6 +760,14 @@ public class PreferencesFormBuilder {
                                         ? "the control has not been placed yet; attach from within its config lambda"
                                         : "cannot attach to a control sitting in a " + primary.getParent().getClass().getSimpleName()
                                                 + "; only elements the builder wraps in a row of their own take attachments");
+    }
+
+    /// Places a help button for `primary`: at the end of its tile's row, or right after it where it
+    /// sits in no tile.
+    private void attachHelp(Node primary, Node helpButton) {
+        SettingTile.holding(primary).ifPresentOrElse(
+                tile -> tile.attachTrailing(helpButton),
+                () -> attachTo(primary, helpButton));
     }
 
     private Button helpButton(StandardActions action, HelpFile helpFile) {
@@ -1125,19 +1136,20 @@ public class PreferencesFormBuilder {
             return attach(browseButton);
         }
 
-        /// Attaches a help icon button. Help stays clickable even while the control is disabled.
+        /// Attaches a help icon button: in a setting tile at the end of the row, before the switch,
+        /// elsewhere right after the control. Help stays clickable even while the control is disabled.
         public InputElement<N> help(HelpFile helpFile) {
             return help(StandardActions.HELP, helpFile);
         }
 
         public InputElement<N> help(StandardActions action, HelpFile helpFile) {
-            form.attachTo(node, form.helpButton(action, helpFile));
+            form.attachHelp(node, form.helpButton(action, helpFile));
             return this;
         }
 
         /// Attaches a help icon button linking to a documentation URL.
         public InputElement<N> help(String helpUrl) {
-            form.attachTo(node, new HelpButton(helpUrl));
+            form.attachHelp(node, new HelpButton(helpUrl));
             return this;
         }
 

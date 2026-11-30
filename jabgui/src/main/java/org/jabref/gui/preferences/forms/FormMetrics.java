@@ -29,6 +29,10 @@ public final class FormMetrics {
     /// scrolling sideways; its caption wraps more then.
     static final double TILE_CAPTION_MIN_WIDTH = 120.0;
 
+    /// How much further a setting that depends on another is indented, per level. The stylesheet's
+    /// paddings of `.setting-tile-details` rows use the same step.
+    static final double TILE_SUBLEVEL_INDENT = 16.0;
+
     static final double ICON_BUTTON_SIZE = 20.0;
 
     private FormMetrics() {

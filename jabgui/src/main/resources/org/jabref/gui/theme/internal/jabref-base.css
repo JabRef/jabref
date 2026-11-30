@@ -1334,12 +1334,33 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-color: -color-accent;
 }
 
-/* The settings that depend on a tile's switch sit on a shaded band below its row, so they read as
-   sub-options of that setting wherever they occur. */
+/* The settings that depend on a tile's switch sit indented on a slightly darker band below its row.
+   A vertical line runs along the band in the indent, like a tree connecting them to the row above
+   (SettingTile places it). Its rows are divided like the rows of a section, the divider starting at
+   the indent. */
 .preferences-dialog .setting-tile-details {
     -fx-padding: 0;
     -fx-background-color: -color-overlay-hover;
     -fx-background-radius: 0 0 6 6;
+}
+
+/* In the accent color, so that it shows on the shaded band; its width is read by SettingTile. */
+.preferences-dialog .setting-tile-guide {
+    -fx-background-color: -color-accent;
+    -fx-background-radius: 2;
+    -fx-pref-width: 3;
+}
+
+.preferences-dialog .setting-subrow-divider {
+    -fx-min-height: 1;
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+    -fx-background-insets: 0 16 0 32;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-subrow-divider {
+    -fx-background-insets: 0 16 0 48;
 }
 
 .preferences-dialog .setting-card {
@@ -1366,8 +1387,9 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-padding: 4 12 4 16;
 }
 
-/* The rows of a tile's details carry the band's indent themselves (the band has no padding), so
-   that a row's hover covers the band edge to edge, as for every other setting row. */
+/* The rows of a tile's details carry the indent themselves (the details have no padding), so that a
+   row's hover covers the row edge to edge, as for every other setting row. A second level indents
+   once more. */
 .preferences-dialog .setting-tile-details .setting-tile-header {
     -fx-min-height: 0;
     -fx-padding: 4 12 4 32;
@@ -1376,6 +1398,14 @@ We want to have a look that matches our icons in the tool-bar */
 
 .preferences-dialog .setting-tile-details .setting-card {
     -fx-padding: 6 12 6 32;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-tile-header {
+    -fx-padding: 4 12 4 48;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-card {
+    -fx-padding: 6 12 6 48;
 }
 
 /* A searchable combo box wraps a second combo box; its own padding around that makes it taller
