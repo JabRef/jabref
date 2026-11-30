@@ -15,7 +15,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Changed
 
-- We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
+- We added "Center selected entry" (`Ctrl+Alt+L`) to scroll the selected entry to the middle of the main table. [#16658](https://github.com/JabRef/jabref/issues/16658)
 
 ### Fixed
 
