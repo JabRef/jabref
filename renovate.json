@@ -62,6 +62,12 @@
       "enabled": false
     },
     {
+      "description": "Pause updates until https://github.com/awalsh128/cache-apt-pkgs-action/issues/321 is fixed in a release",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["awalsh128/cache-apt-pkgs-action"],
+      "enabled": false
+    },
+    {
       "groupName": "all dependencies",
       "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest"],
       "matchDepTypes": ["*"]
