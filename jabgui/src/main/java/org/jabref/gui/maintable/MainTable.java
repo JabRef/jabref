@@ -100,7 +100,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
     private final LibraryTab libraryTab;
     private final StateManager stateManager;
-    private final AtomicReference<BibEntry> entryEditedSinceLastSort = new AtomicReference<>();
+    private final AtomicReference<Optional<BibEntry>> entryEditedSinceLastSort = new AtomicReference<>(Optional.empty());
     private final Subscription editorShowingSubscription;
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
@@ -411,25 +411,22 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
     @Subscribe
     public void listen(FieldChangedEvent event) {
         // Sorting a large library on every keystroke is too slow, so only remember the entry and sort once the editing is finished
-        entryEditedSinceLastSort.set(event.getBibEntry());
+        entryEditedSinceLastSort.set(Optional.of(event.getBibEntry()));
     }
 
     private void sortAndRevealEditedEntry() {
-        BibEntry editedEntry = entryEditedSinceLastSort.getAndSet(null);
-        if (editedEntry == null) {
-            return;
-        }
-        // The sorted list re-sorts as soon as the field changes, before the cached cell values of the entry are updated.
-        // It then sorts with the old value. Sorting again here uses the current value.
-        sort();
-        BibEntryTableViewModel selectedEntry = getSelectionModel().getSelectedItem();
-        if (selectedEntry == null || selectedEntry.getEntry() != editedEntry) {
-            return;
-        }
-        int selectedIndex = getSelectionModel().getSelectedIndex();
-        // Unlike TableView#scrollTo, this scrolls only as far as needed and does nothing if the row is already fully visible
-        Optional.ofNullable((VirtualFlow<?>) lookup(".virtual-flow"))
-                .ifPresent(flow -> flow.scrollTo(selectedIndex));
+        entryEditedSinceLastSort.getAndSet(Optional.empty()).ifPresent(editedEntry -> {
+            // The sorted list re-sorts as soon as the field changes, before the cached cell values of the entry are updated.
+            // It then sorts with the old value. Sorting again here uses the current value.
+            sort();
+            int selectedIndex = getSelectionModel().getSelectedIndex();
+            if (selectedIndex < 0 || getItems().get(selectedIndex).getEntry() != editedEntry) {
+                return;
+            }
+            // Unlike TableView#scrollTo, this scrolls only as far as needed and does nothing if the row is already fully visible
+            Optional.ofNullable((VirtualFlow<?>) lookup(".virtual-flow"))
+                    .ifPresent(flow -> flow.scrollTo(selectedIndex));
+        });
     }
 
     private void scrollToNextMatchCategory() {
