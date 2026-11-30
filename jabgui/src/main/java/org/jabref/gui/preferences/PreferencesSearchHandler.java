@@ -75,7 +75,7 @@ class PreferencesSearchHandler {
                           .forEach(element -> element.node().pseudoClassStateChanged(SEARCH_HIGHLIGHT, false));
     }
 
-    /// A node in a region hidden by `visibleWhen` (e.g. the AI tab's expert settings) is not laid
+    /// A node in a region hidden by `visibleWhen` (e.g. the AI tab's connection test details) is not laid
     /// out and thus useless as a scroll target - the first match that is shown is what to scroll to.
     /// A match inside a closed expander (e.g. the theme gallery) counts as shown: the expander is
     /// opened for it. Checked when scrolling, not when searching: the region can be toggled in between.
