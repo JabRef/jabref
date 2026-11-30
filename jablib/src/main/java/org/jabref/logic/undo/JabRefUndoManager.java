@@ -77,7 +77,24 @@ public class JabRefUndoManager implements UndoManager {
     /// modification, and a position in this journal is bookkeeping that only this class needs.
     /// Putting it on the change would also cost `inverted()` its involution: it would have to
     /// either copy the id, giving two distinct positions the same identity, or drop it.
-    private record UndoJournalEntry(long id, BibChange change) {
+    @NullMarked
+    private record UndoJournalEntry(long id, BibChange latestChange, Optional<UndoJournalEntry> previousInGroup) {
+
+        /// Grouped callbacks share immutable history. Assemble it iteratively at replay time so
+        /// neither recording nor the call stack grows with the length of the existing group.
+        BibChange changeForReplay() {
+            if (previousInGroup.isEmpty()) {
+                return latestChange;
+            }
+            List<BibChange> changes = new ArrayList<>();
+            for (Optional<UndoJournalEntry> position = Optional.of(this); position.isPresent();) {
+                UndoJournalEntry entry = position.orElseThrow();
+                changes.add(entry.latestChange());
+                position = entry.previousInGroup();
+            }
+            // Only a named callback can extend a journal entry.
+            return new ChangeSet(((ChangeSet) latestChange).name(), changes.reversed());
+        }
     }
 
     private final Deque<UndoJournalEntry> undoStack = new ArrayDeque<>();
@@ -250,7 +267,7 @@ public class JabRefUndoManager implements UndoManager {
             return;
         }
         if (!stepFinished && !undoStack.isEmpty() && (undoStack.getFirst().id() != savedId)) {
-            Optional<BibChange> merged = coalescingPolicy.merge(undoStack.getFirst().change(), change);
+            Optional<BibChange> merged = coalescingPolicy.merge(undoStack.getFirst().latestChange(), change);
             if (merged.isPresent()) {
                 undoStack.pop();
                 if (!isNoOp(merged.get())) {
@@ -290,9 +307,13 @@ public class JabRefUndoManager implements UndoManager {
     /// Callers hold this object's monitor: the stack transition is what the monitor protects,
     /// and [#applyEdit] needs the model write to happen inside the same acquisition.
     private void push(BibChange change) {
+        push(change, Optional.empty());
+    }
+
+    private void push(BibChange change, Optional<UndoJournalEntry> previousInGroup) {
         assert Thread.holdsLock(this);
 
-        undoStack.push(new UndoJournalEntry(nextId++, change));
+        undoStack.push(new UndoJournalEntry(nextId++, change, previousInGroup));
         if (undoStack.size() > LIMIT) {
             // The discarded change remains applied, so the empty stack now stands for the
             // position that change produced, and inherits its id. Trimming repeatedly walks that
@@ -328,13 +349,11 @@ public class JabRefUndoManager implements UndoManager {
         AtomicLong previousPosition = new AtomicLong(ORIGIN);
         return mutation -> addEdit(name, _ -> mutation.run(), changeSet -> {
             synchronized (this) {
-                if (!undoStack.isEmpty() && currentPosition() == previousPosition.get() && currentPosition() != savedId) {
-                    ChangeSet previous = (ChangeSet) undoStack.pop().change();
-                    List<BibChange> combined = new ArrayList<>(previous.changes());
-                    combined.addAll(changeSet.changes());
-                    changeSet = new ChangeSet(name, combined);
-                }
-                record(changeSet, EditSource.COMMAND);
+                Optional<UndoJournalEntry> previous = Optional.ofNullable(undoStack.peek())
+                        .filter(entry -> entry.id() == previousPosition.get() && entry.id() != savedId);
+                previous.ifPresent(_ -> undoStack.pop());
+                push(changeSet, previous);
+                stepFinished = true;
                 previousPosition.set(currentPosition());
             }
             notifyListeners();
@@ -464,9 +483,10 @@ public class JabRefUndoManager implements UndoManager {
                 return Optional.empty();
             }
             UndoJournalEntry journalEntry = undoStack.getFirst();
+            BibChange change = journalEntry.changeForReplay();
             step = new UndoStep(
-                    BibChangeDescriber.describe(journalEntry.change()),
-                    applying(() -> journalEntry.change().inverted().apply()).complete());
+                    BibChangeDescriber.describe(change),
+                    applying(() -> change.inverted().apply()).complete());
             undoStack.pop();
             // Moved with its id, so redoing returns to the position it came from rather than to
             // a new one that only looks the same.
@@ -486,9 +506,10 @@ public class JabRefUndoManager implements UndoManager {
                 return Optional.empty();
             }
             UndoJournalEntry journalEntry = redoStack.getFirst();
+            BibChange change = journalEntry.changeForReplay();
             step = new UndoStep(
-                    BibChangeDescriber.describe(journalEntry.change()),
-                    applying(journalEntry.change()::apply).complete());
+                    BibChangeDescriber.describe(change),
+                    applying(change::apply).complete());
             redoStack.pop();
             undoStack.push(journalEntry);
             stepFinished = true;
