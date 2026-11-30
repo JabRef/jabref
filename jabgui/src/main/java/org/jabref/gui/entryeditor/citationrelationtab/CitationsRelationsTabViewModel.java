@@ -1,5 +1,7 @@
 package org.jabref.gui.entryeditor.citationrelationtab;
 
+import java.time.DateTimeException;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +31,7 @@ import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.sciteTallies.TalliesResponse;
 import org.jabref.model.undo.UndoableFieldChange;
@@ -83,6 +86,29 @@ public class CitationsRelationsTabViewModel {
         this.status = new SimpleObjectProperty<>(SciteStatus.IN_PROGRESS);
         this.searchError = new SimpleStringProperty("");
         this.sciteAiFetcher = new SciteAiFetcher();
+    }
+
+    private long publicationDateKey(CitationRelationItem item) {
+        try {
+            return item.entry()
+                       .getPublicationDate()
+                       .flatMap(date -> date.getYear().map(year -> {
+                           int month = date.getMonth().map(Month::getNumber).orElse(0);
+                           int day = date.getDay().orElse(0);
+                           return year * 10_000L + month * 100L + day;
+                       }))
+                       .orElse(Long.MIN_VALUE);
+        } catch (DateTimeException ex) {
+            LOGGER.debug("Invalid publication date in citation relation", ex);
+            return Long.MIN_VALUE;
+        }
+    }
+
+    // [impl->req~entry-editor.citations.publication-date-sorting~1]
+    List<CitationRelationItem> sortByPublicationDate(List<CitationRelationItem> items) {
+        return items.stream()
+                    .sorted(Comparator.comparingLong(this::publicationDateKey).reversed())
+                    .toList();
     }
 
     public void importEntries(List<CitationRelationItem> entriesToImport, CitationFetcher.SearchType searchType, BibEntry existingEntry) {

@@ -1019,7 +1019,7 @@ public class CitationRelationsTab extends EntryEditorTab {
                                              ObservableList<CitationRelationItem> observableList) {
         hideNodes(citationComponents.abortButton(), citationComponents.progress());
 
-        observableList.setAll(citationRelationItems);
+        observableList.setAll(citationsRelationsTabViewModel.sortByPublicationDate(citationRelationItems));
 
         if (observableList.isEmpty()) {
             Label placeholder = new Label(Localization.lang("No articles found"));

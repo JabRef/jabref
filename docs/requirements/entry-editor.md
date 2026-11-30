@@ -100,6 +100,17 @@ See <https://github.com/JabRef/jabref/pull/17690>.
 
 Needs: impl, utest
 
+## Citations tab must sort entries by publication date
+`req~entry-editor.citations.publication-date-sorting~1`
+
+Both citation panels (cited by and cites) list publications from newest to oldest.
+Entries without a usable publication date are placed at the end of the list.
+Entries with the same publication date keep their original relative order.
+
+See <https://github.com/JabRef/jabref/issues/17959>.
+
+Needs: impl, utest
+
 ## Main tab must display fields in single scrollable list
 `req~entry-editor.main-tab.single-list~1`
 
