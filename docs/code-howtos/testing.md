@@ -53,6 +53,13 @@ void convertsToUpperCamelCase(String input, String expected) {
 
 See [Profiling Gradle test memory with JFR](profiling-gradle-tests.md) for test-worker recordings, allocation analysis, live heap capture, and VisualVM retention analysis.
 
+## Cross-referenced values in the main table
+
+`MainTableCrossrefTest` covers inherited cell updates through `MainTableDataModel`.
+It retains the original cell bindings while changing parent fields or references.
+Coverage includes `xdata` chains, cycles, and coalescing repeated changes before refreshing dependent rows.
+Drain JavaFX events before asserting an inherited update: the table defers invalidation until the entry list and citation indices have finished updating.
+
 ## Legacy library migration profiling
 
 Generate a deterministic 100,000-entry migration fixture from the repository root:
