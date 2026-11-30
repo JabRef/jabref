@@ -3,6 +3,21 @@ description: 'Builds all JBang scripts and verifies the launchers support --help
 runs:
   using: 'composite'
   steps:
+    - name: Verify JavaFX pins in JBang generators
+      shell: bash
+      run: |
+        javafx_version=$(sed -nE 's/^val javafxDefault = "([^"]+)"$/\1/p' versions/build.gradle.kts)
+        if [[ -z "$javafx_version" ]]; then
+          echo "::error file=versions/build.gradle.kts::Could not read the default JavaFX version"
+          exit 1
+        fi
+        for generator in build-support/src/main/java/{JournalListMvGenerator,LtwaListMvGenerator}.java; do
+          generator_version=$(sed -nE 's|^//DEPS org\.openjfx:javafx-base:([^[:space:]]+)$|\1|p' "$generator")
+          if [[ "$generator_version" != "$javafx_version" ]]; then
+            echo "::error file=$generator::Set the javafx-base //DEPS version to $javafx_version from versions/build.gradle.kts"
+            exit 1
+          fi
+        done
     - name: Resolve //DEPS into the cached directory
       # JBang resolves script dependencies into ~/.m2, which is not cached here.
       shell: bash
