@@ -242,7 +242,7 @@ open module org.jabref.jablib {
 
     // region nimbusds / OAuth2
     requires json.smart;
-    requires transitive nimbusds.oauth2.oidc.sdk;
+    requires transitive oauth2.oidc.sdk;
     // endregion
 
     // region: SQL databases
