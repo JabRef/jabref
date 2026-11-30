@@ -14,9 +14,9 @@ import javafx.beans.Observable;
 import javafx.beans.binding.Binding;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
-import javafx.beans.binding.StringBinding;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
@@ -60,7 +60,7 @@ public class BibEntryTableViewModel {
 
     private final BibEntry entry;
     private final ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter;
-    @Nullable private Map<OrFields, StringBinding> fieldValues;
+    @Nullable private Map<OrFields, ObservableValue<String>> fieldValues;
     @Nullable private Map<OrFields, ObjectBinding<NameValue>> nameValues;
     @Nullable private Map<SpecialField, OptionalBinding<SpecialFieldValueViewModel>> specialFieldValues;
     private final BibDatabaseContext bibDatabaseContext;
@@ -74,6 +74,7 @@ public class BibEntryTableViewModel {
     private EasyBinding<Map<Field, String>> linkedIdentifiers;
     private Binding<List<AbstractGroup>> matchedGroups;
     private Observable[] fieldValueDependencies;
+    private SimpleIntegerProperty fieldValueRevision;
 
     public BibEntryTableViewModel(BibEntry entry, BibDatabaseContext bibDatabaseContext, ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter) {
         this.entry = entry;
@@ -162,7 +163,7 @@ public class BibEntryTableViewModel {
     }
 
     public ObservableValue<String> getFields(OrFields fields) {
-        StringBinding value = getFieldValues().get(fields);
+        ObservableValue<String> value = getFieldValues().get(fields);
         if (value != null) {
             return value;
         }
@@ -217,18 +218,7 @@ public class BibEntryTableViewModel {
         return Optional.empty();
     }
 
-    /// Recomputes displayed field values that may be inherited from other entries (crossref, xdata) or strings.
-    /// Their bindings only observe this entry, so a change elsewhere in the library does not invalidate them.
-    public void invalidateFieldValues() {
-        if (fieldValues != null) {
-            fieldValues.values().forEach(StringBinding::invalidate);
-        }
-        if (nameValues != null) {
-            nameValues.values().forEach(ObjectBinding::invalidate);
-        }
-    }
-
-    private Map<OrFields, StringBinding> getFieldValues() {
+    private Map<OrFields, ObservableValue<String>> getFieldValues() {
         assert Platform.isFxApplicationThread();
         if (fieldValues == null) {
             fieldValues = new HashMap<>();
@@ -248,10 +238,19 @@ public class BibEntryTableViewModel {
     private Observable[] getFieldValueDependencies() {
         if (fieldValueDependencies == null) {
             Observable[] entryObservables = entry.getObservables();
-            fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 1);
+            fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 2);
             fieldValueDependencies[entryObservables.length] = fieldValueFormatter;
+            fieldValueRevision = new SimpleIntegerProperty();
+            fieldValueDependencies[entryObservables.length + 1] = fieldValueRevision;
         }
         return fieldValueDependencies;
+    }
+
+    /// Refreshes cached field bindings when another entry supplying an inherited value has been removed.
+    void invalidateFieldValues() {
+        if (fieldValueRevision != null) {
+            fieldValueRevision.set(fieldValueRevision.get() + 1);
+        }
     }
 
     public StringProperty bibDatabasePathProperty() {
