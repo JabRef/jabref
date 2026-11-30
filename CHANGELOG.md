@@ -11,7 +11,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
-- We expanded LaTeX integrity checks to report unescaped percent signs, ampersands, underscores, and unmatched dollar delimiters. [#8712](https://github.com/JabRef/jabref/issues/8712)
+- We changed LaTeX integrity checks to report unescaped percent signs, ampersands, hashes, underscores, and unmatched dollar delimiters. [#8712](https://github.com/JabRef/jabref/issues/8712)
 
 ### Changed
 

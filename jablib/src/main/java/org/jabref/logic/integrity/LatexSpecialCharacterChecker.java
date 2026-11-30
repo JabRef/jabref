@@ -17,7 +17,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jspecify.annotations.NullMarked;
 
 /// Reports unescaped special characters in LaTeX fields alongside the syntax checks in [LatexIntegrityChecker].
-// [impl->req~entry-editor.latex-special-characters~1]
+// [impl->req~entry-editor.latex-special-characters~2]
 @NullMarked
 public class LatexSpecialCharacterChecker implements EntryChecker {
     private final BibDatabase database;

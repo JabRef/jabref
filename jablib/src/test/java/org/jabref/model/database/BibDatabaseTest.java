@@ -507,6 +507,18 @@ class BibDatabaseTest {
     }
 
     @Test
+    void resolveForStringsPreservesLiteralHashesAndNewlines() {
+        database.addString(new BibtexString("example", "50%"));
+
+        assertEquals("Issue #3\n50% and \\#example\\#\n", database.resolveForStrings("Issue #3\n#example# and \\#example\\#\n"));
+    }
+
+    @Test
+    void resolveForStringsDoesNotReuseUndefinedReferenceDelimiter() {
+        assertEquals("#missing#jan#", database.resolveForStrings("#missing#jan#"));
+    }
+
+    @Test
     void resolveForStringsOddHashMarkAtTheEnd() {
         BibtexString string = new BibtexString("AAA", "aaa");
         database.addString(string);
