@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.StringJoiner;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jabref.logic.importer.Importer;
@@ -37,7 +38,8 @@ import org.jspecify.annotations.NonNull;
 
 public class RisImporter extends Importer {
 
-    private static final Pattern LINK_SEPARATOR = Pattern.compile(";");
+    private static final Pattern LINK_SEPARATOR = Pattern.compile("(?<!\\\\);");
+    private static final Pattern MONTH_WITHOUT_YEAR = Pattern.compile("^/(0?[1-9]|1[0-2])/[^/]*/");
     private static final Pattern RECOGNIZED_FORMAT_PATTERN = Pattern.compile("TY {2}- .*");
     // [impl->req~ris.record-terminator~1]
     private static final Pattern RECORD_END = Pattern.compile("^ER {2}-.*\\n*", Pattern.MULTILINE);
@@ -83,13 +85,20 @@ public class RisImporter extends Importer {
         // stores all the date tags from highest to lowest priority
         List<String> dateTags = Arrays.asList("Y1", "PY", "DA", "Y2");
 
-        for (String entry1 : entries) {
-            String dateTag = "";
+        for (String record : entries) {
             String dateValue = "";
             int datePriority = dateTags.size();
+            int monthWithoutYearPriority = dateTags.size();
             int tagPriority;
 
-            EntryType type = StandardEntryType.Misc;
+            List<String> logicalLines = joinContinuationLines(record);
+            // Use the first type tag for fields that precede it.
+            EntryType type = logicalLines.stream()
+                                         .filter(line -> line.length() >= 6 && line.startsWith("TY"))
+                                         .map(line -> line.substring(6).trim())
+                                         .findFirst()
+                                         .map(this::getEntryType)
+                                         .orElse(StandardEntryType.Misc);
             String author = "";
             String editor = "";
             String startPage = "";
@@ -100,26 +109,10 @@ public class RisImporter extends Importer {
             StringJoiner abstractContent = new StringJoiner("\n");
             StringJoiner comment = new StringJoiner("\n");
             Optional<Month> month = Optional.empty();
+            Optional<Month> monthWithoutYear = Optional.empty();
             Map<Field, String> fields = new HashMap<>();
 
-            String[] lines = entry1.split("\n");
-
-            for (int j = 0; j < lines.length; j++) {
-                StringBuilder current = new StringBuilder(lines[j]);
-                boolean done = false;
-                while (!done && (j < (lines.length - 1))) {
-                    if ((lines[j + 1].length() >= 6) && !"  - ".equals(lines[j + 1].substring(2, 6))) {
-                        if ((!current.isEmpty()) && !Character.isWhitespace(current.charAt(current.length() - 1))
-                                && !Character.isWhitespace(lines[j + 1].charAt(0))) {
-                            current.append(' ');
-                        }
-                        current.append(lines[j + 1]);
-                        j++;
-                    } else {
-                        done = true;
-                    }
-                }
-                String entry = current.toString();
+            for (String entry : logicalLines) {
                 if (entry.length() < 6) {
                     continue;
                 } else {
@@ -129,29 +122,7 @@ public class RisImporter extends Importer {
                                    ? rawValue
                                    : rawValue.replace("\u2013", "-").replace("\u2014", "--").replace("\u2015", "--");
                     if ("TY".equals(tag)) {
-                        type = switch (value) {
-                            case "BOOK",
-                                 "EBOOK" ->
-                                    StandardEntryType.Book;
-                            case "JOUR",
-                                 "MGZN" ->
-                                    StandardEntryType.Article;
-                            case "THES" ->
-                                    StandardEntryType.PhdThesis;
-                            case "UNPB" ->
-                                    StandardEntryType.Unpublished;
-                            case "RPRT" ->
-                                    StandardEntryType.TechReport;
-                            case "CONF" ->
-                                    StandardEntryType.InProceedings;
-                            case "CHAP",
-                                 "ECHAP" ->
-                                    StandardEntryType.InCollection;
-                            case "PAT" ->
-                                    IEEETranEntryType.Patent;
-                            default ->
-                                    StandardEntryType.Misc;
-                        };
+                        type = getEntryType(value);
                     } else if ("T1".equals(tag) || "TI".equals(tag)) {
                         String oldVal = fields.get(StandardField.TITLE);
                         if (oldVal == null) {
@@ -180,6 +151,10 @@ public class RisImporter extends Importer {
                         } else {
                             author += " and " + value;
                         }
+                    } else if ("A2".equals(tag) && type == IEEETranEntryType.Patent) {
+                        if (!value.isEmpty()) {
+                            fields.merge(StandardField.ORGANIZATION, value, (previous, next) -> previous + " and " + next);
+                        }
                     } else if ("ED".equals(tag) || "A2".equals(tag)) {
                         // [impl->req~ris.secondary-author~1]
                         if (editor.isEmpty()) {
@@ -206,7 +181,10 @@ public class RisImporter extends Importer {
                     } else if ("SP".equals(tag)) {
                         startPage = value;
                     } else if ("PB".equals(tag)) {
-                        if (type.equals(StandardEntryType.PhdThesis)) {
+                        if (type == IEEETranEntryType.Patent) {
+                            // [impl->req~ris.patent-assignee~1]
+                            fields.put(StandardField.ASSIGNEE, value);
+                        } else if (type.equals(StandardEntryType.PhdThesis)) {
                             fields.put(StandardField.SCHOOL, value);
                         } else {
                             fields.put(StandardField.PUBLISHER, value);
@@ -233,17 +211,23 @@ public class RisImporter extends Importer {
                         LINK_SEPARATOR.splitAsStream(value)
                                       .map(String::strip)
                                       .filter(link -> !link.isEmpty())
+                                      .map(link -> link.replace("\\;", ";"))
                                       .map(link -> new LinkedFile("", link, StandardFileType.PDF))
                                       .forEach(files::add);
                     } else if ("UR".equals(tag) || "L2".equals(tag) || "LK".equals(tag)) {
                         fields.put(StandardField.URL, value);
                     } else if (((tagPriority = dateTags.indexOf(tag)) != -1) && (value.length() >= 4)) {
-                        if (tagPriority < datePriority) {
+                        // [impl->req~ris.month-only-date~1]
+                        Matcher monthOnlyDate = MONTH_WITHOUT_YEAR.matcher(value);
+                        if (monthOnlyDate.lookingAt()) {
+                            if (!"Y2".equals(tag) && tagPriority < monthWithoutYearPriority) {
+                                monthWithoutYear = Month.getMonthByNumber(Integer.parseInt(monthOnlyDate.group(1)));
+                                monthWithoutYearPriority = tagPriority;
+                            }
+                        } else if (tagPriority < datePriority) {
                             String readYear = value.substring(0, 4);
                             try {
                                 Year.parse(readYear, YEAR_FORMATTER);
-                                // if the year is parseable we have found a higher priority date
-                                dateTag = tag;
                                 dateValue = value;
                                 datePriority = tagPriority;
                             } catch (DateTimeParseException _) {
@@ -316,7 +300,7 @@ public class RisImporter extends Importer {
             }
 
             // if we found a date
-            if (!dateTag.isEmpty()) {
+            if (!dateValue.isEmpty()) {
                 fields.put(StandardField.YEAR, dateValue.substring(0, 4));
 
                 String[] parts = dateValue.split("/");
@@ -328,8 +312,11 @@ public class RisImporter extends Importer {
                         // The month part is unparseable, so we ignore it.
                     }
                 }
-            } else if (!year.isEmpty()) {
+            } else if (monthWithoutYear.isEmpty() && !year.isEmpty()) {
                 fields.put(StandardField.YEAR, year);
+            }
+            if (month.isEmpty() && monthWithoutYearPriority <= datePriority) {
+                month = monthWithoutYear;
             }
 
             // Remove empty fields
@@ -344,6 +331,55 @@ public class RisImporter extends Importer {
             bibEntries.add(entry);
         }
         return new ParserResult(bibEntries);
+    }
+
+    private List<String> joinContinuationLines(String record) {
+        String[] lines = record.split("\n");
+        List<String> logicalLines = new ArrayList<>();
+        for (int j = 0; j < lines.length; j++) {
+            StringBuilder current = new StringBuilder(lines[j]);
+            boolean done = false;
+            while (!done && (j < (lines.length - 1))) {
+                if ((lines[j + 1].length() >= 6) && !"  - ".equals(lines[j + 1].substring(2, 6))) {
+                    if ((!current.isEmpty()) && !Character.isWhitespace(current.charAt(current.length() - 1))
+                            && !Character.isWhitespace(lines[j + 1].charAt(0))) {
+                        current.append(' ');
+                    }
+                    current.append(lines[j + 1]);
+                    j++;
+                } else {
+                    done = true;
+                }
+            }
+            logicalLines.add(current.toString());
+        }
+        return logicalLines;
+    }
+
+    private EntryType getEntryType(String type) {
+        return switch (type) {
+            case "BOOK",
+                 "EBOOK" ->
+                    StandardEntryType.Book;
+            case "JOUR",
+                 "MGZN" ->
+                    StandardEntryType.Article;
+            case "THES" ->
+                    StandardEntryType.PhdThesis;
+            case "UNPB" ->
+                    StandardEntryType.Unpublished;
+            case "RPRT" ->
+                    StandardEntryType.TechReport;
+            case "CONF" ->
+                    StandardEntryType.InProceedings;
+            case "CHAP",
+                 "ECHAP" ->
+                    StandardEntryType.InCollection;
+            case "PAT" ->
+                    IEEETranEntryType.Patent;
+            default ->
+                    StandardEntryType.Misc;
+        };
     }
 
     // [impl->req~ris.serial-numbers~1]
