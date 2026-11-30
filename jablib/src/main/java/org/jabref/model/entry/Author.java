@@ -37,7 +37,8 @@ public class Author {
 
     private static final RemoveEnclosingBracesFormatter ENCLOSING_BRACES_FORMATTER = new RemoveEnclosingBracesFormatter();
 
-    private final String givenName;
+    private final @Nullable String givenName;
+    private final @Nullable String givenNameWithOriginalPunctuation;
     private final String givenNameAbbreviated;
     private final String namePrefix;
     private final String familyName;
@@ -87,11 +88,8 @@ public class Author {
         this.listUsePrefix = listUsePrefix;
         boolean keepBracesAtLastPart = StringUtil.isBlank(givenName) && StringUtil.isBlank(givenNameAbbreviated) && StringUtil.isBlank(namePrefix) && !StringUtil.isBlank(familyName) && StringUtil.isBlank(nameSuffix);
 
-        if (!StringUtil.isBlank(givenName)) {
-            this.givenName = addDotIfAbbreviation(FORMATTER.format(givenName));
-        } else {
-            this.givenName = null;
-        }
+        this.givenNameWithOriginalPunctuation = StringUtil.isBlank(givenName) ? null : FORMATTER.format(givenName);
+        this.givenName = addDotIfAbbreviation(givenNameWithOriginalPunctuation);
         if (!StringUtil.isBlank(givenNameAbbreviated)) {
             this.givenNameAbbreviated = FORMATTER.format(givenNameAbbreviated);
         } else {
@@ -122,6 +120,7 @@ public class Author {
 
     private Author(Author author, Optional<Boolean> listUsePrefix) {
         this.givenName = author.givenName;
+        this.givenNameWithOriginalPunctuation = author.givenNameWithOriginalPunctuation;
         this.givenNameAbbreviated = author.givenNameAbbreviated;
         this.namePrefix = author.namePrefix;
         this.familyName = author.familyName;
@@ -137,7 +136,7 @@ public class Author {
         return equals(OTHERS) ? this : new Author(this, usePrefix);
     }
 
-    public static String addDotIfAbbreviation(String name) {
+    public static @Nullable String addDotIfAbbreviation(@Nullable String name) {
         if ((name == null) || name.isEmpty()) {
             return name;
         }
@@ -314,6 +313,11 @@ public class Author {
         return Optional.ofNullable(givenName);
     }
 
+    /// Returns the given name before normalizing punctuation and spacing between initials.
+    public @NonNull Optional<String> getGivenNameWithOriginalPunctuation() {
+        return Optional.ofNullable(givenNameWithOriginalPunctuation);
+    }
+
     /// Returns the abbreviated first name of the author stored in this object ("F.").
     ///
     /// @return abbreviated first name of the author (may consist of several tokens)
@@ -360,10 +364,11 @@ public class Author {
         if (!getUsePrefix().orElse(true)) {
             return getFamilyName().orElse("");
         }
-        return getFullFamilyNameForDisplay();
+        return getNamePrefixAndFamilyNameForDisplay();
     }
 
-    private String getFullFamilyNameForDisplay() {
+    /// Returns the family name with its prefix, respecting punctuation that attaches the two parts.
+    public @NonNull String getNamePrefixAndFamilyNameForDisplay() {
         if (extendedNameParts.isEmpty()) {
             return getNamePrefixAndFamilyName();
         }
@@ -431,7 +436,7 @@ public class Author {
     public String getGivenFamily(boolean abbr) {
         if (!extendedNameParts.isEmpty()) {
             StringJoiner result = new StringJoiner(", ");
-            String name = joinDisplayParts(getGivenNameForDisplay(abbr).orElse(""), getFullFamilyNameForDisplay());
+            String name = joinDisplayParts(getGivenNameForDisplay(abbr).orElse(""), getNamePrefixAndFamilyNameForDisplay());
             if (!name.isEmpty()) {
                 result.add(name);
             }
@@ -465,7 +470,7 @@ public class Author {
     public String getNameForAlphabetization() {
         StringBuilder res = new StringBuilder();
         if (getUsePrefix().orElse(false)) {
-            res.append(getFullFamilyNameForDisplay());
+            res.append(getNamePrefixAndFamilyNameForDisplay());
         } else {
             getFamilyName().ifPresent(res::append);
         }
@@ -480,7 +485,7 @@ public class Author {
     /// Returns a LaTeX-free version of this `Author`.
     public Author latexFree() {
         if (latexFreeAuthor == null) {
-            String first = getGivenName().map(LatexToUnicodeAdapter::format).orElse(null);
+            String first = getGivenNameWithOriginalPunctuation().map(LatexToUnicodeAdapter::format).orElse(null);
             String givenNameAbbreviated = getGivenNameAbbreviated().map(LatexToUnicodeAdapter::format).orElse(null);
             String von = getNamePrefix().map(LatexToUnicodeAdapter::format).orElse(null);
             String last = getFamilyName().map(LatexToUnicodeAdapter::format).orElse(null);
