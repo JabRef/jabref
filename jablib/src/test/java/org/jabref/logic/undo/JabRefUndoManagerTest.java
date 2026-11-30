@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
@@ -101,6 +102,21 @@ class JabRefUndoManagerTest {
 
         assertFalse(undoRedoManager.canUndo());
         assertFalse(undoRedoManager.canRedo());
+    }
+
+    @Test
+    void groupedCallbacksPreserveTheOrderOfInterveningEdits() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        undoRedoManager.addEdit(setAuthor("Planck"));
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
     }
 
     @Test

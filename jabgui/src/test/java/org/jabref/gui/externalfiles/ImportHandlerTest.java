@@ -35,6 +35,7 @@ import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.database.DuplicateCheck;
+import org.jabref.logic.externalfiles.ExternalFilesContentImporter;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ImportFormatReader.ImportResult;
 import org.jabref.logic.importer.ImporterPreferences;
@@ -260,8 +261,44 @@ class ImportHandlerTest {
         JavaFxExtension.awaitEvents();
 
         assertEquals(List.of(), results);
-        verify(handler).importEntries(List.of());
+        verify(handler, Mockito.never()).importEntries(any());
         Mockito.verifyNoInteractions(dialogService);
+    }
+
+    // [utest->req~import.progressive-file-entries~1]
+    @Test
+    @ExtendWith(JavaFxExtension.class)
+    void linkedPdfEntriesAreInsertedDuringImportAndUndoTogether() throws Exception {
+        Path firstFile = Path.of("first.pdf");
+        Path secondFile = Path.of("second.pdf");
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article).withCitationKey("First");
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article).withCitationKey("Second");
+        BibDatabase database = new BibDatabase();
+        BibDatabaseContext context = new BibDatabaseContext(database);
+        JabRefUndoManager journal = new JabRefUndoManager();
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importPDFContent(firstFile, context, preferences.getFilePreferences()))
+                    .thenReturn(new ParserResult(List.of(firstEntry)));
+            when(importer.importPDFContent(secondFile, context, preferences.getFilePreferences()))
+                    .thenAnswer(_ -> {
+                        assertEquals(List.of(firstEntry), database.getEntriesSnapshot());
+                        return new ParserResult(List.of(secondEntry));
+                    });
+        })) {
+            ImportHandler handler = handlerFor(context, journal);
+
+            handler.importFilesInBackground(List.of(firstFile, secondFile), TransferMode.LINK).call();
+        }
+
+        assertEquals(List.of(firstEntry, secondEntry), database.getEntriesSnapshot());
+        assertEquals(List.of("first.pdf", "second.pdf"), database.getEntriesSnapshot().stream()
+                                                                 .map(entry -> entry.getFiles().getFirst().getLink())
+                                                                 .toList());
+
+        journal.undo();
+
+        assertEquals(List.of(), database.getEntriesSnapshot());
+        assertFalse(journal.canUndo());
     }
 
     @Test

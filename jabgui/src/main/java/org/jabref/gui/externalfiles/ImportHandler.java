@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
@@ -175,27 +177,19 @@ public class ImportHandler {
     public BackgroundTask<List<ImportFilesResultItemViewModel>> importFilesInBackground(final List<Path> files, TransferMode transferMode) {
         // TODO: Make a utility class out of this. Package: org.jabref.logic.externalfiles.
         return new BackgroundTask<>() {
-            private int counter;
             private final List<ImportFilesResultItemViewModel> results = new ArrayList<>();
-            private final List<BibEntry> allEntriesToAdd = new ArrayList<>();
 
             @Override
-            public List<ImportFilesResultItemViewModel> call() {
-                counter = 1;
+            public List<ImportFilesResultItemViewModel> call() throws ExecutionException {
                 String name = Localization.lang("Import entries");
-                // Released on the JavaFX thread once the entries are actually in the database,
-                // which happens after this method returns - and by the catch below if anything
-                // fails before that runnable is dispatched.
-                UndoSuspension suspended = undoManager.suspendUndo(name);
-                try {
-                    return importFiles(files, transferMode, suspended);
-                } catch (RuntimeException | Error e) {
-                    suspended.close();
-                    throw e;
+                try (UndoSuspension suspended = undoManager.suspendUndo(name)) {
+                    return importFiles(files, transferMode, undoManager.groupEdits(name));
                 }
             }
 
-            private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, UndoSuspension suspended) {
+            // [impl->req~import.progressive-file-entries~1]
+            private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
+                int counter = 0;
                 for (final Path file : files) {
                     final List<BibEntry> entriesToAdd = new ArrayList<>();
 
@@ -203,13 +197,14 @@ public class ImportHandler {
                         break;
                     }
 
+                    int currentFile = ++counter;
                     UiTaskExecutor.runInJavaFXThread(() -> {
                         setTitle(Localization.lang("Importing files into %1 | %2 of %0 file(s) processed.",
                                 files.size(),
                                 targetBibDatabaseContext.getDatabasePath().map(path -> path.getFileName().toString()).orElse(Localization.lang("untitled")),
-                                counter));
+                                currentFile));
                         updateMessage(Localization.lang("Processing \"%0\"...", FileUtil.shortenFileName(file.getFileName().toString(), 68)));
-                        updateProgress(counter, files.size());
+                        updateProgress(currentFile, files.size());
                         showToUser(true);
                     });
 
@@ -251,7 +246,6 @@ public class ImportHandler {
                                     // Similar code as org.jabref.gui.preview.PreviewPanel.PreviewPanel
                                     DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
                                 });
-                                addToImportEntriesGroup(pdfEntriesInFile);
                                 entriesToAdd.addAll(pdfEntriesInFile);
                                 pdfWarning.ifPresentOrElse(
                                         warning -> addResultToList(file, WARNING, Localization.lang("File was imported as %0, but warnings were reported: %1", "PDF", warning)),
@@ -292,14 +286,11 @@ public class ImportHandler {
 
                         UiTaskExecutor.runInJavaFXThread(() -> updateMessage(Localization.lang("Error")));
                     }
-                    allEntriesToAdd.addAll(entriesToAdd);
-
-                    counter++;
+                    if (!entriesToAdd.isEmpty()) {
+                        UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                                () -> recordEdits.accept(() -> importEntries(entriesToAdd)));
+                    }
                 }
-
-                // We need to run the actual import on the FX Thread, otherwise we will get some deadlocks with the UIThreadList
-                // That method does a clone() on each entry
-                UiTaskExecutor.runInJavaFXThread(() -> insertImported(allEntriesToAdd, suspended));
                 return results;
             }
 
@@ -362,17 +353,6 @@ public class ImportHandler {
     public void showImportFailure(Exception exception) {
         LOGGER.error("Error importing dropped files", exception);
         dialogService.showErrorDialogAndWait(Localization.lang("Import error"), exception);
-    }
-
-    /// Inserts the imported entries and releases the library the import held.
-    ///
-    /// [#importCleanedEntries] records the insert as one step, so the files imported together are
-    /// one Ctrl+Z, and what the insert sets off — group assignment, and the tab's automatic
-    /// assignment to the selected groups — is recorded inside that step rather than after it.
-    private void insertImported(List<BibEntry> entriesToAdd, UndoSuspension suspended) {
-        try (suspended) {
-            importEntries(entriesToAdd);
-        }
     }
 
     private BibEntry createEmptyEntryWithLink(Path file) {

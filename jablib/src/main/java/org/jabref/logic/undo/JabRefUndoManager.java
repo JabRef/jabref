@@ -1,6 +1,7 @@
 package org.jabref.logic.undo;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -318,6 +320,28 @@ public class JabRefUndoManager implements UndoManager {
     /// @return whether anything was recorded, for callers that report the outcome to the user
     @Override
     public boolean addEdit(String name, Consumer<CompoundEdit> mutations) {
+        return addEdit(name, mutations, this::addEdit);
+    }
+
+    @Override
+    public Consumer<Runnable> groupEdits(String name) {
+        AtomicLong previousPosition = new AtomicLong(ORIGIN);
+        return mutation -> addEdit(name, _ -> mutation.run(), changeSet -> {
+            synchronized (this) {
+                if (!undoStack.isEmpty() && currentPosition() == previousPosition.get() && currentPosition() != savedId) {
+                    ChangeSet previous = (ChangeSet) undoStack.pop().change();
+                    List<BibChange> combined = new ArrayList<>(previous.changes());
+                    combined.addAll(changeSet.changes());
+                    changeSet = new ChangeSet(name, combined);
+                }
+                record(changeSet, EditSource.COMMAND);
+                previousPosition.set(currentPosition());
+            }
+            notifyListeners();
+        });
+    }
+
+    private boolean addEdit(String name, Consumer<CompoundEdit> mutations, Consumer<ChangeSet> recordChanges) {
         CompoundEdit enclosing = active.get();
         CompoundEdit compoundEdit = new CompoundEdit(name);
 
@@ -342,7 +366,7 @@ public class JabRefUndoManager implements UndoManager {
                 // `active` is restored first, so this lands in the enclosing block if there is one.
                 ChangeSet changeSet = compoundEdit.toChangeSet();
                 if (!changeSet.isEmpty()) {
-                    addEdit(changeSet);
+                    recordChanges.accept(changeSet);
                 }
             } finally {
                 // After the push, so the window does not reopen between the last write and the
