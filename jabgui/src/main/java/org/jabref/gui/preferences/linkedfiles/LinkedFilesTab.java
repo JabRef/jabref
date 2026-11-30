@@ -67,7 +67,10 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
 
                 .section(Localization.lang("Attached files"), attached -> attached
                         .checkbox(Localization.lang("Show confirmation dialog when deleting attached files"), viewModel.confirmLinkedFileDeleteProperty())
-                        .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"), viewModel.moveToTrashProperty(),
+                        // Without trash support files are deleted for good, whatever the preference says: the switch
+                        // then shows off, bound to a value of its own, and the stored preference stays untouched.
+                        .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"),
+                                nativeDesktop.moveToTrashSupported() ? viewModel.moveToTrashProperty() : new SimpleBooleanProperty(false),
                                 trash -> trash.disableWhen(new SimpleBooleanProperty(!nativeDesktop.moveToTrashSupported()),
                                         Localization.lang("Moving files to the trash is not supported on this system.")))
                         .checkbox(Localization.lang("Update linked file paths during entry transfer if the files are accessible"), viewModel.adjustLinkedFilesOnTransferProperty(),
