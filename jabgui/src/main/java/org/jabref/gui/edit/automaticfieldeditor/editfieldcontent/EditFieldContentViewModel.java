@@ -83,10 +83,11 @@ public class EditFieldContentViewModel extends AbstractAutomaticFieldEditorTabVi
             Optional<String> oldFieldValue = entry.getField(selectedField.get());
             if (oldFieldValue.isEmpty() || overwriteFieldContent.get()) {
                 Optional<FieldChange> fieldChange = entry.setField(selectedField.get(), toSetFieldValue);
-                if (fieldChange.isPresent()) {
-                    edits.addEdit(new UndoableFieldChange(fieldChange.get()));
-                    affectedEntriesCount++;
+                if (fieldChange.isEmpty()) {
+                    continue;
                 }
+                edits.addEdit(new UndoableFieldChange(fieldChange.orElseThrow()));
+                affectedEntriesCount++;
             }
         }
         fieldValue.set("");
@@ -105,10 +106,11 @@ public class EditFieldContentViewModel extends AbstractAutomaticFieldEditorTabVi
                 String newFieldValue = oldFieldValue.orElse("").concat(toAppendFieldValue);
 
                 Optional<FieldChange> fieldChange = entry.setField(selectedField.get(), newFieldValue);
-                if (fieldChange.isPresent()) {
-                    edits.addEdit(new UndoableFieldChange(fieldChange.get()));
-                    affectedEntriesCount++;
+                if (fieldChange.isEmpty()) {
+                    continue;
                 }
+                edits.addEdit(new UndoableFieldChange(fieldChange.orElseThrow()));
+                affectedEntriesCount++;
             }
         }
         fieldValue.set("");
