@@ -29,6 +29,9 @@ updates:
       interval: weekly
       day: wednesday
     labels: [ ]
+    ignore:
+      # Resume updates once a release fixes https://github.com/awalsh128/cache-apt-pkgs-action/issues/321
+      - dependency-name: awalsh128/cache-apt-pkgs-action
   - package-ecosystem: "github-actions"
     directory: ".github/actions/check-formatting"
     cooldown:
