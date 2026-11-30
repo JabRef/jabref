@@ -21,6 +21,7 @@ class IdentifierParserTest {
 
     @Test
     void parseLinkUsesDoiPreferences() {
+        // [utest->req~ux.identifier-links.selected-service~1]
         BibEntry entry = new BibEntry().withField(StandardField.DOI, "10.1145/354401.354407");
 
         assertEquals(Optional.of(URI.create("https://resolver.example.org/10.1145/354401.354407")),
@@ -29,6 +30,7 @@ class IdentifierParserTest {
 
     @Test
     void parseLinkUsesIsbnPreferences() {
+        // [utest->req~ux.identifier-links.selected-service~1]
         BibEntry entry = new BibEntry().withField(StandardField.ISBN, "978-0-306-40615-7");
 
         assertEquals(Optional.of(URI.create("https://www.worldcat.org/isbn/9780306406157")),

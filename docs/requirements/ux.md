@@ -349,4 +349,14 @@ The main table displays the name `Jane Doe` for the BibLaTeX extended name `fami
 
 Needs: impl
 
+## Identifier links must use the service selected in the preferences
+`req~ux.identifier-links.selected-service~1`
+
+Wherever JabRef shows, opens, or copies a link for a DOI or an ISBN, it uses the service set in "Preferences > Web search".
+Without a custom service, DOIs link to <https://doi.org> and ISBNs to <https://openlibrary.org>.
+Fetchers that query a service's API keep using that service.
+See <https://github.com/JabRef/jabref-koppor/issues/796>.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

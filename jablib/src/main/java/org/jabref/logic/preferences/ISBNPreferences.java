@@ -11,6 +11,9 @@ import javafx.beans.property.StringProperty;
 import org.jabref.logic.util.URLUtil;
 import org.jabref.model.entry.identifier.ISBN;
 
+import org.jspecify.annotations.NullMarked;
+
+@NullMarked
 public class ISBNPreferences {
     private final BooleanProperty useCustom;
     private final StringProperty defaultBaseURI;
@@ -55,6 +58,7 @@ public class ISBNPreferences {
         this.defaultBaseURI.set(defaultBaseURI);
     }
 
+    // [impl->req~ux.identifier-links.selected-service~1]
     /// Builds the link the user gets for the ISBN: with the custom service if the user enabled one, otherwise with OpenLibrary.
     public Optional<URI> getExternalURI(ISBN isbn) {
         URI base = shouldUseCustom() ? URLUtil.createUri(getDefaultBaseURI()) : ISBN.RESOLVER;

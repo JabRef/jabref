@@ -2,7 +2,6 @@ package org.jabref.gui.mergeentries.threewaymerge.cell;
 
 import java.io.IOException;
 import java.net.URI;
-import java.util.Optional;
 
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -30,12 +29,11 @@ public class OpenExternalLinkAction extends SimpleCommand {
     @Override
     public void execute() {
         try {
-            Optional<URI> doiLink = DOI.parse(urlOrDoi).flatMap(doiPreferences::getExternalURI);
-            if (doiLink.isPresent()) {
-                nativeDesktop.openBrowser(doiLink.get());
-            } else {
-                nativeDesktop.openBrowser(urlOrDoi);
-            }
+            String link = DOI.parse(urlOrDoi)
+                             .flatMap(doiPreferences::getExternalURI)
+                             .map(URI::toASCIIString)
+                             .orElse(urlOrDoi);
+            nativeDesktop.openBrowser(link);
         } catch (IOException e) {
             LOGGER.warn("Cannot open the given external link '{}'", urlOrDoi, e);
         }

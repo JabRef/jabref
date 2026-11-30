@@ -73,28 +73,30 @@ public class OpenUrlAction extends SimpleCommand {
                 field = StandardField.URL;
             }
 
-            if (link.isPresent()) {
-                open(databaseContext, entry, field);
-            }
+            Field fieldToOpen = field;
+            link.ifPresent(_ -> open(databaseContext, entry, fieldToOpen));
         });
     }
 
     /// Opens the field of the entry: identifiers with the services set in the preferences, files with their viewer, URLs in the browser.
     public void open(BibDatabaseContext databaseContext, BibEntry entry, Field field) {
+        if ((StandardField.DOI == field) || (StandardField.ISBN == field) || (StandardField.EPRINT == field)) {
+            new IdentifierParser(entry).parseLink(field, preferences.getDOIPreferences(), preferences.getISBNPreferences())
+                                       .ifPresentOrElse(this::openInBrowser, () -> showInvalidIdentifier(entry, field));
+            return;
+        }
+        entry.getField(field).ifPresent(link -> {
+            try {
+                nativeDesktop.openExternalViewer(databaseContext, link, field);
+            } catch (IOException e) {
+                dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
+            }
+        });
+    }
+
+    private void openInBrowser(URI link) {
         try {
-            if ((StandardField.DOI == field) || (StandardField.ISBN == field) || (StandardField.EPRINT == field)) {
-                Optional<URI> identifierLink = new IdentifierParser(entry).parseLink(field, preferences.getDOIPreferences(), preferences.getISBNPreferences());
-                if (identifierLink.isPresent()) {
-                    nativeDesktop.openBrowser(identifierLink.get());
-                } else {
-                    showInvalidIdentifier(entry, field);
-                }
-                return;
-            }
-            Optional<String> link = entry.getField(field);
-            if (link.isPresent()) {
-                nativeDesktop.openExternalViewer(databaseContext, link.get(), field);
-            }
+            nativeDesktop.openBrowser(link);
         } catch (IOException e) {
             dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), e);
         }

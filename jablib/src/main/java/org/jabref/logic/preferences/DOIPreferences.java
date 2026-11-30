@@ -55,6 +55,7 @@ public class DOIPreferences {
         this.defaultBaseURI.set(defaultBaseURI);
     }
 
+    // [impl->req~ux.identifier-links.selected-service~1]
     /// Builds the link the user gets for the DOI: with the custom resolver if the user enabled one, otherwise with https://doi.org.
     /// Fetchers that query a service's API need that service instead and use [DOI#getExternalURI()].
     public Optional<URI> getExternalURI(DOI doi) {

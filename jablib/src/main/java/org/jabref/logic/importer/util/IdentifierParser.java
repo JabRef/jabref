@@ -45,6 +45,7 @@ public class IdentifierParser {
         return Optional.empty();
     }
 
+    // [impl->req~ux.identifier-links.selected-service~1]
     /// Builds the link the user gets for the identifier in the field, with the DOI and ISBN services set in the preferences.
     public Optional<URI> parseLink(Field field, DOIPreferences doiPreferences, ISBNPreferences isbnPreferences) {
         if (StandardField.DOI == field) {
