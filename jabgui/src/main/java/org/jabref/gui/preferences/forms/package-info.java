@@ -14,10 +14,12 @@
 /// - **Secondary nodes are attachments, not separate builder methods.** A help button, a browse
 ///   button or an inline value field is attached to its primary control via the handle
 ///   (`help(...)`, `browse(...)`, `attachField(...)`, `attach(...)`), which places it beside the
-///   control (right after it; left of it for a switch) and couples its state to it. The
+///   control (right after it; left of it for a switch; help at the end of the row) and couples its
+///   state to it (help excepted, which stays available). The
 ///   attachment's own config lambda makes it fully addressable. `checkWithField` remains as sugar over `checkbox` + `attachField` because the
 ///   "Enable X on port [..]" idiom reads better as one call.
-/// - **Regions nest via lambdas** (`section`, `group`, `columns`, `flow`), so a region
+/// - **Regions nest via lambdas** (`section`, `group`, `columns`; likewise the contents of an
+///   `expander` and a switch's `dependents`), so a region
 ///   cannot be left unclosed and can be configured or disabled as a unit. Their handles mirror the
 ///   element handles: a `SectionRegion` has a header and therefore takes `help(...)`, a plain
 ///   `FormRegion` has none and does not — again a compile error rather than an exception.
