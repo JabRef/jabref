@@ -122,6 +122,7 @@ Needs: impl, utest
 `req~ris.patent-assignee~1`
 
 For `PAT` records, `PB` identifies the assignee and `A2` identifies the issuing organization.
+For compatibility, import these fields even if they precede `TY`, and retain all non-empty values from repeated `A2` tags in order.
 See the Patent worksheet in the [2011 Reference Manager RIS documentation](https://web.archive.org/web/20120717122530id_/http://refman.com/support/direct%20export.zip).
 
 Needs: impl, utest
@@ -139,8 +140,9 @@ Needs: impl, utest
 ## RIS import must retain a publication month when the year is absent
 `req~ris.month-only-date~1`
 
-For a date such as `/05//`, retain May when a date with a year supplies no month.
-Leave the year empty when a month-only date is present and no date supplies a valid year.
+For a date such as `/05//`, retain May if the date with a year supplies no month and has equal or lower priority.
+Exclude the secondary date tag `Y2` from the month-only fallback.
+Leave the year empty when an eligible month-only date is present and no date supplies a valid year.
 See the [RIS date tags](https://web.archive.org/web/20100726182353/http://www.refman.com/support/risformat_tags_03.asp).
 
 Needs: impl, utest

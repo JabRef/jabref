@@ -203,6 +203,22 @@ class RISImporterTest {
         assertEquals(Optional.of(expected), entry.getMonth());
     }
 
+    // [utest->req~ris.month-only-date~1]
+    @ParameterizedTest
+    @CsvSource({"Y1  - 2020///, Y2", "Y1  - 2020///, DA", "'', Y2"})
+    void ignoresMonthOnlySecondaryDatesAndLowerPriorityDates(String yearTag, String monthTag) throws IOException {
+        BibEntry entry = importOne("""
+                TY  - JOUR
+                TI  - An article
+                %s
+                %s  - /05//
+                ER  -
+                """.formatted(yearTag, monthTag));
+
+        assertEquals(yearTag.isEmpty() ? Optional.empty() : Optional.of("2020"), entry.getField(StandardField.YEAR));
+        assertEquals(Optional.empty(), entry.getMonth());
+    }
+
     private BibEntry importOne(String ris) throws IOException {
         var entries = importer.importDatabase(ris).getDatabase().getEntries();
         assertEquals(1, entries.size());

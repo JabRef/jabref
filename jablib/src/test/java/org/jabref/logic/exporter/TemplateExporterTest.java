@@ -218,6 +218,27 @@ class TemplateExporterTest {
         assertEquals(Optional.empty(), imported.getField(StandardField.EDITOR));
     }
 
+    // [utest->req~ris.patent-assignee~1]
+    @Test
+    void risPatentRoundTripKeepsAssigneeBeforeTypeAndRepeatedOrganizations() throws IOException {
+        RisImporter importer = new RisImporter();
+        BibEntry patent = importer.importDatabase("""
+                A2  - First Patent Office
+                PB  - Example Research
+                TY  - PAT
+                A2  - Second Patent Office
+                ER  -
+                """).getDatabase().getEntries().getFirst();
+
+        BibEntry imported = importer.importDatabase(Files.readString(exportRis(patent))).getDatabase().getEntries().getFirst();
+
+        assertEquals(IEEETranEntryType.Patent, imported.getType());
+        assertEquals(Optional.of("Example Research"), imported.getField(StandardField.ASSIGNEE));
+        assertEquals(Optional.of("First Patent Office and Second Patent Office"), imported.getField(StandardField.ORGANIZATION));
+        assertEquals(Optional.empty(), patent.getField(StandardField.EDITOR));
+        assertEquals(Optional.empty(), patent.getField(StandardField.PUBLISHER));
+    }
+
     // [utest->req~ris.pdf-link-export~1]
     @Test
     void risRoundTripKeepsMultiplePdfLinks() throws IOException {
