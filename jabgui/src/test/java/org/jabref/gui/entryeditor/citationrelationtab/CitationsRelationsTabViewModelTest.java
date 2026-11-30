@@ -152,11 +152,11 @@ class CitationsRelationsTabViewModelTest {
     @Test
     void sortsCitationsByDescendingPublicationYear() {
         BibEntry entry2020 = new BibEntry(StandardEntryType.Article)
-                                         .withField(StandardField.YEAR, "2020");
+                .withField(StandardField.YEAR, "2020");
         BibEntry entry2025 = new BibEntry(StandardEntryType.Article)
-                                         .withField(StandardField.YEAR, "2025");
+                .withField(StandardField.YEAR, "2025");
         BibEntry entry2023 = new BibEntry(StandardEntryType.Article)
-                                         .withField(StandardField.YEAR, "2023");
+                .withField(StandardField.YEAR, "2023");
 
         CitationRelationItem item2020 = new CitationRelationItem(entry2020, false);
         CitationRelationItem item2025 = new CitationRelationItem(entry2025, false);
@@ -173,11 +173,11 @@ class CitationsRelationsTabViewModelTest {
     @Test
     void sortsCitationsByFullPublicationDate() {
         BibEntry entryA = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.DATE, "2025-02-10");
+                .withField(StandardField.DATE, "2025-02-10");
         BibEntry entryB = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.DATE, "2025-09-15");
+                .withField(StandardField.DATE, "2025-09-15");
         BibEntry entryC = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.DATE, "2025-09-20");
+                .withField(StandardField.DATE, "2025-09-20");
 
         CitationRelationItem itemA = new CitationRelationItem(entryA, false);
         CitationRelationItem itemB = new CitationRelationItem(entryB, false);
@@ -195,9 +195,9 @@ class CitationsRelationsTabViewModelTest {
     void sortsCitationsWithMissingDatesLast() {
         BibEntry entryA = new BibEntry(StandardEntryType.Article);
         BibEntry entryB = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2025");
+                .withField(StandardField.YEAR, "2025");
         BibEntry entryC = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2023");
+                .withField(StandardField.YEAR, "2023");
 
         CitationRelationItem itemA = new CitationRelationItem(entryA, false);
         CitationRelationItem itemB = new CitationRelationItem(entryB, false);
@@ -214,13 +214,13 @@ class CitationsRelationsTabViewModelTest {
     @Test
     void sortsCitationsWithInvalidDatesLast() {
         BibEntry entryA = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2025")
-                                      .withField(StandardField.MONTH, "feb")
-                                      .withField(StandardField.DAY, "30");
+                .withField(StandardField.YEAR, "2025")
+                .withField(StandardField.MONTH, "feb")
+                .withField(StandardField.DAY, "30");
         BibEntry entryB = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.DATE, "2024-06-15");
+                .withField(StandardField.DATE, "2024-06-15");
         BibEntry entryC = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.DATE, "2023-01-10");
+                .withField(StandardField.DATE, "2023-01-10");
 
         CitationRelationItem itemA = new CitationRelationItem(entryA, false);
         CitationRelationItem itemB = new CitationRelationItem(entryB, false);
@@ -237,12 +237,12 @@ class CitationsRelationsTabViewModelTest {
     @Test
     void sortsCitationsWithMixedDateFormats() {
         BibEntry entryA = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2025")
-                                      .withField(StandardField.MONTH, "mar");
+                .withField(StandardField.YEAR, "2025")
+                .withField(StandardField.MONTH, "mar");
         BibEntry entryB = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.DATE, "2025-09-15");
+                .withField(StandardField.DATE, "2025-09-15");
         BibEntry entryC = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2024");
+                .withField(StandardField.YEAR, "2024");
 
         CitationRelationItem itemA = new CitationRelationItem(entryA, false);
         CitationRelationItem itemB = new CitationRelationItem(entryB, false);
@@ -259,14 +259,14 @@ class CitationsRelationsTabViewModelTest {
     @Test
     void preservesOrderOfCitationsWithEqualDates() {
         BibEntry entryA = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2025")
-                                      .withField(StandardField.TITLE, "First Article");
+                .withField(StandardField.YEAR, "2025")
+                .withField(StandardField.TITLE, "First Article");
         BibEntry entryB = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2025")
-                                      .withField(StandardField.TITLE, "Second Article");
+                .withField(StandardField.YEAR, "2025")
+                .withField(StandardField.TITLE, "Second Article");
         BibEntry entryC = new BibEntry(StandardEntryType.Article)
-                                      .withField(StandardField.YEAR, "2026")
-                                      .withField(StandardField.TITLE, "Third Article");
+                .withField(StandardField.YEAR, "2026")
+                .withField(StandardField.TITLE, "Third Article");
 
         CitationRelationItem itemA = new CitationRelationItem(entryA, false);
         CitationRelationItem itemB = new CitationRelationItem(entryB, false);
