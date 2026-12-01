@@ -544,10 +544,14 @@ public class JabRefUndoManager implements UndoManager {
     /// marker from [#hasChanged] has to hear about the one moment the answer turns false.
     public void markUnchanged() {
         synchronized (this) {
-            // Not while a command is mid-write: what it has applied is not on the stack yet, so the
-            // position being stamped does not describe what was just written to disk.
-            savedId = suspensions.isEmpty() ? currentPosition() : NEVER_SAVED;
-            historyRevision++;
+            if (suspensions.isEmpty()) {
+                savedId = currentPosition();
+                historyRevision++;
+            } else {
+                // A mid-command save cannot be represented by a journal position. Keep the
+                // command's group open, including when a periodic autosave wrote the partial state.
+                savedId = NEVER_SAVED;
+            }
         }
         notifyListeners();
     }
@@ -582,6 +586,7 @@ public class JabRefUndoManager implements UndoManager {
     public void markChanged() {
         synchronized (this) {
             savedId = NEVER_SAVED;
+            historyRevision++;
         }
         notifyListeners();
     }

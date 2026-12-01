@@ -32,7 +32,8 @@ public interface UndoManager {
 
     /// Returns a recorder for a command that applies changes in successive callbacks.
     /// Invoke it once per callback. Inside another recording block, it joins that block.
-    /// Contiguous callbacks undo together. An intervening edit, undo, redo, or save starts a new step.
+    /// Contiguous callbacks undo together. An intervening change, undo, redo, or saved
+    /// history position starts a new step. Saving while undo is suspended leaves the group open.
     Consumer<Runnable> groupEdits(String name);
 
     /// Performs `change` and records it in one go, as one user action.
