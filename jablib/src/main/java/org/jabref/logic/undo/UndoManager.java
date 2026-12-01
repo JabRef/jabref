@@ -31,8 +31,8 @@ public interface UndoManager {
     boolean addEdit(String name, Consumer<CompoundEdit> mutations);
 
     /// Returns a recorder for a command that applies changes in successive callbacks.
-    /// Invoke it once per callback, outside any other recording block. Contiguous edits
-    /// from this recorder undo together. An intervening edit or save starts a new step.
+    /// Invoke it once per callback. Inside another recording block, it joins that block.
+    /// Contiguous callbacks undo together. An intervening edit, undo, redo, or save starts a new step.
     Consumer<Runnable> groupEdits(String name);
 
     /// Performs `change` and records it in one go, as one user action.

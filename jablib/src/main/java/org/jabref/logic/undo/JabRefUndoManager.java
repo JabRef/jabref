@@ -113,6 +113,10 @@ public class JabRefUndoManager implements UndoManager {
     /// later one that happens to sit at the same depth.
     private long nextId = ORIGIN + 1;
 
+    /// Advances when history changes or is traversed, even if its current position is restored.
+    /// Guarded by this object's monitor.
+    private long historyRevision;
+
     /// The identity of the empty undo stack: the position the library stands at once everything
     /// still on the stack has been undone.
     ///
@@ -274,6 +278,7 @@ public class JabRefUndoManager implements UndoManager {
                 } else {
                     // The redo stack is already empty: the first keystroke of the run pushed.
                     stepFinished = true;
+                    historyRevision++;
                 }
                 return;
             }
@@ -313,6 +318,7 @@ public class JabRefUndoManager implements UndoManager {
         assert Thread.holdsLock(this);
 
         undoStack.push(new UndoJournalEntry(nextId++, change, previousInGroup));
+        historyRevision++;
         if (undoStack.size() > LIMIT) {
             // The discarded change remains applied, so the empty stack now stands for the
             // position that change produced, and inherits its id. Trimming repeatedly walks that
@@ -345,18 +351,22 @@ public class JabRefUndoManager implements UndoManager {
 
     @Override
     public Consumer<Runnable> groupEdits(String name) {
-        AtomicLong previousPosition = new AtomicLong(ORIGIN);
+        AtomicLong previousRevision = new AtomicLong(-1);
         return mutation -> addEdit(name, _ -> mutation.run(), changeSet -> {
+            if (active.get() instanceof CompoundEdit enclosing) {
+                enclosing.addEdit(changeSet);
+                return;
+            }
             synchronized (this) {
                 if (undoStack.peek() instanceof UndoJournalEntry previous
-                        && previous.id() == previousPosition.get()
+                        && previousRevision.get() == historyRevision
                         && previous.id() != savedId) {
                     push(changeSet, undoStack.pop());
                 } else {
                     push(changeSet);
                 }
                 stepFinished = true;
-                previousPosition.set(currentPosition());
+                previousRevision.set(historyRevision);
             }
             notifyListeners();
         });
@@ -493,6 +503,7 @@ public class JabRefUndoManager implements UndoManager {
             // Moved with its id, so redoing returns to the position it came from rather than to
             // a new one that only looks the same.
             redoStack.push(journalEntry);
+            historyRevision++;
             stepFinished = true;
         }
         notifyListeners();
@@ -514,6 +525,7 @@ public class JabRefUndoManager implements UndoManager {
                     applying(change::apply).complete());
             redoStack.pop();
             undoStack.push(journalEntry);
+            historyRevision++;
             stepFinished = true;
         }
         notifyListeners();
@@ -535,6 +547,7 @@ public class JabRefUndoManager implements UndoManager {
             // Not while a command is mid-write: what it has applied is not on the stack yet, so the
             // position being stamped does not describe what was just written to disk.
             savedId = suspensions.isEmpty() ? currentPosition() : NEVER_SAVED;
+            historyRevision++;
         }
         notifyListeners();
     }
@@ -602,6 +615,7 @@ public class JabRefUndoManager implements UndoManager {
         synchronized (this) {
             undoStack.clear();
             redoStack.clear();
+            historyRevision++;
             // A fresh id rather than ORIGIN: the discarded history is unreachable, so no position
             // saved before this point may ever compare equal again. Saving it as the current
             // position keeps a cleared manager reporting an unchanged library, as before.
