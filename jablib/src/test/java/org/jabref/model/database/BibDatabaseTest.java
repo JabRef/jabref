@@ -519,6 +519,11 @@ class BibDatabaseTest {
     }
 
     @Test
+    void resolveForStringsFindsMonthAfterUndefinedNumericReference() {
+        assertEquals("#3#fooJanuary", database.resolveForStrings("#3#foo#jan#"));
+    }
+
+    @Test
     void resolveForStringsOddHashMarkAtTheEnd() {
         BibtexString string = new BibtexString("AAA", "aaa");
         database.addString(string);

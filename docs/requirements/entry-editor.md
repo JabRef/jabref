@@ -230,13 +230,15 @@ Needs: impl, utest
 <!-- markdownlint-disable-file MD022 -->
 
 ## Integrity checks must report unescaped LaTeX special characters in text fields
-`req~entry-editor.latex-special-characters~2`
+`req~entry-editor.latex-special-characters~3`
 
 Report unescaped percent signs, hashes, misplaced ampersands, text-mode underscores, and
 misplaced or unmatched dollar delimiters in LaTeX field values.
 Expand recognized BibTeX string references before checking, including in multiline fields.
+Report undefined BibTeX string references by name.
 Respect escaped characters, balanced URL arguments, math alignment separators, and text-mode
 arguments inside math.
+Skip JabRef metadata such as owner and group names.
 
 See <https://github.com/JabRef/jabref/issues/8712>.
 

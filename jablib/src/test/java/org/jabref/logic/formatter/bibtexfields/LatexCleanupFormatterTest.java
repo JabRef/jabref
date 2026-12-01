@@ -39,6 +39,12 @@ class LatexCleanupFormatterTest {
     }
 
     @Test
+    void preservesBalancedUrlAfterUnterminatedUrl() {
+        assertEquals("\\url{50\\% and \\url{https://example.org/{file}%20name}",
+                formatter.format("\\url{50% and \\url{https://example.org/{file}%20name}"));
+    }
+
+    @Test
     void formatExample() {
         assertEquals("{VLSI DSP}", formatter.format(formatter.getExampleInput()));
     }

@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// [utest->req~entry-editor.latex-special-characters~2]
+// [utest->req~entry-editor.latex-special-characters~3]
 @NullMarked
 @ResourceLock("Localization.lang")
 class LatexSpecialCharacterCheckerTest {
@@ -52,6 +52,8 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of(StandardField.URL, "https://example.com/my%20paper.pdf"),
                 Arguments.of(StandardField.PDF, "my%20paper.pdf"),
                 Arguments.of(StandardField.PS, "my%20paper.ps"),
+                Arguments.of(StandardField.GROUPS, "machine_learning"),
+                Arguments.of(StandardField.OWNER, "john_doe"),
                 Arguments.of(StandardField.TITLE, "\\verb|100% literal|"),
                 Arguments.of(StandardField.TITLE, "\\verb*+100% literal+"),
                 Arguments.of(StandardField.TITLE, "\\url{https://example.org/file%20name}"),
@@ -63,12 +65,15 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of(StandardField.TITLE, "\\[\\begin{array}{cc}a_1&b_2\\end{array}\\]"),
                 Arguments.of(StandardField.TITLE, "$\\text{file\\_name and $x_1$}_2$"),
                 Arguments.of(StandardField.TITLE, "Issue \\#3"),
+                Arguments.of(StandardField.TITLE, "Literal \\#unknown\\#"),
+                Arguments.of(StandardField.TITLE, "\\verb|#unknown#|"),
                 Arguments.of(StandardField.MONTH, "#jan#"),
                 Arguments.of(StandardField.TITLE, "Price \\$5 and file\\_name"),
                 Arguments.of(StandardField.TITLE, "$x_1$ and $$y_2$$"),
                 Arguments.of(StandardField.TITLE, "$x_1$$y_2$"),
                 Arguments.of(StandardField.TITLE, "\\(x_1\\) and \\[y_2\\]"),
                 Arguments.of(StandardField.TITLE, "\\begin{align*} x_1 &= y_2 \\end{align*}"),
+                Arguments.of(StandardField.TITLE, "\\begin {equation} x_1 \\end {equation}"),
                 Arguments.of(InternalField.KEY_FIELD, "cite_key"),
                 Arguments.of(StandardField.COMMENT, "50% unescaped in comment is fine"),
                 Arguments.of(new UserSpecificCommentField("test"), "100% fine in user comment")
@@ -101,6 +106,7 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of(StandardField.TITLE, "clean", "#EXAMPLE# and #example#", List.of()),
                 Arguments.of(StandardField.TITLE, "Issue #3", "#example#", List.of("Found 1 unescaped '#'")),
                 Arguments.of(StandardField.TITLE, "Issue \\#3", "#example#", List.of()),
+                Arguments.of(StandardField.TITLE, "#missing#", "#example#", List.of("Undefined BibTeX string 'missing'")),
                 Arguments.of(StandardField.TITLE, "50%", "Issue #3 and #example#", List.of("Found 1 unescaped '#'", "Found 1 unescaped '%'")),
                 Arguments.of(StandardField.TITLE, "50%", "\\#example\\#", List.of()),
                 Arguments.of(StandardField.JOURNAL, "J. Comput. Sci.", "#example#", List.of()),
@@ -124,6 +130,8 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb|100% literal| and 50%"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\url{https://example.org/file%20name} and 50%"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\href{https://example.org/{file}%20name}{50%}"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE,
+                        "\\url{".repeat(10_000) + "\\url{https://example.org/{file}%20name} and 50%"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\\\verb|100% literal|"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb|100% with no closing delimiter"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "$x_1 = 100%$"),
@@ -131,11 +139,15 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "Formula $$x_1"),
                 Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "\\(x$y\\)"),
                 Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "$x_1$ and file_name"),
+                Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "\\begin {equation} x_1 \\end{equation} and file_name"),
                 Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "$\\text{{file_name}}_2$"),
                 Arguments.of("Found 1 unescaped '&'", StandardField.TITLE, "$\\begin{array}{c}\\text{A&B}\\end{array}$"),
                 Arguments.of("Found 1 unescaped '#'", StandardField.MONTH, "#jan"),
                 Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #3 and #4"),
-                Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "#undefined#"),
+                Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #3#"),
+                Arguments.of("Undefined BibTeX string 'undefined'", StandardField.TITLE, "#undefined#"),
+                Arguments.of("Undefined BibTeX string 'undefined'", StandardField.TITLE, "\\#literal#undefined#"),
+                Arguments.of("Undefined BibTeX string 'journal_name'", StandardField.JOURNALTITLE, "#journal_name#"),
                 Arguments.of("Found 2 unescaped '_'", StandardField.TITLE, "file_name and second_file")
         );
     }

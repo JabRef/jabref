@@ -2,8 +2,12 @@ package org.jabref.logic.integrity;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.LatexSpecialCharacters;
@@ -17,9 +21,11 @@ import org.jabref.model.entry.field.StandardField;
 import org.jspecify.annotations.NullMarked;
 
 /// Reports unescaped special characters in LaTeX fields alongside the syntax checks in [LatexIntegrityChecker].
-// [impl->req~entry-editor.latex-special-characters~2]
+// [impl->req~entry-editor.latex-special-characters~3]
 @NullMarked
 public class LatexSpecialCharacterChecker implements EntryChecker {
+    private static final Pattern STRING_REFERENCE = Pattern.compile("#([\\p{L}\\p{Nd}:_*+./'-]+)#");
+
     private final BibDatabase database;
 
     public LatexSpecialCharacterChecker(BibDatabase database) {
@@ -34,15 +40,42 @@ public class LatexSpecialCharacterChecker implements EntryChecker {
                 return;
             }
             String resolved = database.resolveForStrings(value);
+            Set<Integer> offsets = new LinkedHashSet<>();
+            LatexSpecialCharacters.forEachUnescaped(resolved, offsets::add);
+            reportUndefinedStrings(resolved, offsets, entry, field, messages);
+
             Map<Character, Integer> counts = new LinkedHashMap<>();
-            LatexSpecialCharacters.forEachUnescaped(resolved, offset -> counts.merge(resolved.charAt(offset), 1, Integer::sum));
+            offsets.forEach(offset -> counts.merge(resolved.charAt(offset), 1, Integer::sum));
             counts.forEach((character, count) -> messages.add(new IntegrityMessage(message(character, count), entry, field)));
         });
         return messages;
     }
 
+    private static void reportUndefinedStrings(String value, Set<Integer> offsets, BibEntry entry, Field field, List<IntegrityMessage> messages) {
+        Matcher references = STRING_REFERENCE.matcher(value);
+        int nextStart = 0;
+        while (references.find(nextStart)) {
+            nextStart = references.end();
+            if (!offsets.contains(references.start()) || !offsets.contains(nextStart - 1)) {
+                nextStart--;
+                continue;
+            }
+            String label = references.group(1);
+            if (Character.isDigit(label.codePointAt(0))) {
+                continue;
+            }
+
+            messages.add(new IntegrityMessage(Localization.lang("Undefined BibTeX string '%0'", label), entry, field));
+            for (int offset = references.start(); offset < nextStart; offset++) {
+                offsets.remove(offset);
+            }
+        }
+    }
+
     private static boolean isCheckedField(Field field) {
         return FieldFactory.isLatexField(field)
+                && field != StandardField.GROUPS
+                && field != StandardField.OWNER
                 && field != StandardField.PDF
                 && field != StandardField.PS
                 && field != InternalField.KEY_FIELD;

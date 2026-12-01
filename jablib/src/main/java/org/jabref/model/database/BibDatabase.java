@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory;
 public class BibDatabase {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibDatabase.class);
-    private static final Pattern STRING_REFERENCE_LABEL = Pattern.compile("[\\p{L}:_*+./'-][\\p{L}\\p{Nd}:_*+./'-]*");
+    private static final Pattern STRING_REFERENCE_LABEL = Pattern.compile("[\\p{L}\\p{Nd}:_*+./'-]+");
     private static final Comparator<BibEntry> ENTRY_ID_COMPARATOR = Comparator.comparing(BibEntry::getId);
     private static final int BATCH_REPLACEMENT_THRESHOLD = 10;
 

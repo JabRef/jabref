@@ -19,7 +19,7 @@ public final class LatexSpecialCharacters {
             "\\\\(?:verb\\*?+(?<delimiter>[^A-Za-z\\s]).*?\\k<delimiter>"
                     + "|(?<url>(?:url|nolinkurl|href)\\s*+\\{)"
                     + "|(?<text>text\\s*+\\{)"
-                    + "|(?:begin|end)\\{" + MATH_ENVIRONMENT + "\\}"
+                    + "|(?<mathcommand>begin|end)\\s*+\\{(?<environment>" + MATH_ENVIRONMENT + ")\\}"
                     + "|[^\\r\\n])|\\$\\$?|[%#&_{}]");
 
     @NullMarked
@@ -35,8 +35,9 @@ public final class LatexSpecialCharacters {
     public static String escapePercents(String value) {
         StringBuilder escaped = new StringBuilder(value.length());
         int copiedThrough = 0;
-        Matcher tokens = TOKEN.matcher(value);
-        while (nextToken(tokens, value)) {
+        TokenScanner scanner = new TokenScanner(value);
+        Matcher tokens = scanner.tokens;
+        while (scanner.find()) {
             if (value.charAt(tokens.start()) != '%') {
                 continue;
             }
@@ -49,12 +50,15 @@ public final class LatexSpecialCharacters {
     /// Reports the offsets of unescaped percent and hash signs, misplaced ampersands and underscores,
     /// and unmatched or misplaced dollar delimiters.
     public static void forEachUnescaped(String value, IntConsumer report) {
-        Matcher tokens = TOKEN.matcher(value);
+        TokenScanner scanner = new TokenScanner(value);
+        Matcher tokens = scanner.tokens;
         Deque<Scope> scopes = new ArrayDeque<>();
         scopes.push(new Scope("", -1, 0));
         int braceDepth = 0;
-        while (nextToken(tokens, value)) {
-            String token = tokens.group();
+        while (scanner.find()) {
+            String token = tokens.start("mathcommand") >= 0
+                           ? "\\" + tokens.group("mathcommand") + "{" + tokens.group("environment") + "}"
+                           : tokens.group();
             Scope scope = scopes.getFirst();
             if (tokens.start("text") >= 0) {
                 scopes.push(new Scope("}", -1, ++braceDepth));
@@ -106,36 +110,54 @@ public final class LatexSpecialCharacters {
         }
     }
 
-    private static boolean nextToken(Matcher tokens, String value) {
-        while (tokens.find()) {
-            if (tokens.start("url") < 0) {
-                return true;
-            }
-            int end = urlArgumentEnd(value, tokens.end());
-            if (end >= 0) {
-                tokens.region(end, value.length());
-            }
-        }
-        return false;
-    }
+    @NullMarked
+    private static final class TokenScanner {
+        private final String value;
+        private final Matcher tokens;
+        private int[] braceEnds = new int[0];
 
-    private static int urlArgumentEnd(String value, int start) {
-        int depth = 1;
-        for (int position = start; position < value.length(); position++) {
-            switch (value.charAt(position)) {
-                case '\\' ->
-                        position++;
-                case '{' ->
-                        depth++;
-                case '}' -> {
-                    if (--depth == 0) {
-                        return position + 1;
+        private TokenScanner(String value) {
+            this.value = value;
+            this.tokens = TOKEN.matcher(value);
+        }
+
+        private boolean find() {
+            while (tokens.find()) {
+                if (tokens.start("url") < 0) {
+                    return true;
+                }
+                int openingBrace = tokens.end() - 1;
+                if (braceEnds.length == 0) {
+                    braceEnds = indexBraceEnds(openingBrace);
+                }
+                int end = braceEnds[openingBrace];
+                if (end > 0) {
+                    tokens.region(end, value.length());
+                }
+            }
+            return false;
+        }
+
+        private int[] indexBraceEnds(int start) {
+            // Index once so unterminated arguments cannot repeatedly scan the rest of the field.
+            int[] ends = new int[value.length()];
+            Deque<Integer> openingBraces = new ArrayDeque<>();
+            for (int position = start; position < value.length(); position++) {
+                switch (value.charAt(position)) {
+                    case '\\' ->
+                            position++;
+                    case '{' ->
+                            openingBraces.push(position);
+                    case '}' -> {
+                        if (!openingBraces.isEmpty()) {
+                            ends[openingBraces.pop()] = position + 1;
+                        }
+                    }
+                    default -> {
                     }
                 }
-                default -> {
-                }
             }
+            return ends;
         }
-        return -1;
     }
 }
