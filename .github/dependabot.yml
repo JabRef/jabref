@@ -19,6 +19,7 @@ updates:
       - dependency-name: com.microsoft.azure:applicationinsights-logging-log4j2
         versions:
           - ">= 2.5.a" # Blocked by https://github.com/microsoft/ApplicationInsights-Java/issues/1155
+      - dependency-name: us.hebi.graalvm:jfx-static-libs # Renovate updates Gradle and both JBang pins together.
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -28,6 +29,9 @@ updates:
       interval: weekly
       day: wednesday
     labels: [ ]
+    ignore:
+      # Resume updates once a release fixes https://github.com/awalsh128/cache-apt-pkgs-action/issues/321
+      - dependency-name: awalsh128/cache-apt-pkgs-action
   - package-ecosystem: "github-actions"
     directory: ".github/actions/check-formatting"
     cooldown:
