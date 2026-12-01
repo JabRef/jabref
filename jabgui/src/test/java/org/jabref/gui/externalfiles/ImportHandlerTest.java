@@ -358,6 +358,7 @@ class ImportHandlerTest {
         FilePreferences filePreferences = preferences.getFilePreferences();
         when(filePreferences.getFileNamePattern()).thenReturn("[bibtexkey]");
         when(filePreferences.getFileDirectoryPattern()).thenReturn("");
+        when(filePreferences.shouldAutoRenameFilesOnChange()).thenReturn(true);
         Path target = Files.createDirectory(temp.resolve("library"));
         Path pdf = Files.writeString(temp.resolve("source.pdf"), "PDF placeholder for the real file transfer");
         Path bib = temp.resolve("second.bib");
@@ -369,13 +370,18 @@ class ImportHandlerTest {
         BibDatabaseContext context = Mockito.spy(new BibDatabaseContext(database));
         Mockito.doReturn(Optional.of(target)).when(context).getFirstExistingFileDir(filePreferences);
         Mockito.doReturn(List.of(target)).when(context).getFileDirectories(filePreferences);
+        database.registerListener(new AutoRenameFileOnEntryChange(context, filePreferences));
         JabRefUndoManager journal = new JabRefUndoManager();
 
         try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
             when(importer.importPDFContent(pdf, context, filePreferences)).thenReturn(new ParserResult(List.of(pdfEntry)));
             when(importer.importFromBibFile(eq(bib), any())).thenAnswer(_ -> {
                 assertEquals(List.of(pdfEntry), database.getEntriesSnapshot());
-                assertEquals(List.of(), pdfEntry.getFiles());
+                JavaFxExtension.invokeAndWait(() -> pdfEntry.setField(StandardField.TITLE, "Updated title"));
+                assertEquals(1, pdfEntry.getFiles().size());
+                Path earlyLink = pdfEntry.getFiles().getFirst().findIn(context, filePreferences).orElseThrow();
+                assertEquals(pdf, earlyLink);
+                assertEquals("PDF placeholder for the real file transfer", Files.readString(earlyLink));
                 return new ParserResult(List.of(bibEntry));
             });
         })) {
@@ -393,6 +399,7 @@ class ImportHandlerTest {
         assertEquals(List.of(), database.getEntriesSnapshot());
         assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.redo());
         assertEquals("Wang2023a.pdf", pdfEntry.getFiles().getFirst().getLink());
+        assertFalse(journal.canRedo());
     }
 
     @ParameterizedTest

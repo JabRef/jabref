@@ -109,7 +109,7 @@ public class ImportHandler {
     private static final Set<String> EXCLUDED_CENTER_DROP_EXTENSIONS = Set.of("pdf", "txt", "xml", "yml", "yaml");
 
     @NullMarked
-    private record PendingPdfTransfer(Path source, String entryId) {
+    private record PendingPdfTransfer(Path source, String entryId, String originalLink) {
     }
 
     private final BibDatabaseContext targetBibDatabaseContext;
@@ -191,15 +191,18 @@ public class ImportHandler {
             @Override
             public List<ImportFilesResultItemViewModel> call() throws ExecutionException {
                 String name = Localization.lang("Import entries");
+                List<PendingPdfTransfer> pendingPdfTransfers = new ArrayList<>();
                 try (UndoSuspension suspended = undoManager.suspendUndo(name)) {
-                    return importFiles(files, transferMode, undoManager.groupEdits(name));
+                    return importFiles(files, transferMode, undoManager.groupEdits(name), pendingPdfTransfers);
+                } finally {
+                    pendingPdfTransfers.forEach(transfer -> AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId()));
                 }
             }
 
             // [impl->req~import.progressive-file-entries~1]
-            private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
+            private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits,
+                                                                   List<PendingPdfTransfer> pendingPdfTransfers) throws ExecutionException {
                 List<BibEntry> entriesToDownload = new ArrayList<>();
-                List<PendingPdfTransfer> pendingPdfTransfers = new ArrayList<>();
                 Map<String, BibEntry> generatedKeys = new HashMap<>();
                 int counter = 0;
                 for (final Path file : files) {
@@ -259,7 +262,10 @@ public class ImportHandler {
                                     // A later file can claim a generated key. Use the final key for the file path.
                                     if ((transferMode != TransferMode.LINK) && (currentFile < files.size())
                                             && entriesWithGeneratedKeys.contains(entry.getId())) {
-                                        pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId()));
+                                        LinkedFile sourceLink = new LinkedFile("", file.toAbsolutePath(), StandardFileType.PDF.getName());
+                                        AutoRenameFileOnEntryChange.suspendForPendingTransfer(entry.getId());
+                                        pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId(), sourceLink.getLink()));
+                                        entry.addFile(sourceLink);
                                     } else {
                                         DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
                                     }
@@ -320,7 +326,7 @@ public class ImportHandler {
                     }
                 }
                 if (!pendingPdfTransfers.isEmpty()) {
-                    completePdfTransfers(pendingPdfTransfers, transferMode, recordEdits);
+                    completePdfTransfers(pendingPdfTransfers, transferMode);
                 }
                 // A download can record an edit as soon as it finishes, splitting the import's undo step.
                 if (!entriesToDownload.isEmpty()) {
@@ -346,14 +352,17 @@ public class ImportHandler {
         };
     }
 
-    private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
+    private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode) throws ExecutionException {
         BibDatabase database = targetBibDatabaseContext.getDatabase();
         ExternalFilesEntryLinker targetLinker = new ExternalFilesEntryLinker(
                 preferences.getExternalApplicationsPreferences(), filePreferences, dialogService, () -> targetBibDatabaseContext);
         for (PendingPdfTransfer transfer : transfers) {
             List<BibEntry> fileMetadata = new ArrayList<>(1);
             UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
-                    () -> database.getEntryById(transfer.entryId()).map(BibEntry::new).ifPresent(fileMetadata::add));
+                    () -> database.getEntryById(transfer.entryId())
+                                  .filter(entry -> entry.getFiles().stream().anyMatch(file -> file.getLink().equals(transfer.originalLink())))
+                                  .map(BibEntry::new)
+                                  .ifPresent(fileMetadata::add));
             if (fileMetadata.isEmpty()) {
                 continue;
             }
@@ -362,10 +371,23 @@ public class ImportHandler {
             detachedEntry.clearField(StandardField.FILE);
             DragDrop.handleDropOfFiles(List.of(transfer.source()), transferMode, targetLinker, detachedEntry);
 
-            List<LinkedFile> files = detachedEntry.getFiles();
-            UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> database.getEntryById(transfer.entryId())
-                    .ifPresent(entry -> recordEdits.accept(() -> undoManager.addEdit(Localization.lang("Import entries"),
-                            edit -> edit.addEdit(entry.addFiles(files))))));
+            for (LinkedFile transferredFile : detachedEntry.getFiles()) {
+                UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> database.getEntryById(transfer.entryId())
+                        .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink())));
+            }
+        }
+    }
+
+    private void updateTransferredPdfLink(BibEntry entry, String originalLink, String destinationLink) {
+        List<LinkedFile> files = entry.getFiles();
+        for (LinkedFile file : files) {
+            if (file.getLink().equals(originalLink)) {
+                file.setLink(destinationLink);
+                // The insertion already retains this entry for redo. A separate edit would
+                // restore the source link on undo even though a MOVE has removed the source.
+                entry.setFiles(files);
+                return;
+            }
         }
     }
 

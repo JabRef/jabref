@@ -1,5 +1,8 @@
 package org.jabref.gui.externalfiles;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.cleanup.RenamePdfCleanup;
 import org.jabref.model.database.BibDatabaseContext;
@@ -13,6 +16,7 @@ import org.slf4j.LoggerFactory;
 
 public class AutoRenameFileOnEntryChange {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutoRenameFileOnEntryChange.class);
+    private static final Set<String> ENTRIES_WITH_PENDING_TRANSFERS = ConcurrentHashMap.newKeySet();
 
     private final FilePreferences filePreferences;
     private final RenamePdfCleanup renamePdfCleanup;
@@ -20,6 +24,14 @@ public class AutoRenameFileOnEntryChange {
     public AutoRenameFileOnEntryChange(BibDatabaseContext bibDatabaseContext, FilePreferences filePreferences) {
         this.filePreferences = filePreferences;
         renamePdfCleanup = new RenamePdfCleanup(false, () -> bibDatabaseContext, filePreferences);
+    }
+
+    static void suspendForPendingTransfer(String entryId) {
+        ENTRIES_WITH_PENDING_TRANSFERS.add(entryId);
+    }
+
+    static void resumeAfterPendingTransfer(String entryId) {
+        ENTRIES_WITH_PENDING_TRANSFERS.remove(entryId);
     }
 
     @Subscribe
@@ -35,6 +47,10 @@ public class AutoRenameFileOnEntryChange {
         }
 
         BibEntry entry = event.getBibEntry();
+        if (ENTRIES_WITH_PENDING_TRANSFERS.contains(entry.getId())) {
+            return;
+        }
+
         LOGGER.debug("Field changed for entry {}: {}", entry.getCitationKey().orElse("defaultCitationKey"), event.getField().getName());
         if (entry.getFiles().isEmpty()) {
             return;
