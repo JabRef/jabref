@@ -15,9 +15,13 @@ repositories {
     maven { url = uri("https://jitpack.io") }
 }
 
+// Dependabot updates this shared version for all OpenFastTrace modules.
+extra["openfasttrace"] = "4.12.1"
+val openfasttrace = extra["openfasttrace"] as String
+
 dependencies {
     implementation("com.adarshr:gradle-test-logger-plugin:4.0.0")
-    implementation("com.autonomousapps:dependency-analysis-gradle-plugin:3.20.4")
+    implementation("com.autonomousapps:dependency-analysis-gradle-plugin:3.21.0")
     implementation("com.github.andygoossens:gradle-modernizer-plugin:1.15.0")
     implementation("com.gradleup.shadow:shadow-gradle-plugin:9.6.1")
     implementation("de.undercouch.download:de.undercouch.download.gradle.plugin:5.7.0")
@@ -28,9 +32,9 @@ dependencies {
     implementation("org.gradlex:java-module-testing:1.8.1")
     implementation("org.gradlex:jvm-dependency-conflict-resolution:2.5")
     implementation("org.gradle.toolchains:foojay-resolver:1.0.0")
-    implementation("org.itsallcode:openfasttrace-gradle:3.5.0")
-    implementation("org.itsallcode.openfasttrace:openfasttrace-api:4.11.0")
-    implementation("org.itsallcode.openfasttrace:openfasttrace-core:4.11.0")
-    implementation("org.itsallcode.openfasttrace:openfasttrace-exporter-specobject:4.11.0")
-    implementation("org.itsallcode.openfasttrace:openfasttrace:4.11.0")
+    implementation("org.itsallcode:openfasttrace-gradle:3.6.0")
+    implementation("org.itsallcode.openfasttrace:openfasttrace-api:$openfasttrace")
+    implementation("org.itsallcode.openfasttrace:openfasttrace-core:$openfasttrace")
+    implementation("org.itsallcode.openfasttrace:openfasttrace-exporter-specobject:$openfasttrace")
+    implementation("org.itsallcode.openfasttrace:openfasttrace:$openfasttrace")
 }

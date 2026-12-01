@@ -35,6 +35,20 @@
       "depNameTemplate": "jbangdev/jbang",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "versions/build.gradle.kts",
+        "build-support/src/main/java/JournalListMvGenerator.java",
+        "build-support/src/main/java/LtwaListMvGenerator.java"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)val javafxDefault = \"(?<currentValue>[^\"]+)\"",
+        "(?:^|\\n)//DEPS org\\.openjfx:javafx-base:(?<currentValue>[^\\s]+)"
+      ],
+      "depNameTemplate": "us.hebi.graalvm:jfx-static-libs",
+      "datasourceTemplate": "maven"
     }
   ],
   "packageRules": [
@@ -48,10 +62,31 @@
       "enabled": false
     },
     {
+      "description": "Pause updates until https://github.com/awalsh128/cache-apt-pkgs-action/issues/321 is fixed in a release",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["awalsh128/cache-apt-pkgs-action"],
+      "enabled": false
+    },
+    {
       "groupName": "all dependencies",
       "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest"],
       "matchDepTypes": ["*"]
     },
-    {"allowedVersions": "!/ea/i", "matchPackageNames": ["org.openjfx:{/,}**"]}
+    {"allowedVersions": "!/ea/i", "matchPackageNames": ["org.openjfx:{/,}**"]},
+    {
+      "description": "Use the static-library release for these generator pins",
+      "matchPackageNames": ["org.openjfx:javafx-base"],
+      "matchFileNames": [
+        "build-support/src/main/java/JournalListMvGenerator.java",
+        "build-support/src/main/java/LtwaListMvGenerator.java"
+      ],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["us.hebi.graalvm:jfx-static-libs"],
+      "allowedVersions": "/^\\d+(?:\\.\\d+)*$/",
+      "groupName": "JavaFX and static libraries"
+    }
   ]
 }
