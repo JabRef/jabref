@@ -241,7 +241,7 @@
     -fx-icon-color: -color-accent;
 }
 
-/* A library tab draws icon, title, and entry count itself, so its own text is hidden */
+/* Icon, title and count are in the graphic, so the tab's own text is hidden */
 .tab-pane > .tab-header-area > .headers-region > .tab.library-tab .tab-label {
     -fx-content-display: graphic-only;
 }
@@ -251,7 +251,7 @@
     -fx-spacing: 0.4em;
 }
 
-/* Entry count after the title, styled like GitHub's counters */
+/* Entry count, looks like the counters on GitHub */
 .tab-pane > .tab-header-area > .headers-region > .tab .tab-entry-count {
     -fx-background-color: -color-border-light;
     -fx-background-radius: 1em;
