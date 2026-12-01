@@ -201,7 +201,7 @@ public class ImportHandler {
 
             // [impl->req~import.progressive-file-entries~1]
             private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits,
-                                                                   List<PendingPdfTransfer> pendingPdfTransfers) throws ExecutionException {
+                                                                     List<PendingPdfTransfer> pendingPdfTransfers) throws ExecutionException {
                 List<BibEntry> entriesToDownload = new ArrayList<>();
                 Map<String, BibEntry> generatedKeys = new HashMap<>();
                 int counter = 0;
@@ -373,7 +373,7 @@ public class ImportHandler {
 
             for (LinkedFile transferredFile : detachedEntry.getFiles()) {
                 UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> database.getEntryById(transfer.entryId())
-                        .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink())));
+                                                                                            .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink())));
             }
         }
     }
