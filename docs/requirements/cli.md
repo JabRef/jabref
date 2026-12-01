@@ -13,6 +13,15 @@ supported.
 
 Needs: impl
 
+## Remote protocol must restrict deserialization to expected message types
+`req~jabref.remote.protocol-allowlist~1`
+
+The remote listener and client deserialization filter restricts incoming Java object streams to
+`RemoteMessage`, `Enum`, `String`, and `String[]` within bounded depth, array length, object
+references, and stream byte limits.
+
+Needs: impl, utest
+
 ## JabKit commands must accept input file as positional argument
 `req~jabkit.cli.input-flag~2`
 
