@@ -255,13 +255,12 @@ class ImportHandlerTest {
         when(bibDatabaseContext.getDatabasePath()).thenReturn(Optional.empty());
         ImportHandler handler = Mockito.spy(importHandler);
         Mockito.doReturn(Optional.empty()).when(handler).showPdfMergeDialog(Path.of("cancelled.pdf"));
-        Mockito.doNothing().when(handler).importEntries(any());
 
         List<ImportFilesResultItemViewModel> results = handler.importFilesInBackground(List.of(Path.of("cancelled.pdf")), TransferMode.COPY).call();
         JavaFxExtension.awaitEvents();
 
         assertEquals(List.of(), results);
-        verify(handler, Mockito.never()).importEntries(any());
+        assertEquals(List.of(), bibDatabaseContext.getDatabase().getEntriesSnapshot());
         Mockito.verifyNoInteractions(dialogService);
     }
 
@@ -303,14 +302,81 @@ class ImportHandlerTest {
 
     @Test
     @ExtendWith(JavaFxExtension.class)
+    void automaticDownloadsStartAfterAllFilesHaveBeenInserted() throws Exception {
+        Path firstFile = Path.of("first.bib");
+        Path secondFile = Path.of("second.bib");
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("First")
+                .withFiles(List.of(new LinkedFile("", "https://example.org/first.pdf", "PDF")));
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("Second")
+                .withFiles(List.of(new LinkedFile("", "https://example.org/second.pdf", "PDF")));
+        BibDatabase database = new BibDatabase();
+        BibDatabaseContext context = new BibDatabaseContext(database);
+        JabRefUndoManager journal = new JabRefUndoManager();
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importFromBibFile(eq(firstFile), any())).thenReturn(new ParserResult(List.of(firstEntry)));
+            when(importer.importFromBibFile(eq(secondFile), any())).thenReturn(new ParserResult(List.of(secondEntry)));
+        })) {
+            ImportHandler handler = Mockito.spy(handlerFor(context, journal));
+            Mockito.doAnswer(_ -> {
+                assertEquals(List.of(firstEntry, secondEntry), database.getEntriesSnapshot());
+                return null;
+            }).when(handler).downloadLinkedFiles(any());
+
+            handler.importFilesInBackground(List.of(firstFile, secondFile), TransferMode.LINK).call();
+
+            verify(handler).downloadLinkedFiles(firstEntry);
+            verify(handler).downloadLinkedFiles(secondEntry);
+        }
+
+        journal.undo();
+        assertEquals(List.of(), database.getEntriesSnapshot());
+        assertFalse(journal.canUndo());
+    }
+
+    @Test
+    @ExtendWith(JavaFxExtension.class)
+    void failedInsertionPreservesEarlierWarningsAndImportsLaterFiles(@TempDir Path directory) throws Exception {
+        Path partial = directory.resolve("partial.bib");
+        Path failed = directory.resolve("failed.bib");
+        Path last = directory.resolve("last.bib");
+        Files.writeString(partial, """
+                @article{partial, title={A valid entry}}
+                @article{broken, title={unclosed}
+                """);
+        Files.writeString(failed, "@article{failed, title={Failed entry}}");
+        Files.writeString(last, "@article{last, title={Last entry}}");
+        BibDatabase database = Mockito.spy(new BibDatabase());
+        Mockito.doThrow(new IllegalArgumentException("Invalid entry")).when(database).insertEntries(
+                Mockito.<List<BibEntry>>argThat(entries -> entries.getFirst().getCitationKey().equals(Optional.of("failed"))));
+        JabRefUndoManager journal = new JabRefUndoManager();
+        ImportHandler handler = handlerFor(new BibDatabaseContext(database), journal);
+
+        List<ImportFilesResultItemViewModel> results = handler.importFilesInBackground(List.of(partial, failed, last), TransferMode.LINK).call();
+
+        assertEquals(List.of(partial.toString(), failed.toString(), last.toString()),
+                results.stream().map(result -> result.file().get()).toList());
+        assertEquals(List.of(ImportFilesResultItemViewModel.Status.WARNING, ImportFilesResultItemViewModel.Status.FAILURE, ImportFilesResultItemViewModel.Status.SUCCESS),
+                results.stream().map(ImportFilesResultItemViewModel::status).toList());
+        assertEquals("Error from import: Invalid entry", results.get(1).message().get());
+        assertEquals(List.of("partial", "last"), database.getEntriesSnapshot().stream()
+                                                         .map(entry -> entry.getCitationKey().orElseThrow())
+                                                         .toList());
+
+        journal.undo();
+        assertEquals(List.of(), database.getEntriesSnapshot());
+        assertFalse(journal.canUndo());
+    }
+
+    @Test
+    @ExtendWith(JavaFxExtension.class)
     void droppedInvalidBibFileShowsWarning(@TempDir Path directory) throws IOException {
         when(bibDatabaseContext.getDatabasePath()).thenReturn(Optional.empty());
-        ImportHandler handler = Mockito.spy(importHandler);
-        Mockito.doNothing().when(handler).importEntries(any());
         Path file = directory.resolve("invalid.bib");
         Files.writeString(file, "@article{broken, title={unclosed}");
 
-        handler.importDroppedFiles(List.of(file), TransferMode.COPY);
+        importHandler.importDroppedFiles(List.of(file), TransferMode.COPY);
         JavaFxExtension.awaitEvents();
 
         verify(dialogService).showWarningDialogAndWait("Import warnings", "Check the syntax and encoding of the BibTeX file and correct any errors.\n\ninvalid.bib\n\nSee the event log for details. Some entries may have been imported.");
@@ -319,9 +385,7 @@ class ImportHandlerTest {
     @Test
     @ExtendWith(JavaFxExtension.class)
     void partiallyImportedBibFileHasWarningStatus(@TempDir Path directory) throws Exception {
-        when(bibDatabaseContext.getDatabasePath()).thenReturn(Optional.empty());
-        ImportHandler handler = Mockito.spy(importHandler);
-        Mockito.doNothing().when(handler).importEntries(any());
+        ImportHandler handler = handlerFor(new BibDatabaseContext(), new JabRefUndoManager());
         Path file = directory.resolve("partial.bib");
         Files.writeString(file, """
                 @article{valid, title={A valid entry}}

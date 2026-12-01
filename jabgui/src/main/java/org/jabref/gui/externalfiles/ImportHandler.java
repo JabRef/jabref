@@ -189,6 +189,7 @@ public class ImportHandler {
 
             // [impl->req~import.progressive-file-entries~1]
             private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
+                List<BibEntry> entriesToDownload = new ArrayList<>();
                 int counter = 0;
                 for (final Path file : files) {
                     final List<BibEntry> entriesToAdd = new ArrayList<>();
@@ -287,9 +288,27 @@ public class ImportHandler {
                         UiTaskExecutor.runInJavaFXThread(() -> updateMessage(Localization.lang("Error")));
                     }
                     if (!entriesToAdd.isEmpty()) {
-                        UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
-                                () -> recordEdits.accept(() -> importEntries(entriesToAdd)));
+                        try {
+                            UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                                    () -> recordEdits.accept(() -> cleanAndInsertEntries(entriesToAdd)));
+                            entriesToDownload.addAll(entriesToAdd);
+                        } catch (ExecutionException e) {
+                            if (e.getCause() instanceof Error) {
+                                throw e;
+                            }
+                            LOGGER.error("Could not insert entries from {}", file, e);
+                            results.removeLast();
+                            addResultToList(file, FAILURE, Localization.lang("Error from import: %0", e.getCause().getLocalizedMessage()));
+                        }
                     }
+                }
+                // A download can record an edit as soon as it finishes, splitting the import's undo step.
+                if (!entriesToDownload.isEmpty()) {
+                    UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                            () -> entriesToDownload.stream()
+                                                   .map(BibEntry::getId)
+                                                   .flatMap(id -> targetBibDatabaseContext.getDatabase().getEntryById(id).stream())
+                                                   .forEach(ImportHandler.this::downloadLinkedFiles));
                 }
                 return results;
             }
@@ -398,9 +417,14 @@ public class ImportHandler {
     ///
     /// Actions include generating a citation key if configured
     public void importEntries(List<BibEntry> entries) {
+        cleanAndInsertEntries(entries);
+        entries.forEach(this::downloadLinkedFiles);
+    }
+
+    private void cleanAndInsertEntries(List<BibEntry> entries) {
         ImportCleanup cleanup = ImportCleanup.targeting(targetBibDatabaseContext.getMode(), preferences.getFieldPreferences());
         cleanup.doPostCleanup(entries);
-        importCleanedEntries(null, entries);
+        insertCleanedEntries(entries, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE, Set.of());
     }
 
     /// Adds already cleaned entries to the library, as one undo step.
@@ -419,6 +443,13 @@ public class ImportHandler {
     }
 
     private void importCleanedEntries(@Nullable TransferInformation transferInformation, List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
+        insertCleanedEntries(entries, keyGenerationPolicy, reservedCitationKeys);
+
+        // TODO: Should only be done if NOT copied from other library
+        entries.forEach(this::downloadLinkedFiles);
+    }
+
+    private void insertCleanedEntries(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
         if (entries.isEmpty()) {
             // An import that collected nothing - cancelled, or every file failed - is not a step,
             // and must not report the library as changed.
@@ -432,9 +463,6 @@ public class ImportHandler {
             addToGroups(entries, stateManager.getSelectedGroups(targetBibDatabaseContext));
             addToImportEntriesGroup(entries);
         });
-
-        // TODO: Should only be done if NOT copied from other library
-        entries.forEach(this::downloadLinkedFiles);
     }
 
     public void importEntryWithDuplicateCheck(@Nullable TransferInformation transferInformation, BibEntry entry) {
