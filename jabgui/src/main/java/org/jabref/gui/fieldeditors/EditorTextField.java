@@ -52,8 +52,7 @@ public class EditorTextField extends TextField implements Initializable, Context
         ClipBoardManager.addX11Support(this);
     }
 
-    /// Workaround for #14318: `TextFieldSkin` clips the text to the content area,
-    /// which cuts off the caret and the last character at the end of long text.
+    /// Workaround for https://bugs.openjdk.org/browse/JDK-8380935
     @Override
     protected Skin<?> createDefaultSkin() {
         return new TextFieldSkin(this) {
