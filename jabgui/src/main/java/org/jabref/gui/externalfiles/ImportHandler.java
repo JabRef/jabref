@@ -71,6 +71,7 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupEntryChanger;
@@ -179,6 +180,7 @@ public class ImportHandler {
 
     public BackgroundTask<List<ImportFilesResultItemViewModel>> importFilesInBackground(final List<Path> files, TransferMode transferMode) {
         // TODO: Make a utility class out of this. Package: org.jabref.logic.externalfiles.
+        List<GroupTreeNode> selectedGroups = List.copyOf(stateManager.getSelectedGroups(targetBibDatabaseContext));
         return new BackgroundTask<>() {
             private final List<ImportFilesResultItemViewModel> results = new ArrayList<>();
 
@@ -296,7 +298,7 @@ public class ImportHandler {
                     if (!entriesToAdd.isEmpty()) {
                         try {
                             UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
-                                    () -> recordEdits.accept(() -> insertDroppedEntries(entriesToAdd, entriesWithGeneratedKeys, generatedKeys)));
+                                    () -> recordEdits.accept(() -> insertDroppedEntries(entriesToAdd, entriesWithGeneratedKeys, generatedKeys, selectedGroups)));
                             entriesToDownload.addAll(entriesToAdd);
                         } catch (ExecutionException e) {
                             if (e.getCause() instanceof Error) {
@@ -423,14 +425,14 @@ public class ImportHandler {
     ///
     /// Actions include generating a citation key if configured
     public void importEntries(List<BibEntry> entries) {
-        cleanAndInsertEntries(entries);
+        cleanAndInsertEntries(entries, Optional.empty());
         entries.forEach(this::downloadLinkedFiles);
     }
 
-    private void cleanAndInsertEntries(List<BibEntry> entries) {
+    private void cleanAndInsertEntries(List<BibEntry> entries, Optional<List<GroupTreeNode>> capturedGroups) {
         ImportCleanup cleanup = ImportCleanup.targeting(targetBibDatabaseContext.getMode(), preferences.getFieldPreferences());
         cleanup.doPostCleanup(entries);
-        insertCleanedEntries(entries, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE, Set.of());
+        insertCleanedEntries(entries, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE, Set.of(), capturedGroups);
     }
 
     private void rememberEntriesNeedingKeys(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys) {
@@ -442,9 +444,9 @@ public class ImportHandler {
         }
     }
 
-    private void insertDroppedEntries(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys, Map<String, BibEntry> generatedKeys) {
+    private void insertDroppedEntries(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys, Map<String, BibEntry> generatedKeys, List<GroupTreeNode> selectedGroups) {
         rememberEntriesNeedingKeys(entries, entriesWithGeneratedKeys);
-        cleanAndInsertEntries(entries);
+        cleanAndInsertEntries(entries, Optional.of(selectedGroups));
 
         BibDatabase database = targetBibDatabaseContext.getDatabase();
         for (BibEntry entry : entries) {
@@ -480,24 +482,26 @@ public class ImportHandler {
     }
 
     private void importCleanedEntries(@Nullable TransferInformation transferInformation, List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
-        insertCleanedEntries(entries, keyGenerationPolicy, reservedCitationKeys);
+        insertCleanedEntries(entries, keyGenerationPolicy, reservedCitationKeys, Optional.empty());
 
         // TODO: Should only be done if NOT copied from other library
         entries.forEach(this::downloadLinkedFiles);
     }
 
-    private void insertCleanedEntries(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
+    private void insertCleanedEntries(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys, Optional<List<GroupTreeNode>> capturedGroups) {
         if (entries.isEmpty()) {
             // An import that collected nothing - cancelled, or every file failed - is not a step,
             // and must not report the library as changed.
             return;
         }
         undoManager.addEdit(Localization.lang("Import entries"), edit -> {
-            targetBibDatabaseContext.getDatabase().insertEntries(entries);
-            edit.addEdit(new UndoableInsertEntries(targetBibDatabaseContext.getDatabase(), entries));
+            BibDatabase database = targetBibDatabaseContext.getDatabase();
+            EntriesEventSource source = capturedGroups.isPresent() ? EntriesEventSource.LOCAL_FILE_IMPORT : EntriesEventSource.LOCAL;
+            database.insertEntries(entries, source);
+            edit.addEdit(new UndoableInsertEntries(database, entries, source));
             generateKeys(entries, keyGenerationPolicy, reservedCitationKeys);
             setAutomaticFields(entries);
-            addToGroups(entries, stateManager.getSelectedGroups(targetBibDatabaseContext));
+            addToGroups(entries, capturedGroups.orElseGet(() -> stateManager.getSelectedGroups(targetBibDatabaseContext)));
             addToImportEntriesGroup(entries);
         });
     }

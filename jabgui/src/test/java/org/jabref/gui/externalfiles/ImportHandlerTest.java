@@ -58,8 +58,12 @@ import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
+import org.jabref.model.groups.ExplicitGroup;
+import org.jabref.model.groups.GroupHierarchyType;
+import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.openoffice.style.Citation;
 import org.jabref.model.openoffice.style.CitationType;
 import org.jabref.model.util.DummyFileUpdateMonitor;
@@ -150,12 +154,14 @@ class ImportHandlerTest {
         when(bibDatabaseContext.getMode()).thenReturn(BibDatabaseMode.BIBTEX);
         when(bibDatabaseContext.getDatabase()).thenReturn(bibDatabase);
         when(duplicateCheck.isDuplicate(any(), any(), any())).thenReturn(false);
+        StateManager stateManager = mock(StateManager.class);
+        when(stateManager.getSelectedGroups(any())).thenReturn(FXCollections.emptyObservableList());
         importHandler = new ImportHandler(
                 bibDatabaseContext,
                 preferences,
                 new DummyFileUpdateMonitor(),
                 new JabRefUndoManager(),
-                mock(StateManager.class),
+                stateManager,
                 dialogService,
                 new CurrentThreadTaskExecutor(),
                 mock(NativeDesktop.class));
@@ -301,6 +307,47 @@ class ImportHandlerTest {
         assertFalse(journal.canUndo());
     }
 
+    @Test
+    @ExtendWith(JavaFxExtension.class)
+    void droppedFilesUseTheGroupSelectionCapturedAtTheDrop() throws Exception {
+        Path firstFile = Path.of("first.bib");
+        Path secondFile = Path.of("second.bib");
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article).withCitationKey("First");
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article).withCitationKey("Second");
+        BibDatabase database = Mockito.spy(new BibDatabase());
+        BibDatabaseContext context = new BibDatabaseContext(database);
+        JabRefUndoManager journal = new JabRefUndoManager();
+        GroupTreeNode originalGroup = GroupTreeNode.fromGroup(new ExplicitGroup("Original", GroupHierarchyType.INDEPENDENT, ','));
+        GroupTreeNode otherGroup = GroupTreeNode.fromGroup(new ExplicitGroup("Other", GroupHierarchyType.INDEPENDENT, ','));
+        var selectedGroups = FXCollections.observableArrayList(originalGroup);
+        StateManager stateManager = mock(StateManager.class);
+        when(stateManager.getSelectedGroups(context)).thenReturn(selectedGroups);
+
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importFromBibFile(eq(firstFile), any())).thenReturn(new ParserResult(List.of(firstEntry)));
+            when(importer.importFromBibFile(eq(secondFile), any())).thenAnswer(_ -> {
+                assertEquals(Optional.of("Original"), firstEntry.getField(StandardField.GROUPS));
+                JavaFxExtension.invokeAndWait(() -> selectedGroups.setAll(otherGroup));
+                return new ParserResult(List.of(secondEntry));
+            });
+        })) {
+            ImportHandler handler = new ImportHandler(context, preferences, new DummyFileUpdateMonitor(), journal,
+                    stateManager, dialogService, new CurrentThreadTaskExecutor(), mock(NativeDesktop.class));
+            handler.importFilesInBackground(List.of(firstFile, secondFile), TransferMode.LINK).call();
+        }
+
+        verify(database).insertEntries(List.of(firstEntry), EntriesEventSource.LOCAL_FILE_IMPORT);
+        verify(database).insertEntries(List.of(secondEntry), EntriesEventSource.LOCAL_FILE_IMPORT);
+        assertEquals(Optional.of("Original"), firstEntry.getField(StandardField.GROUPS));
+        assertEquals(Optional.of("Original"), secondEntry.getField(StandardField.GROUPS));
+
+        assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.undo());
+        assertEquals(List.of(), database.getEntriesSnapshot());
+        assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.redo());
+        assertEquals(Optional.of("Original"), firstEntry.getField(StandardField.GROUPS));
+        assertEquals(Optional.of("Original"), secondEntry.getField(StandardField.GROUPS));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @ExtendWith(JavaFxExtension.class)
@@ -394,7 +441,8 @@ class ImportHandlerTest {
         Files.writeString(last, "@article{last, title={Last entry}}");
         BibDatabase database = Mockito.spy(new BibDatabase());
         Mockito.doThrow(new IllegalArgumentException("Invalid entry")).when(database).insertEntries(
-                Mockito.<List<BibEntry>>argThat(entries -> entries.getFirst().getCitationKey().equals(Optional.of("failed"))));
+                Mockito.<List<BibEntry>>argThat(entries -> entries.getFirst().getCitationKey().equals(Optional.of("failed"))),
+                eq(EntriesEventSource.LOCAL_FILE_IMPORT));
         JabRefUndoManager journal = new JabRefUndoManager();
         ImportHandler handler = handlerFor(new BibDatabaseContext(database), journal);
 
