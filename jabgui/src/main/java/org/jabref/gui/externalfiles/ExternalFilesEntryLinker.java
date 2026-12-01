@@ -34,9 +34,14 @@ public class ExternalFilesEntryLinker {
 
     /// @param stateManager required for currently active BibDatabaseContext
     public ExternalFilesEntryLinker(ExternalApplicationsPreferences externalApplicationsPreferences, FilePreferences filePreferences, NotificationService notificationService, StateManager stateManager) {
+        this(externalApplicationsPreferences, filePreferences, notificationService,
+                () -> stateManager.getActiveDatabase().orElse(new BibDatabaseContext()));
+    }
+
+    ExternalFilesEntryLinker(ExternalApplicationsPreferences externalApplicationsPreferences, FilePreferences filePreferences, NotificationService notificationService, Supplier<BibDatabaseContext> bibDatabaseContextSupplier) {
         this.externalApplicationsPreferences = externalApplicationsPreferences;
         this.filePreferences = filePreferences;
-        this.bibDatabaseContextSupplier = () -> stateManager.getActiveDatabase().orElse(new BibDatabaseContext());
+        this.bibDatabaseContextSupplier = bibDatabaseContextSupplier;
         this.notificationService = notificationService;
     }
 

@@ -108,6 +108,10 @@ public class ImportHandler {
     private static final String FILENAME_FALLBACK = "downloaded.pdf";
     private static final Set<String> EXCLUDED_CENTER_DROP_EXTENSIONS = Set.of("pdf", "txt", "xml", "yml", "yaml");
 
+    @NullMarked
+    private record PendingPdfTransfer(Path source, String entryId) {
+    }
+
     private final BibDatabaseContext targetBibDatabaseContext;
     private final GuiPreferences preferences;
     private final FileUpdateMonitor fileUpdateMonitor;
@@ -195,6 +199,7 @@ public class ImportHandler {
             // [impl->req~import.progressive-file-entries~1]
             private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
                 List<BibEntry> entriesToDownload = new ArrayList<>();
+                List<PendingPdfTransfer> pendingPdfTransfers = new ArrayList<>();
                 Map<String, BibEntry> generatedKeys = new HashMap<>();
                 int counter = 0;
                 for (final Path file : files) {
@@ -251,9 +256,13 @@ public class ImportHandler {
                                         LOGGER.warn("Entry's files: {}", entry.getFiles());
                                     }
                                     entry.clearField(StandardField.FILE);
-                                    // Modifiers do not work on macOS: https://bugs.openjdk.org/browse/JDK-8264172
-                                    // Similar code as org.jabref.gui.preview.PreviewPanel.PreviewPanel
-                                    DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
+                                    // A later file can claim a generated key. Use the final key for the file path.
+                                    if ((transferMode != TransferMode.LINK) && (currentFile < files.size())
+                                            && entriesWithGeneratedKeys.contains(entry.getId())) {
+                                        pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId()));
+                                    } else {
+                                        DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
+                                    }
                                 });
                                 entriesToAdd.addAll(pdfEntriesInFile);
                                 pdfWarning.ifPresentOrElse(
@@ -310,6 +319,9 @@ public class ImportHandler {
                         }
                     }
                 }
+                if (!pendingPdfTransfers.isEmpty()) {
+                    completePdfTransfers(pendingPdfTransfers, transferMode, recordEdits);
+                }
                 // A download can record an edit as soon as it finishes, splitting the import's undo step.
                 if (!entriesToDownload.isEmpty()) {
                     UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
@@ -332,6 +344,29 @@ public class ImportHandler {
                 results.add(new ImportFilesResultItemViewModel(file, status, message));
             }
         };
+    }
+
+    private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
+        BibDatabase database = targetBibDatabaseContext.getDatabase();
+        ExternalFilesEntryLinker targetLinker = new ExternalFilesEntryLinker(
+                preferences.getExternalApplicationsPreferences(), filePreferences, dialogService, () -> targetBibDatabaseContext);
+        for (PendingPdfTransfer transfer : transfers) {
+            List<BibEntry> fileMetadata = new ArrayList<>(1);
+            UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                    () -> database.getEntryById(transfer.entryId()).map(BibEntry::new).ifPresent(fileMetadata::add));
+            if (fileMetadata.isEmpty()) {
+                continue;
+            }
+
+            BibEntry detachedEntry = fileMetadata.getFirst();
+            detachedEntry.clearField(StandardField.FILE);
+            DragDrop.handleDropOfFiles(List.of(transfer.source()), transferMode, targetLinker, detachedEntry);
+
+            List<LinkedFile> files = detachedEntry.getFiles();
+            UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> database.getEntryById(transfer.entryId())
+                    .ifPresent(entry -> recordEdits.accept(() -> undoManager.addEdit(Localization.lang("Import entries"),
+                            edit -> edit.addEdit(entry.addFiles(files))))));
+        }
     }
 
     Optional<BibEntry> showPdfMergeDialog(Path file) {

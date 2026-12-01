@@ -77,6 +77,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
@@ -346,6 +347,52 @@ class ImportHandlerTest {
         assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.redo());
         assertEquals(Optional.of("Original"), firstEntry.getField(StandardField.GROUPS));
         assertEquals(Optional.of("Original"), secondEntry.getField(StandardField.GROUPS));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TransferMode.class, names = {"COPY", "MOVE"})
+    @ExtendWith(JavaFxExtension.class)
+    void transferredPdfUsesItsFinalCitationKeyForTheFilename(TransferMode transferMode, @TempDir Path temp) throws Exception {
+        configureCitedImportPreferences();
+        when(preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()).thenReturn(false);
+        FilePreferences filePreferences = preferences.getFilePreferences();
+        when(filePreferences.getFileNamePattern()).thenReturn("[bibtexkey]");
+        when(filePreferences.getFileDirectoryPattern()).thenReturn("");
+        Path target = Files.createDirectory(temp.resolve("library"));
+        Path pdf = Files.writeString(temp.resolve("source.pdf"), "PDF placeholder for the real file transfer");
+        Path bib = temp.resolve("second.bib");
+        BibEntry pdfEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Wei Wang")
+                .withField(StandardField.YEAR, "2023");
+        BibEntry bibEntry = new BibEntry(StandardEntryType.Article).withCitationKey("Wang2023");
+        BibDatabase database = new BibDatabase();
+        BibDatabaseContext context = Mockito.spy(new BibDatabaseContext(database));
+        Mockito.doReturn(Optional.of(target)).when(context).getFirstExistingFileDir(filePreferences);
+        Mockito.doReturn(List.of(target)).when(context).getFileDirectories(filePreferences);
+        JabRefUndoManager journal = new JabRefUndoManager();
+
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importPDFContent(pdf, context, filePreferences)).thenReturn(new ParserResult(List.of(pdfEntry)));
+            when(importer.importFromBibFile(eq(bib), any())).thenAnswer(_ -> {
+                assertEquals(List.of(pdfEntry), database.getEntriesSnapshot());
+                assertEquals(List.of(), pdfEntry.getFiles());
+                return new ParserResult(List.of(bibEntry));
+            });
+        })) {
+            var results = handlerFor(context, journal).importFilesInBackground(List.of(pdf, bib), transferMode).call();
+            assertEquals(2, results.stream().filter(ImportFilesResultItemViewModel::isSuccess).count());
+        }
+
+        assertEquals(Optional.of("Wang2023a"), pdfEntry.getCitationKey());
+        assertEquals("Wang2023a.pdf", pdfEntry.getFiles().getFirst().getLink());
+        assertEquals("PDF placeholder for the real file transfer", Files.readString(target.resolve("Wang2023a.pdf")));
+        assertFalse(Files.exists(target.resolve("Wang2023.pdf")));
+        assertEquals(transferMode == TransferMode.COPY, Files.exists(pdf));
+
+        assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.undo());
+        assertEquals(List.of(), database.getEntriesSnapshot());
+        assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.redo());
+        assertEquals("Wang2023a.pdf", pdfEntry.getFiles().getFirst().getLink());
     }
 
     @ParameterizedTest
