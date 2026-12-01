@@ -47,6 +47,7 @@ import org.jabref.logic.openoffice.engine.CitedEntryExporter;
 import org.jabref.logic.preferences.OwnerPreferences;
 import org.jabref.logic.preferences.TimestampPreferences;
 import org.jabref.logic.undo.JabRefUndoManager;
+import org.jabref.logic.undo.UndoStep;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
@@ -298,6 +299,50 @@ class ImportHandlerTest {
 
         assertEquals(List.of(), database.getEntriesSnapshot());
         assertFalse(journal.canUndo());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @ExtendWith(JavaFxExtension.class)
+    void droppedFilesResolveKeyCollisionsAccordingToImportPreference(boolean regenerateKeys) throws Exception {
+        configureCitedImportPreferences();
+        when(preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()).thenReturn(regenerateKeys);
+        Path pdf = Path.of("first.pdf");
+        Path bib = Path.of("second.bib");
+        BibEntry pdfEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Wei Wang")
+                .withField(StandardField.YEAR, "2023");
+        BibEntry bibEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("Wang2023")
+                .withField(StandardField.AUTHOR, "Wei Wang")
+                .withField(StandardField.YEAR, "2023");
+        BibEntry entryWithBaseKey = regenerateKeys ? pdfEntry : bibEntry;
+        BibEntry entryWithSuffixedKey = regenerateKeys ? bibEntry : pdfEntry;
+        BibDatabase database = new BibDatabase();
+        BibDatabaseContext context = new BibDatabaseContext(database);
+        JabRefUndoManager journal = new JabRefUndoManager();
+
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importPDFContent(pdf, context, preferences.getFilePreferences())).thenReturn(new ParserResult(List.of(pdfEntry)));
+            when(importer.importFromBibFile(eq(bib), any())).thenAnswer(_ -> {
+                assertEquals(List.of(pdfEntry), database.getEntriesSnapshot());
+                assertEquals(Optional.of("Wang2023"), pdfEntry.getCitationKey());
+                return new ParserResult(List.of(bibEntry));
+            });
+        })) {
+            handlerFor(context, journal).importFilesInBackground(List.of(pdf, bib), TransferMode.LINK).call();
+        }
+
+        assertEquals(List.of(entryWithBaseKey), database.getEntriesByCitationKey("Wang2023"));
+        assertEquals(List.of(entryWithSuffixedKey), database.getEntriesByCitationKey("Wang2023a"));
+
+        assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.undo());
+        assertEquals(List.of(), database.getEntriesSnapshot());
+        assertFalse(journal.canUndo());
+
+        assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.redo());
+        assertEquals(List.of(entryWithBaseKey), database.getEntriesByCitationKey("Wang2023"));
+        assertEquals(List.of(entryWithSuffixedKey), database.getEntriesByCitationKey("Wang2023a"));
     }
 
     @Test

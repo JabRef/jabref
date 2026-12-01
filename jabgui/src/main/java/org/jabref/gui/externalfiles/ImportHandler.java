@@ -10,8 +10,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -190,9 +193,11 @@ public class ImportHandler {
             // [impl->req~import.progressive-file-entries~1]
             private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits) throws ExecutionException {
                 List<BibEntry> entriesToDownload = new ArrayList<>();
+                Map<String, BibEntry> generatedKeys = new HashMap<>();
                 int counter = 0;
                 for (final Path file : files) {
                     final List<BibEntry> entriesToAdd = new ArrayList<>();
+                    Set<String> entriesWithGeneratedKeys = new HashSet<>();
 
                     if (isCancelled()) {
                         break;
@@ -236,6 +241,7 @@ public class ImportHandler {
                                 String message = Localization.lang("No BibTeX data was found. An empty entry was created with a file link.");
                                 addResultToList(file, false, pdfWarning.map(warning -> Localization.lang("%0: %1", message, warning)).orElse(message));
                             } else {
+                                rememberEntriesNeedingKeys(pdfEntriesInFile, entriesWithGeneratedKeys);
                                 generateKeys(pdfEntriesInFile, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE);
                                 pdfEntriesInFile.forEach(entry -> {
                                     if (entry.getFiles().size() > 1) {
@@ -290,7 +296,7 @@ public class ImportHandler {
                     if (!entriesToAdd.isEmpty()) {
                         try {
                             UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
-                                    () -> recordEdits.accept(() -> cleanAndInsertEntries(entriesToAdd)));
+                                    () -> recordEdits.accept(() -> insertDroppedEntries(entriesToAdd, entriesWithGeneratedKeys, generatedKeys)));
                             entriesToDownload.addAll(entriesToAdd);
                         } catch (ExecutionException e) {
                             if (e.getCause() instanceof Error) {
@@ -425,6 +431,37 @@ public class ImportHandler {
         ImportCleanup cleanup = ImportCleanup.targeting(targetBibDatabaseContext.getMode(), preferences.getFieldPreferences());
         cleanup.doPostCleanup(entries);
         insertCleanedEntries(entries, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE, Set.of());
+    }
+
+    private void rememberEntriesNeedingKeys(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys) {
+        boolean regenerateKeys = preferences.getImporterPreferences().shouldGenerateNewKeyOnImport();
+        for (BibEntry entry : entries) {
+            if (regenerateKeys || entry.getCitationKey().isEmpty()) {
+                entriesWithGeneratedKeys.add(entry.getId());
+            }
+        }
+    }
+
+    private void insertDroppedEntries(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys, Map<String, BibEntry> generatedKeys) {
+        rememberEntriesNeedingKeys(entries, entriesWithGeneratedKeys);
+        cleanAndInsertEntries(entries);
+
+        BibDatabase database = targetBibDatabaseContext.getDatabase();
+        for (BibEntry entry : entries) {
+            entry.getCitationKey().ifPresent(key -> {
+                if (entriesWithGeneratedKeys.contains(entry.getId())) {
+                    generatedKeys.put(key, entry);
+                } else {
+                    Optional.ofNullable(generatedKeys.remove(key))
+                            .filter(earlier -> database.getEntryById(earlier.getId()).filter(current -> current == earlier).isPresent())
+                            .filter(earlier -> earlier.getCitationKey().filter(key::equals).isPresent())
+                            .ifPresent(earlier -> undoManager.addEdit(Localization.lang("Import entries"), edit -> {
+                                edit.addEdit(createCitationKeyGenerator().generateAndSetKey(earlier));
+                                earlier.getCitationKey().ifPresent(newKey -> generatedKeys.put(newKey, earlier));
+                            }));
+                }
+            });
+        }
     }
 
     /// Adds already cleaned entries to the library, as one undo step.
@@ -785,14 +822,18 @@ public class ImportHandler {
     private void generateKeys(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
         CitationKeyGenerator keyGenerator = keyGenerationPolicy == KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS
                                             ? new CitationKeyGenerator(targetBibDatabaseContext, preferences.getCitationKeyPatternPreferences(), reservedCitationKeys)
-                                            : new CitationKeyGenerator(
-                targetBibDatabaseContext.getMetaData().getCiteKeyPatterns(preferences.getCitationKeyPatternPreferences().getKeyPatterns()),
-                targetBibDatabaseContext.getDatabase(),
-                preferences.getCitationKeyPatternPreferences());
+                                            : createCitationKeyGenerator();
         entries.stream()
                .filter(entry -> entry.getCitationKey().isEmpty() ||
                        (keyGenerationPolicy == KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE && preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()))
                .forEach(keyGenerator::generateAndSetKey);
+    }
+
+    private CitationKeyGenerator createCitationKeyGenerator() {
+        return new CitationKeyGenerator(
+                targetBibDatabaseContext.getMetaData().getCiteKeyPatterns(preferences.getCitationKeyPatternPreferences().getKeyPatterns()),
+                targetBibDatabaseContext.getDatabase(),
+                preferences.getCitationKeyPatternPreferences());
     }
 
     public @NonNull List<@NonNull BibEntry> handleBibTeXData(@NonNull String entries) {
