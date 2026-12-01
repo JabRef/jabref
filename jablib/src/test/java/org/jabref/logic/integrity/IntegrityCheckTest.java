@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 
@@ -60,6 +61,29 @@ class IntegrityCheckTest {
     @Test
     void bibLaTexAcceptsStandardEntryType() {
         assertCorrect(withMode(createContext(StandardField.TITLE, "sometitle", StandardEntryType.Article), BibDatabaseMode.BIBLATEX));
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideUnescapedLatexCharacters")
+    void reportsEachLatexSpecialCharacterIssueOnce(String title, String message) {
+        BibDatabaseContext context = createContext(StandardField.TITLE, title);
+        BibEntry entry = context.getDatabase().getEntries().getFirst();
+        IntegrityCheck checker = new IntegrityCheck(context,
+                mock(FilePreferences.class),
+                CitationKeyGeneratorTestUtils.getInstanceForTesting(),
+                JournalAbbreviationLoader.loadBuiltInRepository(),
+                false);
+
+        assertEquals(List.of(new IntegrityMessage(message, entry, StandardField.TITLE)), checker.check());
+    }
+
+    private static Stream<Arguments> provideUnescapedLatexCharacters() {
+        return Stream.of(
+                Arguments.of("file_name", "Found 1 unescaped '_'"),
+                Arguments.of("Price $5", "Found 1 unescaped '$'"),
+                Arguments.of("Formula $$x_1", "Found 1 unescaped '$'"),
+                Arguments.of("$1+1=2$$", "Found 1 unescaped '$'"),
+                Arguments.of("\\(x$y\\)", "Found 1 unescaped '$'"));
     }
 
     @ParameterizedTest

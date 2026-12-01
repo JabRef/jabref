@@ -72,7 +72,7 @@ public class LatexSpecialCharacterChecker implements EntryChecker {
         }
     }
 
-    private static boolean isCheckedField(Field field) {
+    static boolean isCheckedField(Field field) {
         return FieldFactory.isLatexField(field)
                 && field != StandardField.GROUPS
                 && field != StandardField.OWNER

@@ -66,9 +66,30 @@ public class LatexIntegrityChecker implements EntryChecker {
                     // Exclude TTEM03 error for citation key field
                     .filter(pair -> !(pair.getValue().getErrorCode().equals(CoreErrorCode.TTEM03) && pair.getKey().equals(InternalField.KEY_FIELD)))
                     .filter(pair -> !EXCLUDED_ERRORS.contains(pair.getValue().getErrorCode()))
+                    .filter(pair -> !isHandledBySpecialCharacterChecker(pair.getKey(), pair.getValue()))
                     .map(pair ->
                             new IntegrityMessage(errorMessageFormatHelper(pair.getValue().getErrorCode(), pair.getValue().getArguments()), entry, pair.getKey()))
                     .toList();
+    }
+
+    private static boolean isHandledBySpecialCharacterChecker(Field field, InputError error) {
+        if (!LatexSpecialCharacterChecker.isCheckedField(field)) {
+            return false;
+        }
+
+        return switch (error.getErrorCode()) {
+            case CoreErrorCode.TTEM01,
+                 CoreErrorCode.TTEM04 ->
+                    true;
+            case CoreErrorCode.TTEM03 ->
+                    "_".contentEquals(error.getSlice().extract());
+            case CoreErrorCode.TTEG00 -> {
+                String terminator = error.getArguments()[0].toString();
+                yield "$".equals(terminator) || "$$".equals(terminator);
+            }
+            default ->
+                    false;
+        };
     }
 
     private static Stream<Pair<Field, InputError>> getUnescapedAmpersandsWithCount(Map.Entry<Field, String> entry) {

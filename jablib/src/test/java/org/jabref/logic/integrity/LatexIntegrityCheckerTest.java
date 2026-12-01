@@ -72,6 +72,13 @@ class LatexIntegrityCheckerTest {
                 Arguments.of(StandardField.TITLE, "\\[E = mc^2\\]"),
                 Arguments.of(StandardField.TITLE, "\\begin{math} V = I \\cdot R \\end{math}"),
 
+                // The special-character checker reports these diagnostics.
+                Arguments.of(StandardField.TITLE, "$1+1=2$$"),
+                Arguments.of(StandardField.TITLE, "\\(x$y\\)"),
+                Arguments.of(StandardField.AUTHOR, "Author_Name"),
+                Arguments.of(StandardField.JOURNAL, "Journal_Name"),
+                Arguments.of(StandardField.NOTE, "Note_with_subscript"),
+
                 // Equations and alignment
                 // Currently Unsupported
                 // Arguments.of(StandardField.TITLE, "\\begin{align} x + y &= z \\\\ a &= b + c \\end{align}"),
@@ -153,6 +160,7 @@ class LatexIntegrityCheckerTest {
                 // ------------------------------------ LATEX PARSING/TOKENISATION ERRORS ------------------------------------
                 // TTEG00: Finished reading document before finding required terminator "{0}"
                 Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEG00, "}"), StandardField.ABSTRACT, "Unbalanced braces {"),
+                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEG00, "\\)"), StandardField.TITLE, "\\(x"),
 
                 // TTEG01: Nothing following \
                 Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEG01), StandardField.ABSTRACT, "\\"),
@@ -171,17 +179,11 @@ class LatexIntegrityCheckerTest {
                 // TTEM00: Already in math mode - cannot use \( or \[
                 Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM00), StandardField.ABSTRACT, "Braces inside: $\\(1+1\\)=2$"),
 
-                // TTEM01: $ was ended by $$
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM01), StandardField.TITLE, "$1+1=2$$"),
-
                 // TTEM02: Math mode opened by {0} but matching {1} was never found
                 // SKipped
 
-                // TTEM03: Math superscript (^) and subscript (_) characters are not allowed in text mode
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.SUBTITLE, "_ or ^ Outside Math-Environment"),
-
-                // TTEM04: $ characters cannot be used inside math mode
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM04), StandardField.TITLE, "\\$ inside math mode \\($1+1=2$\\)"),
+                // TTEM03: Math superscript (^) characters are not allowed in text mode
+                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.SUBTITLE, "^ Outside Math-Environment"),
 
                 // TTEV00: \verb or \verb* must be followed by a non-whitespace delimiter character
                 Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEV00), StandardField.KEYWORDS, "\\verb "),
@@ -306,10 +308,7 @@ class LatexIntegrityCheckerTest {
 
                 Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.TITLE, "Title with ^ and _ characters"),
                 // Ensure invalid LaTeX syntax with special characters in other fields is detected
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.AUTHOR, "Author_Name"),
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.JOURNAL, "Journal_Name"),
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.BOOKTITLE, "Book^Title"),
-                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.NOTE, "Note_with_subscript_and_superscript^_")
+                Arguments.of(LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03), StandardField.BOOKTITLE, "Book^Title")
         );
     }
 
