@@ -109,7 +109,7 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of(StandardField.TITLE, "#missing#", "#example#", List.of("Undefined BibTeX string 'missing'")),
                 Arguments.of(StandardField.TITLE, "50%", "Issue #3 and #example#", List.of("Found 1 unescaped '#'", "Found 1 unescaped '%'")),
                 Arguments.of(StandardField.TITLE, "50%", "\\#example\\#", List.of()),
-                Arguments.of(StandardField.JOURNAL, "J. Comput. Sci.", "#example#", List.of()),
+                Arguments.of(StandardField.JOURNAL, "J. Comput. Sci.", "#example#", List.of()),  // spellchecker:disable-line
                 Arguments.of(StandardField.JOURNAL, "Journal #3", "#example#", List.of("Found 1 unescaped '#'")),
                 Arguments.of(StandardField.JOURNAL, "Science & Technology", "#example#", List.of("Found 1 unescaped '&'")));
     }
