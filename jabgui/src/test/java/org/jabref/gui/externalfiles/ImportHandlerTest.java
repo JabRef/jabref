@@ -10,11 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
@@ -23,6 +23,7 @@ import javafx.scene.input.TransferMode;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.duplicationFinder.DuplicateResolverDialog;
 import org.jabref.gui.fieldeditors.LinkedFileViewModel;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
@@ -87,9 +88,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
@@ -159,7 +160,8 @@ class ImportHandlerTest {
                 new JabRefUndoManager(),
                 mock(StateManager.class),
                 dialogService,
-                new CurrentThreadTaskExecutor());
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class));
 
         testEntry = new BibEntry(StandardEntryType.Article)
                 .withCitationKey("Test2023")
@@ -322,7 +324,8 @@ class ImportHandlerTest {
                 new JabRefUndoManager(),
                 mock(StateManager.class),
                 mock(DialogService.class),
-                new CurrentThreadTaskExecutor());
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class));
 
         List<BibEntry> bibEntries = importHandler.handleBibTeXData("""
                 @InProceedings{Wen2013,
@@ -393,7 +396,8 @@ class ImportHandlerTest {
                 new JabRefUndoManager(),
                 stateManager,
                 mock(DialogService.class),
-                new CurrentThreadTaskExecutor());
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class));
 
         EntryImportHandlerTracker tracker = new EntryImportHandlerTracker(stateManager, realContext, 1);
         handler.importEntriesWithDuplicateCheck(null, List.of(testEntry), tracker);
@@ -432,7 +436,8 @@ class ImportHandlerTest {
                 new JabRefUndoManager(),
                 mock(StateManager.class),
                 mock(DialogService.class),
-                new CurrentThreadTaskExecutor()));
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class)));
         // Mock the behavior of getDuplicateDecision to return KEEP_RIGHT
         Mockito.doReturn(CompletableFuture.completedFuture(decisionResult)).when(importHandler).getDuplicateDecision(testEntry, duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult.BREAK);
 
@@ -463,7 +468,8 @@ class ImportHandlerTest {
                 new JabRefUndoManager(),
                 mock(StateManager.class),
                 mock(DialogService.class),
-                new CurrentThreadTaskExecutor()));
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class)));
         // Mock the behavior of getDuplicateDecision to return KEEP_BOTH
         Mockito.doReturn(CompletableFuture.completedFuture(decisionResult)).when(importHandler).getDuplicateDecision(testEntry, duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult.BREAK);
 
@@ -497,7 +503,8 @@ class ImportHandlerTest {
                 new JabRefUndoManager(),
                 mock(StateManager.class),
                 mock(DialogService.class),
-                new CurrentThreadTaskExecutor()));
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class)));
         // Mock the behavior of getDuplicateDecision to return KEEP_MERGE
         Mockito.doReturn(CompletableFuture.completedFuture(decisionResult)).when(importHandler).getDuplicateDecision(testEntry, duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult.BREAK);
 
@@ -1358,6 +1365,7 @@ class ImportHandlerTest {
                 journal,
                 stateManager,
                 dialogService,
-                executor);
+                executor,
+                mock(NativeDesktop.class));
     }
 }
