@@ -29,7 +29,7 @@ extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.40.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.5"))
+    api(platform("com.konghq:unirest-java-bom:4.12.7"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -168,6 +168,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.0.1")
-    api("us.hebi.graalvm:jfx-static-feature:1.1.1")
+    api("us.hebi.graalvm:jfx-static-feature:1.2")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
