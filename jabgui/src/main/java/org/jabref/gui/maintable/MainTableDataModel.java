@@ -156,7 +156,7 @@ public class MainTableDataModel {
     private void invalidateReferencingEntries(Set<String> citationKeys) {
         Deque<String> pendingKeys = new ArrayDeque<>(citationKeys);
         Set<String> visitedKeys = new HashSet<>();
-        Set<String> invalidatedEntries = new HashSet<>();
+        Set<String> affectedEntries = new HashSet<>();
         while (!pendingKeys.isEmpty()) {
             String citationKey = pendingKeys.removeFirst();
             if (!visitedKeys.add(citationKey)) {
@@ -170,14 +170,21 @@ public class MainTableDataModel {
                 if (inheritsXdata) {
                     entry.getCitationKey().ifPresent(pendingKeys::addLast);
                 }
-                if ((inheritsXdata || entry.getField(StandardField.CROSSREF).filter(citationKey::equals).isPresent())
-                        && invalidatedEntries.add(entry.getId())) {
-                    getViewModelByIndex(bibDatabaseContext.getDatabase().indexOf(entry))
-                            .filter(viewModel -> viewModel.getEntry() == entry)
-                            .ifPresent(BibEntryTableViewModel::invalidateResolvedFieldValues);
+                if (inheritsXdata || entry.getField(StandardField.CROSSREF).filter(citationKey::equals).isPresent()) {
+                    affectedEntries.add(entry.getId());
                 }
             }
         }
+        if (affectedEntries.isEmpty()) {
+            return;
+        }
+        // Snapshot rows before notifying bindings: a cell listener can remove entries.
+        entriesViewModel.stream()
+                        .filter(row -> affectedEntries.contains(row.getEntry().getId()))
+                        .toList()
+                        .forEach(row -> bibDatabaseContext.getDatabase().getEntryById(row.getEntry().getId())
+                                                          .filter(entry -> entry == row.getEntry())
+                                                          .ifPresent(_ -> row.invalidateResolvedFieldValues()));
     }
 
     // [impl->req~jabgui.search.fulltext.entry-editor-results~1]

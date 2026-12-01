@@ -60,6 +60,16 @@ It retains the original cell bindings while changing parent fields or references
 Coverage includes `xdata` chains, cycles, and coalescing repeated changes before refreshing dependent rows.
 Drain JavaFX events before asserting an inherited update: the table defers invalidation until the entry list and citation indices have finished updating.
 
+Run the large-library profile explicitly with `./gradlew :jabgui:test -PcrossrefProfile --console=plain`.
+It uses 100,000 entries with either 10,000 parents and 90,000 children or one parent and 99,999 children.
+All children retain eagerly observed year bindings, including off-screen rows, to stress recomputation as well as invalidation.
+Each case measures one edit and a batch of 100 edits to the same parent, with three warmup iterations and 20 measured iterations.
+The output reports setup time separately, then median, 95th percentile and maximum update latency through the deferred JavaFX batch.
+Every iteration verifies the final values and exactly one change notification per affected child.
+Dependent rows are selected in one pass per batch, avoiding repeated index lookups on a JavaFX list without `RandomAccess`.
+These are headless table-model measurements, not rendered-frame timings; record hardware details alongside the output.
+Unmodified `main` does not refresh these bindings, so its shorter update time is not a valid speed comparison.
+
 ## Legacy library migration profiling
 
 Generate a deterministic 100,000-entry migration fixture from the repository root:
