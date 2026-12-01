@@ -11,11 +11,11 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
-- We added "Center selected entry" to the View menu (`Ctrl+Alt+L`) to scroll the selected entry to the middle of the main table. [#16658](https://github.com/JabRef/jabref/issues/16658)
+- We added "Center selected entry" (`Ctrl+Alt+L`) to scroll the selected entry to the middle of the main table. [#16658](https://github.com/JabRef/jabref/issues/16658)
 
 ### Changed
 
-- We added "Center selected entry" (`Ctrl+Alt+L`) to scroll the selected entry to the middle of the main table. [#16658](https://github.com/JabRef/jabref/issues/16658)
+- We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
 
 ### Fixed
 
