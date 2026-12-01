@@ -86,6 +86,9 @@ class NormalizePagesFormatterTest {
                 // removePagesPrefix
                 Arguments.of("50", "pp.50"),
 
+                Arguments.of("App.1--App.3", "App.1-App.3"),
+                Arguments.of("App.1--App.3", " pp. App.1-App.3"),
+
                 // keep &
                 Arguments.of("40&50", "40&50"),
 
