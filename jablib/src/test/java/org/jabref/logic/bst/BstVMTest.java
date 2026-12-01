@@ -226,6 +226,22 @@ public class BstVMTest {
     }
 
     @Test
+    void subtractionWithoutSpaceAfterNameStillSubtracts() {
+        BstVM vm = new BstVM("""
+                INTEGERS { a b }
+                FUNCTION { test } {
+                  #5 'a :=
+                  #2 'b :=
+                  a b- int.to.str$ write$
+                }
+                READ
+                EXECUTE { test }
+                """);
+
+        assertEquals("3", vm.render(List.of(defaultTestEntry())));
+    }
+
+    @Test
     void abbrevStyleSortFormatTitle() {
         BstVM vm = new BstVM("""
                 STRINGS { s t }

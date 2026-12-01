@@ -62,10 +62,10 @@ class BSTFormatUtilsTest {
                         \\end{mcitethebibliography}""", "1--11.\n"),
                 Arguments.of("""
                         1--11\\relax
-                        \\mciteBstWouldAddEndPunctfalse
+                        \\mciteBstWouldAddEndPuncttrue
                         \\mciteSetBstMidEndSepPunct{\\mcitedefaultmidpunct}
-                        {}{\\mcitedefaultseppunct}\\relax
-                        \\EndOfBibitem""", "1--11"));
+                        {;}{\\mcitedefaultseppunct}\\relax
+                        \\EndOfBibitem""", "1--11;"));
     }
 
     @ParameterizedTest

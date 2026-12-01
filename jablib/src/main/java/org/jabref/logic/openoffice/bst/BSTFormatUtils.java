@@ -1,5 +1,6 @@
 package org.jabref.logic.openoffice.bst;
 
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,12 +27,11 @@ public final class BSTFormatUtils {
     private static final Pattern TRAILING_EMPTY_PARAGRAPH_MARKERS = Pattern.compile("(?:<p>\\s*</p>\\s*){2,}$");
 
     private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
-    /// The end-of-entry block of mciteplus-compatible styles such as achemso.bst, e.g.
-    /// `\relax \mciteBstWouldAddEndPuncttrue \mciteSetBstMidEndSepPunct{..}{..}{..}\relax \EndOfBibitem`.
-    /// With `true`, `\EndOfBibitem` appends a period to the entry, otherwise nothing.
+    private static final String MCITE_DEFAULT_END_PUNCT = "\\mcitedefaultendpunct";
+    // End of an entry in mciteplus styles like achemso.bst; the second brace group is the end punctuation
     private static final Pattern MCITE_END_OF_BIBITEM = Pattern.compile(
-            "\\s*(?:\\\\relax\\s*)?\\\\mciteBstWouldAddEndPunct(?<addPeriod>true|false)\\s*"
-                    + "\\\\mciteSetBstMidEndSepPunct\\s*(?:\\{[^}]*}\\s*){3}(?:\\\\relax\\s*)?\\\\EndOfBibitem");
+            "\\s*(?:\\\\relax\\s*)?\\\\mciteBstWouldAddEndPunct(?<add>true|false)\\s*"
+                    + "\\\\mciteSetBstMidEndSepPunct\\s*\\{[^}]*}\\s*\\{(?<endPunct>[^}]*)}\\s*\\{[^}]*}(?:\\s*\\\\relax)?\\s*\\\\EndOfBibitem");
 
     private BSTFormatUtils() {
     }
@@ -90,11 +90,18 @@ public final class BSTFormatUtils {
         return ETALCHAR_PATTERN.matcher(normalized).replaceAll("$1");
     }
 
-    /// Removes the bibliography environment end from the LaTeX of a single `\bibitem` and
-    /// replaces the mciteplus end-of-entry block by the punctuation it stands for.
+    /// Removes `\end{thebibliography}` and turns the mciteplus end-of-entry macros into the end punctuation (or nothing).
     public static String stripBibliographyStructure(String bibItemLatex) {
         String stripped = BIBLIOGRAPHY_END.matcher(bibItemLatex).replaceAll("");
-        return MCITE_END_OF_BIBITEM.matcher(stripped).replaceAll(result -> "true".equals(result.group("addPeriod")) ? "." : "");
+        return MCITE_END_OF_BIBITEM.matcher(stripped).replaceAll(BSTFormatUtils::mciteEndPunctuation);
+    }
+
+    private static String mciteEndPunctuation(MatchResult match) {
+        if (!"true".equals(match.group("add"))) {
+            return "";
+        }
+        String endPunct = match.group("endPunct").strip();
+        return Matcher.quoteReplacement(MCITE_DEFAULT_END_PUNCT.equals(endPunct) ? "." : endPunct);
     }
 
     private static String replaceLegacySwitch(String input, String legacy, String modern) {
