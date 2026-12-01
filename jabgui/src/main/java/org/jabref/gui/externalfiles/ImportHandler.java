@@ -483,22 +483,33 @@ public class ImportHandler {
         rememberEntriesNeedingKeys(entries, entriesWithGeneratedKeys);
         cleanAndInsertEntries(entries, Optional.of(selectedGroups));
 
-        BibDatabase database = targetBibDatabaseContext.getDatabase();
         for (BibEntry entry : entries) {
-            entry.getCitationKey().ifPresent(key -> {
-                if (entriesWithGeneratedKeys.contains(entry.getId())) {
-                    generatedKeys.put(key, entry);
-                } else {
-                    Optional.ofNullable(generatedKeys.remove(key))
-                            .filter(earlier -> database.getEntryById(earlier.getId()).filter(current -> current == earlier).isPresent())
-                            .filter(earlier -> earlier.getCitationKey().filter(key::equals).isPresent())
-                            .ifPresent(earlier -> undoManager.addEdit(Localization.lang("Import entries"), edit -> {
-                                edit.addEdit(createCitationKeyGenerator().generateAndSetKey(earlier));
-                                earlier.getCitationKey().ifPresent(newKey -> generatedKeys.put(newKey, earlier));
-                            }));
-                }
-            });
+            if (entriesWithGeneratedKeys.contains(entry.getId())) {
+                rememberGeneratedKey(entry, generatedKeys);
+            } else {
+                entry.getCitationKey().ifPresent(key -> resolveGeneratedKeyCollision(key, generatedKeys));
+            }
         }
+    }
+
+    private void rememberGeneratedKey(BibEntry entry, Map<String, BibEntry> generatedKeys) {
+        entry.getCitationKey().ifPresent(key -> generatedKeys.put(key, entry));
+    }
+
+    private void resolveGeneratedKeyCollision(String explicitKey, Map<String, BibEntry> generatedKeys) {
+        Optional.ofNullable(generatedKeys.remove(explicitKey))
+                .filter(entry -> stillOwnsGeneratedKey(entry, explicitKey))
+                .ifPresent(entry -> undoManager.addEdit(Localization.lang("Import entries"), edit -> {
+                    edit.addEdit(createCitationKeyGenerator().generateAndSetKey(entry));
+                    rememberGeneratedKey(entry, generatedKeys);
+                }));
+    }
+
+    private boolean stillOwnsGeneratedKey(BibEntry entry, String key) {
+        return entry.getCitationKey().equals(Optional.of(key))
+                && targetBibDatabaseContext.getDatabase().getEntryById(entry.getId())
+                                           .filter(current -> current == entry)
+                                           .isPresent();
     }
 
     /// Adds already cleaned entries to the library, as one undo step.
