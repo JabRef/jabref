@@ -79,7 +79,6 @@ public class JabRefUndoManager implements UndoManager {
     /// either copy the id, giving two distinct positions the same identity, or drop it.
     @NullMarked
     private record UndoJournalEntry(long id, BibChange latestChange, @Nullable UndoJournalEntry previousInGroup) {
-
         /// Grouped callbacks share immutable history. Assemble it iteratively at replay time so
         /// neither recording nor the call stack grows with the length of the existing group.
         BibChange changeForReplay() {
