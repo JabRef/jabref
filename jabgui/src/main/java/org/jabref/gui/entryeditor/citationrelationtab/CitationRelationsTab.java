@@ -110,6 +110,7 @@ public class CitationRelationsTab extends EntryEditorTab {
     private final DialogService dialogService;
     private final GuiPreferences preferences;
     private final TaskExecutor taskExecutor;
+    private final NativeDesktop nativeDesktop;
     private final SearchCitationsRelationsService searchCitationsRelationsService;
     private final CitationsRelationsTabViewModel citationsRelationsTabViewModel;
     private final DuplicateCheck duplicateCheck;
@@ -126,6 +127,7 @@ public class CitationRelationsTab extends EntryEditorTab {
     private final MenuItem reviewMenuItem;
     private @Nullable CitationComponents currentCitingComponents;
     private @Nullable CitationComponents currentCitedByComponents;
+    private Optional<DOI> lastSearchedDoi = Optional.empty();
 
     private boolean shouldClearSelectionOnDrop = false;
 
@@ -136,11 +138,13 @@ public class CitationRelationsTab extends EntryEditorTab {
                                 TaskExecutor taskExecutor,
                                 BibEntryTypesManager bibEntryTypesManager,
                                 SearchCitationsRelationsService searchCitationsRelationsService,
-                                BibTeXSyntaxHighlighter bibTeXSyntaxHighlighter) {
+                                BibTeXSyntaxHighlighter bibTeXSyntaxHighlighter,
+                                NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
         this.preferences = preferences;
         this.bibTeXSyntaxHighlighter = bibTeXSyntaxHighlighter;
         this.taskExecutor = taskExecutor;
+        this.nativeDesktop = nativeDesktop;
         this.stateManager = stateManager;
         setText(EntryEditorTabModel.BuiltIn.CITATION_INFORMATION.displayName());
         setTooltip(new Tooltip(Localization.lang("Show articles related by citation")));
@@ -155,7 +159,8 @@ public class CitationRelationsTab extends EntryEditorTab {
                 stateManager,
                 dialogService,
                 fileUpdateMonitor,
-                taskExecutor
+                taskExecutor,
+                nativeDesktop
         );
 
         EasyBind.subscribe(citationsRelationsTabViewModel.lastImportedEntryProperty(), entry -> {
@@ -170,7 +175,7 @@ public class CitationRelationsTab extends EntryEditorTab {
 
         this.entryEditorPreferences = preferences.getEntryEditorPreferences();
 
-        this.previewTooltip = new MainTableTooltip(dialogService, preferences, taskExecutor);
+        this.previewTooltip = new MainTableTooltip(dialogService, preferences, taskExecutor, nativeDesktop);
         // Close the preview automatically when the user clicks somewhere outside of it.
         this.previewTooltip.setAutoHide(true);
 
@@ -309,12 +314,21 @@ public class CitationRelationsTab extends EntryEditorTab {
 
         citationsRelationsTabViewModel.lookUpDoi(entry, () -> {
             if (getCurrentEntry() == entry) {
-                refreshCurrentEntryAfterDoiLookup(entry);
+                refreshForDoiChange(entry, true);
             }
         });
     }
 
-    private void refreshCurrentEntryAfterDoiLookup(BibEntry entry) {
+    private void refreshIfDoiChanged(BibEntry entry) {
+        Optional<DOI> currentDoi = entry.getDOI();
+        if (currentDoi.equals(lastSearchedDoi)) {
+            return;
+        }
+        refreshForDoiChange(entry, false);
+    }
+
+    private void refreshForDoiChange(BibEntry entry, boolean bypassCache) {
+        lastSearchedDoi = entry.getDOI();
         if (currentCitingComponents == null
                 || currentCitedByComponents == null
                 || currentCitingComponents.entry() != entry
@@ -324,8 +338,8 @@ public class CitationRelationsTab extends EntryEditorTab {
         }
 
         citationsRelationsTabViewModel.updateForEntry(entry);
-        searchForRelations(currentCitingComponents, currentCitedByComponents, true);
-        searchForRelations(currentCitedByComponents, currentCitingComponents, true);
+        searchForRelations(currentCitingComponents, currentCitedByComponents, bypassCache);
+        searchForRelations(currentCitedByComponents, currentCitingComponents, bypassCache);
     }
 
     private void resetEmptyPanels() {
@@ -374,7 +388,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         link.setOnAction(event -> {
             if (event.getSource() instanceof Hyperlink) {
                 try {
-                    NativeDesktop.openBrowser(url, preferences.getExternalApplicationsPreferences());
+                    nativeDesktop.openBrowser(url);
                 } catch (IOException ioex) {
                     // Can't throw a checked exception from here, so display a message to the user instead.
                     dialogService.showErrorDialogAndWait(
@@ -391,7 +405,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         providedByButtonMetrics.setTooltip(new Tooltip(Localization.lang("Metrics provided by scite.ai")));
         providedByButtonMetrics.setOnAction(_ -> {
             try {
-                NativeDesktop.openBrowser(URLs.SCITE_URL, preferences.getExternalApplicationsPreferences());
+                nativeDesktop.openBrowser(URLs.SCITE_URL);
             } catch (IOException ioex) {
                 // Can't throw a checked exception from here, so display a message to the user instead.
                 dialogService.showErrorDialogAndWait(
@@ -407,7 +421,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         providedByButtonRelations.setTooltip(new Tooltip(Localization.lang("Relations provided by Semantic Scholar")));
         providedByButtonRelations.setOnAction(_ -> {
             try {
-                NativeDesktop.openBrowser(URLs.SEMANTIC_SCHOLAR_URL, preferences.getExternalApplicationsPreferences());
+                nativeDesktop.openBrowser(URLs.SEMANTIC_SCHOLAR_URL);
             } catch (IOException ioex) {
                 // Can't throw a checked exception from here, so display a message to the user instead.
                 dialogService.showErrorDialogAndWait(
@@ -644,7 +658,7 @@ public class CitationRelationsTab extends EntryEditorTab {
                                 return;
                             }
                             try {
-                                NativeDesktop.openBrowser(url, preferences.getExternalApplicationsPreferences());
+                                nativeDesktop.openBrowser(url);
                             } catch (IOException _) {
                                 dialogService.notify(Localization.lang("Unable to open link."));
                             }
@@ -830,7 +844,7 @@ public class CitationRelationsTab extends EntryEditorTab {
             /// check for safety
             uri.ifPresent(apiUri -> {
                 try {
-                    NativeDesktop.openBrowser(apiUri, preferences.getExternalApplicationsPreferences());
+                    nativeDesktop.openBrowser(apiUri);
                 } catch (IOException e) {
                     LOGGER.warn("Could not open API URL in browser: {}", apiUri, e);
                     dialogService.notify(Localization.lang("Unable to open link."));
@@ -844,6 +858,8 @@ public class CitationRelationsTab extends EntryEditorTab {
 
     @Override
     protected void bindToEntry(BibEntry entry) {
+        lastSearchedDoi = entry.getDOI();
+
         citationsRelationsTabViewModel.updateForEntry(entry);
 
         SplitPane splitPane = getPaneAndStartSearch(entry);
@@ -857,6 +873,11 @@ public class CitationRelationsTab extends EntryEditorTab {
         root.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
 
         setContent(root);
+    }
+
+    @Override
+    protected void handleFocus() {
+        Optional.ofNullable(getCurrentEntry()).ifPresent(this::refreshIfDoiChanged);
     }
 
     private void searchForRelations(CitationComponents citationComponents,
@@ -923,7 +944,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         setLoadingPlaceholder(citationComponents.listView());
 
         BackgroundTask<List<CitationRelationItem>> task = this.createCitationSearchTask(
-                citationComponents.entry(),
+                new BibEntry(citationComponents.entry()),
                 citationComponents.searchType(),
                 bypassCache,
                 librarySnapshot.entries(),
@@ -1125,7 +1146,8 @@ public class CitationRelationsTab extends EntryEditorTab {
                     preferences,
                     stateManager,
                     dialogService,
-                    taskExecutor);
+                    taskExecutor,
+                    nativeDesktop);
 
             // Closing the window without choosing a button discards the review like "End review without imports" does.
             review.applyDecision(dialogService.showCustomDialogAndWait(reviewDialog)
@@ -1151,7 +1173,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         String leftHeader = Localization.lang("Library Entry");
         String rightHeader = Localization.lang("Citation Entry");
 
-        MergeEntriesDialog dialog = new MergeEntriesDialog(libraryEntry, citationEntry, leftHeader, rightHeader, preferences, stateManager);
+        MergeEntriesDialog dialog = new MergeEntriesDialog(libraryEntry, citationEntry, leftHeader, rightHeader, preferences, stateManager, nativeDesktop);
         dialog.setTitle(Localization.lang("Possible duplicate entries"));
 
         Optional<EntriesMergeResult> entriesMergeResult = dialogService.showCustomDialogAndWait(dialog);
