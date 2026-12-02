@@ -36,9 +36,9 @@ public class ExternalFilesEntryLinker {
     /// If no database is active, it uses an empty [BibDatabaseContext].
     ///
     /// @param externalApplicationsPreferences preferences for external file applications
-    /// @param filePreferences preferences for linked files
-    /// @param notificationService displays notifications about linked files
-    /// @param stateManager provides the currently active database
+    /// @param filePreferences                 preferences for linked files
+    /// @param notificationService             displays notifications about linked files
+    /// @param stateManager                    provides the currently active database
     public ExternalFilesEntryLinker(ExternalApplicationsPreferences externalApplicationsPreferences, FilePreferences filePreferences, NotificationService notificationService, StateManager stateManager) {
         this(externalApplicationsPreferences, filePreferences, notificationService,
                 () -> stateManager.getActiveDatabase().orElse(new BibDatabaseContext()));
@@ -48,9 +48,9 @@ public class ExternalFilesEntryLinker {
     /// The source can provide the currently active database or a fixed target database.
     ///
     /// @param externalApplicationsPreferences preferences for external file applications
-    /// @param filePreferences preferences for linked files
-    /// @param notificationService displays notifications about linked files
-    /// @param bibDatabaseContextSupplier supplies the database context used to resolve file paths
+    /// @param filePreferences                 preferences for linked files
+    /// @param notificationService             displays notifications about linked files
+    /// @param bibDatabaseContextSupplier      supplies the database context used to resolve file paths
     ExternalFilesEntryLinker(ExternalApplicationsPreferences externalApplicationsPreferences, FilePreferences filePreferences, NotificationService notificationService, Supplier<BibDatabaseContext> bibDatabaseContextSupplier) {
         this.externalApplicationsPreferences = externalApplicationsPreferences;
         this.filePreferences = filePreferences;
