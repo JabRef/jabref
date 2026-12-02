@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -90,7 +91,9 @@ public class DatabaseMerger {
     }
 
     public void mergeStrings(BibDatabase target, BibDatabase other) {
+        // BibTeX string names are case-insensitive, so the keys are stored in lower case
         Map<String, String> renamedStrings = new HashMap<>();
+        List<BibtexString> addedStrings = new ArrayList<>();
         for (BibtexString bibtexString : other.getStringValues()) {
             String bibtexStringName = bibtexString.getName();
             if (target.hasStringByName(bibtexStringName)) {
@@ -107,35 +110,50 @@ public class DatabaseMerger {
                     BibtexString newBibtexString = new BibtexString(newName, importedContent);
                     // TODO undo/redo
                     target.addString(newBibtexString);
-                    renamedStrings.put(bibtexStringName, newName);
+                    addedStrings.add(newBibtexString);
+                    renamedStrings.put(bibtexStringName.toLowerCase(Locale.ROOT), newName);
                     LOGGER.info("New string added: {} = {}", newBibtexString.getName(), newBibtexString.getContent());
                 }
             } else {
                 // TODO undo/redo
                 target.addString(bibtexString);
+                addedStrings.add(bibtexString);
             }
         }
-        updateStringReferences(other.getEntries(), renamedStrings);
+        updateStringReferences(other.getEntries(), addedStrings, renamedStrings);
     }
 
-    /// Updates string references such as `#venue#` in the given entries to renamed strings (e.g., `#venue_1#`),
-    /// so that imported entries keep referring to the string definition from their own library.
-    private static void updateStringReferences(List<BibEntry> entries, Map<String, String> renamedStrings) {
+    /// Updates string references such as `#venue#` to renamed strings (e.g., `#venue_1#`) in the given entries
+    /// and in the content of the given strings, so that imported data keeps referring to the string definitions
+    /// from its own library.
+    private static void updateStringReferences(List<BibEntry> entries, List<BibtexString> strings, Map<String, String> renamedStrings) {
         if (renamedStrings.isEmpty()) {
             return;
         }
         for (BibEntry entry : entries) {
             for (Field field : new ArrayList<>(entry.getFields())) {
                 String value = entry.getField(field).orElse("");
-                String updatedValue = STRING_REFERENCE.matcher(value).replaceAll(match -> {
-                    String name = match.group(1);
-                    return Matcher.quoteReplacement("#" + renamedStrings.getOrDefault(name, name) + "#");
-                });
+                String updatedValue = replaceStringReferences(value, renamedStrings);
                 if (!updatedValue.equals(value)) {
                     entry.setField(field, updatedValue);
                 }
             }
         }
+        for (BibtexString bibtexString : strings) {
+            String content = bibtexString.getContent();
+            String updatedContent = replaceStringReferences(content, renamedStrings);
+            if (!updatedContent.equals(content)) {
+                bibtexString.setContent(updatedContent);
+            }
+        }
+    }
+
+    private static String replaceStringReferences(String text, Map<String, String> renamedStrings) {
+        return STRING_REFERENCE.matcher(text).replaceAll(match -> {
+            String name = match.group(1);
+            String newName = renamedStrings.getOrDefault(name.toLowerCase(Locale.ROOT), name);
+            return Matcher.quoteReplacement("#" + newName + "#");
+        });
     }
 
     /// @param target        the metaData that is  the merge target

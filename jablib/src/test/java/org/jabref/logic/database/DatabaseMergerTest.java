@@ -173,6 +173,35 @@ class DatabaseMergerTest {
     }
 
     @Test
+    void mergeStringsUpdatesReferencesInImportedStringDefinitions() {
+        BibDatabase target = new BibDatabase();
+        target.addString(new BibtexString("venue", "Journal of Biology"));
+
+        BibDatabase other = new BibDatabase();
+        other.addString(new BibtexString("venue", "Journal of Computer Science"));
+        other.addString(new BibtexString("alias", "#venue#"));
+
+        new DatabaseMerger(',').mergeStrings(target, other);
+
+        assertEquals(Optional.of("#venue_1#"), target.getStringByName("alias").map(BibtexString::getContent));
+    }
+
+    @Test
+    void mergeStringsUpdatesReferencesCaseInsensitively() {
+        BibDatabase target = new BibDatabase();
+        target.addString(new BibtexString("venue", "Journal of Biology"));
+
+        BibEntry incoming = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.JOURNAL, "#VENUE#");
+        BibDatabase other = new BibDatabase(List.of(incoming));
+        other.addString(new BibtexString("venue", "Journal of Computer Science"));
+
+        new DatabaseMerger(',').mergeStrings(target, other);
+
+        assertEquals(Optional.of("#venue_1#"), incoming.getField(StandardField.JOURNAL));
+    }
+
+    @Test
     void mergeMetaDataWithoutAllEntriesGroup() {
         MetaData target = new MetaData();
         target.addContentSelector(new ContentSelector(StandardField.AUTHOR, List.of("Test Author")));

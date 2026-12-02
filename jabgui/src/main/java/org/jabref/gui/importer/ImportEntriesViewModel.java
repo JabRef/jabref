@@ -210,8 +210,9 @@ public class ImportEntriesViewModel extends AbstractViewModel {
         // [impl->req~import.dialog.download-linked-files~1]
         downloadLinkedFilesPreference.set(shouldDownloadFiles);
 
+        // Merge the strings into the library the entries are imported into
         new DatabaseMerger(databaseContext.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator())).mergeStrings(
-                databaseContext.getDatabase(),
+                selectedDb.getValue().getDatabase(),
                 parserResult.getDatabase());
         new DatabaseMerger(databaseContext.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator())).mergeMetaData(
                 databaseContext.getMetaData(),
