@@ -353,7 +353,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         tabGraphic.getStyleClass().add("tab-graphic");
         setGraphic(tabGraphic);
 
-        ObservableValue<Labeled> tabLabel = tabGraphic.parentProperty().map(parent -> parent instanceof Labeled labeled ? labeled : null);
+        ObservableValue<@Nullable Labeled> tabLabel = tabGraphic.parentProperty().map(parent -> parent instanceof Labeled labeled ? labeled : null);
         titleLabel.textProperty().bind(textProperty());
         titleLabel.textFillProperty().bind(tabLabel.flatMap(Labeled::textFillProperty));
         titleLabel.fontProperty().bind(tabLabel.flatMap(Labeled::fontProperty));
