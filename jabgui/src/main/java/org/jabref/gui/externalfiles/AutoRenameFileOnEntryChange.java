@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 
 public class AutoRenameFileOnEntryChange {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutoRenameFileOnEntryChange.class);
+    // Import/transfer processing and entry-change events may access this shared state from different threads.
     private static final Map<String, Boolean> PENDING_TRANSFER_EDITS = new ConcurrentHashMap<>();
 
     private final FilePreferences filePreferences;

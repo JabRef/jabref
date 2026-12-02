@@ -353,6 +353,12 @@ public class ImportHandler {
         };
     }
 
+    /// Completes PDF transfers deferred while importing entries with generated citation keys.
+    /// Uses the target database context so transferred files are linked relative to the library receiving the entries.
+    ///
+    /// @param transfers deferred PDF transfers to complete
+    /// @param transferMode determines how each source file is transferred
+    /// @throws ExecutionException if completing a transfer fails
     private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode) throws ExecutionException {
         BibDatabase database = targetBibDatabaseContext.getDatabase();
         ExternalFilesEntryLinker targetLinker = new ExternalFilesEntryLinker(
