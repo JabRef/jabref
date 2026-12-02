@@ -9,7 +9,7 @@
 //DEPS org.jooq:jool:0.9.16
 //DEPS org.jspecify:jspecify:1.0.1
 // Keep this version in sync with versions/build.gradle.kts.
-//DEPS org.openjfx:javafx-base:27.0.1.1
+//DEPS org.openjfx:javafx-base:27.0.1
 //DEPS org.slf4j:slf4j-api:2.0.20
 //DEPS org.slf4j:slf4j-simple:2.0.20
 
@@ -22,13 +22,13 @@
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/journals/JournalAbbreviationRepository.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/journals/ltwa/LtwaEntry.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/journals/ltwa/LtwaRepository.java
-//SOURCES ../../../../jablib/src/main/java/org/jabref/logic/journals/ltwa/NormalizeUtils.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/journals/ltwa/PrefixTree.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/BackgroundTask.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/DelayTaskThrottler.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/FallbackExceptionHandler.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/HeadlessExecutorService.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/TaskExecutor.java
+//SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/strings/NormalizeUtils.java
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/strings/StringSimilarity.java
 
 //SOURCES ../../../../jablib/build/generated-src/antlr/main/org/jabref/logic/journals/ltwa/*.java
