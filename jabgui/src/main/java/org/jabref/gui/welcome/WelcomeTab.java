@@ -158,18 +158,13 @@ public class WelcomeTab extends Tab {
         this.quickSettings = new QuickSettings(preferences, dialogService, taskExecutor);
         this.walkthroughs = new Walkthroughs(stage, tabContainer, stateManager, preferences);
 
-        VBox leftColumn = createColumnContainer(startBox, recentBox);
-        VBox rightColumn = createColumnContainer(quickSettings, walkthroughs);
-
-        GridPane.setHgrow(leftColumn, Priority.ALWAYS);
-        GridPane.setHgrow(rightColumn, Priority.ALWAYS);
         GridPane.setHgrow(startBox, Priority.ALWAYS);
         GridPane.setHgrow(recentBox, Priority.ALWAYS);
         GridPane.setHgrow(quickSettings, Priority.ALWAYS);
         GridPane.setHgrow(walkthroughs, Priority.ALWAYS);
 
         WalkthroughUtils.DebouncedRunnable updater = WalkthroughUtils.debounced(() ->
-                updateColumnsLayout(grid, startBox, recentBox, leftColumn, rightColumn, grid.getWidth()));
+                updateColumnsLayout(grid, startBox, recentBox, grid.getWidth()));
 
         grid.localToSceneTransformProperty().addListener(_ -> updater.run());
         grid.layoutBoundsProperty().addListener(_ -> updater.run());
@@ -189,67 +184,27 @@ public class WelcomeTab extends Tab {
         updater.run();
     }
 
-    private VBox createColumnContainer(Node... children) {
-        VBox column = new VBox(24, children);
-        column.getStyleClass().addAll("align-top-left");
-        return column;
-    }
-
-    private void addPercentColumns(@NonNull GridPane grid, double... percentages) {
-        for (double percentage : percentages) {
-            ColumnConstraints col = new ColumnConstraints();
-            col.setPercentWidth(percentage);
-            grid.getColumnConstraints().add(col);
+    private static void configureColumn(@NonNull GridPane grid, double percentWidth, double minWidth) {
+        ColumnConstraints col = new ColumnConstraints();
+        col.setPercentWidth(percentWidth);
+        if (minWidth > 0) {
+            col.setMinWidth(minWidth);
         }
+        grid.getColumnConstraints().add(col);
     }
 
     private void updateColumnsLayout(@NonNull GridPane grid,
                                      @NonNull VBox startBox,
                                      @NonNull VBox recentBox,
-                                     @NonNull VBox leftColumn,
-                                     @NonNull VBox rightColumn,
                                      double availableWidth) {
-        grid.getChildren().clear();
-        grid.getColumnConstraints().clear();
-
-        double fontSize = workspacePreferences.getMainFontSize();
-        double mediumThreshold = 60 * fontSize;
-        double wideThreshold = 105 * fontSize;
-
-        boolean scrollNeeded = false;
-        if (availableWidth >= wideThreshold) {
-            grid.getStyleClass().remove("compact");
-            leftColumn.getChildren().clear();
-            rightColumn.getChildren().clear();
-
-            addPercentColumns(grid, 15, 24, 35, 26);
-            grid.add(startBox, 0, 0);
-            grid.add(recentBox, 1, 0);
-            grid.add(quickSettings, 2, 0);
-            grid.add(walkthroughs, 3, 0);
-        } else {
-            if (leftColumn.getChildren().isEmpty()) {
-                leftColumn.getChildren().addAll(startBox, recentBox);
-            }
-            if (rightColumn.getChildren().isEmpty()) {
-                rightColumn.getChildren().addAll(quickSettings, walkthroughs);
-            }
-
-            if (availableWidth >= mediumThreshold) {
-                grid.getStyleClass().remove("compact");
-                addPercentColumns(grid, 50, 50);
-                grid.add(leftColumn, 0, 0);
-                grid.add(rightColumn, 1, 0);
-            } else {
-                if (!grid.getStyleClass().contains("compact")) {
-                    grid.getStyleClass().add("compact");
-                }
-                addPercentColumns(grid, 100);
-                grid.add(leftColumn, 0, 0);
-                grid.add(rightColumn, 0, 1);
-                scrollNeeded = true;
-            }
-        }
+        boolean scrollNeeded = applyColumnsLayout(
+                grid,
+                startBox,
+                recentBox,
+                quickSettings,
+                walkthroughs,
+                workspacePreferences,
+                availableWidth);
 
         if (!scrollNeeded) {
             if (!(main.getChildren().get(1) instanceof GridPane)) {
@@ -271,6 +226,83 @@ public class WelcomeTab extends Tab {
         }
         quickSettings.disableScroll();
         walkthroughs.disableScroll();
+    }
+
+    static boolean applyColumnsLayout(@NonNull GridPane grid,
+                                      @NonNull Region startBox,
+                                      @NonNull Region recentBox,
+                                      @NonNull Region quickSettings,
+                                      @NonNull Region walkthroughs,
+                                      @NonNull WorkspacePreferences workspacePreferences,
+                                      double availableWidth) {
+        grid.getChildren().clear();
+        grid.getColumnConstraints().clear();
+
+        double fontSize = workspacePreferences.shouldOverrideDefaultFontSize()
+                ? workspacePreferences.getMainFontSize()
+                : WorkspacePreferences.getDefault().getMainFontSize();
+
+        double startMinWidth = 24 * fontSize;
+        double recentMinWidth = 26 * fontSize;
+        double quickSettingsMinWidth = 33 * fontSize;
+        double walkthroughsMinWidth = 24 * fontSize;
+
+        double mediumThreshold = 72 * fontSize;
+        double wideThreshold = 122 * fontSize;
+
+        // Top padding separates Walkthroughs from Quick settings only when stacked vertically in a VBox.
+        walkthroughs.getStyleClass().remove("padding-top-12");
+
+        if (availableWidth >= wideThreshold) {
+            grid.getStyleClass().remove("compact");
+            startBox.setMinWidth(startMinWidth);
+            recentBox.setMinWidth(recentMinWidth);
+            quickSettings.setMinWidth(quickSettingsMinWidth);
+            walkthroughs.setMinWidth(walkthroughsMinWidth);
+
+            configureColumn(grid, 22, startMinWidth);
+            configureColumn(grid, 25, recentMinWidth);
+            configureColumn(grid, 31, quickSettingsMinWidth);
+            configureColumn(grid, 22, walkthroughsMinWidth);
+
+            grid.add(startBox, 0, 0);
+            grid.add(recentBox, 1, 0);
+            grid.add(quickSettings, 2, 0);
+            grid.add(walkthroughs, 3, 0);
+            return false;
+        }
+
+        if (availableWidth >= mediumThreshold) {
+            grid.getStyleClass().remove("compact");
+            startBox.setMinWidth(startMinWidth);
+            recentBox.setMinWidth(recentMinWidth);
+            quickSettings.setMinWidth(quickSettingsMinWidth);
+            walkthroughs.setMinWidth(walkthroughsMinWidth);
+
+            configureColumn(grid, 50, quickSettingsMinWidth);
+            configureColumn(grid, 50, Math.max(recentMinWidth, walkthroughsMinWidth));
+
+            grid.add(startBox, 0, 0);
+            grid.add(recentBox, 1, 0);
+            grid.add(quickSettings, 0, 1);
+            grid.add(walkthroughs, 1, 1);
+            return false;
+        }
+
+        if (!grid.getStyleClass().contains("compact")) {
+            grid.getStyleClass().add("compact");
+        }
+        startBox.setMinWidth(Region.USE_COMPUTED_SIZE);
+        recentBox.setMinWidth(Region.USE_COMPUTED_SIZE);
+        quickSettings.setMinWidth(Region.USE_COMPUTED_SIZE);
+        walkthroughs.setMinWidth(Region.USE_COMPUTED_SIZE);
+
+        configureColumn(grid, 100, 0);
+        grid.add(startBox, 0, 0);
+        grid.add(recentBox, 0, 1);
+        grid.add(quickSettings, 0, 2);
+        grid.add(walkthroughs, 0, 3);
+        return true;
     }
 
     private VBox createWelcomeStartBox() {
