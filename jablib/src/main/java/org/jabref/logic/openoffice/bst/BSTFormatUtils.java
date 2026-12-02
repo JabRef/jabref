@@ -26,16 +26,15 @@ public final class BSTFormatUtils {
     private static final Pattern TRAILING_EMPTY_PARAGRAPH_MARKERS = Pattern.compile("(?:<p>\\s*</p>\\s*){2,}$");
 
     private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
-    private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
 
     // End of an entry in mciteplus styles like achemso.bst. Group 1 is "true" or "false", group 2 is the end punctuation.
     private static final Pattern MCITE_END_OF_BIBITEM = Pattern.compile(
-            "(?:\\\\relax\\s*)?"
+            "(?:\\\\relax\\s*)?"                                   // optional \relax in front
                     + "\\\\mciteBstWouldAddEndPunct(true|false)\\s*"
                     + "\\\\mciteSetBstMidEndSepPunct\\s*"
-                    + "\\{[^}]*}\\s*"
-                    + "\\{([^}]*)}\\s*"
-                    + "\\{[^}]*}"
+                    + "\\{[^}]*}\\s*"                                // first group: middle punctuation
+                    + "\\{([^}]*)}\\s*"                              // second group: end punctuation
+                    + "\\{[^}]*}"                                    // third group: separator punctuation
                     + "(?:\\s*\\\\relax)?\\s*\\\\EndOfBibitem");
 
     private BSTFormatUtils() {
