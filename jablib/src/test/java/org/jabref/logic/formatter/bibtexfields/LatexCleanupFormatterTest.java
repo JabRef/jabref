@@ -39,6 +39,12 @@ class LatexCleanupFormatterTest {
     }
 
     @Test
+    void preservesPercentSignsInVerbatimEnvironments() {
+        assertEquals("\\begin{verbatim}\n50%\n\\end{verbatim}\n60\\%",
+                formatter.format("\\begin{verbatim}\n50%\n\\end{verbatim}\n60%"));
+    }
+
+    @Test
     void preservesBalancedUrlAfterUnterminatedUrl() {
         assertEquals("\\url{50\\% and \\url{https://example.org/{file}%20name}",
                 formatter.format("\\url{50% and \\url{https://example.org/{file}%20name}"));

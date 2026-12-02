@@ -83,7 +83,6 @@ class LatexIntegrityCheckerTest {
                 // Currently Unsupported
                 // Arguments.of(StandardField.TITLE, "\\begin{align} x + y &= z \\\\ a &= b + c \\end{align}"),
                 // Arguments.of(StandardField.TITLE, "\\begin{align*} A &:= B \\\\ C &\\rightarrow D \\end{align*}"),
-                // Arguments.of(StandardField.TITLE, "\\begin{equation} E = mc^2 \\end{equation}"),
                 // Arguments.of(StandardField.TITLE, "\\begin{align*} x + y &= z \\\\ a &= b + c \\\\ p &= \\frac{q}{r} \\end{align*}"),
                 Arguments.of(StandardField.TITLE, "\\begin{eqnarray} x + y &= z \\\\ a &= b + c \\\\ p &= \\frac{q}{r} \\end{eqnarray}"),
 
@@ -116,9 +115,6 @@ class LatexIntegrityCheckerTest {
                 // Arguments.of(StandardField.TITLE, } "\\includegraphics[width=0.5\\textwidth]{image.jpg}"),
                 // Arguments.of(StandardField.TITLE, "\\begin{figure} \\centering \\includegraphics[width=0.8\\textwidth]{plot.png} \\caption{Plot Caption} \\label{fig:plot} \\end{figure}"),
 
-                // Citations and references
-                // Arguments.of(StandardField.TITLE, "\\cite{key}"),
-                // Arguments.of(StandardField.TITLE, "\\label{sec:intro}"),
                 // Arguments.of(StandardField.TITLE, "As shown in \\ref{fig:plot}"),
 
                 // Arguments.of(StandardField.TITLE, "\\input{chapter1.tex}"),

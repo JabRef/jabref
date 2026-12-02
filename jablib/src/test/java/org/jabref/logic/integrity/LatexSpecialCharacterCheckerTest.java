@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// [utest->req~entry-editor.latex-special-characters~3]
+// [utest->req~entry-editor.latex-special-characters~4]
 @NullMarked
 @ResourceLock("Localization.lang")
 class LatexSpecialCharacterCheckerTest {
@@ -67,6 +67,9 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of(StandardField.TITLE, "Issue \\#3"),
                 Arguments.of(StandardField.TITLE, "Literal \\#unknown\\#"),
                 Arguments.of(StandardField.TITLE, "\\verb|#unknown#|"),
+                Arguments.of(StandardField.TITLE, "\\begin{verbatim*}\nx_y # & $\n\\end{verbatim*}"),
+                Arguments.of(StandardField.NOTE, "See \\cite[see][p. 10]{Smith_2020}"),
+                Arguments.of(StandardField.TITLE, "\\ensuremath{{x_1}_2}"),
                 Arguments.of(StandardField.MONTH, "#jan#"),
                 Arguments.of(StandardField.TITLE, "Price \\$5 and file\\_name"),
                 Arguments.of(StandardField.TITLE, "$x_1$ and $$y_2$$"),
@@ -142,6 +145,12 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "\\begin {equation} x_1 \\end{equation} and file_name"),
                 Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "$\\text{{file_name}}_2$"),
                 Arguments.of("Found 1 unescaped '&'", StandardField.TITLE, "$\\begin{array}{c}\\text{A&B}\\end{array}$"),
+                Arguments.of("Found 1 unescaped '&'", StandardField.TITLE, "\\begin{gather}a&b\\end{gather}"),
+                Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "\\ensuremath{x_1} and file_name"),
+                Arguments.of("Found 1 unescaped '_'", StandardField.NOTE, "\\cite[see {this}][note_text]{Smith_2020}"),
+                Arguments.of("Found 1 unescaped '_'", StandardField.NOTE,
+                        "\\cite[".repeat(10_000) + "\\cite{Smith_2020} and file_name"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\begin{verbatim}\n50%\n\\end{verbatim}\n60%"),
                 Arguments.of("Found 1 unescaped '#'", StandardField.MONTH, "#jan"),
                 Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #3 and #4"),
                 Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #3#"),

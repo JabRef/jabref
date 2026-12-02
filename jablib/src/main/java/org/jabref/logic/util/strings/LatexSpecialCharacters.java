@@ -1,7 +1,11 @@
 package org.jabref.logic.util.strings;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,22 +15,29 @@ import org.jspecify.annotations.NullMarked;
 /// Finds unescaped LaTeX special characters in bibliography text.
 @NullMarked
 public final class LatexSpecialCharacters {
-    private static final String MATH_ENVIRONMENT = "(?:equation|align|alignat|flalign|gather|multline|eqnarray|math|displaymath|"
-            + "split|aligned|alignedat|gathered|cases|array|matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix)\\*?";
+    private static final String MATH_ENVIRONMENT = "(?:equation|gather|gathered|multline|math|displaymath|"
+            + "(?<alignment>align|alignat|flalign|eqnarray|split|aligned|alignedat|cases|array|smallmatrix|"
+            + "matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix))\\*?";
 
     // Match backslash pairs and control symbols before considering their characters as text.
     private static final Pattern TOKEN = Pattern.compile(
             "\\\\(?:verb\\*?+(?<delimiter>[^A-Za-z\\s]).*?\\k<delimiter>"
+                    + "|begin\\s*+\\{(?<verbatim>verbatim\\*?)\\}"
                     + "|(?<url>(?:url|nolinkurl|href)\\s*+\\{)"
-                    + "|(?<text>text\\s*+\\{)"
+                    + "|(?<keycommand>cite\\*?+|ref\\*?+|label)(?=\\s*+[\\[{])"
+                    + "|(?<argumentmode>text|ensuremath)\\s*+\\{"
                     + "|(?<mathcommand>begin|end)\\s*+\\{(?<environment>" + MATH_ENVIRONMENT + ")\\}"
                     + "|[^\\r\\n])|\\$\\$?|[%#&_{}]");
 
     @NullMarked
-    private record Scope(String end, int openingDollar, int braceDepth) {
-        private boolean isMath() {
-            return !end.isEmpty() && !"}".equals(end);
-        }
+    private enum Mode {
+        TEXT,
+        MATH,
+        ALIGNMENT
+    }
+
+    @NullMarked
+    private record Scope(String end, int openingDollar, int braceDepth, Mode mode) {
     }
 
     private LatexSpecialCharacters() {
@@ -50,18 +61,43 @@ public final class LatexSpecialCharacters {
     /// Reports the offsets of unescaped percent and hash signs, misplaced ampersands and underscores,
     /// and unmatched or misplaced dollar delimiters.
     public static void forEachUnescaped(String value, IntConsumer report) {
+        scan(value, report, _ -> {
+        });
+    }
+
+    /// Inserts spaces at boundaries between adjacent inline formulas for parsers that
+    /// interpret the two dollar tokens at such a boundary as a single display delimiter.
+    public static String separateAdjacentInlineMath(String value) {
+        List<Integer> boundaries = new ArrayList<>();
+        scan(value, _ -> {
+        }, boundaries::add);
+        if (boundaries.isEmpty()) {
+            return value;
+        }
+
+        StringBuilder separated = new StringBuilder(value.length() + boundaries.size());
+        int copiedThrough = 0;
+        for (int boundary : boundaries) {
+            separated.append(value, copiedThrough, boundary).append(' ');
+            copiedThrough = boundary;
+        }
+        return separated.append(value, copiedThrough, value.length()).toString();
+    }
+
+    private static void scan(String value, IntConsumer report, IntConsumer adjacentInlineMath) {
         TokenScanner scanner = new TokenScanner(value);
         Matcher tokens = scanner.tokens;
         Deque<Scope> scopes = new ArrayDeque<>();
-        scopes.push(new Scope("", -1, 0));
+        scopes.push(new Scope("", -1, 0, Mode.TEXT));
         int braceDepth = 0;
         while (scanner.find()) {
             String token = tokens.start("mathcommand") >= 0
                            ? "\\" + tokens.group("mathcommand") + "{" + tokens.group("environment") + "}"
                            : tokens.group();
             Scope scope = scopes.getFirst();
-            if (tokens.start("text") >= 0) {
-                scopes.push(new Scope("}", -1, ++braceDepth));
+            if (tokens.start("argumentmode") >= 0) {
+                Mode mode = "ensuremath".equals(tokens.group("argumentmode")) ? Mode.MATH : Mode.TEXT;
+                scopes.push(new Scope("}", -1, ++braceDepth, mode));
             } else if ("{".equals(token)) {
                 braceDepth++;
             } else if ("}".equals(token)) {
@@ -73,14 +109,16 @@ public final class LatexSpecialCharacters {
                 scopes.pop();
             } else if ("$".equals(scope.end()) && "$$".equals(token)) {
                 // Adjacent inline formulas can close and reopen math without intervening text.
+                adjacentInlineMath.accept(tokens.start() + 1);
                 scopes.pop();
-                scopes.push(new Scope("$", tokens.start() + 1, braceDepth));
+                scopes.push(new Scope("$", tokens.start() + 1, braceDepth, Mode.MATH));
             } else if (token.startsWith("\\begin{")) {
-                scopes.push(new Scope("\\end" + token.substring("\\begin".length()), -1, braceDepth));
-            } else if (!scope.isMath()) {
+                Mode mode = tokens.start("alignment") >= 0 ? Mode.ALIGNMENT : Mode.MATH;
+                scopes.push(new Scope("\\end" + token.substring("\\begin".length()), -1, braceDepth, mode));
+            } else if (scope.mode() == Mode.TEXT) {
                 scanTextToken(tokens, scopes, braceDepth, report);
             } else if ("%".equals(token) || "#".equals(token) || token.startsWith("$")
-                    || ("&".equals(token) && !scope.end().startsWith("\\end{"))) {
+                    || ("&".equals(token) && scope.mode() != Mode.ALIGNMENT)) {
                 report.accept(tokens.start());
             }
         }
@@ -100,11 +138,11 @@ public final class LatexSpecialCharacters {
                     report.accept(tokens.start());
             case "$",
                  "$$" ->
-                    scopes.push(new Scope(tokens.group(), tokens.start(), braceDepth));
+                    scopes.push(new Scope(tokens.group(), tokens.start(), braceDepth, Mode.MATH));
             case "\\(" ->
-                    scopes.push(new Scope("\\)", -1, braceDepth));
+                    scopes.push(new Scope("\\)", -1, braceDepth, Mode.MATH));
             case "\\[" ->
-                    scopes.push(new Scope("\\]", -1, braceDepth));
+                    scopes.push(new Scope("\\]", -1, braceDepth, Mode.MATH));
             default -> {
             }
         }
@@ -114,7 +152,8 @@ public final class LatexSpecialCharacters {
     private static final class TokenScanner {
         private final String value;
         private final Matcher tokens;
-        private int[] braceEnds = new int[0];
+        private final Set<Integer> keyArguments = new HashSet<>();
+        private int[] argumentEnds = new int[0];
 
         private TokenScanner(String value) {
             this.value = value;
@@ -123,34 +162,84 @@ public final class LatexSpecialCharacters {
 
         private boolean find() {
             while (tokens.find()) {
-                if (tokens.start("url") < 0) {
+                if (tokens.start("verbatim") >= 0) {
+                    String closing = "\\end{" + tokens.group("verbatim") + "}";
+                    int end = value.indexOf(closing, tokens.end());
+                    tokens.region(end < 0 ? value.length() : end + closing.length(), value.length());
+                } else if (tokens.start("keycommand") >= 0) {
+                    findKeyArgument();
+                } else if (tokens.start("url") >= 0) {
+                    skipLiteralArgument(tokens.end() - 1);
+                } else if (keyArguments.remove(tokens.start())) {
+                    skipLiteralArgument(tokens.start());
+                } else {
                     return true;
-                }
-                int openingBrace = tokens.end() - 1;
-                if (braceEnds.length == 0) {
-                    braceEnds = indexBraceEnds(openingBrace);
-                }
-                int end = braceEnds[openingBrace];
-                if (end > 0) {
-                    tokens.region(end, value.length());
                 }
             }
             return false;
         }
 
-        private int[] indexBraceEnds(int start) {
+        private void findKeyArgument() {
+            int position = skipWhitespace(tokens.end());
+            if (tokens.group("keycommand").startsWith("cite")) {
+                for (int optional = 0; optional < 2 && position < value.length() && value.charAt(position) == '['; optional++) {
+                    int end = argumentEnd(position);
+                    if (end == 0) {
+                        return;
+                    }
+                    position = skipWhitespace(end);
+                }
+            }
+            if (position < value.length() && value.charAt(position) == '{' && argumentEnd(position) > 0) {
+                keyArguments.add(position);
+            }
+        }
+
+        private int skipWhitespace(int position) {
+            while (position < value.length() && Character.isWhitespace(value.charAt(position))) {
+                position++;
+            }
+            return position;
+        }
+
+        private void skipLiteralArgument(int openingBrace) {
+            int end = argumentEnd(openingBrace);
+            if (end > 0) {
+                tokens.region(end, value.length());
+            }
+        }
+
+        private int argumentEnd(int openingDelimiter) {
+            if (argumentEnds.length == 0) {
+                argumentEnds = indexArgumentEnds(tokens.start());
+            }
+            return argumentEnds[openingDelimiter];
+        }
+
+        private int[] indexArgumentEnds(int start) {
             // Index once so unterminated arguments cannot repeatedly scan the rest of the field.
             int[] ends = new int[value.length()];
-            Deque<Integer> openingBraces = new ArrayDeque<>();
+            Deque<Integer> openings = new ArrayDeque<>();
             for (int position = start; position < value.length(); position++) {
-                switch (value.charAt(position)) {
+                char character = value.charAt(position);
+                switch (character) {
                     case '\\' ->
                             position++;
-                    case '{' ->
-                            openingBraces.push(position);
-                    case '}' -> {
-                        if (!openingBraces.isEmpty()) {
-                            ends[openingBraces.pop()] = position + 1;
+                    case '{',
+                         '[' ->
+                            openings.push(position);
+                    case '}',
+                         ']' -> {
+                        // A closing bracket ends optional arguments at the current brace depth.
+                        // Crossing a closing brace instead leaves those arguments unterminated.
+                        while (!openings.isEmpty() && value.charAt(openings.getFirst()) == '[') {
+                            int opening = openings.pop();
+                            if (character == ']') {
+                                ends[opening] = position + 1;
+                            }
+                        }
+                        if (character == '}' && !openings.isEmpty()) {
+                            ends[openings.pop()] = position + 1;
                         }
                     }
                     default -> {

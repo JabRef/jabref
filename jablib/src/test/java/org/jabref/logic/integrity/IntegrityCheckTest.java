@@ -30,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
+import uk.ac.ed.ph.snuggletex.definitions.CoreErrorCode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -63,9 +64,10 @@ class IntegrityCheckTest {
         assertCorrect(withMode(createContext(StandardField.TITLE, "sometitle", StandardEntryType.Article), BibDatabaseMode.BIBLATEX));
     }
 
+    // [utest->req~entry-editor.latex-special-characters~4]
     @ParameterizedTest
-    @MethodSource("provideUnescapedLatexCharacters")
-    void reportsEachLatexSpecialCharacterIssueOnce(String title, String message) {
+    @MethodSource("provideLatexDiagnostics")
+    void reportsExpectedLatexDiagnostics(String title, List<String> messages) {
         BibDatabaseContext context = createContext(StandardField.TITLE, title);
         BibEntry entry = context.getDatabase().getEntries().getFirst();
         IntegrityCheck checker = new IntegrityCheck(context,
@@ -74,16 +76,27 @@ class IntegrityCheckTest {
                 JournalAbbreviationLoader.loadBuiltInRepository(),
                 false);
 
-        assertEquals(List.of(new IntegrityMessage(message, entry, StandardField.TITLE)), checker.check());
+        assertEquals(messages.stream()
+                             .map(message -> new IntegrityMessage(message, entry, StandardField.TITLE))
+                             .toList(), checker.check());
     }
 
-    private static Stream<Arguments> provideUnescapedLatexCharacters() {
+    private static Stream<Arguments> provideLatexDiagnostics() {
+        String caretError = LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03);
         return Stream.of(
-                Arguments.of("file_name", "Found 1 unescaped '_'"),
-                Arguments.of("Price $5", "Found 1 unescaped '$'"),
-                Arguments.of("Formula $$x_1", "Found 1 unescaped '$'"),
-                Arguments.of("$1+1=2$$", "Found 1 unescaped '$'"),
-                Arguments.of("\\(x$y\\)", "Found 1 unescaped '$'"));
+                Arguments.of("file_name", List.of("Found 1 unescaped '_'")),
+                Arguments.of("Price $5", List.of("Found 1 unescaped '$'")),
+                Arguments.of("Formula $$x_1", List.of("Found 1 unescaped '$'")),
+                Arguments.of("$1+1=2$$", List.of("Found 1 unescaped '$'")),
+                Arguments.of("\\(x$y\\)", List.of("Found 1 unescaped '$'")),
+                Arguments.of("$a$$b$ and x^2", List.of(caretError)),
+                Arguments.of("file_name and x^2", List.of("Found 1 unescaped '_'", caretError)),
+                Arguments.of("\\begin{verbatim}\nx_y # 50%\n\\end{verbatim}", List.of()),
+                Arguments.of("See \\cite{Smith_2020} and \\ref{sec_intro}\\label{sec_intro}", List.of()),
+                Arguments.of("See \\cite[note_text]{Smith_2020}", List.of("Found 1 unescaped '_'")),
+                Arguments.of("\\begin{equation}a&b\\end{equation}", List.of("Found 1 unescaped '&'")),
+                Arguments.of("$\\begin{smallmatrix}a&b\\end{smallmatrix}$", List.of()),
+                Arguments.of("\\ensuremath{x_1} bounds", List.of()));
     }
 
     @ParameterizedTest
