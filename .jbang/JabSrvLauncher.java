@@ -55,7 +55,7 @@
 //DEPS tools.jackson.core:jackson-core:3.3.0
 //DEPS tools.jackson.core:jackson-databind:3.3.0
 //DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.3.0
-//DEPS com.nimbusds:oauth2-oidc-sdk:11.39
+//DEPS com.nimbusds:oauth2-oidc-sdk:11.39.1
 //DEPS net.minidev:json-smart:2.6.1
 
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/dto/BibEntryDTO.java
