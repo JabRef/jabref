@@ -19,7 +19,6 @@ import com.airhacks.afterburner.injection.Injector;
 import com.google.common.annotations.VisibleForTesting;
 
 public record ClipboardContentGenerator(PreviewPreferences previewPreferences) {
-
     public ClipboardContent generate(List<BibEntry> selectedEntries, CitationStyleOutputFormat outputFormat, BibDatabaseContext bibDatabaseContext) throws IOException {
         PreviewLayout selectedLayout = previewPreferences.getSelectedPreviewLayout();
         List<String> citations = generateCitations(selectedLayout, selectedEntries, outputFormat, bibDatabaseContext);
