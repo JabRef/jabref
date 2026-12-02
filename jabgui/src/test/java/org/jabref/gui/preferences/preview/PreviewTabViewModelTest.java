@@ -1,5 +1,8 @@
 package org.jabref.gui.preferences.preview;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import javafx.beans.property.ListProperty;
@@ -12,12 +15,13 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.DragAndDropDataFormats;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.preview.PreviewPreferences;
+import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.gui.util.CustomLocalDragboard;
-import org.jabref.gui.util.JavaFxThreadingUtil;
 import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.layout.format.NameFormatterPreferences;
+import org.jabref.logic.preview.BstPreviewLayout;
 import org.jabref.logic.preview.CitationStylePreviewLayout;
 import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.PreviewLayout;
@@ -25,9 +29,9 @@ import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.entry.BibEntryTypesManager;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
-class PreviewTabViewModelTest {
+class PreviewTabViewModelTest extends JavaFxTest {
 
     private DialogService dialogService;
     private LayoutFormatterPreferences layoutFormatterPreferences;
@@ -71,16 +75,6 @@ class PreviewTabViewModelTest {
         abbreviationRepository = Mockito.mock(JournalAbbreviationRepository.class);
         taskExecutor = Mockito.mock(TaskExecutor.class);
         bibEntryTypesManager = Mockito.mock(BibEntryTypesManager.class);
-    }
-
-    /*
-    constructing a ListView to borrow its selection model
-    If not init, tests throw IllegalStateException: Toolkit not initialized.
-    Platform.startup throws IllegalStateException if the toolkit is already running in another test class
-     */
-    @BeforeAll
-    static void initToolkit() throws InterruptedException {
-        JavaFxThreadingUtil.initializeJavaFxToolkit();
     }
 
     private PreviewTabViewModel viewModelWith(PreviewPreferences previewPreferences) {
@@ -295,7 +289,7 @@ class PreviewTabViewModelTest {
 
         // movement validation
         assertFalse(viewModel.cslListProperty().contains(cslLayout));
-        assertTrue(viewModel.chosenListProperty().contains(cslLayout));
+        assertEquals(viewModel.chosenListProperty().getFirst(), cslLayout);
         assertEquals(1, viewModel.chosenListProperty().size());
 
         // data validation
@@ -372,7 +366,7 @@ class PreviewTabViewModelTest {
 
         assertTrue(success);
         assertFalse(viewModel.cslListProperty().contains(cslLayout));
-        assertTrue(viewModel.chosenListProperty().contains(cslLayout));
+        assertEquals(viewModel.chosenListProperty().getFirst(), cslLayout);
     }
 
     @Test
@@ -611,5 +605,32 @@ class PreviewTabViewModelTest {
         assertEquals(ID1, textBasedPreviewLayout.getId());
         assertEquals(NAME1, textBasedPreviewLayout.getDisplayName());
         assertEquals(TEXT1, textBasedPreviewLayout.getText());
+    }
+
+    @Test
+    void setValuesSkipsBstLayoutAlreadyChosen(@TempDir Path tempDir) throws IOException {
+        Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
+        PreviewPreferences previewPreferences = new PreviewPreferences(
+                List.of(new BstPreviewLayout(bstPath)), 0, List.of(), false, false, 0, List.of(bstPath), false);
+        PreviewTabViewModel viewModel = viewModelWith(previewPreferences);
+        viewModel.setValues();
+
+        assertEquals(1, viewModel.chosenListProperty().size());
+        assertEquals(0, viewModel.cslListProperty().size());
+        assertTrue(viewModel.cslListProperty().stream().noneMatch(BstPreviewLayout.class::isInstance));
+    }
+
+    @Test
+    void setValuesListsUnchosenBstLayoutInCslList(@TempDir Path tempDir) throws IOException {
+        Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
+        PreviewPreferences previewPreferences = new PreviewPreferences(
+                List.of(), 0, List.of(), false, false, 0, List.of(bstPath), false);
+        PreviewTabViewModel viewModel = viewModelWith(previewPreferences);
+
+        viewModel.setValues();
+
+        assertEquals(0, viewModel.chosenListProperty().size());
+        assertEquals(1, viewModel.cslListProperty().stream().filter(BstPreviewLayout.class::isInstance).count());
+        assertEquals(1, viewModel.cslListProperty().size());
     }
 }

@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javafx.beans.property.BooleanProperty;
@@ -174,12 +175,23 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                           dialogService.showErrorDialogAndWait(Localization.lang("Error adding discovered CitationStyles"), ex);
                       })
                       .executeWith(taskExecutor);
+
+        // checks what BST styles exist in chosen and doesn't add to CSL on startup
+        // Prevent the case of adding duplicate bst layouts into csl list
         bstStylesPaths.clear();
         bstStylesPaths.addAll(previewPreferences.getBstPreviewLayoutPaths());
-        bstStylesPaths.forEach(path -> {
-            BstPreviewLayout layout = new BstPreviewLayout(path);
-            cslListProperty.add(layout);
-        });
+        Set<Path> chosenBstStylesPaths = chosenListProperty.stream()
+                                                           .filter(BstPreviewLayout.class::isInstance)
+                                                           .map(BstPreviewLayout.class::cast)
+                                                           .map(BstPreviewLayout::getFilePath)
+                                                           .collect(Collectors.toSet());
+
+        bstStylesPaths.stream()
+                      .filter(path -> !chosenBstStylesPaths.contains(path))
+                      .forEach(path -> {
+                          BstPreviewLayout layout = new BstPreviewLayout(path);
+                          cslListProperty.add(layout);
+                      });
 
         shouldDownloadCovers.setValue(previewPreferences.shouldDownloadCovers());
     }
@@ -619,7 +631,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     public void addCustomizedStyle() {
         String requestedName = newCustomizedStyleNameProperty.getValue();
         String trimmedName = requestedName.isBlank() ? "" : requestedName.trim();
-        if (!trimmedName.isEmpty() && isStyleNameTaken(trimmedName, null)) {
+        if (!trimmedName.isEmpty() && isStyleNameTaken(trimmedName)) {
             dialogService.showWarningDialogAndWait(
                     Localization.lang("Error"),
                     Localization.lang("A style with this name already exists."));
@@ -638,6 +650,10 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         availableSelectionModelProperty.getValue().clearSelection();
         availableSelectionModelProperty.getValue().select(layout);
         setPreviewLayout(layout);
+    }
+
+    private boolean isStyleNameTaken(String trimmedName) {
+        return isStyleNameTaken(trimmedName, null);
     }
 
     private boolean isStyleNameTaken(String trimmedName, @Nullable PreviewLayout layout) {
@@ -695,7 +711,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
 
     private String nextCustomStyleDefaultName() {
         String candidate = Localization.lang("Customized preview style");
-        for (int counter = 1; isStyleNameTaken(candidate, null); counter++) {
+        for (int counter = 1; isStyleNameTaken(candidate); counter++) {
             candidate = Localization.lang("Customized preview style %0", Integer.toString(counter));
         }
         return candidate;
