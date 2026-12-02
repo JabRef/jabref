@@ -3,8 +3,10 @@ package org.jabref.logic.util.strings;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
@@ -21,7 +23,7 @@ public final class LatexSpecialCharacters {
 
     // Match backslash pairs and control symbols before considering their characters as text.
     private static final Pattern TOKEN = Pattern.compile(
-            "\\\\(?:verb\\*?+(?<delimiter>[^A-Za-z\\s]).*?\\k<delimiter>"
+            "\\\\(?:verb\\*?+(?<delimiter>[^A-Za-z\\s])"
                     + "|begin\\s*+\\{(?<verbatim>verbatim\\*?)\\}"
                     + "|(?<url>(?:url|nolinkurl|href)\\s*+\\{)"
                     + "|(?<keycommand>cite\\*?+|ref\\*?+|label)(?=\\s*+[\\[{])"
@@ -154,6 +156,7 @@ public final class LatexSpecialCharacters {
         private final Matcher tokens;
         private final Set<Integer> keyArguments = new HashSet<>();
         private int[] argumentEnds = new int[0];
+        private int[] verbatimEnds = new int[0];
 
         private TokenScanner(String value) {
             this.value = value;
@@ -162,7 +165,9 @@ public final class LatexSpecialCharacters {
 
         private boolean find() {
             while (tokens.find()) {
-                if (tokens.start("verbatim") >= 0) {
+                if (tokens.start("delimiter") >= 0) {
+                    skipInlineVerbatim();
+                } else if (tokens.start("verbatim") >= 0) {
                     String closing = "\\end{" + tokens.group("verbatim") + "}";
                     int end = value.indexOf(closing, tokens.end());
                     tokens.region(end < 0 ? value.length() : end + closing.length(), value.length());
@@ -177,6 +182,40 @@ public final class LatexSpecialCharacters {
                 }
             }
             return false;
+        }
+
+        private void skipInlineVerbatim() {
+            int delimiter = tokens.start("delimiter");
+            if (verbatimEnds.length == 0) {
+                verbatimEnds = indexVerbatimEnds(delimiter);
+            }
+            int end = verbatimEnds[delimiter];
+            // An unterminated command leaves its delimiter available for normal scanning.
+            tokens.region(end == 0 ? delimiter : end, value.length());
+        }
+
+        private int[] indexVerbatimEnds(int start) {
+            // Index once so distinct unterminated delimiters never rescan the same suffix.
+            int[] ends = new int[value.length()];
+            Map<Integer, Integer> nextEnds = new HashMap<>();
+            for (int end = value.length(); end > start; ) {
+                int character = value.codePointBefore(end);
+                int position = end - Character.charCount(character);
+                ends[position] = nextEnds.getOrDefault(character, 0);
+                switch (character) {
+                    case '\r',
+                         '\n',
+                         0x85,
+                         0x2028,
+                         0x2029 ->
+                            nextEnds.clear();
+                    default -> {
+                    }
+                }
+                nextEnds.put(character, end);
+                end = position;
+            }
+            return ends;
         }
 
         private void findKeyArgument() {

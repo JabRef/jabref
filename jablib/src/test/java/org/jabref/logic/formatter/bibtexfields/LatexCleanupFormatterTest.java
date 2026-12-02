@@ -39,6 +39,14 @@ class LatexCleanupFormatterTest {
     }
 
     @Test
+    void preservesPercentSignsBetweenSupplementaryVerbatimDelimiters() {
+        String delimiter = Character.toString(0xF0000);
+        String verbatim = "\\verb*" + delimiter + "50%" + delimiter;
+
+        assertEquals(verbatim + " and 60\\%", formatter.format(verbatim + " and 60%"));
+    }
+
+    @Test
     void preservesPercentSignsInVerbatimEnvironments() {
         assertEquals("\\begin{verbatim}\n50%\n\\end{verbatim}\n60\\%",
                 formatter.format("\\begin{verbatim}\n50%\n\\end{verbatim}\n60%"));

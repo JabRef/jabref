@@ -1,6 +1,8 @@
 package org.jabref.logic.integrity;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.jabref.model.database.BibDatabase;
@@ -12,6 +14,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UserSpecificCommentField;
 
 import org.jspecify.annotations.NullMarked;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -26,6 +29,16 @@ class LatexSpecialCharacterCheckerTest {
 
     private final BibDatabase database = new BibDatabase();
     private final LatexSpecialCharacterChecker checker = new LatexSpecialCharacterChecker(database);
+
+    @Test
+    void checksAfterManyUnterminatedVerbatimCommandsWithDistinctDelimiters() {
+        String verbatimCommands = IntStream.range(0xF0000, 0xF0000 + 12_000)
+                                           .mapToObj(delimiter -> "\\verb" + Character.toString(delimiter))
+                                           .collect(Collectors.joining());
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, verbatimCommands + " and 60%");
+
+        assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '%'", entry, StandardField.TITLE)), checker.check(entry));
+    }
 
     @ParameterizedTest
     @MethodSource("provideAcceptedInputs")
@@ -137,6 +150,8 @@ class LatexSpecialCharacterCheckerTest {
                         "\\url{".repeat(10_000) + "\\url{https://example.org/{file}%20name} and 50%"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\\\verb|100% literal|"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb|100% with no closing delimiter"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb% with no closing delimiter"),
+                Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\verb|100%\n| closes on a different line"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "$x_1 = 100%$"),
                 Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "Price $5"),
                 Arguments.of("Found 1 unescaped '$'", StandardField.TITLE, "Formula $$x_1"),
