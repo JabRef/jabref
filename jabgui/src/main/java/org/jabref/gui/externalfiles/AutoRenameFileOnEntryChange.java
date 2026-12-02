@@ -56,8 +56,9 @@ public class AutoRenameFileOnEntryChange {
     }
 
     private static boolean isAutoRenameEnabled(FilePreferences preferences) {
-        if (!preferences.shouldAutoRenameFilesOnChange())
+        if (!preferences.shouldAutoRenameFilesOnChange()) {
             return false;
+        }
         String pattern = preferences.getFileNamePattern();
         return !pattern.isEmpty();
     }
