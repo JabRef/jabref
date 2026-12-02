@@ -1,12 +1,15 @@
 package org.jabref.gui.externalfiles;
 
-import java.util.Set;
+import java.io.IOException;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.cleanup.RenamePdfCleanup;
+import org.jabref.logic.externalfiles.LinkedFileHandler;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 
@@ -16,7 +19,7 @@ import org.slf4j.LoggerFactory;
 
 public class AutoRenameFileOnEntryChange {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutoRenameFileOnEntryChange.class);
-    private static final Set<String> ENTRIES_WITH_PENDING_TRANSFERS = ConcurrentHashMap.newKeySet();
+    private static final Map<String, Boolean> PENDING_TRANSFER_EDITS = new ConcurrentHashMap<>();
 
     private final FilePreferences filePreferences;
     private final RenamePdfCleanup renamePdfCleanup;
@@ -27,18 +30,39 @@ public class AutoRenameFileOnEntryChange {
     }
 
     static void suspendForPendingTransfer(String entryId) {
-        ENTRIES_WITH_PENDING_TRANSFERS.add(entryId);
+        PENDING_TRANSFER_EDITS.put(entryId, false);
     }
 
     static void resumeAfterPendingTransfer(String entryId) {
-        ENTRIES_WITH_PENDING_TRANSFERS.remove(entryId);
+        PENDING_TRANSFER_EDITS.remove(entryId);
+    }
+
+    static void markTransferSnapshotTaken(String entryId) {
+        PENDING_TRANSFER_EDITS.replace(entryId, false);
+    }
+
+    static boolean reconcileTransferredFile(BibEntry entry, LinkedFile file, BibDatabaseContext context, FilePreferences preferences) {
+        if (!Boolean.TRUE.equals(PENDING_TRANSFER_EDITS.get(entry.getId())) || !isAutoRenameEnabled(preferences)) {
+            return false;
+        }
+
+        try {
+            return new LinkedFileHandler(file, entry, context, preferences).renameToSuggestedName();
+        } catch (IOException e) {
+            LOGGER.warn("Could not rename transferred file {}", file.getLink(), e);
+            return false;
+        }
+    }
+
+    private static boolean isAutoRenameEnabled(FilePreferences preferences) {
+        return preferences.shouldAutoRenameFilesOnChange()
+                && preferences.getFileNamePattern() instanceof String pattern
+                && !pattern.isEmpty();
     }
 
     @Subscribe
     public void listen(FieldChangedEvent event) {
-        if (!filePreferences.shouldAutoRenameFilesOnChange()
-                || filePreferences.getFileNamePattern().isEmpty()
-                || filePreferences.getFileNamePattern() == null) {
+        if (!isAutoRenameEnabled(filePreferences)) {
             return;
         }
 
@@ -47,7 +71,7 @@ public class AutoRenameFileOnEntryChange {
         }
 
         BibEntry entry = event.getBibEntry();
-        if (ENTRIES_WITH_PENDING_TRANSFERS.contains(entry.getId())) {
+        if (PENDING_TRANSFER_EDITS.replace(entry.getId(), true) instanceof Boolean) {
             return;
         }
 

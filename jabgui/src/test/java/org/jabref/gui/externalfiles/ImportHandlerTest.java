@@ -352,11 +352,11 @@ class ImportHandlerTest {
     @ParameterizedTest
     @EnumSource(value = TransferMode.class, names = {"COPY", "MOVE"})
     @ExtendWith(JavaFxExtension.class)
-    void transferredPdfUsesItsFinalCitationKeyForTheFilename(TransferMode transferMode, @TempDir Path temp) throws Exception {
+    void transferredPdfUsesFinalKeyAndTitleEditedDuringTransfer(TransferMode transferMode, @TempDir Path temp) throws Exception {
         configureCitedImportPreferences();
         when(preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()).thenReturn(false);
         FilePreferences filePreferences = preferences.getFilePreferences();
-        when(filePreferences.getFileNamePattern()).thenReturn("[bibtexkey]");
+        when(filePreferences.getFileNamePattern()).thenReturn("[bibtexkey]-[title]");
         when(filePreferences.getFileDirectoryPattern()).thenReturn("");
         when(filePreferences.shouldAutoRenameFilesOnChange()).thenReturn(true);
         Path target = Files.createDirectory(temp.resolve("library"));
@@ -368,7 +368,10 @@ class ImportHandlerTest {
         BibEntry bibEntry = new BibEntry(StandardEntryType.Article).withCitationKey("Wang2023");
         BibDatabase database = new BibDatabase();
         BibDatabaseContext context = Mockito.spy(new BibDatabaseContext(database));
-        Mockito.doReturn(Optional.of(target)).when(context).getFirstExistingFileDir(filePreferences);
+        Mockito.doAnswer(_ -> {
+            JavaFxExtension.invokeAndWait(() -> pdfEntry.setField(StandardField.TITLE, "Final"));
+            return Optional.of(target);
+        }).when(context).getFirstExistingFileDir(filePreferences);
         Mockito.doReturn(List.of(target)).when(context).getFileDirectories(filePreferences);
         database.registerListener(new AutoRenameFileOnEntryChange(context, filePreferences));
         JabRefUndoManager journal = new JabRefUndoManager();
@@ -377,7 +380,7 @@ class ImportHandlerTest {
             when(importer.importPDFContent(pdf, context, filePreferences)).thenReturn(new ParserResult(List.of(pdfEntry)));
             when(importer.importFromBibFile(eq(bib), any())).thenAnswer(_ -> {
                 assertEquals(List.of(pdfEntry), database.getEntriesSnapshot());
-                JavaFxExtension.invokeAndWait(() -> pdfEntry.setField(StandardField.TITLE, "Updated title"));
+                JavaFxExtension.invokeAndWait(() -> pdfEntry.setField(StandardField.TITLE, "Early"));
                 assertEquals(1, pdfEntry.getFiles().size());
                 Path earlyLink = pdfEntry.getFiles().getFirst().findIn(context, filePreferences).orElseThrow();
                 assertEquals(pdf, earlyLink);
@@ -390,16 +393,19 @@ class ImportHandlerTest {
         }
 
         assertEquals(Optional.of("Wang2023a"), pdfEntry.getCitationKey());
-        assertEquals("Wang2023a.pdf", pdfEntry.getFiles().getFirst().getLink());
-        assertEquals("PDF placeholder for the real file transfer", Files.readString(target.resolve("Wang2023a.pdf")));
-        assertFalse(Files.exists(target.resolve("Wang2023.pdf")));
+        assertEquals("Wang2023a-Final.pdf", pdfEntry.getFiles().getFirst().getLink());
+        assertEquals("PDF placeholder for the real file transfer", Files.readString(target.resolve("Wang2023a-Final.pdf")));
+        assertFalse(Files.exists(target.resolve("Wang2023a-Early.pdf")));
         assertEquals(transferMode == TransferMode.COPY, Files.exists(pdf));
 
         assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.undo());
         assertEquals(List.of(), database.getEntriesSnapshot());
         assertEquals(Optional.of(new UndoStep("Import entries", true)), journal.redo());
-        assertEquals("Wang2023a.pdf", pdfEntry.getFiles().getFirst().getLink());
+        assertEquals("Wang2023a-Final.pdf", pdfEntry.getFiles().getFirst().getLink());
         assertFalse(journal.canRedo());
+
+        JavaFxExtension.invokeAndWait(() -> pdfEntry.setField(StandardField.TITLE, "Later"));
+        assertEquals("Wang2023a-Later.pdf", pdfEntry.getFiles().getFirst().getLink());
     }
 
     @ParameterizedTest

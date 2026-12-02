@@ -327,6 +327,7 @@ public class ImportHandler {
                 }
                 if (!pendingPdfTransfers.isEmpty()) {
                     completePdfTransfers(pendingPdfTransfers, transferMode);
+                    pendingPdfTransfers.clear();
                 }
                 // A download can record an edit as soon as it finishes, splitting the import's undo step.
                 if (!entriesToDownload.isEmpty()) {
@@ -361,24 +362,39 @@ public class ImportHandler {
             UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
                     () -> database.getEntryById(transfer.entryId())
                                   .filter(entry -> entry.getFiles().stream().anyMatch(file -> file.getLink().equals(transfer.originalLink())))
-                                  .map(BibEntry::new)
-                                  .ifPresent(fileMetadata::add));
-            if (fileMetadata.isEmpty()) {
-                continue;
+                                  .ifPresent(entry -> {
+                                      AutoRenameFileOnEntryChange.markTransferSnapshotTaken(transfer.entryId());
+                                      fileMetadata.add(new BibEntry(entry));
+                                  }));
+            List<LinkedFile> transferredFiles = List.of();
+            if (!fileMetadata.isEmpty()) {
+                BibEntry detachedEntry = fileMetadata.getFirst();
+                detachedEntry.clearField(StandardField.FILE);
+                DragDrop.handleDropOfFiles(List.of(transfer.source()), transferMode, targetLinker, detachedEntry);
+                transferredFiles = detachedEntry.getFiles();
             }
 
-            BibEntry detachedEntry = fileMetadata.getFirst();
-            detachedEntry.clearField(StandardField.FILE);
-            DragDrop.handleDropOfFiles(List.of(transfer.source()), transferMode, targetLinker, detachedEntry);
-
-            for (LinkedFile transferredFile : detachedEntry.getFiles()) {
-                UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> database.getEntryById(transfer.entryId())
-                                                                                            .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink())));
-            }
+            finishPdfTransfer(database, transfer, transferredFiles);
         }
     }
 
+    private void finishPdfTransfer(BibDatabase database, PendingPdfTransfer transfer, List<LinkedFile> transferredFiles) throws ExecutionException {
+        UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> {
+            try {
+                for (LinkedFile transferredFile : transferredFiles) {
+                    database.getEntryById(transfer.entryId())
+                            .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink()));
+                }
+            } finally {
+                AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId());
+            }
+        });
+    }
+
     private void updateTransferredPdfLink(BibEntry entry, String originalLink, String destinationLink) {
+        if (originalLink.equals(destinationLink)) {
+            return;
+        }
         List<LinkedFile> files = entry.getFiles();
         for (LinkedFile file : files) {
             if (file.getLink().equals(originalLink)) {
@@ -386,6 +402,9 @@ public class ImportHandler {
                 // The insertion already retains this entry for redo. A separate edit would
                 // restore the source link on undo even though a MOVE has removed the source.
                 entry.setFiles(files);
+                if (AutoRenameFileOnEntryChange.reconcileTransferredFile(entry, file, targetBibDatabaseContext, filePreferences)) {
+                    entry.setFiles(files);
+                }
                 return;
             }
         }
