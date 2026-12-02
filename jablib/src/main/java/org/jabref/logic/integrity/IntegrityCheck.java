@@ -39,7 +39,7 @@ public class IntegrityCheck {
                 new CitationKeyDeviationChecker(bibDatabaseContext, citationKeyPatternPreferences),
                 new CitationKeyDuplicationChecker(bibDatabaseContext.getDatabase()),
                 new LatexSpecialCharacterChecker(bibDatabaseContext.getDatabase()),
-                new LatexIntegrityChecker(),
+                new LatexIntegrityChecker(bibDatabaseContext.getDatabase()::resolveForStrings),
                 new JournalInAbbreviationListChecker(StandardField.JOURNAL, journalAbbreviationRepository)));
 
         if (bibDatabaseContext.isBiblatexMode()) {

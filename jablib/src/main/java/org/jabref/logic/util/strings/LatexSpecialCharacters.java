@@ -27,7 +27,7 @@ public final class LatexSpecialCharacters {
                     + "|begin\\s*+\\{(?<verbatim>verbatim\\*?)\\}"
                     + "|(?<url>(?:url|nolinkurl|href)\\s*+\\{)"
                     + "|(?<keycommand>cite\\*?+|ref\\*?+|label)(?=\\s*+[\\[{])"
-                    + "|(?<argumentmode>text|ensuremath)\\s*+\\{"
+                    + "|(?<argumentmode>text|mbox|textrm|textbf|textit|textsf|texttt|textup|emph|ensuremath)\\s*+\\{"
                     + "|(?<mathcommand>begin|end)\\s*+\\{(?<environment>" + MATH_ENVIRONMENT + ")\\}"
                     + "|[^\\r\\n])|\\$\\$?|[%#&_{}]");
 
@@ -63,7 +63,13 @@ public final class LatexSpecialCharacters {
     /// Reports the offsets of unescaped percent and hash signs, misplaced ampersands and underscores,
     /// and unmatched or misplaced dollar delimiters.
     public static void forEachUnescaped(String value, IntConsumer report) {
-        scan(value, report, _ -> {
+        forEachUnescaped(value, report, _ -> {
+        });
+    }
+
+    /// Also reports the opening offsets of unmatched dollar scopes to a separate consumer.
+    public static void forEachUnescaped(String value, IntConsumer report, IntConsumer unclosedDollar) {
+        scan(value, report, unclosedDollar, _ -> {
         });
     }
 
@@ -71,8 +77,9 @@ public final class LatexSpecialCharacters {
     /// interpret the two dollar tokens at such a boundary as a single display delimiter.
     public static String separateAdjacentInlineMath(String value) {
         List<Integer> boundaries = new ArrayList<>();
-        scan(value, _ -> {
-        }, boundaries::add);
+        IntConsumer ignore = _ -> {
+        };
+        scan(value, ignore, ignore, boundaries::add);
         if (boundaries.isEmpty()) {
             return value;
         }
@@ -86,7 +93,7 @@ public final class LatexSpecialCharacters {
         return separated.append(value, copiedThrough, value.length()).toString();
     }
 
-    private static void scan(String value, IntConsumer report, IntConsumer adjacentInlineMath) {
+    private static void scan(String value, IntConsumer report, IntConsumer unclosedDollar, IntConsumer adjacentInlineMath) {
         TokenScanner scanner = new TokenScanner(value);
         Matcher tokens = scanner.tokens;
         Deque<Scope> scopes = new ArrayDeque<>();
@@ -127,6 +134,7 @@ public final class LatexSpecialCharacters {
         for (Scope scope : scopes.reversed()) {
             if (scope.openingDollar() >= 0) {
                 report.accept(scope.openingDollar());
+                unclosedDollar.accept(scope.openingDollar());
             }
         }
     }
