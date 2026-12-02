@@ -131,12 +131,13 @@ public final class BstPreviewLayout implements PreviewLayout {
         new ConvertToBibtexCleanup().cleanup(entry);
         convertBracedMathToUnicode(entry);
         String result = bstVM.renderWithoutPreamble(List.of(entry), databaseContext.getDatabase());
-        // Exactly one entry is rendered, so everything before its \bibitem is style preamble
-        // (e.g., multi-line \providecommand definitions of amsalpha.bst or IEEEtran.bst)
+        // Only one entry is rendered, so anything before its \bibitem is preamble (e.g., \providecommand in amsalpha.bst)
         Matcher bibitemStart = BIBITEM_START_PATTERN.matcher(result);
-        if (bibitemStart.find()) {
-            result = result.substring(bibitemStart.start(1));
+        if (!bibitemStart.find()) {
+            // The style wrote no entry (e.g., it does not know the entry type), so there is nothing to show
+            return "";
         }
+        result = result.substring(bibitemStart.start(1));
         // Remove all comments
         result = COMMENT_PATTERN.matcher(result).replaceAll("");
         // The RemoveLatexCommandsFormatter keeps the words inside latex environments. Therefore, we remove them manually

@@ -218,6 +218,16 @@ class BstPreviewLayoutTest {
     }
 
     @Test
+    void entryTypeUnknownToStyleShowsEmptyPreview() throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("IEEEtran.bst").toURI()));
+        BibEntry entry = new BibEntry(new UnknownEntryType("weirdtype"))
+                .withCitationKey("key")
+                .withField(StandardField.TITLE, "Thoughts on Development");
+
+        assertEquals("", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+    }
+
+    @Test
     void unparsableBstShowsPreviewError(@TempDir Path tempDir) throws IOException {
         Path invalidBst = tempDir.resolve("invalid.bst");
         Files.writeString(invalidBst, "}");

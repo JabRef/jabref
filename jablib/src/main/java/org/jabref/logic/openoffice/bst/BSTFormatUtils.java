@@ -1,6 +1,5 @@
 package org.jabref.logic.openoffice.bst;
 
-import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,11 +26,11 @@ public final class BSTFormatUtils {
     private static final Pattern TRAILING_EMPTY_PARAGRAPH_MARKERS = Pattern.compile("(?:<p>\\s*</p>\\s*){2,}$");
 
     private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
-    private static final String MCITE_DEFAULT_END_PUNCT = "\\mcitedefaultendpunct";
-    // End of an entry in mciteplus styles like achemso.bst; the second brace group is the end punctuation
+    private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
+
+    // End of an entry in mciteplus styles like achemso.bst. Group 1 is "true" or "false", group 2 is the end punctuation.
     private static final Pattern MCITE_END_OF_BIBITEM = Pattern.compile(
-            "\\s*(?:\\\\relax\\s*)?\\\\mciteBstWouldAddEndPunct(?<add>true|false)\\s*"
-                    + "\\\\mciteSetBstMidEndSepPunct\\s*\\{[^}]*}\\s*\\{(?<endPunct>[^}]*)}\\s*\\{[^}]*}(?:\\s*\\\\relax)?\\s*\\\\EndOfBibitem");
+            "(?:\\\\relax\\s*)?" + "\\\\mciteBstWouldAddEndPunct(true|false)\\s*" + "\\\\mciteSetBstMidEndSepPunct\\s*" + "\\{[^}]*}\\s*" + "\\{([^}]*)}\\s*" + "\\{[^}]*}" + "(?:\\s*\\\\relax)?\\s*\\\\EndOfBibitem");");
 
     private BSTFormatUtils() {
     }
@@ -90,18 +89,30 @@ public final class BSTFormatUtils {
         return ETALCHAR_PATTERN.matcher(normalized).replaceAll("$1");
     }
 
-    /// Removes `\end{thebibliography}` and turns the mciteplus end-of-entry macros into the end punctuation (or nothing).
+    /// Removes `\end{thebibliography}` and replaces the mciteplus end-of-entry macros by the end punctuation (or nothing).
     public static String stripBibliographyStructure(String bibItemLatex) {
-        String stripped = BIBLIOGRAPHY_END.matcher(bibItemLatex).replaceAll("");
-        return MCITE_END_OF_BIBITEM.matcher(stripped).replaceAll(BSTFormatUtils::mciteEndPunctuation);
+        String text = BIBLIOGRAPHY_END.matcher(bibItemLatex).replaceAll("");
+
+        Matcher matcher = MCITE_END_OF_BIBITEM.matcher(text);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) {
+            String addPunctuation = matcher.group(1);
+            String endPunctuation = matcher.group(2).strip();
+            String replacement = getMciteEnding(addPunctuation, endPunctuation);
+            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(result);
+        return result.toString();
     }
 
-    private static String mciteEndPunctuation(MatchResult match) {
-        if (!"true".equals(match.group("add"))) {
+    private static String getMciteEnding(String addPunctuation, String endPunctuation) {
+        if (addPunctuation.equals("false")) {
             return "";
         }
-        String endPunct = match.group("endPunct").strip();
-        return Matcher.quoteReplacement(MCITE_DEFAULT_END_PUNCT.equals(endPunct) ? "." : endPunct);
+        if (endPunctuation.equals("\\mcitedefaultendpunct")) {
+            return ".";
+        }
+        return endPunctuation;
     }
 
     private static String replaceLegacySwitch(String input, String legacy, String modern) {
