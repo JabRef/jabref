@@ -24,12 +24,12 @@ val pdfbox = "3.0.8"
 
 // Pinned instead of the dev.jbang plugin default "latest": a PATH miss would otherwise fetch
 // https://www.jbang.dev/releases/latest/download/version.txt (10 s timeout, no retries).
-val jbang = "0.143.0"
+val jbang = "0.144.0"
 extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.40.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.5"))
+    api(platform("com.konghq:unirest-java-bom:4.12.10"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -57,7 +57,7 @@ dependencies.constraints {
 
     api("com.dlsc.gemsfx:gemsfx:4.17.0")
     api("com.dlsc.unitfx:unitfx:1.0.10")
-    api("com.dlsc.pdfviewfx:pdfviewfx:3.6.1")
+    api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
     api("com.fasterxml:aalto-xml:1.4.0")
     api("org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0")
@@ -168,6 +168,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.0.1")
-    api("us.hebi.graalvm:jfx-static-feature:1.1.1")
+    api("us.hebi.graalvm:jfx-static-feature:1.2")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
