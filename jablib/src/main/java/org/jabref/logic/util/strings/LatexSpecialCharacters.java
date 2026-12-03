@@ -19,9 +19,9 @@ import org.jspecify.annotations.NullMarked;
 /// Finds unescaped LaTeX special characters in bibliography text.
 @NullMarked
 public final class LatexSpecialCharacters {
-    private static final String MATH_ENVIRONMENT = "(?:equation|gather|gathered|multline|math|displaymath|"
+    private static final String SCOPED_ENVIRONMENT = "(?:equation|gather|gathered|multline|math|displaymath|"
             + "(?<alignment>align|alignat|flalign|eqnarray|split|aligned|alignedat|cases|array|smallmatrix|"
-            + "matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix))\\*?";
+            + "matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix)|(?<textalignment>tabular))\\*?";
 
     // Match backslash pairs and control symbols before considering their characters as text.
     private static final Pattern TOKEN = Pattern.compile(
@@ -32,7 +32,7 @@ public final class LatexSpecialCharacters {
                     + "|(?:url|nolinkurl)(?![A-Za-z])\\s*+(?<urldelimiter>[^\\s{])"
                     + "|(?<keycommand>cite\\*?+|ref\\*?+|label)(?=\\s*+[\\[{])"
                     + "|(?<argumentmode>text|mbox|textrm|textbf|textit|textsf|texttt|textup|emph|ensuremath)\\s*+\\{"
-                    + "|(?<mathcommand>begin|end)\\s*+\\{(?<environment>" + MATH_ENVIRONMENT + ")\\}"
+                    + "|(?<environmentcommand>begin|end)\\s*+\\{(?<environment>" + SCOPED_ENVIRONMENT + ")\\}"
                     + "|[^\\r\\n])|\\$\\$?|[%#&_{}]");
 
     private static final IntConsumer IGNORE = _ -> {
@@ -50,6 +50,7 @@ public final class LatexSpecialCharacters {
     @NullMarked
     private enum Mode {
         TEXT,
+        TEXT_ALIGNMENT,
         MATH,
         ALIGNMENT
     }
@@ -116,8 +117,8 @@ public final class LatexSpecialCharacters {
         scopes.push(new Scope("", -1, 0, Mode.TEXT));
         int braceDepth = 0;
         while (scanner.find()) {
-            String token = tokens.start("mathcommand") >= 0
-                           ? "\\" + tokens.group("mathcommand") + "{" + tokens.group("environment") + "}"
+            String token = tokens.start("environmentcommand") >= 0
+                           ? "\\" + tokens.group("environmentcommand") + "{" + tokens.group("environment") + "}"
                            : tokens.group();
             Scope scope = scopes.getFirst();
             if (tokens.start("argumentmode") >= 0) {
@@ -138,9 +139,14 @@ public final class LatexSpecialCharacters {
                 scopes.pop();
                 scopes.push(new Scope("$", tokens.start() + 1, braceDepth, Mode.MATH));
             } else if (token.startsWith("\\begin{")) {
-                Mode mode = tokens.start("alignment") >= 0 ? Mode.ALIGNMENT : Mode.MATH;
+                Mode mode;
+                if (tokens.start("textalignment") >= 0) {
+                    mode = Mode.TEXT_ALIGNMENT;
+                } else {
+                    mode = tokens.start("alignment") >= 0 ? Mode.ALIGNMENT : Mode.MATH;
+                }
                 scopes.push(new Scope("\\end" + token.substring("\\begin".length()), -1, braceDepth, mode));
-            } else if (scope.mode() == Mode.TEXT) {
+            } else if (scope.mode() == Mode.TEXT || scope.mode() == Mode.TEXT_ALIGNMENT) {
                 scanTextToken(tokens, scopes, braceDepth, report);
             } else if ("%".equals(token) || "#".equals(token) || token.startsWith("$")
                     || ("&".equals(token) && scope.mode() != Mode.ALIGNMENT)) {
@@ -159,9 +165,14 @@ public final class LatexSpecialCharacters {
         switch (tokens.group()) {
             case "%",
                  "#",
-                 "&",
                  "_" ->
                     report.accept(tokens.start());
+            case "&" -> {
+                Scope scope = scopes.getFirst();
+                if (scope.mode() != Mode.TEXT_ALIGNMENT || braceDepth != scope.braceDepth()) {
+                    report.accept(tokens.start());
+                }
+            }
             case "$",
                  "$$" ->
                     scopes.push(new Scope(tokens.group(), tokens.start(), braceDepth, Mode.MATH));

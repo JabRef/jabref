@@ -118,6 +118,13 @@ class IntegrityCheckTest {
                 Arguments.of(StandardField.PS, "paper_v2.ps"));
     }
 
+    @Test
+    void acceptsTableCellSeparatorsInBibliographyNote() {
+        BibDatabaseContext context = createContext(StandardField.NOTE, "\\begin{tabular}{cc} A & B \\\\ C & D \\end{tabular}");
+
+        assertEquals(List.of(), createChecker(context).check());
+    }
+
     private static IntegrityCheck createChecker(BibDatabaseContext context) {
         return new IntegrityCheck(context,
                 mock(FilePreferences.class),

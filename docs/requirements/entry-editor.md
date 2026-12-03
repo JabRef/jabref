@@ -240,6 +240,7 @@ Respect escaped characters, verbatim content, and balanced URL arguments.
 Report percent signs in citation, reference, and label keys even when escaped.
 Report raw percent and hash signs in inline URLs in BibLaTeX text fields, identifying unsafe URL delimiters separately.
 Apply math and alignment rules within their respective environments and command arguments.
+Allow alignment separators in `tabular` and `tabular*` while applying text-mode rules to cell contents.
 Report later LaTeX syntax errors when another check already covers an earlier error in the field.
 Skip JabRef metadata such as owner and group names.
 
