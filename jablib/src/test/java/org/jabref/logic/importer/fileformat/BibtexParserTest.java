@@ -2421,7 +2421,7 @@ class BibtexParserTest {
         assertEquals(bibtexEntry, entry.getParsedSerialization());
     }
 
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @Test
     void parseIgnoresAtSignInsidePercentComment() throws IOException {
         String bibtex = """
@@ -2444,9 +2444,83 @@ class BibtexParserTest {
         assertEquals(bibtex, result.getDatabase().getEntries().getFirst().getParsedSerialization());
     }
 
+    // [utest->req~import.bibtex.percent-comments~2]
+    @Test
+    void parseIgnoresPercentCommentAfterLeadingText() throws IOException {
+        String bibtex = """
+                Notes % @misc{fake, title={Comment entry}}
+                @misc{real, title={Real entry}}
+                """;
+        BibEntry expected = new BibEntry(StandardEntryType.Misc)
+                .withCitationKey("real")
+                .withField(StandardField.TITLE, "Real entry")
+                .withUserComments("Notes % @misc{fake, title={Comment entry}}\n");
+        BibDatabase expectedDatabase = new BibDatabase(List.of(expected), "\n");
+
+        ParserResult result = parser.parse(Reader.of(bibtex));
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(expectedDatabase, result.getDatabase());
+    }
+
+    // [utest->req~import.bibtex.percent-comments~2]
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\t"})
+    void parseIgnoresPercentCommentOnTheSameLineAsAnEntry(String separator) throws IOException {
+        String bibtex = "@misc{real, title={Real entry}}" + separator + """
+                % @misc{fake, title={Comment entry}}
+                @misc{next, title={Next entry}}
+                """;
+        BibEntry first = new BibEntry(StandardEntryType.Misc)
+                .withCitationKey("real")
+                .withField(StandardField.TITLE, "Real entry");
+        BibEntry next = new BibEntry(StandardEntryType.Misc)
+                .withCitationKey("next")
+                .withField(StandardField.TITLE, "Next entry")
+                .withUserComments((separator.equals("\t") ? separator : "") + "% @misc{fake, title={Comment entry}}\n");
+        BibDatabase expectedDatabase = new BibDatabase(List.of(first, next), "\n");
+
+        ParserResult result = parser.parse(Reader.of(bibtex));
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(expectedDatabase, result.getDatabase());
+    }
+
+    // [utest->req~import.bibtex.percent-comments~2]
+    @Test
+    void parseKeepsTrailingPercentCommentWithoutAFragmentWarning() throws IOException {
+        String comment = "% @misc{fake, title={Comment entry}, year={2026}}";
+        String bibtex = "@misc{real, title={Real entry}}\n" + comment + "\n";
+        BibEntry expected = new BibEntry(StandardEntryType.Misc)
+                .withCitationKey("real")
+                .withField(StandardField.TITLE, "Real entry");
+        BibDatabase expectedDatabase = new BibDatabase(List.of(expected), "\n");
+        expectedDatabase.setEpilog(comment);
+
+        ParserResult result = parser.parse(Reader.of(bibtex));
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(expectedDatabase, result.getDatabase());
+    }
+
+    @Test
+    void parseStillWarnsAboutAFragmentAfterATrailingPercentComment() throws IOException {
+        String epilog = "% @misc{fake, title={Comment entry}, year={2026}}\ntitle = {Fragment},";
+        String bibtex = """
+                @misc{real, title={Real entry}}
+                % @misc{fake, title={Comment entry}, year={2026}}
+                title = {Fragment},
+                """;
+
+        ParserResult result = parser.parse(Reader.of(bibtex));
+
+        assertEquals(epilog, result.getDatabase().getEpilog());
+        assertEquals(List.of("following BibTeX fragment has not been parsed:\n" + epilog), result.warnings());
+    }
+
     /// The line breaks are written with Java escape sequences (e.g., `\n`), so that the CSV parser cannot normalize them.
     /// A file using classic Mac line endings (`\r`) gets `\r\n` as its line separator, because the parser only looks at the first line-break character.
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @ParameterizedTest
     @CsvSource({
             "'\\n', '\\n'",
@@ -2481,7 +2555,7 @@ class BibtexParserTest {
 
     /// Parsing a `@preamble`, `@string`, or `@comment` block also consumes the line break ending it.
     /// The next line must nevertheless be recognized as an (indented) percent comment, so that the entry marker inside it is ignored.
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @ParameterizedTest
     @MethodSource
     void parseIgnoresIndentedPercentCommentAfterBlock(String block, BibDatabase expectedDatabase) throws IOException {
@@ -2519,7 +2593,7 @@ class BibtexParserTest {
 
     /// Same as [#parseIgnoresIndentedPercentCommentAfterBlock(String, BibDatabase)] for a `@string` block.
     /// The libraries are not compared as a whole, because [BibDatabase#equals(Object)] also compares the generated ids of the strings.
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @Test
     void parseIgnoresIndentedPercentCommentAfterString() throws IOException {
         String bibtex = """
@@ -2544,7 +2618,7 @@ class BibtexParserTest {
         assertEquals("\n", database.getNewLineSeparator());
     }
 
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @Test
     void parsePreservesEntriesAfterPercentInOrdinaryText() throws IOException {
         String bibtex = """
@@ -2568,9 +2642,25 @@ class BibtexParserTest {
         assertEquals(expectedDatabase, result.getDatabase());
     }
 
+    // [utest->req~import.bibtex.percent-comments~2]
+    @Test
+    void parsePreservesEntryAfterEscapedPercentInLeadingText() throws IOException {
+        String bibtex = "\\% ordinary text @misc{real, title={Real entry}}\n";
+        BibEntry expected = new BibEntry(StandardEntryType.Misc)
+                .withCitationKey("real")
+                .withField(StandardField.TITLE, "Real entry")
+                .withUserComments("\\% ordinary text ");
+        BibDatabase expectedDatabase = new BibDatabase(List.of(expected), "\n");
+
+        ParserResult result = parser.parse(Reader.of(bibtex));
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(expectedDatabase, result.getDatabase());
+    }
+
     /// Old JabRef versions wrote no line break after the encoding header (fixed in https://github.com/JabRef/jabref/pull/718).
     /// The encoding header is not kept as a comment, because JabRef writes it anew when saving.
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @Test
     void parseKeepsEntryAfterLegacyEncodingHeaderWithoutLineBreak() throws IOException {
         String bibtex = "% Encoding: UTF-8@article{first, author = {First Author}}";
@@ -2589,7 +2679,7 @@ class BibtexParserTest {
     ///
     /// The comments and line separators are written with Java escape sequences (e.g., `\n`), so that the CSV parser cannot normalize their line breaks.
     /// The columns are the comment, the expected comment of the entry, and the expected line separator of the library.
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @ParameterizedTest
     @CsvSource(textBlock = """
             # Empty comment
@@ -2629,7 +2719,7 @@ class BibtexParserTest {
 
     /// A shared database ID declaration without an ID must end at its line break, too.
     /// The declaration is not kept as comment, and the shared database ID of the library is empty.
-    // [utest->req~import.bibtex.percent-comments~1]
+    // [utest->req~import.bibtex.percent-comments~2]
     @ParameterizedTest
     @CsvSource(textBlock = """
             # Shared database ID declaration without an ID
