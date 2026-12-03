@@ -260,13 +260,16 @@ public class ImportHandler {
                                         LOGGER.warn("Entry's files: {}", entry.getFiles());
                                     }
                                     entry.clearField(StandardField.FILE);
+                                    boolean hasTargetFileDirectory = targetBibDatabaseContext.getFirstExistingFileDir(filePreferences).isPresent();
                                     // A later file can claim a generated key. Use the final key for the file path.
-                                    if ((transferMode != TransferMode.LINK) && (currentFile < files.size())
+                                    if (hasTargetFileDirectory && (transferMode != TransferMode.LINK) && (currentFile < files.size())
                                             && entriesWithGeneratedKeys.contains(entry.getId())) {
                                         LinkedFile sourceLink = new LinkedFile("", file.toAbsolutePath(), StandardFileType.PDF.getName());
                                         AutoRenameFileOnEntryChange.suspendForPendingTransfer(entry.getId());
                                         pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId(), sourceLink.getLink(), resultIndex));
                                         entry.addFile(sourceLink);
+                                    } else if (!hasTargetFileDirectory) {
+                                        fileLinker.linkFilesToEntry(entry, List.of(file));
                                     } else {
                                         DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
                                     }

@@ -408,6 +408,41 @@ class ImportHandlerTest {
     @ParameterizedTest
     @EnumSource(value = TransferMode.class, names = {"COPY", "MOVE"})
     @ExtendWith(JavaFxExtension.class)
+    void pdfsAreLinkedInPlaceWhenNoTargetFileDirectoryExists(TransferMode transferMode, @TempDir Path temp) throws Exception {
+        configureCitedImportPreferences();
+        FilePreferences filePreferences = preferences.getFilePreferences();
+        Path firstPdf = Files.writeString(temp.resolve("first.pdf"), "First PDF");
+        Path secondPdf = Files.writeString(temp.resolve("second.pdf"), "Second PDF");
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Wei Wang")
+                .withField(StandardField.YEAR, "2023");
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Jane Smith")
+                .withField(StandardField.YEAR, "2024");
+        BibDatabase database = new BibDatabase();
+        BibDatabaseContext context = new BibDatabaseContext(database);
+
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importPDFContent(firstPdf, context, filePreferences)).thenReturn(new ParserResult(List.of(firstEntry)));
+            when(importer.importPDFContent(secondPdf, context, filePreferences)).thenReturn(new ParserResult(List.of(secondEntry)));
+        })) {
+            var results = handlerFor(context, new JabRefUndoManager())
+                    .importFilesInBackground(List.of(firstPdf, secondPdf), transferMode)
+                    .call();
+
+            assertEquals(List.of(ImportFilesResultItemViewModel.Status.SUCCESS, ImportFilesResultItemViewModel.Status.SUCCESS),
+                    results.stream().map(ImportFilesResultItemViewModel::status).toList());
+        }
+
+        assertEquals(firstPdf, firstEntry.getFiles().getFirst().findIn(context, filePreferences).orElseThrow());
+        assertEquals(secondPdf, secondEntry.getFiles().getFirst().findIn(context, filePreferences).orElseThrow());
+        assertTrue(Files.exists(firstPdf));
+        assertTrue(Files.exists(secondPdf));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TransferMode.class, names = {"COPY", "MOVE"})
+    @ExtendWith(JavaFxExtension.class)
     void transferredPdfUsesFinalKeyAndTitleEditedDuringTransfer(TransferMode transferMode, @TempDir Path temp) throws Exception {
         configureCitedImportPreferences();
         when(preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()).thenReturn(false);
