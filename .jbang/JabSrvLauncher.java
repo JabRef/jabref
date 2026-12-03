@@ -27,7 +27,7 @@
 //DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS com.github.ben-manes.caffeine:caffeine:3.3.1
 //DEPS com.google.guava:guava:33.8.0-jre
-//DEPS com.konghq:unirest-modules-gson:4.12.4
+//DEPS com.konghq:unirest-modules-gson:4.12.9
 //DEPS de.undercouch:citeproc-java:3.5.3
 //DEPS info.picocli:picocli:4.7.7
 //DEPS jakarta.servlet:jakarta.servlet-api:6.1.0
@@ -55,7 +55,7 @@
 //DEPS tools.jackson.core:jackson-core:3.3.0
 //DEPS tools.jackson.core:jackson-databind:3.3.0
 //DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.3.0
-//DEPS com.nimbusds:oauth2-oidc-sdk:11.39
+//DEPS com.nimbusds:oauth2-oidc-sdk:11.39.1
 //DEPS net.minidev:json-smart:2.6.1
 
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/dto/BibEntryDTO.java
