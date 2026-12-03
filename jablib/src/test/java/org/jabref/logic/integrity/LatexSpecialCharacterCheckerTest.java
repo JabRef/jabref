@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// [utest->req~entry-editor.latex-special-characters~5]
+// [utest->req~entry-editor.latex-special-characters~6]
 @NullMarked
 @ResourceLock("Localization.lang")
 class LatexSpecialCharacterCheckerTest {
@@ -62,8 +62,17 @@ class LatexSpecialCharacterCheckerTest {
                         List.of("Found 1 unescaped '%' in inline URLs", "Found 1 unescaped '#' in inline URLs")),
                 Arguments.of(StandardField.TITLE, "\\nolinkurl|https://example.org/file#part#|",
                         List.of("Found 2 unescaped '#' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\url#https://example.org#",
+                        List.of("Use braces or '|' instead of '#' as an inline URL delimiter")),
+                Arguments.of(StandardField.TITLE, "\\nolinkurl%https://example.org/file#part%",
+                        List.of("Use braces or '|' instead of '%' as an inline URL delimiter", "Found 1 unescaped '#' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\url|https://example.org|", List.of()),
                 Arguments.of(StandardField.TITLE, "\\href{https://example.org/file%20name}{A_B}",
                         List.of("Found 1 unescaped '_'", "Found 1 unescaped '%' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\href[page=1]{https://example.org/file%20name#chapter_a}{A_B}",
+                        List.of("Found 1 unescaped '_'", "Found 1 unescaped '%' in inline URLs", "Found 1 unescaped '#' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\href[page=1 text_with_underscores",
+                        List.of("Found 2 unescaped '_'")),
                 Arguments.of(StandardField.TITLE, "\\url{https://example.org/file\\%20name\\#chapter}", List.of()),
                 Arguments.of(StandardField.TITLE, "\\url|https://example.org/file\\%20name\\#chapter|", List.of()),
                 Arguments.of(StandardField.TITLE, "\\verb|https://example.org/file%20name#chapter|", List.of()),
@@ -194,12 +203,18 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of("Found 1 unescaped '&'", StandardField.TITLE, "\\begin{gather}a&b\\end{gather}"),
                 Arguments.of("Found 1 unescaped '_'", StandardField.TITLE, "\\ensuremath{x_1} and file_name"),
                 Arguments.of("Found 1 unescaped '_'", StandardField.NOTE, "\\cite[see {this}][note_text]{Smith_2020}"),
+                Arguments.of("Percent signs in citation, reference, or label keys (1). Rename the keys and update their references",
+                        StandardField.NOTE, "\\cite{Smith%2020}"),
+                Arguments.of("Percent signs in citation, reference, or label keys (2). Rename the keys and update their references",
+                        StandardField.NOTE, "\\label{Smith\\%2020} and \\ref{Smith\\%2020}"),
                 Arguments.of("Found 1 unescaped '_'", StandardField.NOTE,
                         "\\cite[".repeat(10_000) + "\\cite{Smith_2020} and file_name"),
                 Arguments.of("Found 1 unescaped '%'", StandardField.TITLE, "\\begin{verbatim}\n50%\n\\end{verbatim}\n60%"),
                 Arguments.of("Found 1 unescaped '#'", StandardField.MONTH, "#jan"),
                 Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #3 and #4"),
                 Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #3#"),
+                Arguments.of("Found 2 unescaped '#'", StandardField.TITLE, "Issue #2024edition#"),
+                Arguments.of("Undefined BibTeX string '２０２４edition'", StandardField.TITLE, "#２０２４edition#"),
                 Arguments.of("Undefined BibTeX string 'undefined'", StandardField.TITLE, "#undefined#"),
                 Arguments.of("Undefined BibTeX string 'undefined'", StandardField.TITLE, "\\#literal#undefined#"),
                 Arguments.of("Undefined BibTeX string 'journal_name'", StandardField.JOURNALTITLE, "#journal_name#"),

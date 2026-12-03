@@ -13,7 +13,6 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.LatexSpecialCharacters;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
-import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 
 import org.jspecify.annotations.NullMarked;
@@ -89,7 +88,7 @@ public class LatexIntegrityChecker implements EntryChecker {
     public List<IntegrityMessage> check(BibEntry entry) {
         SnuggleSession session = ENGINE.createSession();
         return entry.getFieldMap().entrySet().stream()
-                    .filter(field -> FieldFactory.isLatexField(field.getKey()))
+                    .filter(field -> LatexSpecialCharacterChecker.isLatexTextField(field.getKey()))
                     .flatMap(field -> findFirstReportableError(session, field.getKey(), field.getValue())
                             .map(error -> new IntegrityMessage(errorMessageFormatHelper(error.getErrorCode(), error.getArguments()), entry, field.getKey()))
                             .stream())

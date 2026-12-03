@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntConsumer;
+import java.util.function.ObjIntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +28,7 @@ public final class LatexSpecialCharacters {
             "\\\\(?:verb\\*?+(?<delimiter>[^A-Za-z\\s])"
                     + "|begin\\s*+\\{(?<verbatim>verbatim\\*?)\\}"
                     + "|(?<url>(?:url|nolinkurl|href)\\s*+\\{)"
+                    + "|(?<hrefoptions>href\\s*+)(?=\\[)"
                     + "|(?:url|nolinkurl)(?![A-Za-z])\\s*+(?<urldelimiter>[^\\s{])"
                     + "|(?<keycommand>cite\\*?+|ref\\*?+|label)(?=\\s*+[\\[{])"
                     + "|(?<argumentmode>text|mbox|textrm|textbf|textit|textsf|texttt|textup|emph|ensuremath)\\s*+\\{"
@@ -35,6 +37,15 @@ public final class LatexSpecialCharacters {
 
     private static final IntConsumer IGNORE = _ -> {
     };
+    private static final ObjIntConsumer<LiteralIssue> IGNORE_LITERAL_ISSUE = (_, _) -> {
+    };
+
+    @NullMarked
+    public enum LiteralIssue {
+        INLINE_URL_CHARACTER,
+        INLINE_URL_DELIMITER,
+        KEY_PERCENT
+    }
 
     @NullMarked
     private enum Mode {
@@ -76,9 +87,9 @@ public final class LatexSpecialCharacters {
         scan(new TokenScanner(value), report, unclosedDollar, IGNORE);
     }
 
-    /// Also reports raw percent and hash signs in inline URLs in BibLaTeX text fields.
-    public static void forEachUnescapedInBiblatexField(String value, IntConsumer report, IntConsumer inlineUrlReport) {
-        scan(new TokenScanner(value, inlineUrlReport), report, IGNORE, IGNORE);
+    /// Also reports percent signs in keys and raw percent and hash signs in inline URLs.
+    public static void forEachFieldIssue(String value, IntConsumer report, ObjIntConsumer<LiteralIssue> literalReport) {
+        scan(new TokenScanner(value, literalReport), report, IGNORE, IGNORE);
     }
 
     /// Inserts spaces at boundaries between adjacent inline formulas for parsers that
@@ -167,18 +178,18 @@ public final class LatexSpecialCharacters {
     private static final class TokenScanner {
         private final String value;
         private final Matcher tokens;
-        private final IntConsumer inlineUrlReport;
+        private final ObjIntConsumer<LiteralIssue> literalReport;
         private final Set<Integer> keyArguments = new HashSet<>();
         private int[] argumentEnds = new int[0];
         private int[] verbatimEnds = new int[0];
 
         private TokenScanner(String value) {
-            this(value, IGNORE);
+            this(value, IGNORE_LITERAL_ISSUE);
         }
 
-        private TokenScanner(String value, IntConsumer inlineUrlReport) {
+        private TokenScanner(String value, ObjIntConsumer<LiteralIssue> literalReport) {
             this.value = value;
-            this.inlineUrlReport = inlineUrlReport;
+            this.literalReport = literalReport;
             this.tokens = TOKEN.matcher(value);
         }
 
@@ -193,15 +204,14 @@ public final class LatexSpecialCharacters {
                 } else if (tokens.start("keycommand") >= 0) {
                     findKeyArgument();
                 } else if (tokens.start("url") >= 0) {
-                    argumentEnd(tokens.end() - 1).ifPresent(end -> {
-                        reportInlineUrlCharacters(tokens.end(), end - 1);
-                        tokens.region(end, value.length());
-                    });
+                    skipBracedUrl(tokens.end() - 1);
+                } else if (tokens.start("hrefoptions") >= 0) {
+                    int openingBrace = skipWhitespace(argumentEnd(tokens.end()).orElse(value.length()));
+                    if (openingBrace < value.length() && value.charAt(openingBrace) == '{') {
+                        skipBracedUrl(openingBrace);
+                    }
                 } else if (tokens.start("urldelimiter") >= 0) {
-                    int delimiter = tokens.start("urldelimiter");
-                    int end = verbatimEnd(delimiter).orElse(delimiter);
-                    reportInlineUrlCharacters(delimiter, end);
-                    tokens.region(end, value.length());
+                    skipDelimitedUrl();
                 } else if (keyArguments.remove(tokens.start())) {
                     skipLiteralArgument(tokens.start());
                 } else {
@@ -209,6 +219,27 @@ public final class LatexSpecialCharacters {
                 }
             }
             return false;
+        }
+
+        private void skipBracedUrl(int openingBrace) {
+            argumentEnd(openingBrace).ifPresent(end -> {
+                reportInlineUrlCharacters(openingBrace + 1, end - 1);
+                tokens.region(end, value.length());
+            });
+        }
+
+        private void skipDelimitedUrl() {
+            int delimiter = tokens.start("urldelimiter");
+            int end = verbatimEnd(delimiter).orElse(delimiter);
+            if (end > delimiter && literalReport != IGNORE_LITERAL_ISSUE) {
+                char character = value.charAt(delimiter);
+                if (character == '%' || character == '#') {
+                    literalReport.accept(LiteralIssue.INLINE_URL_DELIMITER, delimiter);
+                }
+                int delimiterWidth = tokens.end() - delimiter;
+                reportInlineUrlCharacters(tokens.end(), end - delimiterWidth);
+            }
+            tokens.region(end, value.length());
         }
 
         private void skipInlineVerbatim() {
@@ -226,7 +257,7 @@ public final class LatexSpecialCharacters {
         }
 
         private void reportInlineUrlCharacters(int start, int end) {
-            if (inlineUrlReport == IGNORE) {
+            if (literalReport == IGNORE_LITERAL_ISSUE) {
                 return;
             }
             for (int position = start; position < end; position++) {
@@ -235,7 +266,7 @@ public final class LatexSpecialCharacters {
                             position++;
                     case '%',
                          '#' ->
-                            inlineUrlReport.accept(position);
+                            literalReport.accept(LiteralIssue.INLINE_URL_CHARACTER, position);
                     default -> {
                     }
                 }
@@ -286,7 +317,16 @@ public final class LatexSpecialCharacters {
         }
 
         private void skipLiteralArgument(int openingBrace) {
-            argumentEnd(openingBrace).ifPresent(end -> tokens.region(end, value.length()));
+            argumentEnd(openingBrace).ifPresent(end -> {
+                if (literalReport != IGNORE_LITERAL_ISSUE) {
+                    for (int position = openingBrace + 1; position < end - 1; position++) {
+                        if (value.charAt(position) == '%') {
+                            literalReport.accept(LiteralIssue.KEY_PERCENT, position);
+                        }
+                    }
+                }
+                tokens.region(end, value.length());
+            });
         }
 
         private OptionalInt argumentEnd(int openingDelimiter) {

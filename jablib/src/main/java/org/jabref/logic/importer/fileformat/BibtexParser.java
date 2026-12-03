@@ -95,6 +95,7 @@ public class BibtexParser implements Parser {
     private static final String BIB_DESK_ROOT_GROUP_NAME = "BibDeskGroups";
     private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
     private static final Pattern EPILOG_PATTERN = Pattern.compile("\\w+\\s*=.*,");
+    private static final Pattern INTEGER_LITERAL = Pattern.compile("[0-9]+");
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
     /// Git writes conflict markers as seven characters at the start of a line, but a botched merge can produce longer runs (https://github.com/JabRef/jabref/issues/9167).
     private static final int CONFLICT_MARKER_LENGTH = 7;
@@ -505,10 +506,15 @@ public class BibtexParser implements Parser {
         }
     }
 
+    // [impl->req~import.bibtex.digit-leading-string-names~1]
     private void parseBibtexString() throws IOException {
         int startLine = line;
         int startColumn = column;
         BibtexString bibtexString = parseString();
+        if (BibtexString.startsWithAsciiDigit(bibtexString.getName())) {
+            parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column),
+                    Localization.lang("BibTeX string name '%0' cannot start with a digit", bibtexString.getName()));
+        }
         try {
             database.addString(bibtexString);
         } catch (KeyCollisionException _) {
@@ -884,21 +890,28 @@ public class BibtexParser implements Parser {
                 // brackets to know when the string is finished.
                 StringBuilder text = parseBracketedFieldContent(true);
                 value.append(text.toString());
-            } else if (Character.isDigit((char) character)) { // value is a number
-                String number = parseTextToken();
-                value.append(number);
             } else if (character == '#') {
                 // Here, we hit the case of BibTeX string concatenation. E.g., "author = Kopp # Kolb".
                 // We did NOT hit org.jabref.logic.bibtex.FieldWriter#BIBTEX_STRING_START_END_SYMBOL
                 // See also ADR-0024
                 consume('#');
             } else {
+                int startLine = line;
+                int startColumn = column;
                 String textToken = parseTextToken();
                 if (textToken.isEmpty()) {
                     throw new IOException("Error in line " + line + " or above: "
                             + "Empty text token.\nThis could be caused " + "by a missing comma between two fields.");
                 }
-                value.append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL).append(textToken).append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL);
+                if (BibtexString.startsWithAsciiDigit(textToken)) {
+                    if (!INTEGER_LITERAL.matcher(textToken).matches()) {
+                        parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column),
+                                Localization.lang("Undefined BibTeX string '%0'", textToken));
+                    }
+                    value.append(textToken);
+                } else {
+                    value.append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL).append(textToken).append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL);
+                }
             }
             skipWhitespace();
         }

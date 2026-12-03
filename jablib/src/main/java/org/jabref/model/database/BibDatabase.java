@@ -521,6 +521,9 @@ public class BibDatabase {
     /// If the string is undefined, returns null.
     @NonNull
     private Optional<String> resolveString(@NonNull String label, @NonNull Set<String> usedIds, @NonNull Set<String> allUsedIds) {
+        if (BibtexString.startsWithAsciiDigit(label)) {
+            return Optional.empty();
+        }
         for (BibtexString string : stringToBibtexString.values()) {
             if (string.getName().equalsIgnoreCase(label)) {
                 // First, check if this string label has been resolved

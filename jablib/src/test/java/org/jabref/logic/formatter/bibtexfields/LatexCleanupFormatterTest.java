@@ -60,6 +60,13 @@ class LatexCleanupFormatterTest {
     }
 
     @Test
+    void preservesPercentSignsInKeysForManualRenaming() {
+        String keys = "\\cite{Smith%2020} and \\label{sec%intro} and \\ref{sec\\%intro}";
+
+        assertEquals(keys + " and 50\\%", formatter.format(keys + " and 50%"));
+    }
+
+    @Test
     void formatExample() {
         assertEquals("{VLSI DSP}", formatter.format(formatter.getExampleInput()));
     }

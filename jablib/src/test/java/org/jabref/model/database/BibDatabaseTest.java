@@ -524,6 +524,13 @@ class BibDatabaseTest {
     }
 
     @Test
+    void resolveForStringsPreservesLiteralHashesAroundDigitLeadingNames() {
+        database.addString(new BibtexString("2024edition", "Invalid name"));
+
+        assertEquals("Issue #2024edition#", database.resolveForStrings("Issue #2024edition#"));
+    }
+
+    @Test
     void resolveForStringsOddHashMarkAtTheEnd() {
         BibtexString string = new BibtexString("AAA", "aaa");
         database.addString(string);

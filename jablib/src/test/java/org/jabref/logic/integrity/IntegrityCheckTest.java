@@ -30,6 +30,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import uk.ac.ed.ph.snuggletex.definitions.CoreErrorCode;
 
@@ -65,7 +66,7 @@ class IntegrityCheckTest {
         assertCorrect(withMode(createContext(StandardField.TITLE, "sometitle", StandardEntryType.Article), BibDatabaseMode.BIBLATEX));
     }
 
-    // [utest->req~entry-editor.latex-special-characters~5]
+    // [utest->req~entry-editor.latex-special-characters~6]
     @ParameterizedTest
     @MethodSource("provideLatexDiagnostics")
     void reportsExpectedLatexDiagnostics(String title, List<String> messages) {
@@ -86,10 +87,14 @@ class IntegrityCheckTest {
         assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '_'", entry, StandardField.TITLE)), createChecker(context).check());
     }
 
-    @Test
-    void reportsUnsafeInlineUrlInBiblatexTitle() {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\\href{https://example.org/file%20name}{Link}",
+            "\\href[page=1]{https://example.org/file%20name}{Link}"
+    })
+    void reportsUnsafeInlineUrlInBiblatexTitle(String title) {
         BibDatabaseContext context = withMode(
-                createContext(StandardField.TITLE, "\\href{https://example.org/file%20name}{Link}"),
+                createContext(StandardField.TITLE, title),
                 BibDatabaseMode.BIBLATEX);
         BibEntry entry = context.getDatabase().getEntries().getFirst();
 
@@ -97,6 +102,20 @@ class IntegrityCheckTest {
                         new IntegrityMessage("contains a URL", entry, StandardField.TITLE),
                         new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
                 createChecker(context).check());
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideNonLatexMetadata")
+    void skipsLatexChecksForMetadataAndLegacyPaths(Field field, String value) {
+        assertEquals(List.of(), createChecker(createContext(field, value)).check());
+    }
+
+    private static Stream<Arguments> provideNonLatexMetadata() {
+        return Stream.of(
+                Arguments.of(StandardField.GROUPS, "machine_learning"),
+                Arguments.of(StandardField.OWNER, "john_doe"),
+                Arguments.of(StandardField.PDF, "paper_v2.pdf"),
+                Arguments.of(StandardField.PS, "paper_v2.ps"));
     }
 
     private static IntegrityCheck createChecker(BibDatabaseContext context) {
