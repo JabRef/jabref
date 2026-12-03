@@ -109,7 +109,7 @@ public class ImportHandler {
     private static final Set<String> EXCLUDED_CENTER_DROP_EXTENSIONS = Set.of("pdf", "txt", "xml", "yml", "yaml");
 
     @NullMarked
-    private record PendingPdfTransfer(Path source, String entryId, String originalLink) {
+    private record PendingPdfTransfer(Path source, String entryId, String originalLink, int resultIndex) {
     }
 
     private final BibDatabaseContext targetBibDatabaseContext;
@@ -214,6 +214,7 @@ public class ImportHandler {
                     }
 
                     int currentFile = ++counter;
+                    int resultIndex = results.size();
                     UiTaskExecutor.runInJavaFXThread(() -> {
                         setTitle(Localization.lang("Importing files into %1 | %2 of %0 file(s) processed.",
                                 files.size(),
@@ -264,7 +265,7 @@ public class ImportHandler {
                                             && entriesWithGeneratedKeys.contains(entry.getId())) {
                                         LinkedFile sourceLink = new LinkedFile("", file.toAbsolutePath(), StandardFileType.PDF.getName());
                                         AutoRenameFileOnEntryChange.suspendForPendingTransfer(entry.getId());
-                                        pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId(), sourceLink.getLink()));
+                                        pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId(), sourceLink.getLink(), resultIndex));
                                         entry.addFile(sourceLink);
                                     } else {
                                         DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
@@ -326,7 +327,7 @@ public class ImportHandler {
                     }
                 }
                 if (!pendingPdfTransfers.isEmpty()) {
-                    completePdfTransfers(pendingPdfTransfers, transferMode);
+                    completePdfTransfers(pendingPdfTransfers, transferMode, this::warnAboutFailedPdfTransfer);
                     pendingPdfTransfers.clear();
                 }
                 // A download can record an edit as soon as it finishes, splitting the import's undo step.
@@ -344,6 +345,14 @@ public class ImportHandler {
                 addResultToList(newFile, success ? SUCCESS : FAILURE, logMessage);
             }
 
+            private void warnAboutFailedPdfTransfer(PendingPdfTransfer transfer) {
+                ImportFilesResultItemViewModel result = results.get(transfer.resultIndex());
+                String warning = Localization.lang("Could not complete the PDF transfer. Check the file link.");
+                String message = result.status() == SUCCESS ? warning : Localization.lang("%0: %1", result.message().get(), warning);
+                ImportFilesResultItemViewModel.Status status = result.status() == FAILURE ? FAILURE : WARNING;
+                results.set(transfer.resultIndex(), new ImportFilesResultItemViewModel(transfer.source(), status, message));
+            }
+
             private void addResultToList(Path file, ImportFilesResultItemViewModel.Status status, String message) {
                 if (status != SUCCESS) {
                     LOGGER.warn("Import diagnostics for {}: {}", file, message);
@@ -358,43 +367,63 @@ public class ImportHandler {
     ///
     /// @param transfers    deferred PDF transfers to complete
     /// @param transferMode determines how each source file is transferred
-    /// @throws ExecutionException if completing a transfer fails
-    private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode) throws ExecutionException {
+    /// @param onFailure    records a warning for a source file whose transfer failed
+    /// @throws ExecutionException if the JavaFX callback fails with an [Error]
+    private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode,
+                                      Consumer<PendingPdfTransfer> onFailure) throws ExecutionException {
         BibDatabase database = targetBibDatabaseContext.getDatabase();
         ExternalFilesEntryLinker targetLinker = new ExternalFilesEntryLinker(
                 preferences.getExternalApplicationsPreferences(), filePreferences, dialogService, () -> targetBibDatabaseContext);
+        Set<Integer> reportedFailures = new HashSet<>();
         for (PendingPdfTransfer transfer : transfers) {
-            List<BibEntry> fileMetadata = new ArrayList<>(1);
-            UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
-                    () -> database.getEntryById(transfer.entryId())
-                                  .filter(entry -> entry.getFiles().stream().anyMatch(file -> file.getLink().equals(transfer.originalLink())))
-                                  .ifPresent(entry -> {
-                                      AutoRenameFileOnEntryChange.markTransferSnapshotTaken(transfer.entryId());
-                                      fileMetadata.add(new BibEntry(entry));
-                                  }));
-            List<LinkedFile> transferredFiles = List.of();
-            if (!fileMetadata.isEmpty()) {
-                BibEntry detachedEntry = fileMetadata.getFirst();
-                detachedEntry.clearField(StandardField.FILE);
-                DragDrop.handleDropOfFiles(List.of(transfer.source()), transferMode, targetLinker, detachedEntry);
-                transferredFiles = detachedEntry.getFiles();
+            boolean completed;
+            try {
+                completed = completePdfTransfer(database, transfer, transferMode, targetLinker);
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof Error) {
+                    throw e;
+                }
+                LOGGER.error("Could not complete PDF transfer for {}", transfer.source(), e);
+                completed = false;
+            } finally {
+                AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId());
             }
-
-            finishPdfTransfer(database, transfer, transferredFiles);
+            if (!completed && reportedFailures.add(transfer.resultIndex())) {
+                onFailure.accept(transfer);
+            }
         }
     }
 
-    private void finishPdfTransfer(BibDatabase database, PendingPdfTransfer transfer, List<LinkedFile> transferredFiles) throws ExecutionException {
+    private boolean completePdfTransfer(BibDatabase database, PendingPdfTransfer transfer, TransferMode transferMode,
+                                        ExternalFilesEntryLinker targetLinker) throws ExecutionException {
+        List<BibEntry> fileMetadata = new ArrayList<>(1);
+        UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                () -> database.getEntryById(transfer.entryId())
+                              .filter(entry -> entry.getFiles().stream().anyMatch(file -> file.getLink().equals(transfer.originalLink())))
+                              .ifPresent(entry -> {
+                                  AutoRenameFileOnEntryChange.markTransferSnapshotTaken(transfer.entryId());
+                                  fileMetadata.add(new BibEntry(entry));
+                              }));
+        if (fileMetadata.isEmpty()) {
+            return true;
+        }
+
+        BibEntry detachedEntry = fileMetadata.getFirst();
+        detachedEntry.clearField(StandardField.FILE);
+        LinkedFile transferredFile = new LinkedFile("", transfer.originalLink(), StandardFileType.PDF.getName());
+        if (!targetLinker.copyOrMoveFile(detachedEntry, transferredFile, transferMode == TransferMode.MOVE)) {
+            return false;
+        }
+
         UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> {
             try {
-                for (LinkedFile transferredFile : transferredFiles) {
-                    database.getEntryById(transfer.entryId())
-                            .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink()));
-                }
+                database.getEntryById(transfer.entryId())
+                        .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink()));
             } finally {
                 AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId());
             }
         });
+        return true;
     }
 
     private void updateTransferredPdfLink(BibEntry entry, String originalLink, String destinationLink) {

@@ -94,12 +94,7 @@ public class ExternalFilesEntryLinker {
                                       .map(ext -> ExternalFileTypes.getExternalFileTypeByExt(ext, externalApplicationsPreferences).orElse(new UnknownExternalFileType(ext)).getName())
                                       .orElse("");
             LinkedFile linkedFile = new LinkedFile("", file, typeName);
-            LinkedFileHandler linkedFileHandler = new LinkedFileHandler(linkedFile, entry, bibDatabaseContextSupplier.get(), filePreferences);
-            try {
-                linkedFileHandler.copyOrMoveToDefaultDirectory(shouldMove, true);
-            } catch (IOException exception) {
-                LOGGER.error("Error while copying/moving file {}", file, exception);
-            }
+            copyOrMoveFile(entry, linkedFile, shouldMove);
 
             String link = linkedFile.getLink();
             boolean alreadyLinked = existingFiles.stream().anyMatch(existingFile -> existingFile.getLink().equals(link));
@@ -110,5 +105,15 @@ public class ExternalFilesEntryLinker {
             }
         }
         entry.addFiles(linkedFiles);
+    }
+
+    boolean copyOrMoveFile(BibEntry entry, LinkedFile linkedFile, boolean shouldMove) {
+        LinkedFileHandler linkedFileHandler = new LinkedFileHandler(linkedFile, entry, bibDatabaseContextSupplier.get(), filePreferences);
+        try {
+            return linkedFileHandler.copyOrMoveToDefaultDirectory(shouldMove, true);
+        } catch (IOException exception) {
+            LOGGER.error("Error while copying/moving file {}", linkedFile.getLink(), exception);
+            return false;
+        }
     }
 }

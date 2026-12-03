@@ -349,6 +349,63 @@ class ImportHandlerTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @ExtendWith(JavaFxExtension.class)
+    void failedDeferredPdfTransferWarnsAndCompletesLaterTransfers(boolean snapshotFails, @TempDir Path temp) throws Exception {
+        configureCitedImportPreferences();
+        FilePreferences filePreferences = preferences.getFilePreferences();
+        when(filePreferences.getFileNamePattern()).thenReturn("[bibtexkey]");
+        when(filePreferences.getFileDirectoryPattern()).thenReturn("");
+        Path target = Files.createDirectory(temp.resolve("library"));
+        Path firstPdf = Files.writeString(temp.resolve("first.pdf"), "First PDF");
+        Path secondPdf = Files.writeString(temp.resolve("second.pdf"), "Second PDF");
+        Path bib = temp.resolve("last.bib");
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Wei Wang")
+                .withField(StandardField.YEAR, "2023");
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Jane Smith")
+                .withField(StandardField.YEAR, "2024");
+        BibEntry lastEntry = new BibEntry(StandardEntryType.Article).withCitationKey("last");
+        BibDatabase database = Mockito.spy(new BibDatabase());
+        BibDatabaseContext context = Mockito.spy(new BibDatabaseContext(database));
+        Mockito.doReturn(Optional.of(target)).when(context).getFirstExistingFileDir(filePreferences);
+        Mockito.doReturn(List.of(target)).when(context).getFileDirectories(filePreferences);
+        ParserResult firstResult = new ParserResult(List.of(firstEntry));
+        if (snapshotFails) {
+            firstResult.addWarning("Incomplete PDF metadata");
+        }
+
+        try (var ignored = mockConstruction(ExternalFilesContentImporter.class, (importer, _) -> {
+            when(importer.importPDFContent(firstPdf, context, filePreferences)).thenReturn(firstResult);
+            when(importer.importPDFContent(secondPdf, context, filePreferences)).thenReturn(new ParserResult(List.of(secondEntry)));
+            when(importer.importFromBibFile(eq(bib), any())).thenAnswer(_ -> {
+                if (snapshotFails) {
+                    Mockito.doThrow(new IllegalArgumentException("Invalid entry")).doCallRealMethod()
+                           .when(database).getEntryById(firstEntry.getId());
+                } else {
+                    Files.delete(firstPdf);
+                }
+                return new ParserResult(List.of(lastEntry));
+            });
+        })) {
+            ImportHandler handler = Mockito.spy(handlerFor(context, new JabRefUndoManager()));
+            var results = handler.importFilesInBackground(List.of(firstPdf, secondPdf, bib), TransferMode.MOVE).call();
+
+            assertEquals(List.of(firstPdf.toString(), secondPdf.toString(), bib.toString()),
+                    results.stream().map(result -> result.file().get()).toList());
+            assertEquals(List.of(ImportFilesResultItemViewModel.Status.WARNING, ImportFilesResultItemViewModel.Status.SUCCESS, ImportFilesResultItemViewModel.Status.SUCCESS),
+                    results.stream().map(ImportFilesResultItemViewModel::status).toList());
+            assertEquals(snapshotFails, results.getFirst().message().get().contains("Incomplete PDF metadata"));
+            assertTrue(results.getFirst().message().get().contains("Could not complete the PDF transfer."));
+            assertEquals(firstPdf.toString(), firstEntry.getFiles().getFirst().getLink());
+            assertEquals("Second PDF", Files.readString(target.resolve(secondEntry.getFiles().getFirst().getLink())));
+            assertFalse(Files.exists(secondPdf));
+            verify(handler).downloadLinkedFiles(lastEntry);
+        }
+    }
+
+    @ParameterizedTest
     @EnumSource(value = TransferMode.class, names = {"COPY", "MOVE"})
     @ExtendWith(JavaFxExtension.class)
     void transferredPdfUsesFinalKeyAndTitleEditedDuringTransfer(TransferMode transferMode, @TempDir Path temp) throws Exception {
