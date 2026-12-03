@@ -5,9 +5,13 @@ import java.io.IOException;
 import java.io.Reader;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
+import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
@@ -127,6 +131,92 @@ class RISImporterTest {
 
         assertEquals(Optional.of("1"), entry.getField(StandardField.NUMBER));
         assertEquals(Optional.of("26957754"), entry.getField(new UnknownField("accession-num")));
+    }
+
+    // [utest->req~ris.secondary-author~1]
+    @Test
+    void secondaryAuthorsImportAsEditors() throws IOException {
+        BibEntry entry = importOne("""
+                TY  - BOOK
+                AU  - Smith, Jane
+                A2  - Jones, Alice
+                ED  - Doe, Bob
+                ER  -
+                """);
+
+        assertEquals(Optional.of("Smith, Jane"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of("Jones, Alice and Doe, Bob"), entry.getField(StandardField.EDITOR));
+    }
+
+    // [utest->req~ris.pdf-links~1]
+    @Test
+    void importsRepeatedAndSemicolonSeparatedPdfLinks() throws IOException {
+        BibEntry entry = importOne("""
+                TY  - JOUR
+                UR  - https://example.org/article
+                L1  - https://example.org/Résumé–2024.pdf; https://example.org/supplement.pdf
+                L1  - papers/local.pdf
+                ER  -
+                """);
+
+        assertEquals(List.of(
+                new LinkedFile("", "https://example.org/Résumé–2024.pdf", StandardFileType.PDF),
+                new LinkedFile("", "https://example.org/supplement.pdf", StandardFileType.PDF),
+                new LinkedFile("", "papers/local.pdf", StandardFileType.PDF)), entry.getFiles());
+        assertEquals(Optional.of("https://example.org/article"), entry.getField(StandardField.URL));
+    }
+
+    // [utest->req~ris.record-terminator~1]
+    @Test
+    void terminatorInFieldValueDoesNotSplitRecord() throws IOException {
+        List<BibEntry> entries = importer.importDatabase("""
+                TY  - JOUR
+                TI  - LASER  - calibration
+                AU  - Smith, Jane
+                ER  -
+                TY  - JOUR
+                TI  - A second article
+                ER  -
+                """).getDatabase().getEntries();
+
+        assertEquals(List.of(
+                new BibEntry(StandardEntryType.Article).withField(StandardField.TITLE, "LASER - calibration").withField(StandardField.AUTHOR, "Smith, Jane"),
+                new BibEntry(StandardEntryType.Article).withField(StandardField.TITLE, "A second article")), entries);
+    }
+
+    // [utest->req~ris.month-only-date~1]
+    @ParameterizedTest
+    @CsvSource({
+            "Y1  - /05//, PY  - 2020, MAY",
+            "PY  - 2020, Y1  - /05//, MAY",
+            "Y1  - /05//, PY  - 2020/11//, NOVEMBER"
+    })
+    void monthOnlyDateDoesNotReplaceYear(String firstTag, String secondTag, Month expected) throws IOException {
+        BibEntry entry = importOne("""
+                TY  - JOUR
+                %s
+                %s
+                ER  -
+                """.formatted(firstTag, secondTag));
+
+        assertEquals(Optional.of("2020"), entry.getField(StandardField.YEAR));
+        assertEquals(Optional.of(expected), entry.getMonth());
+    }
+
+    // [utest->req~ris.month-only-date~1]
+    @ParameterizedTest
+    @CsvSource({"Y1  - 2020///, Y2", "Y1  - 2020///, DA", "'', Y2"})
+    void ignoresMonthOnlySecondaryDatesAndLowerPriorityDates(String yearTag, String monthTag) throws IOException {
+        BibEntry entry = importOne("""
+                TY  - JOUR
+                TI  - An article
+                %s
+                %s  - /05//
+                ER  -
+                """.formatted(yearTag, monthTag));
+
+        assertEquals(yearTag.isEmpty() ? Optional.empty() : Optional.of("2020"), entry.getField(StandardField.YEAR));
+        assertEquals(Optional.empty(), entry.getMonth());
     }
 
     private BibEntry importOne(String ris) throws IOException {
