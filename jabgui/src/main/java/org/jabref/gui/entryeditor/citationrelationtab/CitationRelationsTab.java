@@ -12,13 +12,11 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
-import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
-import javafx.geometry.Bounds;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -191,7 +189,20 @@ public class CitationRelationsTab extends EntryEditorTab {
         importButton.setOnAction(_ -> importCheckedEntries());
         reviewMenuItem.setOnAction(_ -> reviewCheckedEntries());
         importButton.getStyleClass().add("citation-import-button");
-        // Give the button and its dropdown the same width so they line up
+        // Before the menu is placed: make the button wide enough for the longer menu text,
+        // so the button does not change its width (and position) after the menu opened.
+        importButton.setOnShowing(_ -> {
+            String buttonText = importButton.getText();
+            importButton.setText(reviewMenuItem.getText());
+            importButton.applyCss();
+            double neededWidth = importButton.prefWidth(-1);
+            importButton.setText(buttonText);
+            importButton.setMinWidth(neededWidth);
+            if (importButton.getParent() != null) {
+                importButton.getParent().layout();
+            }
+        });
+        // After the menu opened: give the visible menu box the same width as the button
         importButton.setOnShown(_ -> {
             ContextMenu popup = reviewMenuItem.getParentPopup();
             if (popup == null || !(popup.getSkin().getNode() instanceof Region menuContent)) {
@@ -200,21 +211,9 @@ public class CitationRelationsTab extends EntryEditorTab {
             if (!popup.getStyleClass().contains("citation-import-menu")) {
                 popup.getStyleClass().add("citation-import-menu");
             }
-            // Use the visible menu box (not the popup window, which includes the shadow)
-            double width = Math.max(importButton.getWidth(), menuContent.prefWidth(-1));
-            importButton.setMinWidth(width);
-            menuContent.setMinWidth(width);
-            // After the new widths are laid out, move the menu so its item lines up with the button's left edge.
-            // Needed because the first opening is positioned before the widths are adjusted.
-            Platform.runLater(() -> {
-                Node itemNode = reviewMenuItem.getStyleableNode();
-                Bounds buttonBounds = importButton.localToScreen(importButton.getBoundsInLocal());
-                Bounds itemBounds = itemNode == null ? null : itemNode.localToScreen(itemNode.getBoundsInLocal());
-                if (buttonBounds != null && itemBounds != null) {
-                    popup.setX(popup.getX() + buttonBounds.getMinX() - itemBounds.getMinX());
-                }
-            });
+            menuContent.setMinWidth(importButton.getWidth());
         });
+
         initFetcherCombo();
     }
 
