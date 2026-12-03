@@ -93,7 +93,9 @@ class IntegrityCheckTest {
                 BibDatabaseMode.BIBLATEX);
         BibEntry entry = context.getDatabase().getEntries().getFirst();
 
-        assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
+        assertEquals(List.of(
+                        new IntegrityMessage("contains a URL", entry, StandardField.TITLE),
+                        new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
                 createChecker(context).check());
     }
 
