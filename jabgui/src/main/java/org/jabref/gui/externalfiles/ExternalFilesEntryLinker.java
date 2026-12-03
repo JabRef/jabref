@@ -94,7 +94,13 @@ public class ExternalFilesEntryLinker {
                                       .map(ext -> ExternalFileTypes.getExternalFileTypeByExt(ext, externalApplicationsPreferences).orElse(new UnknownExternalFileType(ext)).getName())
                                       .orElse("");
             LinkedFile linkedFile = new LinkedFile("", file, typeName);
-            copyOrMoveFile(entry, linkedFile, shouldMove);
+            LinkedFileHandler linkedFileHandler = new LinkedFileHandler(linkedFile, entry, bibDatabaseContextSupplier.get(), filePreferences);
+            try {
+                linkedFileHandler.copyOrMoveToDefaultDirectory(shouldMove, true);
+            } catch (IOException exception) {
+                LOGGER.error("Error while copying/moving file {}", file, exception);
+                notificationService.notify(exception.getLocalizedMessage());
+            }
 
             String link = linkedFile.getLink();
             boolean alreadyLinked = existingFiles.stream().anyMatch(existingFile -> existingFile.getLink().equals(link));
