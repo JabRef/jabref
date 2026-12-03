@@ -12,11 +12,13 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
+import javafx.geometry.Bounds;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -202,8 +204,17 @@ public class CitationRelationsTab extends EntryEditorTab {
             double width = Math.max(importButton.getWidth(), menuContent.prefWidth(-1));
             importButton.setMinWidth(width);
             menuContent.setMinWidth(width);
+            // After the new widths are laid out, move the menu so its item lines up with the button's left edge.
+            // Needed because the first opening is positioned before the widths are adjusted.
+            Platform.runLater(() -> {
+                Node itemNode = reviewMenuItem.getStyleableNode();
+                Bounds buttonBounds = importButton.localToScreen(importButton.getBoundsInLocal());
+                Bounds itemBounds = itemNode == null ? null : itemNode.localToScreen(itemNode.getBoundsInLocal());
+                if (buttonBounds != null && itemBounds != null) {
+                    popup.setX(popup.getX() + buttonBounds.getMinX() - itemBounds.getMinX());
+                }
+            });
         });
-
         initFetcherCombo();
     }
 
