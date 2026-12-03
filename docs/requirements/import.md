@@ -57,6 +57,15 @@ Origin: <https://github.com/JabRef/jabref/issues/9622>
 
 Needs: impl, utest
 
+## BibTeX importer must report string declarations whose names start with an ASCII digit
+`req~import.bibtex.digit-leading-string-names~1`
+
+Keep the declaration available for correction in JabRef.
+Treat a bare non-integer token starting with an ASCII digit as an undefined string and preserve its text.
+An integer literal such as `2024` is valid.
+
+Needs: impl, utest
+
 ## BibTeX importer must recover entries missing their citation key
 `req~import.bibtex.missing-key-recovery~1`
 
