@@ -9,13 +9,14 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ButtonType;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
 import org.jabref.gui.StateManager;
-import org.jabref.gui.importer.actions.SearchGroupsMigrationAction;
+import org.jabref.gui.maintable.BibEntryTableViewModel;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.gui.undo.HeadlessGuiUndoManager;
@@ -32,6 +33,7 @@ import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.migrations.ConvertSearchGroupSyntax;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -137,6 +139,24 @@ class GroupTreeViewModelTest {
         when(bibEntryPreferences.getKeywordSeparator()).thenReturn(',');
         when(preferences.getBibEntryPreferences()).thenReturn(bibEntryPreferences);
         groupTree = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
+    }
+
+    @Test
+    void addSubgroupFromPreviousRootPersistsInCurrentTree() {
+        JavaFxExtension.invokeAndWait(() -> {
+            GroupNodeViewModel previousRoot = groupTree.rootGroupProperty().get();
+            databaseContext.getDatabase().insertEntry(new BibEntry());
+            activeDatabase.setValue(Optional.empty());
+            activeDatabase.setValue(Optional.of(databaseContext));
+
+            try (var ignored = mockConstruction(GroupDialogView.class)) {
+                when(dialogService.showCustomDialogAndWait(any(GroupDialogView.class)))
+                        .thenReturn(Optional.of(new ExplicitGroup("a", GroupHierarchyType.INDEPENDENT, ',')));
+                groupTree.addNewSubgroup(previousRoot, GroupDialogHeader.SUBGROUP);
+            }
+        });
+
+        assertEquals(List.of("a"), childNames());
     }
 
     @Test
@@ -255,6 +275,32 @@ class GroupTreeViewModelTest {
         JavaFxExtension.invokeAndWait(journal::redo);
         assertEquals(Optional.of("2"), entry.getField(StandardField.GROUPS));
         assertEquals(replacement, databaseContext.getMetaData().getGroups().orElseThrow().getChildren().getFirst().getGroup());
+    }
+
+    @Test
+    void editingGroupColorRefreshesExistingTableBinding() {
+        BibEntry entry = new BibEntry().withField(StandardField.KEYWORDS, "Books");
+        WordKeywordGroup original = new WordKeywordGroup("Books", GroupHierarchyType.INDEPENDENT, StandardField.KEYWORDS, "Books", true, ',', true);
+        original.setColor("#112233");
+        AbstractGroup replacement = original.deepCopy();
+        replacement.setColor("#445566");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            databaseContext.getDatabase().insertEntry(entry);
+            GroupTreeNode root = groupTree.rootGroupProperty().getValue().getGroupNode();
+            GroupTreeNode node = root.addSubgroup(original);
+            groupTree.writeGroupChangesToMetaData();
+
+            var matchedGroups = new BibEntryTableViewModel(entry, databaseContext, new SimpleObjectProperty<>()).getMatchedGroups();
+            assertEquals(Optional.of("#112233"), matchedGroups.getValue().getFirst().getColor());
+            when(dialogService.showCustomDialogAndWait(any(GroupDialogView.class))).thenReturn(Optional.of(replacement));
+
+            try (MockedConstruction<GroupDialogView> _ = mockConstruction(GroupDialogView.class)) {
+                groupTree.editGroup(groupTree.rootGroupProperty().getValue().findGroupNodeViewModel(node).orElseThrow());
+            }
+
+            assertEquals(Optional.of("#445566"), matchedGroups.getValue().getFirst().getColor());
+        });
     }
 
     private void editGroup(AbstractGroup original, AbstractGroup replacement, ButtonType assignmentChoice) {
@@ -523,7 +569,7 @@ class GroupTreeViewModelTest {
         assertEquals(3, rootGroup.getChildren().size());
         assertTrue(rootGroup.hasAllSuggestedGroups());
         // The only search group present is a suggested one, which uses the current syntax
-        assertEquals(Optional.of(SearchGroupsMigrationAction.VERSION_6_0_ALPHA_1), databaseContext.getMetaData().getGroupSearchSyntaxVersion());
+        assertEquals(Optional.of(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1), databaseContext.getMetaData().getGroupSearchSyntaxVersion());
     }
 
     /// Migrating search groups of an older syntax also rewrites the suggested groups, which use the current syntax
@@ -595,7 +641,7 @@ class GroupTreeViewModelTest {
                         GroupsFactory.createMarkingAndGradingGroups().getGroup().getName()),
                 childNames());
         // The first search groups of a library use the current syntax, so reopening it must not offer to migrate them
-        assertEquals(Optional.of(SearchGroupsMigrationAction.VERSION_6_0_ALPHA_1), databaseContext.getMetaData().getGroupSearchSyntaxVersion());
+        assertEquals(Optional.of(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1), databaseContext.getMetaData().getGroupSearchSyntaxVersion());
 
         assertTrue(journal.canUndo(), "adding the suggested groups was not recorded");
         List<String> created = new GroupSerializer().serializeTree(databaseContext.getMetaData().getGroups().orElseThrow());
@@ -618,7 +664,7 @@ class GroupTreeViewModelTest {
         assertFalse(journal.canUndo());
         JavaFxExtension.invokeAndWait(journal::redo);
         assertEquals(created, new GroupSerializer().serializeTree(databaseContext.getMetaData().getGroups().orElseThrow()));
-        assertEquals(Optional.of(SearchGroupsMigrationAction.VERSION_6_0_ALPHA_1), databaseContext.getMetaData().getGroupSearchSyntaxVersion());
+        assertEquals(Optional.of(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1), databaseContext.getMetaData().getGroupSearchSyntaxVersion());
     }
 
     /// Whether the whole tree is created or a single group restored, the selection shows what was added.

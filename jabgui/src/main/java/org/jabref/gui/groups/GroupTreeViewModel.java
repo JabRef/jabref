@@ -28,7 +28,6 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.ai.chat.AiGroupChatWindow;
-import org.jabref.gui.importer.actions.SearchGroupsMigrationAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.CustomLocalDragboard;
@@ -40,6 +39,7 @@ import org.jabref.logic.groups.SuggestedGroups;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.search.query.GroupNameFilterVisitor;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.migrations.ConvertSearchGroupSyntax;
 import org.jabref.model.ai.identifiers.FullBibEntry;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -268,11 +268,17 @@ public class GroupTreeViewModel extends AbstractViewModel {
                     null,
                     groupDialogHeader));
 
+            if (currentDatabase.filter(active -> active == database).isEmpty()) {
+                return;
+            }
+
+            // A context menu can still refer to the old "All entries" node after the tree is rebuilt.
+            GroupNodeViewModel currentParent = parent.isAllEntriesGroup() ? rootGroup.get() : parent;
             newGroup.ifPresent(group -> recordTreeChange(Localization.lang("Add group"), _ -> {
-                GroupTreeNode newSubgroup = parent.addSubgroup(group);
+                GroupTreeNode newSubgroup = currentParent.addSubgroup(group);
                 // [impl->req~ux.groups.create-explicit-from-selection~1]
-                GroupNodeViewModel newViewModel = parent.findGroupNodeViewModel(newSubgroup)
-                                                        .orElseGet(() -> new GroupNodeViewModel(database, stateManager, taskExecutor, newSubgroup, localDragboard, preferences));
+                GroupNodeViewModel newViewModel = currentParent.findGroupNodeViewModel(newSubgroup)
+                                                               .orElseGet(() -> new GroupNodeViewModel(database, stateManager, taskExecutor, newSubgroup, localDragboard, preferences));
                 selectedGroups.setAll(newViewModel);
 
                 // TODO: expand the parent so the new group is visible
@@ -370,7 +376,7 @@ public class GroupTreeViewModel extends AbstractViewModel {
                 List<GroupTreeNode> newSuggestedSubgroups = SuggestedGroups.addMissing(root);
                 // Any search group already present is a suggested one, so the library uses the current syntax
                 if (metaData.getGroupSearchSyntaxVersion().isEmpty() && !newSuggestedSubgroups.isEmpty()) {
-                    metaData.setSerializedGroupSearchSyntaxVersion(Optional.of(SearchGroupsMigrationAction.VERSION_6_0_ALPHA_1.toString()), MetaDataChangeSource.JOURNAL);
+                    metaData.setSerializedGroupSearchSyntaxVersion(Optional.of(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1.toString()), MetaDataChangeSource.JOURNAL);
                 }
 
                 selectedGroups.setAll(newSuggestedSubgroups
