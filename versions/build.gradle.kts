@@ -29,7 +29,7 @@ extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.40.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.7"))
+    api(platform("com.konghq:unirest-java-bom:4.12.10"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -57,7 +57,7 @@ dependencies.constraints {
 
     api("com.dlsc.gemsfx:gemsfx:4.17.0")
     api("com.dlsc.unitfx:unitfx:1.0.10")
-    api("com.dlsc.pdfviewfx:pdfviewfx:3.6.1")
+    api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
     api("com.fasterxml:aalto-xml:1.4.0")
     api("org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0")
