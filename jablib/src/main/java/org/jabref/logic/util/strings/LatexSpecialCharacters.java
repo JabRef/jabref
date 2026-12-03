@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
@@ -26,10 +27,14 @@ public final class LatexSpecialCharacters {
             "\\\\(?:verb\\*?+(?<delimiter>[^A-Za-z\\s])"
                     + "|begin\\s*+\\{(?<verbatim>verbatim\\*?)\\}"
                     + "|(?<url>(?:url|nolinkurl|href)\\s*+\\{)"
+                    + "|(?:url|nolinkurl)(?![A-Za-z])\\s*+(?<urldelimiter>[^\\s{])"
                     + "|(?<keycommand>cite\\*?+|ref\\*?+|label)(?=\\s*+[\\[{])"
                     + "|(?<argumentmode>text|mbox|textrm|textbf|textit|textsf|texttt|textup|emph|ensuremath)\\s*+\\{"
                     + "|(?<mathcommand>begin|end)\\s*+\\{(?<environment>" + MATH_ENVIRONMENT + ")\\}"
                     + "|[^\\r\\n])|\\$\\$?|[%#&_{}]");
+
+    private static final IntConsumer IGNORE = _ -> {
+    };
 
     @NullMarked
     private enum Mode {
@@ -63,23 +68,24 @@ public final class LatexSpecialCharacters {
     /// Reports the offsets of unescaped percent and hash signs, misplaced ampersands and underscores,
     /// and unmatched or misplaced dollar delimiters.
     public static void forEachUnescaped(String value, IntConsumer report) {
-        forEachUnescaped(value, report, _ -> {
-        });
+        forEachUnescaped(value, report, IGNORE);
     }
 
     /// Also reports the opening offsets of unmatched dollar scopes to a separate consumer.
     public static void forEachUnescaped(String value, IntConsumer report, IntConsumer unclosedDollar) {
-        scan(value, report, unclosedDollar, _ -> {
-        });
+        scan(new TokenScanner(value), report, unclosedDollar, IGNORE);
+    }
+
+    /// Also reports raw percent and hash signs in inline URLs in BibLaTeX text fields.
+    public static void forEachUnescapedInBiblatexField(String value, IntConsumer report, IntConsumer inlineUrlReport) {
+        scan(new TokenScanner(value, Optional.of(inlineUrlReport)), report, IGNORE, IGNORE);
     }
 
     /// Inserts spaces at boundaries between adjacent inline formulas for parsers that
     /// interpret the two dollar tokens at such a boundary as a single display delimiter.
     public static String separateAdjacentInlineMath(String value) {
         List<Integer> boundaries = new ArrayList<>();
-        IntConsumer ignore = _ -> {
-        };
-        scan(value, ignore, ignore, boundaries::add);
+        scan(new TokenScanner(value), IGNORE, IGNORE, boundaries::add);
         if (boundaries.isEmpty()) {
             return value;
         }
@@ -93,8 +99,7 @@ public final class LatexSpecialCharacters {
         return separated.append(value, copiedThrough, value.length()).toString();
     }
 
-    private static void scan(String value, IntConsumer report, IntConsumer unclosedDollar, IntConsumer adjacentInlineMath) {
-        TokenScanner scanner = new TokenScanner(value);
+    private static void scan(TokenScanner scanner, IntConsumer report, IntConsumer unclosedDollar, IntConsumer adjacentInlineMath) {
         Matcher tokens = scanner.tokens;
         Deque<Scope> scopes = new ArrayDeque<>();
         scopes.push(new Scope("", -1, 0, Mode.TEXT));
@@ -162,12 +167,18 @@ public final class LatexSpecialCharacters {
     private static final class TokenScanner {
         private final String value;
         private final Matcher tokens;
+        private final Optional<IntConsumer> inlineUrlReport;
         private final Set<Integer> keyArguments = new HashSet<>();
         private int[] argumentEnds = new int[0];
         private int[] verbatimEnds = new int[0];
 
         private TokenScanner(String value) {
+            this(value, Optional.empty());
+        }
+
+        private TokenScanner(String value, Optional<IntConsumer> inlineUrlReport) {
             this.value = value;
+            this.inlineUrlReport = inlineUrlReport;
             this.tokens = TOKEN.matcher(value);
         }
 
@@ -182,7 +193,18 @@ public final class LatexSpecialCharacters {
                 } else if (tokens.start("keycommand") >= 0) {
                     findKeyArgument();
                 } else if (tokens.start("url") >= 0) {
-                    skipLiteralArgument(tokens.end() - 1);
+                    int end = argumentEnd(tokens.end() - 1);
+                    if (end > 0) {
+                        inlineUrlReport.ifPresent(report -> reportInlineUrlCharacters(tokens.end(), end - 1, report));
+                        tokens.region(end, value.length());
+                    }
+                } else if (tokens.start("urldelimiter") >= 0) {
+                    int delimiter = tokens.start("urldelimiter");
+                    int end = verbatimEnd(delimiter);
+                    if (end > 0) {
+                        inlineUrlReport.ifPresent(report -> reportInlineUrlCharacters(delimiter, end, report));
+                    }
+                    tokens.region(end == 0 ? delimiter : end, value.length());
                 } else if (keyArguments.remove(tokens.start())) {
                     skipLiteralArgument(tokens.start());
                 } else {
@@ -194,12 +216,30 @@ public final class LatexSpecialCharacters {
 
         private void skipInlineVerbatim() {
             int delimiter = tokens.start("delimiter");
+            int end = verbatimEnd(delimiter);
+            // An unterminated command leaves its delimiter available for normal scanning.
+            tokens.region(end == 0 ? delimiter : end, value.length());
+        }
+
+        private int verbatimEnd(int delimiter) {
             if (verbatimEnds.length == 0) {
                 verbatimEnds = indexVerbatimEnds(delimiter);
             }
-            int end = verbatimEnds[delimiter];
-            // An unterminated command leaves its delimiter available for normal scanning.
-            tokens.region(end == 0 ? delimiter : end, value.length());
+            return verbatimEnds[delimiter];
+        }
+
+        private void reportInlineUrlCharacters(int start, int end, IntConsumer report) {
+            for (int position = start; position < end; position++) {
+                switch (value.charAt(position)) {
+                    case '\\' ->
+                            position++;
+                    case '%',
+                         '#' ->
+                            report.accept(position);
+                    default -> {
+                    }
+                }
+            }
         }
 
         private int[] indexVerbatimEnds(int start) {

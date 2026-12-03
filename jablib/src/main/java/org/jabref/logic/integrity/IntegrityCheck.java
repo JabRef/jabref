@@ -38,7 +38,7 @@ public class IntegrityCheck {
                 new EntryLinkChecker(bibDatabaseContext.getDatabase()),
                 new CitationKeyDeviationChecker(bibDatabaseContext, citationKeyPatternPreferences),
                 new CitationKeyDuplicationChecker(bibDatabaseContext.getDatabase()),
-                new LatexSpecialCharacterChecker(bibDatabaseContext.getDatabase()),
+                new LatexSpecialCharacterChecker(bibDatabaseContext),
                 new LatexIntegrityChecker(bibDatabaseContext.getDatabase()::resolveForStrings),
                 new JournalInAbbreviationListChecker(StandardField.JOURNAL, journalAbbreviationRepository)));
 

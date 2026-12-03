@@ -65,7 +65,7 @@ class IntegrityCheckTest {
         assertCorrect(withMode(createContext(StandardField.TITLE, "sometitle", StandardEntryType.Article), BibDatabaseMode.BIBLATEX));
     }
 
-    // [utest->req~entry-editor.latex-special-characters~4]
+    // [utest->req~entry-editor.latex-special-characters~5]
     @ParameterizedTest
     @MethodSource("provideLatexDiagnostics")
     void reportsExpectedLatexDiagnostics(String title, List<String> messages) {
@@ -84,6 +84,17 @@ class IntegrityCheckTest {
         BibEntry entry = context.getDatabase().getEntries().getFirst();
 
         assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '_'", entry, StandardField.TITLE)), createChecker(context).check());
+    }
+
+    @Test
+    void reportsUnsafeInlineUrlInBiblatexTitle() {
+        BibDatabaseContext context = withMode(
+                createContext(StandardField.TITLE, "\\href{https://example.org/file%20name}{Link}"),
+                BibDatabaseMode.BIBLATEX);
+        BibEntry entry = context.getDatabase().getEntries().getFirst();
+
+        assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
+                createChecker(context).check());
     }
 
     private static IntegrityCheck createChecker(BibDatabaseContext context) {

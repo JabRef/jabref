@@ -6,6 +6,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.jabref.model.database.BibDatabase;
+import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.field.Field;
@@ -22,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// [utest->req~entry-editor.latex-special-characters~4]
+// [utest->req~entry-editor.latex-special-characters~5]
 @NullMarked
 @ResourceLock("Localization.lang")
 class LatexSpecialCharacterCheckerTest {
@@ -38,6 +40,34 @@ class LatexSpecialCharacterCheckerTest {
         BibEntry entry = new BibEntry().withField(StandardField.TITLE, verbatimCommands + " and 60%");
 
         assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '%'", entry, StandardField.TITLE)), checker.check(entry));
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideBiblatexInlineUrls")
+    void checksBiblatexInlineUrls(Field field, String value, List<String> expectedMessages) {
+        BibDatabaseContext context = new BibDatabaseContext(database);
+        context.setMode(BibDatabaseMode.BIBLATEX);
+        BibEntry entry = new BibEntry().withField(field, value);
+
+        assertEquals(expectedMessages.stream()
+                                     .map(message -> new IntegrityMessage(message, entry, field))
+                                     .toList(), new LatexSpecialCharacterChecker(context).check(entry));
+    }
+
+    private static Stream<Arguments> provideBiblatexInlineUrls() {
+        return Stream.of(
+                Arguments.of(StandardField.TITLE, "\\url{https://example.org/{file}%20name#chapter_a?x=1&y=$2}",
+                        List.of("Found 1 unescaped '%' in inline URLs", "Found 1 unescaped '#' in inline URLs")),
+                Arguments.of(StandardField.NOTE, "\\url|https://example.org/file%20name#chapter|",
+                        List.of("Found 1 unescaped '%' in inline URLs", "Found 1 unescaped '#' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\nolinkurl|https://example.org/file#part#|",
+                        List.of("Found 2 unescaped '#' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\href{https://example.org/file%20name}{A_B}",
+                        List.of("Found 1 unescaped '_'", "Found 1 unescaped '%' in inline URLs")),
+                Arguments.of(StandardField.TITLE, "\\url{https://example.org/file\\%20name\\#chapter}", List.of()),
+                Arguments.of(StandardField.TITLE, "\\url|https://example.org/file\\%20name\\#chapter|", List.of()),
+                Arguments.of(StandardField.TITLE, "\\verb|https://example.org/file%20name#chapter|", List.of()),
+                Arguments.of(StandardField.URL, "https://example.org/file%20name#chapter", List.of()));
     }
 
     @ParameterizedTest
@@ -70,6 +100,7 @@ class LatexSpecialCharacterCheckerTest {
                 Arguments.of(StandardField.TITLE, "\\verb|100% literal|"),
                 Arguments.of(StandardField.TITLE, "\\verb*+100% literal+"),
                 Arguments.of(StandardField.TITLE, "\\url{https://example.org/file%20name}"),
+                Arguments.of(StandardField.TITLE, "\\url|https://example.org/file%20name#chapter|"),
                 Arguments.of(StandardField.TITLE, "\\nolinkurl{https://example.org/file%20name}"),
                 Arguments.of(StandardField.TITLE, "\\verb|%&_$$|"),
                 Arguments.of(StandardField.TITLE, "\\url{https://example.org/my_file?a=$1&b=%20}"),

@@ -98,8 +98,8 @@ public class LatexIntegrityChecker implements EntryChecker {
 
     private static boolean isReportable(Field field, InputError error, ReportedOffsets reported) {
         ErrorCode code = error.getErrorCode();
-        return !CoreErrorGroup.TDE.equals(code.getErrorGroup())
-                && !(CoreErrorCode.TTEM03.equals(code) && InternalField.KEY_FIELD.equals(field))
+        return CoreErrorGroup.TDE != code.getErrorGroup()
+                && !(CoreErrorCode.TTEM03 == code && InternalField.KEY_FIELD == field)
                 && !EXCLUDED_ERRORS.contains(code)
                 && !reported.covers(error);
     }
