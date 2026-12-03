@@ -26,6 +26,7 @@ public final class BSTFormatUtils {
     private static final Pattern TRAILING_EMPTY_PARAGRAPH_MARKERS = Pattern.compile("(?:<p>\\s*</p>\\s*){2,}$");
 
     private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
+    private static final String MCITE_DEFAULT_END_PUNCTUATION = "\\mcitedefaultendpunct";
 
     // End of an entry in mciteplus styles like achemso.bst. Group 1 is "true" or "false", group 2 is the end punctuation.
     private static final Pattern MCITE_END_OF_BIBITEM = Pattern.compile(
@@ -101,7 +102,7 @@ public final class BSTFormatUtils {
         Matcher matcher = MCITE_END_OF_BIBITEM.matcher(text);
         StringBuilder result = new StringBuilder();
         while (matcher.find()) {
-            String addPunctuation = matcher.group(1);
+            boolean addPunctuation = Boolean.parseBoolean(matcher.group(1));
             String endPunctuation = matcher.group(2).strip();
             String replacement = getMciteEnding(addPunctuation, endPunctuation);
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
@@ -110,11 +111,11 @@ public final class BSTFormatUtils {
         return result.toString();
     }
 
-    private static String getMciteEnding(String addPunctuation, String endPunctuation) {
-        if (addPunctuation.equals("false")) {
+    private static String getMciteEnding(boolean addPunctuation, String endPunctuation) {
+        if (!addPunctuation) {
             return "";
         }
-        if (endPunctuation.equals("\\mcitedefaultendpunct")) {
+        if (MCITE_DEFAULT_END_PUNCTUATION.equals(endPunctuation)) {
             return ".";
         }
         return endPunctuation;
