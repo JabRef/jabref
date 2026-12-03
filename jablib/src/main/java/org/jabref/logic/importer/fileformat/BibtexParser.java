@@ -95,6 +95,7 @@ public class BibtexParser implements Parser {
     private static final String BIB_DESK_ROOT_GROUP_NAME = "BibDeskGroups";
     private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
     private static final Pattern EPILOG_PATTERN = Pattern.compile("\\w+\\s*=.*,");
+    private static final Pattern PERCENT_COMMENT = Pattern.compile("(^|\\p{javaWhitespace})%[^\\r\\n]*");
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
     /// Git writes conflict markers as seven characters at the start of a line, but a botched merge can produce longer runs (https://github.com/JabRef/jabref/issues/9167).
     private static final int CONFLICT_MARKER_LENGTH = 7;
@@ -230,22 +231,87 @@ public class BibtexParser implements Parser {
         parserResult = new ParserResult(database, new MetaData(), entryTypes);
     }
 
+    /// Scans leading library comments for a shared SQL database ID and skips legacy encoding declarations.
+    /// Stops before the first BibTeX block, leaving its `@` marker for [#parseFileContent()].
     private void parseDatabaseID() throws IOException {
+        boolean atTokenStart = true;
+        boolean atEscapedHeader = false;
         while (!eof) {
-            skipWhitespace();
-            char c = (char) read();
+            int character = read();
+            if (isEOFCharacter(character)) {
+                eof = true;
+                return;
+            }
 
-            if (c == '%') {
-                skipWhitespace();
+            char c = (char) character;
+            if (c == '@') {
+                unread(c);
+                return;
+            }
+
+            if (c == '%' && (atTokenStart || atEscapedHeader)) {
+                boolean skippedWhitespace = skipWhitespaceOnLine();
                 String label = parseTextToken().trim();
 
                 if (BibDatabaseWriter.DATABASE_ID_PREFIX.equals(label)) {
-                    skipWhitespace();
+                    skipWhitespaceOnLine();
                     database.setSharedDatabaseID(parseTextToken().trim());
+                } else if (SaveConfiguration.ENCODING_PREFIX.trim().equals(label)) {
+                    skipWhitespaceOnLine();
+                    String encoding = parseTextToken();
+                    if (!encoding.isEmpty() && peek() == '@') {
+                        return;
+                    }
+                } else if (atEscapedHeader) {
+                    // Legacy JabRef headers may start with \%, but ordinary escaped percent text is not a comment.
+                    atTokenStart = skippedWhitespace && label.isEmpty();
+                    atEscapedHeader = false;
+                    continue;
                 }
-            } else if (c == '@') {
-                unread(c);
+                // [impl->req~import.bibtex.percent-comments~2]
+                skipUntilEndOfLine();
+                atTokenStart = true;
+                atEscapedHeader = false;
+                continue;
+            }
+
+            atEscapedHeader = atTokenStart && c == '\\';
+            atTokenStart = Character.isWhitespace(c);
+        }
+    }
+
+    /// Skips whitespace on the current line without consuming the line break or the next entry.
+    private boolean skipWhitespaceOnLine() throws IOException {
+        boolean skippedWhitespace = false;
+        while (!eof) {
+            int character = read();
+            if (isEOFCharacter(character)) {
+                eof = true;
                 break;
+            }
+
+            if (!Character.isWhitespace((char) character) || (character == '\n') || (character == '\r')) {
+                unread(character);
+                break;
+            }
+            skippedWhitespace = true;
+        }
+        return skippedWhitespace;
+    }
+
+    /// Skips the remainder of a percent comment, including its first line-break character.
+    /// Afterwards, the next character read is at the beginning of a line.
+    private void skipUntilEndOfLine() throws IOException {
+        while (!eof) {
+            int character = read();
+
+            if (isEOFCharacter(character)) {
+                eof = true;
+                return;
+            }
+
+            if ((character == '\n') || (character == '\r')) {
+                return;
             }
         }
     }
@@ -280,8 +346,6 @@ public class BibtexParser implements Parser {
                     // Not a comment, preamble, or string. Thus, it is an entry
                         parseAndAddEntry(entryType);
             }
-
-            skipWhitespace();
         }
 
         int startLine = line;
@@ -333,11 +397,18 @@ public class BibtexParser implements Parser {
         return parserResult;
     }
 
+    // [impl->req~import.bibtex.percent-comments~2]
     private void checkEpilog() {
+        if (parserResult.hasWarnings()) {
+            return;
+        }
+
         // This is an incomplete and inaccurate try to verify if something went wrong with previous parsing activity even though there were no warnings so far
         // regex looks for something like 'identifier = blabla ,'
-        if (!parserResult.hasWarnings() && EPILOG_PATTERN.matcher(database.getEpilog()).find()) {
-            parserResult.addWarning(new ParserResult.Range(line, column, line, column), "following BibTeX fragment has not been parsed:\n" + database.getEpilog());
+        String epilog = database.getEpilog();
+        String uncommentedEpilog = PERCENT_COMMENT.matcher(epilog).replaceAll("$1");
+        if (EPILOG_PATTERN.matcher(uncommentedEpilog).find()) {
+            parserResult.addWarning(new ParserResult.Range(line, column, line, column), "following BibTeX fragment has not been parsed:\n" + epilog);
         }
     }
 
@@ -1311,20 +1382,41 @@ public class BibtexParser implements Parser {
         }
     }
 
+    /// Finds the next delimiter outside an entry, skipping percent comments at token boundaries.
+    ///
+    /// Between entries, Biber starts a percent comment at the beginning of a token, including immediately after an entry.
+    ///
+    /// Percent signs within ordinary text tokens such as `100%` or `\%` do not start a comment.
+    ///
+    /// Escapes inside entries are handled separately: [#isEscapeSymbol(char)] keeps `\{` from opening a group in [#parseBracketedFieldContent(boolean)],
+    /// and that method also tolerates a trailing `\}` in file paths (https://github.com/JabRef/jabref/issues/9668).
+    /// A `%` inside a field value (e.g., in a URL) never reaches this method and is kept as content.
+    ///
+    /// @return whether the delimiter was found before the end of the file
     private boolean consumeUncritically(char expected) throws IOException {
-        int character;
-        // @formatter:off
-        do {
-            // @formatter:on
-            character = read();
-        } while ((character != expected) && (character != -1) && (character != 65535));
+        boolean atTokenStart = true;
+        while (!eof) {
+            int character = read();
 
-        if (isEOFCharacter(character)) {
-            eof = true;
+            if (isEOFCharacter(character)) {
+                eof = true;
+                return false;
+            }
+
+            if (character == '%' && atTokenStart) {
+                // [impl->req~import.bibtex.percent-comments~2]
+                skipUntilEndOfLine();
+                continue;
+            }
+
+            if (character == expected) {
+                return true;
+            }
+
+            atTokenStart = Character.isWhitespace(character);
         }
 
-        // Return true if we actually found the character we were looking for:
-        return character == expected;
+        return false;
     }
 
     private void consume(char firstOption, char secondOption) throws IOException {
