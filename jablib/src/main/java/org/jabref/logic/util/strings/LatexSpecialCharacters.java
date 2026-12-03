@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
@@ -78,7 +78,7 @@ public final class LatexSpecialCharacters {
 
     /// Also reports raw percent and hash signs in inline URLs in BibLaTeX text fields.
     public static void forEachUnescapedInBiblatexField(String value, IntConsumer report, IntConsumer inlineUrlReport) {
-        scan(new TokenScanner(value, Optional.of(inlineUrlReport)), report, IGNORE, IGNORE);
+        scan(new TokenScanner(value, inlineUrlReport), report, IGNORE, IGNORE);
     }
 
     /// Inserts spaces at boundaries between adjacent inline formulas for parsers that
@@ -167,16 +167,16 @@ public final class LatexSpecialCharacters {
     private static final class TokenScanner {
         private final String value;
         private final Matcher tokens;
-        private final Optional<IntConsumer> inlineUrlReport;
+        private final IntConsumer inlineUrlReport;
         private final Set<Integer> keyArguments = new HashSet<>();
         private int[] argumentEnds = new int[0];
         private int[] verbatimEnds = new int[0];
 
         private TokenScanner(String value) {
-            this(value, Optional.empty());
+            this(value, IGNORE);
         }
 
-        private TokenScanner(String value, Optional<IntConsumer> inlineUrlReport) {
+        private TokenScanner(String value, IntConsumer inlineUrlReport) {
             this.value = value;
             this.inlineUrlReport = inlineUrlReport;
             this.tokens = TOKEN.matcher(value);
@@ -193,18 +193,15 @@ public final class LatexSpecialCharacters {
                 } else if (tokens.start("keycommand") >= 0) {
                     findKeyArgument();
                 } else if (tokens.start("url") >= 0) {
-                    int end = argumentEnd(tokens.end() - 1);
-                    if (end > 0) {
-                        inlineUrlReport.ifPresent(report -> reportInlineUrlCharacters(tokens.end(), end - 1, report));
+                    argumentEnd(tokens.end() - 1).ifPresent(end -> {
+                        reportInlineUrlCharacters(tokens.end(), end - 1);
                         tokens.region(end, value.length());
-                    }
+                    });
                 } else if (tokens.start("urldelimiter") >= 0) {
                     int delimiter = tokens.start("urldelimiter");
-                    int end = verbatimEnd(delimiter);
-                    if (end > 0) {
-                        inlineUrlReport.ifPresent(report -> reportInlineUrlCharacters(delimiter, end, report));
-                    }
-                    tokens.region(end == 0 ? delimiter : end, value.length());
+                    int end = verbatimEnd(delimiter).orElse(delimiter);
+                    reportInlineUrlCharacters(delimiter, end);
+                    tokens.region(end, value.length());
                 } else if (keyArguments.remove(tokens.start())) {
                     skipLiteralArgument(tokens.start());
                 } else {
@@ -216,26 +213,29 @@ public final class LatexSpecialCharacters {
 
         private void skipInlineVerbatim() {
             int delimiter = tokens.start("delimiter");
-            int end = verbatimEnd(delimiter);
             // An unterminated command leaves its delimiter available for normal scanning.
-            tokens.region(end == 0 ? delimiter : end, value.length());
+            tokens.region(verbatimEnd(delimiter).orElse(delimiter), value.length());
         }
 
-        private int verbatimEnd(int delimiter) {
+        private OptionalInt verbatimEnd(int delimiter) {
             if (verbatimEnds.length == 0) {
                 verbatimEnds = indexVerbatimEnds(delimiter);
             }
-            return verbatimEnds[delimiter];
+            int end = verbatimEnds[delimiter];
+            return end == 0 ? OptionalInt.empty() : OptionalInt.of(end);
         }
 
-        private void reportInlineUrlCharacters(int start, int end, IntConsumer report) {
+        private void reportInlineUrlCharacters(int start, int end) {
+            if (inlineUrlReport == IGNORE) {
+                return;
+            }
             for (int position = start; position < end; position++) {
                 switch (value.charAt(position)) {
                     case '\\' ->
                             position++;
                     case '%',
                          '#' ->
-                            report.accept(position);
+                            inlineUrlReport.accept(position);
                     default -> {
                     }
                 }
@@ -270,14 +270,10 @@ public final class LatexSpecialCharacters {
             int position = skipWhitespace(tokens.end());
             if (tokens.group("keycommand").startsWith("cite")) {
                 for (int optional = 0; optional < 2 && position < value.length() && value.charAt(position) == '['; optional++) {
-                    int end = argumentEnd(position);
-                    if (end == 0) {
-                        return;
-                    }
-                    position = skipWhitespace(end);
+                    position = skipWhitespace(argumentEnd(position).orElse(value.length()));
                 }
             }
-            if (position < value.length() && value.charAt(position) == '{' && argumentEnd(position) > 0) {
+            if (position < value.length() && value.charAt(position) == '{' && argumentEnd(position).isPresent()) {
                 keyArguments.add(position);
             }
         }
@@ -290,17 +286,15 @@ public final class LatexSpecialCharacters {
         }
 
         private void skipLiteralArgument(int openingBrace) {
-            int end = argumentEnd(openingBrace);
-            if (end > 0) {
-                tokens.region(end, value.length());
-            }
+            argumentEnd(openingBrace).ifPresent(end -> tokens.region(end, value.length()));
         }
 
-        private int argumentEnd(int openingDelimiter) {
+        private OptionalInt argumentEnd(int openingDelimiter) {
             if (argumentEnds.length == 0) {
                 argumentEnds = indexArgumentEnds(tokens.start());
             }
-            return argumentEnds[openingDelimiter];
+            int end = argumentEnds[openingDelimiter];
+            return end == 0 ? OptionalInt.empty() : OptionalInt.of(end);
         }
 
         private int[] indexArgumentEnds(int start) {
