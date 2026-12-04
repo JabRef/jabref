@@ -1,6 +1,5 @@
 package org.jabref.gui.fieldeditors;
 
-import java.util.List;
 import java.util.Optional;
 
 import javafx.scene.input.Dragboard;
@@ -8,6 +7,7 @@ import javafx.scene.input.TransferMode;
 
 import org.jabref.gui.DragAndDropDataFormats;
 import org.jabref.gui.autocompleter.SuggestionProvider;
+import org.jabref.gui.util.CustomLocalDragboard;
 import org.jabref.logic.integrity.FieldCheckers;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.model.database.BibDatabaseContext;
@@ -20,6 +20,7 @@ import org.jabref.model.groups.GroupTreeNode;
 public class GroupsEditor extends TagsEditor {
 
     private final GroupsEditorViewModel viewModel;
+    private final CustomLocalDragboard localDragboard;
     private Optional<BibEntry> bibEntry = Optional.empty();
 
     public GroupsEditor(Field field,
@@ -27,10 +28,12 @@ public class GroupsEditor extends TagsEditor {
                         FieldCheckers fieldCheckers,
                         BibEntryPreferences bibEntryPreferences,
                         BibDatabaseContext databaseContext,
-                        UndoManager undoManager) {
+                        UndoManager undoManager,
+                        CustomLocalDragboard localDragboard) {
 
         super(field, suggestionProvider, fieldCheckers, undoManager);
 
+        this.localDragboard = localDragboard;
         this.viewModel = new GroupsEditorViewModel(
                 field,
                 suggestionProvider,
@@ -62,20 +65,17 @@ public class GroupsEditor extends TagsEditor {
         });
     }
 
-    private boolean handleGroupDrop(Dragboard dragboard) {
+    boolean handleGroupDrop(Dragboard dragboard) {
         if (bibEntry.isEmpty()) {
             return false;
         }
         if (!dragboard.hasContent(DragAndDropDataFormats.GROUP)) {
             return false;
         }
-        if (!(dragboard.getContent(DragAndDropDataFormats.GROUP) instanceof List<?> rawList) || rawList.isEmpty()) {
-            return false;
-        }
 
         boolean added = false;
-        for (Object item : rawList) {
-            if (item instanceof String path && !path.isBlank()) {
+        for (String path : localDragboard.getGroupPaths()) {
+            if (!path.isBlank()) {
                 added |= addGroupByPath(path);
             }
         }

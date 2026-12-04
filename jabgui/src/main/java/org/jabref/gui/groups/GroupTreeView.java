@@ -76,7 +76,6 @@ import org.jabref.model.util.FileUpdateMonitor;
 import com.tobiasdiez.easybind.EasyBind;
 import org.controlsfx.control.textfield.CustomTextField;
 import org.controlsfx.control.textfield.TextFields;
-import org.jspecify.annotations.NullMarked;
 import org.reactfx.util.FxTimer;
 import org.reactfx.util.Timer;
 import org.slf4j.Logger;
@@ -403,10 +402,6 @@ public class GroupTreeView extends BorderPane {
         ControlHelper.removeDroppingPseudoClasses(row);
     }
 
-    @NullMarked
-    private record GroupPaths(List<String> paths) {
-    }
-
     private void handleOnDragDetected(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel groupViewModel, MouseEvent event) {
         List<String> groupsToMove = new ArrayList<>();
         for (TreeItem<GroupNodeViewModel> selectedItem : row.getTreeTableView().getSelectionModel().getSelectedItems()) {
@@ -415,7 +410,7 @@ public class GroupTreeView extends BorderPane {
             }
         }
 
-        localDragboard.putValue(GroupPaths.class, new GroupPaths(List.copyOf(groupsToMove)));
+        localDragboard.putGroupPaths(groupsToMove);
 
         // Put the group nodes as content
         Dragboard dragboard = row.startDragAndDrop(TransferMode.MOVE);
@@ -431,8 +426,8 @@ public class GroupTreeView extends BorderPane {
         Dragboard dragboard = event.getDragboard();
         boolean success = false;
 
-        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && localDragboard.hasType(GroupPaths.class) && row.getItem().canAddGroupsIn()) {
-            List<String> pathToSources = localDragboard.getValue(GroupPaths.class).paths();
+        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && !localDragboard.getGroupPaths().isEmpty() && row.getItem().canAddGroupsIn()) {
+            List<String> pathToSources = localDragboard.getGroupPaths();
             List<GroupNodeViewModel> changedGroups = new LinkedList<>();
             // One drag is one undo step, however many groups it moved.
             viewModel.recordTreeChange(Localization.lang("Move group"), () -> {
