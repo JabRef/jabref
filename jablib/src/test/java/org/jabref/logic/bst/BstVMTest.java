@@ -226,16 +226,32 @@ public class BstVMTest {
     }
 
     @Test
-    void subtractionWithoutSpaceAfterNameStillSubtracts() {
+    void subtractionWithSpaceAfterNameSubtracts() {
         BstVM vm = new BstVM("""
                 INTEGERS { a b }
                 FUNCTION { test } {
                   #5 'a :=
                   #2 'b :=
-                  a b- int.to.str$ write$
+                  a b - int.to.str$ write$
                 }
                 READ
                 EXECUTE { test }
+                """);
+
+        assertEquals("3", vm.render(List.of(defaultTestEntry())));
+    }
+
+    @Test
+    void identifiersMayContainConsecutiveAndTrailingHyphens() {
+        BstVM vm = new BstVM("""
+                INTEGERS { b- b--c }
+                FUNCTION { output--value- } {
+                  #5 'b- :=
+                  #2 'b--c :=
+                  b- b--c - int.to.str$ write$
+                }
+                READ
+                EXECUTE { output--value- }
                 """);
 
         assertEquals("3", vm.render(List.of(defaultTestEntry())));

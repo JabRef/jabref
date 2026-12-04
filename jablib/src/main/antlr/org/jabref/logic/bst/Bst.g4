@@ -30,8 +30,9 @@ RBRACE : '}';
 fragment LETTER : ('a'..'z'|'A'..'Z'|'.'|'$');
 fragment NUMERAL : ('0'..'9');
 
-// BibTeX allows '-' inside identifiers, e.g., the field `ctrl-article-title` of achemso.bst
-IDENTIFIER : LETTER (LETTER|NUMERAL|'_'|'-' (LETTER|NUMERAL|'_'))*;
+// Hyphens are legal anywhere after the first letter, including consecutive and trailing hyphens.
+// See Designing BibTeX Styles, section 5.1: https://mirrors.ctan.org/biblio/bibtex/base/btxhak.pdf
+IDENTIFIER : LETTER (LETTER|NUMERAL|'_'|'-')*;
 INTEGER : '#' ('+'|'-')? NUMERAL+;
 QUOTED : '\'' IDENTIFIER;
 STRING : '"' (~('"'))* '"';

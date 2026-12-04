@@ -218,6 +218,26 @@ class BstPreviewLayoutTest {
     }
 
     @Test
+    void setupCommandsOnSameLineAsBibitemKeepItalicEntryText(@TempDir Path tempDir) throws IOException {
+        Path bst = tempDir.resolve("inline-setup.bst");
+        Files.writeString(bst, """
+                ENTRY { title } {} {}
+                FUNCTION { output.entry } {
+                  "\\begin{thebibliography}{1}\\providecommand{\\foo}[1]{#1}\\bibitem{" cite$ * "} " *
+                  "{\\em " * title * "}" * write$ newline$
+                  "\\end{thebibliography}" write$ newline$
+                }
+                READ
+                ITERATE { output.entry }
+                """);
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(bst);
+        BibEntry entry = new BibEntry().withCitationKey("key")
+                                       .withField(StandardField.TITLE, "Thoughts on Development");
+
+        assertEquals("<em>Thoughts on Development</em>", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+    }
+
+    @Test
     void entryTypeUnknownToStyleShowsEmptyPreview() throws URISyntaxException {
         BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("IEEEtran.bst").toURI()));
         BibEntry entry = new BibEntry(new UnknownEntryType("weirdtype"))
