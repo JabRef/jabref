@@ -142,7 +142,7 @@ dependencies.constraints {
     api("org.graalvm.nativeimage:svm:25.0.5.1")
     api("org.hamcrest:hamcrest:3.0")
     api("org.hibernate.validator:hibernate-validator:9.2.0.Final")
-    api("org.hisp.dhis:json-tree:1.14.0")
+    api("org.hisp.dhis:json-tree:1.15.0")
     api("org.jabref:afterburner.fx:2.0.0")
     api("org.jabref:easybind:2.3.0")
     api("org.jabref:html-to-node:0.3.0")
