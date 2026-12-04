@@ -261,6 +261,13 @@ Walkthroughs that require preferences must open the preferences dialog directly,
 
 Needs: impl
 
+## Library tabs must display number of entries in library
+`req~ux.tabs.library-entry-count~1`
+
+Every library tab shows the number of entries in its library after the library's title. The number follows additions and removals of entries. It always counts the whole library; it does not change with the selection or the search. The user can switch the number off in the preferences ([JabRef issue #15246](https://github.com/JabRef/jabref/issues/15246)).
+
+Needs: impl
+
 ## Preferences search must bring the first visible match in the selected tab into view
 `req~ux.preferences.search-scroll~1`
 
