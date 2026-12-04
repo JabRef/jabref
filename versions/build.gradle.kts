@@ -29,7 +29,7 @@ extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.40.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.9"))
+    api(platform("com.konghq:unirest-java-bom:4.12.10"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -72,7 +72,7 @@ dependencies.constraints {
     api("com.googlecode.plist:dd-plist:1.31")
     api("com.h2database:h2-mvstore:2.5.252")
     api("com.knuddels:jtokkit:1.1.0")
-    api("com.nimbusds:oauth2-oidc-sdk:11.39")
+    api("com.nimbusds:oauth2-oidc-sdk:11.39.1")
     api("com.nimbusds:nimbus-jose-jwt:10.11")
     api("com.squareup.okio:okio-jvm:3.18.2")
     api("com.squareup.retrofit2:retrofit:3.0.0")
