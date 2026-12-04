@@ -11,6 +11,7 @@ import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.importer.fetcher.citation.CitationFetcher;
 import org.jabref.logic.importer.fetcher.citation.CitationFetcherHelpersForTest;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.StandardField;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,18 @@ class SearchCitationsRelationsServiceTest {
                 _ -> List.of(),
                 _ -> Optional.empty()
         );
+    }
+
+    private static BibEntry entryWithYear(String key, String year) {
+        return new BibEntry().withCitationKey(key).withField(StandardField.YEAR, year);
+    }
+
+    private static BibEntry entryWithDate(String key, String date) {
+        return new BibEntry().withCitationKey(key).withField(StandardField.DATE, date);
+    }
+
+    private static List<String> keys(List<BibEntry> entries) {
+        return entries.stream().map(entry -> entry.getCitationKey().orElseThrow()).toList();
     }
 
     @Nested
@@ -273,6 +286,196 @@ class SearchCitationsRelationsServiceTest {
             Optional<String> field = Optional.empty();
             int citationsCount = searchService.getCitationCount(reference, field);
             assertEquals(citationsCount, expectedResult);
+        }
+    }
+
+    // [utest->req~entry-editor.citations.publication-date-sorting~1]
+    @Nested
+    class ChronologicalOrderTests {
+        // Input order A, B, C, D -> expected B, D, A, C (newest first, missing year last)
+        private final List<BibEntry> unsorted = List.of(
+                entryWithYear("A", "2020"),
+                entryWithYear("B", "2025"),
+                new BibEntry().withCitationKey("C"),
+                entryWithYear("D", "2023"));
+
+        private SearchCitationsRelationsService serviceReturningCitations(List<BibEntry> citations) {
+            return new SearchCitationsRelationsService(createEmptyMockFetcher(),
+                    BibEntryRelationsRepositoryTestHelpers.Mocks.from(
+                            _ -> citations,
+                            (_, _) -> {
+                            },
+                            _ -> List.of(),
+                            (_, _) -> {
+                            },
+                            _ -> false,
+                            _ -> false));
+        }
+
+        private SearchCitationsRelationsService serviceReturningReferences(List<BibEntry> references) {
+            return new SearchCitationsRelationsService(createEmptyMockFetcher(),
+                    BibEntryRelationsRepositoryTestHelpers.Mocks.from(
+                            _ -> List.of(),
+                            (_, _) -> {
+                            },
+                            _ -> references,
+                            (_, _) -> {
+                            },
+                            _ -> false,
+                            _ -> false));
+        }
+
+        private List<String> sortedKeys(List<BibEntry> input) throws FetcherException {
+            return keys(serviceReturningCitations(input).searchCitedBy(new BibEntry(), false));
+        }
+
+        @Test
+        void cachedCitationsAreSortedNewestFirstWithMissingYearLast() throws FetcherException {
+            List<BibEntry> result = serviceReturningCitations(unsorted).searchCitedBy(new BibEntry(), false);
+
+            assertEquals(List.of("B", "D", "A", "C"), keys(result));
+        }
+
+        @Test
+        void cachedReferencesAreSortedNewestFirstWithMissingYearLast() throws FetcherException {
+            List<BibEntry> result = serviceReturningReferences(unsorted).searchCites(new BibEntry(), false);
+
+            assertEquals(List.of("B", "D", "A", "C"), keys(result));
+        }
+
+        @Test
+        void freshlyFetchedCitationsAreSortedToo() throws FetcherException {
+            BibEntry cited = new BibEntry();
+            CitationFetcher fetcher = CitationFetcherHelpersForTest.Mocks.from(
+                    _ -> unsorted,
+                    _ -> List.of(),
+                    _ -> Optional.empty());
+            Map<BibEntry, List<BibEntry>> database = new HashMap<>();
+            BibEntryCitationsAndReferencesRepository repository = BibEntryRelationsRepositoryTestHelpers.Mocks.from(
+                    entry -> database.getOrDefault(entry, List.of()),
+                    database::put,
+                    _ -> List.of(),
+                    (_, _) -> {
+                    },
+                    _ -> true,
+                    _ -> false
+            );
+            SearchCitationsRelationsService searchService = new SearchCitationsRelationsService(fetcher, repository);
+
+            List<BibEntry> result = searchService.searchCitedBy(cited, false);
+
+            assertEquals(unsorted, database.get(cited));
+            assertEquals(List.of("B", "D", "A", "C"), keys(result));
+        }
+
+        @Test
+        void freshlyFetchedReferencesAreSortedToo() throws FetcherException {
+            BibEntry referencer = new BibEntry();
+            CitationFetcher fetcher = CitationFetcherHelpersForTest.Mocks.from(
+                    _ -> List.of(),
+                    _ -> unsorted,
+                    _ -> Optional.empty());
+            Map<BibEntry, List<BibEntry>> database = new HashMap<>();
+            BibEntryCitationsAndReferencesRepository repository = BibEntryRelationsRepositoryTestHelpers.Mocks.from(
+                    _ -> List.of(),
+                    (_, _) -> {
+                    },
+                    entry -> database.getOrDefault(entry, List.of()),
+                    database::put,
+                    _ -> false,
+                    _ -> true
+            );
+            SearchCitationsRelationsService searchService = new SearchCitationsRelationsService(fetcher, repository);
+
+            List<BibEntry> result = searchService.searchCites(referencer, false);
+
+            assertEquals(unsorted, database.get(referencer));
+            assertEquals(List.of("B", "D", "A", "C"), keys(result));
+        }
+
+        @Test
+        void repositoryListIsNotModified() throws FetcherException {
+            // List.of(...) is immutable, so an in-place sort would also throw
+            serviceReturningCitations(unsorted).searchCitedBy(new BibEntry(), false);
+
+            assertEquals(List.of("A", "B", "C", "D"), keys(unsorted));
+        }
+
+        @Test
+        void sortsByFullDateWhenSeparateYearIsMissing() throws FetcherException {
+            List<BibEntry> input = List.of(
+                    entryWithDate("MAR02", "2020-03-02"),
+                    entryWithDate("NOV", "2020-11"),
+                    entryWithDate("MAR15", "2020-03-15"));
+
+            assertEquals(List.of("NOV", "MAR15", "MAR02"), sortedKeys(input));
+        }
+
+        @Test
+        void invalidDateFallsBackToValidYear() throws FetcherException {
+            List<BibEntry> input = List.of(
+                    entryWithDate("BAD_DATE_2023", "2023-99-99"),
+                    entryWithYear("Y2024", "2024"),
+                    entryWithDate("GARBAGE", "garbage"));
+
+            assertEquals(List.of("Y2024", "BAD_DATE_2023", "GARBAGE"), sortedKeys(input));
+        }
+
+        @Test
+        void garbageDateFallsBackToSeparateYear() throws FetcherException {
+            List<BibEntry> input = List.of(
+                    entryWithYear("Y2024", "2024"),
+                    entryWithDate("GARBAGE_2025", "garbage").withField(StandardField.YEAR, "2025"),
+                    entryWithYear("Y2026", "2026"));
+
+            assertEquals(List.of("Y2026", "GARBAGE_2025", "Y2024"), sortedKeys(input));
+        }
+
+        @Test
+        void impossibleSeparateDayFallsBackToYear() throws FetcherException {
+            BibEntry february30 = entryWithYear("FEB30", "2025")
+                    .withField(StandardField.MONTH, "#feb#")
+                    .withField(StandardField.DAY, "30");
+            List<BibEntry> input = List.of(
+                    entryWithYear("Y2024", "2024"),
+                    february30,
+                    entryWithDate("JAN", "2025-01-15"),
+                    entryWithYear("Y2026", "2026"));
+
+            // FEB30 has year-only precision, so a real January 2025 date comes first
+            assertEquals(List.of("Y2026", "JAN", "FEB30", "Y2024"), sortedKeys(input));
+        }
+
+        @Test
+        void garbageDateWithoutSeparateYearIsPlacedLast() throws FetcherException {
+            List<BibEntry> input = List.of(
+                    entryWithDate("GARBAGE", "garbage"),
+                    entryWithYear("Y1900", "1900"),
+                    entryWithYear("Y2025", "2025"));
+
+            assertEquals(List.of("Y2025", "Y1900", "GARBAGE"), sortedKeys(input));
+        }
+
+        @Test
+        void equalDatesKeepRelativeOrder() throws FetcherException {
+            List<BibEntry> input = List.of(
+                    entryWithYear("FIRST", "2020"),
+                    entryWithYear("NEWER", "2021"),
+                    entryWithYear("SECOND", "2020"));
+
+            assertEquals(List.of("NEWER", "FIRST", "SECOND"), sortedKeys(input));
+        }
+
+        @Test
+        void seasonIsTreatedAsYearOnlyNotAsMonth() throws FetcherException {
+            List<BibEntry> input = List.of(
+                    entryWithYear("YEAR_ONLY", "2025"),
+                    entryWithDate("SPRING", "2025-21"),
+                    entryWithDate("JAN", "2025-01-15"),
+                    entryWithYear("Y2024", "2024"));
+
+            // a real month beats year-only; season and year-only tie, so input order is kept
+            assertEquals(List.of("JAN", "YEAR_ONLY", "SPRING", "Y2024"), sortedKeys(input));
         }
     }
 }
