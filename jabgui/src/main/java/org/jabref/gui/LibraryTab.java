@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -22,6 +23,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.value.ObservableBooleanValue;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.ListChangeListener;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
@@ -29,10 +31,13 @@ import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
 
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.autocompleter.AutoCompletePreferences;
@@ -54,6 +59,7 @@ import org.jabref.gui.fieldeditors.LinkedFileViewModel;
 import org.jabref.gui.git.GitDiffDialogView;
 import org.jabref.gui.git.GitPullScheduler;
 import org.jabref.gui.icon.IconTheme;
+import org.jabref.gui.importer.actions.LibraryMigrationAction;
 import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.linkedfile.DeleteFileAction;
 import org.jabref.gui.maintable.BibEntryTableViewModel;
@@ -63,6 +69,7 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.shared.SharedDatabaseCleanup;
 import org.jabref.gui.shared.SharedDatabaseUIManager;
 import org.jabref.gui.undo.GuiUndoManager;
+import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.InsertUtil;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.ai.AiService;
@@ -180,6 +187,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final Subscription activeDatabaseSubscription;
     private final ListChangeListener<BibDatabaseContext> openDatabasesListener = _ -> updateTabTitle(changedProperty.getValue());
     private boolean titleListenersRegistered;
+
+    /// Shown instead of the tab's own text, so the count can sit next to the title
+    private final Label titleLabel = new Label();
+    private final Label entryCountLabel = new Label();
+    private Optional<Subscription> entryCountSubscription = Optional.empty();
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
@@ -335,6 +347,20 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         this.journalAbbreviationRepository = Injector.instantiateModelOrService(JournalAbbreviationRepository.class);
         this.nativeDesktop = Injector.instantiateModelOrService(NativeDesktop.class);
+
+        getStyleClass().add("library-tab");
+        entryCountLabel.getStyleClass().add("tab-entry-count");
+        // Hide the count when the user switches it off in the preferences.
+        entryCountLabel.visibleProperty().bind(preferences.getWorkspacePreferences().showLibraryTabEntryCountProperty());
+        entryCountLabel.managedProperty().bind(entryCountLabel.visibleProperty());
+        HBox tabGraphic = new HBox(titleLabel, entryCountLabel);
+        tabGraphic.getStyleClass().add("tab-graphic");
+        setGraphic(tabGraphic);
+
+        ObservableValue<@Nullable Labeled> tabLabel = tabGraphic.parentProperty().map(parent -> parent instanceof Labeled labeled ? labeled : null);
+        titleLabel.textProperty().bind(textProperty());
+        titleLabel.textFillProperty().bind(tabLabel.flatMap(Labeled::textFillProperty));
+        titleLabel.fontProperty().bind(tabLabel.flatMap(Labeled::fontProperty));
         initializeComponentsAndListeners(isDummyContext);
 
         // set LibraryTab ID for drag'n'drop
@@ -400,6 +426,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         coarseChangeFilter.registerListener(autoRenameFileOnEntryChange);
 
         aiService.setupDatabase(bibDatabaseContext, isDummyContext);
+        // [impl->req~ux.tabs.library-entry-count~1]
+        unsubscribeEntryCount();
+        entryCountSubscription = Optional.of(BindingsHelper.subscribeSizeForUI(
+                bibDatabaseContext.getDatabase().getEntries(),
+                count -> entryCountLabel.setText(Integer.toString(count))));
 
         Platform.runLater(() -> {
             // The tab was closed before this ran: registering now would add listeners no one removes.
@@ -414,6 +445,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 titleListenersRegistered = true;
             }
         });
+    }
+
+    private void unsubscribeEntryCount() {
+        entryCountSubscription.ifPresent(Subscription::unsubscribe);
+        entryCountSubscription = Optional.empty();
     }
 
     public void setAutoCompleterChangedListener(@NonNull Runnable listener) {
@@ -483,7 +519,42 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             return;
         }
 
+        LibraryMigrationAction migration = new LibraryMigrationAction();
+        if (result.getDatabaseContext().getLocation() == DatabaseLocation.SHARED) {
+            // A connected shared library already has synchronization listeners.
+            try {
+                migration.performAction(result, dialogService, preferences);
+            } catch (ExecutionException | InterruptedException e) {
+                BackgroundTask.wrap(() -> closeSharedDatabase(result.getDatabaseContext())).executeWith(taskExecutor);
+                onMigrationFailed(e);
+                return;
+            }
+            if (closed) {
+                BackgroundTask.wrap(() -> closeSharedDatabase(result.getDatabaseContext())).executeWith(taskExecutor);
+                return;
+            }
+            finishDatabaseLoading(result);
+            return;
+        }
+
+        BackgroundTask<ParserResult> migrationTask = BackgroundTask.wrap(() -> {
+            migration.performAction(result, dialogService, preferences);
+            return result;
+        });
+        setDataLoadingTask(migrationTask);
+        migrationTask.onSuccess(this::finishDatabaseLoading)
+                     .onFailure(this::onMigrationFailed)
+                     .executeWith(taskExecutor);
+    }
+
+    private void finishDatabaseLoading(ParserResult result) {
+        if (closed) {
+            return;
+        }
         OpenDatabaseAction.performPostOpenActions(result, dialogService, preferences);
+        if (closed) {
+            return;
+        }
         setDatabaseContext(result.getDatabaseContext());
         if (result.getChangedOnMigration()) {
             // Rewritten while loading, so there is no step to undo it with. After the context is
@@ -498,6 +569,12 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         LOGGER.trace("loading.set(false);");
         loading.set(false);
         dataLoadingTask = null;
+    }
+
+    private void onMigrationFailed(Exception exception) {
+        LOGGER.error("Library migration failed", exception);
+        closeWhileLoading();
+        dialogService.showErrorDialogAndWait(Localization.lang("Open library error"), exception);
     }
 
     public void createSearchContext() {
@@ -665,10 +742,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         UiTaskExecutor.runInJavaFXThread(() -> {
             textProperty().setValue(tabTitle.toString());
             setTooltip(new Tooltip(toolTipText.toString()));
-            if (getGraphic() == null || !icon.matches(getGraphic())) {
+            if (titleLabel.getGraphic() == null || !icon.matches(titleLabel.getGraphic())) {
                 Node graphic = icon.getGraphicNode();
                 graphic.getStyleClass().add("tab-icon");
-                setGraphic(graphic);
+                titleLabel.setGraphic(graphic);
             }
         });
     }
@@ -1059,6 +1136,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         }
 
         activeDatabaseSubscription.unsubscribe();
+        unsubscribeEntryCount();
+        entryCountLabel.visibleProperty().unbind();
+        entryCountLabel.managedProperty().unbind();
         stateManager.getOpenDatabases().removeListener(openDatabasesListener);
 
         // clean up the groups map
