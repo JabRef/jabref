@@ -3,8 +3,11 @@ package org.jabref.gui.util;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 import javafx.beans.InvalidationListener;
@@ -207,6 +210,32 @@ public final class BindingsHelper {
     /// Returns a wrapper around the given list that posts changes on the JavaFX thread.
     public static <T> ObservableList<T> forUI(ObservableList<T> list) {
         return new UiThreadList<>(list);
+    }
+
+    /// Observes the current list size on the FX thread, coalescing pending background notifications.
+    /// Unsubscribing removes the source listener and cancels pending delivery.
+    public static Subscription subscribeSizeForUI(ObservableList<?> list, IntConsumer subscriber) {
+        AtomicBoolean active = new AtomicBoolean(true);
+        AtomicBoolean pending = new AtomicBoolean();
+        AtomicInteger latestSize = new AtomicInteger();
+        Runnable update = () -> {
+            latestSize.set(list.size());
+            if (pending.compareAndSet(false, true)) {
+                UiTaskExecutor.runNowOrInJavaFXThread(() -> {
+                    pending.set(false);
+                    if (active.get()) {
+                        subscriber.accept(latestSize.get());
+                    }
+                });
+            }
+        };
+        InvalidationListener listener = _ -> update.run();
+        list.addListener(listener);
+        update.run();
+        return () -> {
+            active.set(false);
+            list.removeListener(listener);
+        };
     }
 
     public static <T> ObservableValue<T> ifThenElse(ObservableValue<Boolean> condition, T value, T other) {

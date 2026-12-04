@@ -128,10 +128,12 @@ class JabRefGuiPreferencesTest {
             JabRefGuiPreferences preferences = new JabRefGuiPreferences(node);
             preferences.getWorkspacePreferences().setMainFontSize(17);
             preferences.getWorkspacePreferences().setWrapMainTableText(false);
+            preferences.getWorkspacePreferences().setShowLibraryTabEntryCount(false);
 
             JabRefGuiPreferences reloaded = new JabRefGuiPreferences(node);
             assertEquals(17, reloaded.getWorkspacePreferences().getMainFontSize());
             assertFalse(reloaded.getWorkspacePreferences().shouldWrapMainTableText());
+            assertFalse(reloaded.getWorkspacePreferences().shouldShowLibraryTabEntryCount());
         } finally {
             node.removeNode();
         }
