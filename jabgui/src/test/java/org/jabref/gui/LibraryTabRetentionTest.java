@@ -1,16 +1,21 @@
 package org.jabref.gui;
 
+import java.lang.ref.Reference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Tab;
@@ -48,6 +53,7 @@ import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import com.airhacks.afterburner.injection.Injector;
+import com.tobiasdiez.easybind.Subscription;
 import one.jpro.jmemorybuddy.JMemoryBuddy;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -213,6 +219,68 @@ class LibraryTabRetentionTest {
         JavaFxExtension.invokeAndWait(Mockito::validateMockitoUsage);
         Mockito.validateMockitoUsage();
         Mockito.framework().clearInlineMocks();
+    }
+
+    @Test
+    void unsubscribedEntryCountStopsReceivingChanges() {
+        JavaFxExtension.invokeAndWait(() -> {
+            ObservableList<BibEntry> source = FXCollections.observableArrayList();
+            List<Integer> observedSizes = new ArrayList<>();
+            Subscription subscription = BindingsHelper.subscribeSizeForUI(source, observedSizes::add);
+            source.add(new BibEntry());
+            source.clear();
+            subscription.unsubscribe();
+            source.add(new BibEntry());
+            assertEquals(List.of(0, 1, 0), observedSizes);
+        });
+    }
+
+    @Test
+    void unsubscribedEntryCountIsReleasedWhileSourceStaysAlive() {
+        ObservableList<BibEntry> source = FXCollections.observableArrayList();
+        @Nullable SimpleIntegerProperty[] received = {new SimpleIntegerProperty()};
+        JavaFxExtension.invokeAndWait(() -> {
+            SimpleIntegerProperty count = received[0];
+            Subscription subscription = BindingsHelper.subscribeSizeForUI(source, count::set);
+            subscription.unsubscribe();
+        });
+        JMemoryBuddy.memoryTest(checker -> {
+            checker.assertCollectable(received[0]);
+            received[0] = null;
+        });
+        Reference.reachabilityFence(source);
+    }
+
+    @Test
+    void backgroundEntryCountChangesAreCoalesced() {
+        ObservableList<BibEntry> source = FXCollections.synchronizedObservableList(FXCollections.observableArrayList());
+        List<Integer> observedSizes = new ArrayList<>();
+        Subscription[] subscription = new Subscription[1];
+        JavaFxExtension.invokeAndWait(() -> {
+            subscription[0] = BindingsHelper.subscribeSizeForUI(source, observedSizes::add);
+            // Hold FX until the background caller finishes the burst.
+            CompletableFuture.runAsync(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    source.add(new BibEntry());
+                }
+            }).orTimeout(10, TimeUnit.SECONDS).join();
+        });
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of(0, 1000), observedSizes);
+        JavaFxExtension.invokeAndWait(subscription[0]::unsubscribe);
+    }
+
+    @Test
+    void unsubscribingCancelsPendingEntryCountDelivery() {
+        ObservableList<BibEntry> source = FXCollections.synchronizedObservableList(FXCollections.observableArrayList());
+        List<Integer> observedSizes = new ArrayList<>();
+        JavaFxExtension.invokeAndWait(() -> {
+            Subscription subscription = BindingsHelper.subscribeSizeForUI(source, observedSizes::add);
+            CompletableFuture.runAsync(() -> source.add(new BibEntry())).orTimeout(10, TimeUnit.SECONDS).join();
+            subscription.unsubscribe();
+        });
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of(0), observedSizes);
     }
 
     @Test

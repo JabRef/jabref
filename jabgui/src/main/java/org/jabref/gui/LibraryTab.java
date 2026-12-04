@@ -14,7 +14,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ListProperty;
@@ -191,6 +190,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// Shown instead of the tab's own text, so the count can sit next to the title
     private final Label titleLabel = new Label();
     private final Label entryCountLabel = new Label();
+    private Optional<Subscription> entryCountSubscription = Optional.empty();
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
@@ -426,7 +426,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         aiService.setupDatabase(bibDatabaseContext, isDummyContext);
         // [impl->req~ux.tabs.library-entry-count~1]
-        entryCountLabel.textProperty().bind(Bindings.size(BindingsHelper.forUI(bibDatabaseContext.getDatabase().getEntries())).asString());
+        unsubscribeEntryCount();
+        entryCountSubscription = Optional.of(BindingsHelper.subscribeSizeForUI(
+                bibDatabaseContext.getDatabase().getEntries(),
+                count -> entryCountLabel.setText(Integer.toString(count))));
 
         Platform.runLater(() -> {
             // The tab was closed before this ran: registering now would add listeners no one removes.
@@ -441,6 +444,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 titleListenersRegistered = true;
             }
         });
+    }
+
+    private void unsubscribeEntryCount() {
+        entryCountSubscription.ifPresent(Subscription::unsubscribe);
+        entryCountSubscription = Optional.empty();
     }
 
     public void setAutoCompleterChangedListener(@NonNull Runnable listener) {
@@ -1127,7 +1135,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         }
 
         activeDatabaseSubscription.unsubscribe();
-        entryCountLabel.textProperty().unbind();
+        unsubscribeEntryCount();
         entryCountLabel.visibleProperty().unbind();
         entryCountLabel.managedProperty().unbind();
         stateManager.getOpenDatabases().removeListener(openDatabasesListener);
