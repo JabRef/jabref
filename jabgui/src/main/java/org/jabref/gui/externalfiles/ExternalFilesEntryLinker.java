@@ -81,6 +81,7 @@ public class ExternalFilesEntryLinker {
                 linkedFileHandler.copyOrMoveToDefaultDirectory(shouldMove, true);
             } catch (IOException exception) {
                 LOGGER.error("Error while copying/moving file {}", file, exception);
+                notificationService.notify(exception.getLocalizedMessage());
             }
 
             String link = linkedFile.getLink();
