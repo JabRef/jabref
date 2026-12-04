@@ -14,13 +14,14 @@ import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 
 import com.google.common.eventbus.Subscribe;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class AutoRenameFileOnEntryChange {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutoRenameFileOnEntryChange.class);
     // Import/transfer processing and entry-change events may access this shared state from different threads.
-    private static final Map<String, Boolean> PENDING_TRANSFER_EDITS = new ConcurrentHashMap<>();
+    private static final Map<String, @Nullable Boolean> PENDING_TRANSFER_EDITS = new ConcurrentHashMap<>();
 
     private final FilePreferences filePreferences;
     private final RenamePdfCleanup renamePdfCleanup;
