@@ -18,4 +18,14 @@ The existing `Misc` behavior uses the first entry type and can depend on argumen
 
 Needs: impl, utest
 
+## Duplicate detection must not match entries with different DOIs
+`req~duplicate-detection.different-dois~1`
+
+Issue: [#13762](https://github.com/JabRef/jabref/issues/13762)
+
+Two entries whose DOIs differ describe different publications, even if author and title are nearly identical, for example yearly reports.
+An arXiv DOI next to a non-arXiv DOI does not count as a difference, because a preprint and its published version describe the same work.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

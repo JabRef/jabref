@@ -25,6 +25,7 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.OrFields;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.identifier.ISBN;
 import org.jabref.model.entry.types.StandardEntryType;
 
@@ -55,6 +56,9 @@ public class DuplicateCheck {
     // Extra weighting of those fields that are most likely to provide correct duplicate detection:
     private static final Map<Field, Double> FIELD_WEIGHTS = new HashMap<>();
     private static final Pattern PAGE_SEPARATOR_PATTERN = Pattern.compile("[\\p{Pd} ]+");
+
+    /// arXiv assigns each preprint a DOI with this prefix; the published version gets another DOI.
+    private static final String ARXIV_DOI_PREFIX = "10.48550/arxiv.";
 
     private static final Set<StandardEntryType> STANDARD_ENTRY_TYPES = Set.of(StandardEntryType.Article, StandardEntryType.Conference, StandardEntryType.InBook, StandardEntryType.InCollection, StandardEntryType.InProceedings);
     private static final Set<StandardEntryType> SIMILAR_ENTRY_TYPES = Set.of(StandardEntryType.Conference, StandardEntryType.InBook, StandardEntryType.InCollection, StandardEntryType.InProceedings);
@@ -87,6 +91,21 @@ public class DuplicateCheck {
                                             return oneValue.equals(content);
                                         })
                                         .orElse(false));
+    }
+
+    /// Entries with different DOIs describe different works, even if author and title are nearly identical (e.g., yearly reports).
+    /// An arXiv DOI next to a non-arXiv DOI is no evidence, because a preprint and its published version are the same work.
+    // [impl->req~duplicate-detection.different-dois~1]
+    private static boolean haveDifferentDois(final BibEntry one, final BibEntry two) {
+        return one.getDOI()
+                  .flatMap(doiOne -> two.getDOI()
+                                        .map(doiTwo -> !doiOne.equals(doiTwo)
+                                                && (isArXivDoi(doiOne) == isArXivDoi(doiTwo))))
+                  .orElse(false);
+    }
+
+    private static boolean isArXivDoi(final DOI doi) {
+        return doi.asString().toLowerCase(Locale.ROOT).startsWith(ARXIV_DOI_PREFIX);
     }
 
     // [impl->req~duplicate-detection.compatible-entry-types~1]
@@ -312,6 +331,10 @@ public class DuplicateCheck {
         // Checks DOI and other identifiers
         if (haveSameIdentifier(one, two)) {
             return true;
+        }
+
+        if (haveDifferentDois(one, two)) {
+            return false;
         }
 
         if (!areCompatibleTypes(one, two) ||

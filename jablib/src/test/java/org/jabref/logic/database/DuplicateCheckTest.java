@@ -386,6 +386,45 @@ public class DuplicateCheckTest {
         assertFalse(duplicateChecker.isDuplicate(one, two, BibDatabaseMode.BIBTEX));
     }
 
+    // [utest->req~duplicate-detection.different-dois~1]
+    @Test
+    void yearlyReportsWithDifferentDoisAreNoDuplicates() {
+        BibEntry report2023 = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.AUTHOR, "{European Commission. Directorate General for Communication.}")
+                .withField(StandardField.TITLE, "Die EU im Jahr 2023: Gesamtbericht über die Tätigkeit der Europäischen Union.")
+                .withField(StandardField.DATE, "2024")
+                .withField(StandardField.DOI, "10.2775/384133")
+                .withField(StandardField.LOCATION, "LU")
+                .withField(StandardField.PUBLISHER, "Publications Office");
+        BibEntry report2024 = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.AUTHOR, "{European Commission. Directorate General for Communication.}")
+                .withField(StandardField.TITLE, "Die EU im Jahr 2024: Gesamtbericht über die Tätigkeit der Europäischen Union.")
+                .withField(StandardField.DATE, "2025")
+                .withField(StandardField.DOI, "10.2775/1211145")
+                .withField(StandardField.LOCATION, "LU")
+                .withField(StandardField.PUBLISHER, "Publications Office");
+
+        assertFalse(duplicateChecker.isDuplicate(report2023, report2024, BibDatabaseMode.BIBLATEX));
+    }
+
+    // [utest->req~duplicate-detection.different-dois~1]
+    @Test
+    void otherwiseEqualEntriesWithDifferentDoisAreNoDuplicates() {
+        BibEntry withDoi = new BibEntry(simpleArticle).withField(StandardField.DOI, "10.1016/j.is.2004.02.002");
+        BibEntry withOtherDoi = new BibEntry(simpleArticle).withField(StandardField.DOI, "10.1016/j.is.2004.02.003");
+
+        assertFalse(duplicateChecker.isDuplicate(withDoi, withOtherDoi, BibDatabaseMode.BIBTEX));
+    }
+
+    // [utest->req~duplicate-detection.different-dois~1]
+    @Test
+    void preprintAndPublishedVersionWithDifferentDoisAreDuplicates() {
+        BibEntry preprint = new BibEntry(simpleArticle).withField(StandardField.DOI, "10.48550/arXiv.2101.00001");
+        BibEntry published = new BibEntry(simpleArticle).withField(StandardField.DOI, "10.1016/j.is.2004.02.002");
+
+        assertTrue(duplicateChecker.isDuplicate(preprint, published, BibDatabaseMode.BIBTEX));
+    }
+
     @Test
     void duplicateDetectionWithSamePages() {
         BibEntry one = new BibEntry(StandardEntryType.Article)
