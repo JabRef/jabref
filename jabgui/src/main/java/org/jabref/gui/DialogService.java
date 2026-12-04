@@ -275,6 +275,21 @@ public interface DialogService extends NotificationService {
     /// @return the selected directory or an empty [Optional] if no directory has been selected
     Optional<Path> showDirectorySelectionDialog(DirectoryDialogConfiguration directoryDialogConfiguration);
 
+    /// Shows a new directory selection dialog. The method doesn't return until the
+    /// displayed directory selection dialog is dismissed. The return value specifies
+    /// the directory chosen by the user or an empty [Optional] if no selection has been
+    /// made.
+    ///
+    /// Use this overload when the directory selection dialog is opened from a dialog other than the main
+    /// window: with the main window as owner, closing the selection dialog returns focus to the main
+    /// window instead of the calling dialog (observed on macOS), hiding the dialog behind it.
+    ///
+    /// @param directoryDialogConfiguration configuration for the directory selection dialog
+    /// @param owner                        the window that owns the directory selection dialog and regains
+    ///                                     focus after it closes; typically the calling dialog's window
+    /// @return the selected directory or an empty [Optional] if no directory has been selected
+    Optional<Path> showDirectorySelectionDialog(DirectoryDialogConfiguration directoryDialogConfiguration, Window owner);
+
     /// Displays a Print Dialog. Allow the user to update job state such as printer and settings. These changes will be
     /// available in the appropriate properties after the print dialog has returned. The print dialog is also used to
     /// confirm the user wants to proceed with printing.
@@ -289,6 +304,20 @@ public interface DialogService extends NotificationService {
     ///
     /// @return the selected file or an empty [Optional] if no file has been selected
     Optional<Path> showFileOpenFromArchiveDialog(Path archivePath) throws IOException;
+
+    /// Shows a new dialog that list all files contained in the given archive and which lets the user select one of these
+    /// files. The method doesn't return until the displayed dialog is dismissed. The return value specifies the
+    /// file chosen by the user or an empty [Optional] if no selection has been made.
+    ///
+    /// Use this overload when the archive file selection dialog is opened from a dialog other than the main
+    /// window: with the main window as owner, closing the archive file selection dialog returns focus to the main
+    /// window instead of the calling dialog (observed on macOS), hiding the dialog behind it.
+    ///
+    /// @param archivePath the archive whose entries are listed
+    /// @param owner       the window that owns the archive file selection dialog and regains
+    ///                    focus after it closes; typically the calling dialog's window
+    /// @return the selected file or an empty [Optional] if no file has been selected
+    Optional<Path> showFileOpenFromArchiveDialog(Path archivePath, Window owner) throws IOException;
 
     List<NotificationGroup<?, ? extends Notification<?>>> getNotificationGroups();
 

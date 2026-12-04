@@ -32,7 +32,7 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
                                         mainDir -> mainDir
                                                 .configure(radio -> radio.setId(WalkthroughNodeIds.MAIN_FILE_DIRECTORY_RADIO))
                                                 .attachField(viewModel.mainFileDirectoryProperty(),
-                                                        path -> path.browse(viewModel::mainFileDirBrowse)
+                                                        path -> path.browse(() -> viewModel.mainFileDirBrowse(this.getContent().getScene().getWindow()))
                                                                     .disableWhen(viewModel.useBibLocationAsPrimaryProperty())
                                                                     .validate(viewModel.mainFileDirValidationStatus())))
                                 .radio(Localization.lang("Search and store files relative to library file location"),
