@@ -1844,3 +1844,31 @@ We want to have a look that matches our icons in the tool-bar */
 .side-pane-scroll > .scroll-bar:vertical {
     -fx-padding: 0 4 0 4;
 }
+
+/* Citations tab: add/review split button */
+.citation-import-button:focused,
+.citation-import-button:focused > .label,
+.citation-import-button:focused > .arrow-button {
+    -fx-background-insets: 0,1;
+}
+
+.citation-import-menu {
+    -fx-padding: 0;
+}
+
+/* Same indent as the button's label */
+.citation-import-menu .menu-item {
+    -fx-padding: 0.333em 0.667em;
+}
+
+/* No border on hover, like the main button */
+.citation-import-menu .menu-item:focused {
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+}
+
+/* Same icon size in the button and in the dropdown */
+.citation-import-button .glyph-icon,
+.citation-import-menu .menu-item .glyph-icon {
+    -fx-font-size: 1em;
+}
