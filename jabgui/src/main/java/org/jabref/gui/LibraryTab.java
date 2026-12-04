@@ -349,6 +349,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         getStyleClass().add("library-tab");
         entryCountLabel.getStyleClass().add("tab-entry-count");
+        // Hide the count when the user switches it off in the preferences.
+        entryCountLabel.visibleProperty().bind(preferences.getWorkspacePreferences().showLibraryTabEntryCountProperty());
+        entryCountLabel.managedProperty().bind(entryCountLabel.visibleProperty());
         HBox tabGraphic = new HBox(titleLabel, entryCountLabel);
         tabGraphic.getStyleClass().add("tab-graphic");
         setGraphic(tabGraphic);
@@ -1125,6 +1128,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         activeDatabaseSubscription.unsubscribe();
         entryCountLabel.textProperty().unbind();
+        entryCountLabel.visibleProperty().unbind();
+        entryCountLabel.managedProperty().unbind();
         stateManager.getOpenDatabases().removeListener(openDatabasesListener);
 
         // clean up the groups map

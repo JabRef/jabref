@@ -12,8 +12,10 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.layout.HBox;
 
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -57,6 +59,8 @@ import org.mockito.Answers;
 import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -225,6 +229,20 @@ class LibraryTabRetentionTest {
             checker.assertCollectable(tab[0]);
             tab[0] = null;
         });
+    }
+
+    @Test
+    void entryCountIsHiddenWhenPreferenceIsOff() {
+        setUpTabPane();
+        LibraryTab tab = openTab();
+        HBox tabGraphic = (HBox) tab.getGraphic();
+        Node entryCountLabel = tabGraphic.getChildren().get(1);
+        assertTrue(entryCountLabel.isVisible());
+
+        JavaFxExtension.invokeAndWait(() -> preferences.getWorkspacePreferences().setShowLibraryTabEntryCount(false));
+
+        assertFalse(entryCountLabel.isVisible());
+        assertFalse(entryCountLabel.isManaged());
     }
 
     @Test
