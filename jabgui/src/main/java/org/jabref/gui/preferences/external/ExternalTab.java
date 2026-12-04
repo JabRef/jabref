@@ -112,12 +112,12 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
         CheckBox useCustomTerminal = new CheckBox(Localization.lang("Use custom terminal emulator"));
         useCustomTerminal.selectedProperty().bindBidirectional(viewModel.useCustomTerminalProperty());
         customTerminalCommand = commandField(dirPlaceholderHint, viewModel.customTerminalCommandProperty(), useCustomTerminal);
-        Button terminalBrowse = browseButton(useCustomTerminal, viewModel::customTerminalBrowse);
+        Button terminalBrowse = browseButton(useCustomTerminal, () -> viewModel.customTerminalBrowse(this.getContent().getScene().getWindow()));
 
         CheckBox useCustomFileBrowser = new CheckBox(Localization.lang("Use custom file browser"));
         useCustomFileBrowser.selectedProperty().bindBidirectional(viewModel.useCustomFileBrowserProperty());
         customFileBrowserCommand = commandField(dirPlaceholderHint, viewModel.customFileBrowserCommandProperty(), useCustomFileBrowser);
-        Button fileBrowserBrowse = browseButton(useCustomFileBrowser, viewModel::customFileBrowserBrowse);
+        Button fileBrowserBrowse = browseButton(useCustomFileBrowser, () -> viewModel.customFileBrowserBrowse(this.getContent().getScene().getWindow()));
 
         GridPane grid = new GridPane();
         grid.setHgap(4.0);
