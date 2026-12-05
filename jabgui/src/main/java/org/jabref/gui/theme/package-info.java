@@ -3,8 +3,9 @@
 ///
 /// [ThemeManager] installs the stylesheets on each scene. [ThemePreset] lists the selectable
 /// themes: JabRef's own and the community ones, all bundled from
-/// <https://themes.jabref.org/>, each with a bundled screenshot that [ThemePreviewView] shows in the
-/// settings. [ThemeColorScheme] is the light/dark/follow-system choice, and [StyleSheet] wraps a CSS
+/// <https://themes.jabref.org/>, each with a bundled screenshot. [ThemeGalleryView] shows these as
+/// cards to pick from in the preferences, [ThemePreviewView] as the preview in the welcome tab's
+/// quick settings. [ThemeColorScheme] is the light/dark/follow-system choice, and [StyleSheet] wraps a CSS
 /// source (classpath resource, file, or data URL).
 ///
 /// The appearance settings that drive this package live in [org.jabref.gui.preferences.general].
