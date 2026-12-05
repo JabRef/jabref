@@ -402,6 +402,7 @@ public class GroupTreeView extends BorderPane {
         ControlHelper.removeDroppingPseudoClasses(row);
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     private void handleOnDragDetected(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel groupViewModel, MouseEvent event) {
         List<String> groupsToMove = new ArrayList<>();
         for (TreeItem<GroupNodeViewModel> selectedItem : row.getTreeTableView().getSelectionModel().getSelectedItems()) {
@@ -422,6 +423,7 @@ public class GroupTreeView extends BorderPane {
         event.consume();
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     private void handleOnDragDropped(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel originalItem, DragEvent event) {
         Dragboard dragboard = event.getDragboard();
         boolean success = false;

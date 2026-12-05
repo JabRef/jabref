@@ -65,6 +65,7 @@ public class GroupsEditor extends TagsEditor {
         });
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     boolean handleGroupDrop(Dragboard dragboard) {
         if (bibEntry.isEmpty()) {
             return false;

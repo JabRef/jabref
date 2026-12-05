@@ -22,10 +22,12 @@ public class CustomLocalDragboard {
     private record GroupPaths(List<String> paths) {
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     public void putGroupPaths(List<String> paths) {
         putValue(GroupPaths.class, new GroupPaths(List.copyOf(paths)));
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     public List<String> getGroupPaths() {
         return hasType(GroupPaths.class) ? getValue(GroupPaths.class).paths() : List.of();
     }

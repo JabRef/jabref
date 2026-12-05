@@ -256,6 +256,7 @@ public class FrameDndHandler {
         return !getGroups(dragboard).isEmpty();
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     List<String> getGroups(Dragboard dragboard) {
         if (!dragboard.hasContent(DragAndDropDataFormats.GROUP)) {
             return List.of();

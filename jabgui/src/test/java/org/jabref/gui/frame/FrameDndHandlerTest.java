@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 @NullMarked
 class FrameDndHandlerTest extends JavaFxTest {
+    // [utest->req~groups.drag-drop.no-native-deserialization~1]
     @Test
     void readsLocalGroupPathsWhenNativeDragboardOnlyContainsMarker() {
         StateManager stateManager = mock(StateManager.class);

@@ -54,6 +54,7 @@ class GroupsEditorDropTest extends JavaFxTest {
         Injector.forgetAll();
     }
 
+    // [utest->req~groups.drag-drop.no-native-deserialization~1]
     @Test
     void addsLocalGroupPathsWithNativeMarkerWithoutReadingNativePayload() {
         Dragboard dragboard = mock(Dragboard.class);
