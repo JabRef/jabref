@@ -14,8 +14,10 @@ import javafx.beans.Observable;
 import javafx.beans.binding.Binding;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
@@ -59,6 +61,7 @@ public class BibEntryTableViewModel {
 
     private final BibEntry entry;
     private final ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter;
+    private final IntegerProperty referencedEntryVersion = new SimpleIntegerProperty();
     @Nullable private Map<OrFields, ObservableValue<String>> fieldValues;
     @Nullable private Map<OrFields, ObjectBinding<NameValue>> nameValues;
     @Nullable private Map<SpecialField, OptionalBinding<SpecialFieldValueViewModel>> specialFieldValues;
@@ -236,10 +239,15 @@ public class BibEntryTableViewModel {
     private Observable[] getFieldValueDependencies() {
         if (fieldValueDependencies == null) {
             Observable[] entryObservables = entry.getObservables();
-            fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 1);
+            fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 2);
             fieldValueDependencies[entryObservables.length] = fieldValueFormatter;
+            fieldValueDependencies[entryObservables.length + 1] = referencedEntryVersion;
         }
         return fieldValueDependencies;
+    }
+
+    void invalidateResolvedFieldValues() {
+        referencedEntryVersion.set(referencedEntryVersion.get() + 1);
     }
 
     public StringProperty bibDatabasePathProperty() {

@@ -46,6 +46,15 @@ testModuleInfo {
 }
 
 tasks.named<Test>("test") {
+    if (project.hasProperty("crossrefProfile")) {
+        include("**/MainTableCrossrefPerformanceTest.class")
+        maxHeapSize = "4g"
+        maxParallelForks = 1
+        systemProperty("crossrefProfile", "true")
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+        testLogging.showStandardStreams = true
+    }
     if (project.hasProperty("sharedDatabaseProfile")) {
         maxHeapSize = "4g"
         systemProperty("sharedDatabaseProfile", "true")
