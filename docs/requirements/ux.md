@@ -180,7 +180,20 @@ Needs: impl
 When JabRef compares a library with another version of it (the file on disk, a backup, a library to merge, or a Git revision), it must judge whether two entries are the same publication by the required fields of the entry types configured by the user.
 Otherwise, a modified entry of a custom or modified entry type is reported as removed and added instead of as changed.
 
+When the snapshots use different modes, matching must consider the entry types of both modes.
+A candidate matching a configured entry type must be considered even when another candidate shares more fields.
+Each entry in the other snapshot may be matched only once.
+
 See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
+## Library comparison must run outside the JavaFX application thread
+`req~ux.library-comparison.background~1`
+
+Saved-file previews, Git previews, and backup reviews must compute their differences in the background.
+Dialogs must be created and shown on the JavaFX application thread.
+Saved-file previews must compare a detached snapshot of the in-memory library.
 
 Needs: impl, utest
 

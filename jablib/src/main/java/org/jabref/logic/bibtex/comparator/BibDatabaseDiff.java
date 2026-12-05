@@ -55,7 +55,7 @@ public class BibDatabaseDiff {
         originalEntriesSorted.removeIf(BibEntry::isEmpty);
         newEntriesSorted.removeIf(BibEntry::isEmpty);
 
-        entryDiffs = compareEntries(originalEntriesSorted, newEntriesSorted, originalDatabase.getMode(), duplicateCheck);
+        entryDiffs = compareEntries(originalEntriesSorted, newEntriesSorted, originalDatabase.getMode(), newDatabase.getMode(), duplicateCheck);
         return entryDiffs;
     }
 
@@ -66,7 +66,7 @@ public class BibDatabaseDiff {
         return comparator;
     }
 
-    private static List<BibEntryDiff> compareEntries(List<BibEntry> originalEntries, List<BibEntry> newEntries, BibDatabaseMode mode, DuplicateCheck duplicateCheck) {
+    private static List<BibEntryDiff> compareEntries(List<BibEntry> originalEntries, List<BibEntry> newEntries, BibDatabaseMode originalMode, BibDatabaseMode newMode, DuplicateCheck duplicateCheck) {
         List<BibEntryDiff> differences = new ArrayList<>();
 
         // Without new entries, every original entry was deleted
@@ -103,29 +103,36 @@ public class BibDatabaseDiff {
         // We've found all exact matches - and stored the non-matched entries in the notMatched set.
         // Look through the remaining entries, looking for close matches.
         for (BibEntry originalEntry : notMatched) {
-            // These two variables will keep track of which entry most closely matches the one we're looking at.
-            double bestMatch = 0;
-            int bestMatchIndex = 0;
+            double bestMatch = MATCH_THRESHOLD;
+            int bestMatchIndex = -1;
+            double bestDuplicateScore = -1;
+            int bestDuplicateIndex = -1;
             for (int i = 0; i < newEntries.size(); i++) {
-                if (!matchedEntries.contains(i)) {
-                    double score = DuplicateCheck.compareEntriesStrictly(originalEntry, newEntries.get(i));
-                    if (score > bestMatch) {
-                        bestMatch = score;
-                        bestMatchIndex = i;
-                    }
+                if (matchedEntries.contains(i)) {
+                    continue;
+                }
+                BibEntry candidate = newEntries.get(i);
+                if (hasEqualCitationKey(originalEntry, candidate)) {
+                    bestDuplicateIndex = i;
+                    break;
+                }
+                double score = DuplicateCheck.compareEntriesStrictly(originalEntry, candidate);
+                if (score > bestMatch) {
+                    bestMatch = score;
+                    bestMatchIndex = i;
+                }
+                if (score > bestDuplicateScore
+                        && (duplicateCheck.isDuplicate(originalEntry, candidate, originalMode)
+                        || (originalMode != newMode && duplicateCheck.isDuplicate(originalEntry, candidate, newMode)))) {
+                    bestDuplicateScore = score;
+                    bestDuplicateIndex = i;
                 }
             }
 
-            BibEntry bestEntry = newEntries.get(bestMatchIndex);
-
-            boolean isDuplicate = duplicateCheck.isDuplicate(originalEntry, bestEntry, mode);
-            boolean hasEqualCitationKey = hasEqualCitationKey(originalEntry, bestEntry);
-            // For a diff, it could be nice to have a pair of entries being similar, but not being a duplicate or having the same citation key.
-            boolean ratioOfEqualFieldsAboveThreshold = bestMatch > MATCH_THRESHOLD;
-
-            if (isDuplicate || hasEqualCitationKey || ratioOfEqualFieldsAboveThreshold) {
-                matchedEntries.add(bestMatchIndex);
-                differences.add(new BibEntryDiff(originalEntry, newEntries.get(bestMatchIndex)));
+            int matchIndex = bestDuplicateIndex >= 0 ? bestDuplicateIndex : bestMatchIndex;
+            if (matchIndex >= 0) {
+                matchedEntries.add(matchIndex);
+                differences.add(new BibEntryDiff(originalEntry, newEntries.get(matchIndex)));
             } else {
                 differences.add(new BibEntryDiff(originalEntry, null));
             }

@@ -1,7 +1,5 @@
 package org.jabref.gui.git;
 
-import java.util.List;
-
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.ButtonType;
@@ -9,8 +7,6 @@ import javafx.scene.control.TextArea;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
-import org.jabref.gui.collab.DatabaseChange;
-import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.ControlHelper;
@@ -98,14 +94,11 @@ public class GitCommitDialogView extends BaseDialog<Void> {
                  .executeWith(taskExecutor);
     }
 
-    private void openDiffDialog(GitCommitDialogViewModel.DiffDatabases diffDatabases) {
-        List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(
-                diffDatabases.headDatabase(),
-                diffDatabases.workingTreeDatabase(),
-                entryTypesManager,
-                null);
-
+    private void openDiffDialog(GitCommitDialogViewModel.DiffPreview preview) {
+        if (!isShowing()) {
+            return;
+        }
         dialogService.showCustomDialogAndWait(
-                new GitDiffDialogView(changes, diffDatabases.headDatabase(), diffDatabases.workingTreeDatabase()));
+                new GitDiffDialogView(preview.changes(), preview.databases().headDatabase(), preview.databases().workingTreeDatabase()));
     }
 }

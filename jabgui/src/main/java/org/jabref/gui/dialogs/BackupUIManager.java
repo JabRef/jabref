@@ -149,6 +149,7 @@ public class BackupUIManager {
         libraryTab.ifPresent(tabContainer::showLibraryTab);
     }
 
+    // [impl->req~ux.library-comparison.background~1]
     private static Optional<ParserResult> showReviewBackupDialog(
             DialogService dialogService,
             LibraryTabContainer tabContainer,
@@ -171,8 +172,8 @@ public class BackupUIManager {
 
             DatabaseChangeResolverFactory changeResolverFactory = new DatabaseChangeResolverFactory(dialogService, originalDatabase, preferences, stateManager, nativeDesktop);
 
-            return UiTaskExecutor.runInJavaFXThread(() -> {
-                List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(originalDatabase, backupDatabase, entryTypesManager, changeResolverFactory);
+            List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(originalDatabase, backupDatabase, entryTypesManager, changeResolverFactory);
+            Optional<ParserResult> reviewed = UiTaskExecutor.runInJavaFXThread(() -> {
                 DatabaseChangesResolverDialog reviewBackupDialog = new DatabaseChangesResolverDialog(
                         changes,
                         originalDatabase, Localization.lang("Review backup")
@@ -199,9 +200,10 @@ public class BackupUIManager {
                     return Optional.of(originalParserResult);
                 }
 
-                // In case not all changes are resolved, start from scratch
-                return showRestoreBackupDialog(dialogService, tabContainer, originalPath, preferences, entryTypesManager, fileUpdateMonitor, stateManager, nativeDesktop);
+                return Optional.empty();
             });
+            // Retry on the loading thread so parsing and comparison stay off the FX thread.
+            return reviewed.or(() -> showRestoreBackupDialog(dialogService, tabContainer, originalPath, preferences, entryTypesManager, fileUpdateMonitor, stateManager, nativeDesktop));
         } catch (IOException e) {
             LOGGER.error("Error while loading backup or current database", e);
             return Optional.empty();

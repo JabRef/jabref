@@ -15,6 +15,8 @@ import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.UnknownEntryType;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -196,6 +198,76 @@ class BibDatabaseDiffTest {
         BibDatabaseDiff diff = compareEntries(entryOne, entryTwo);
 
         assertEquals(List.of(new BibEntryDiff(entryOne, entryTwo)), diff.getEntryDifferences());
+    }
+
+    // [utest->req~ux.external-library-changes.custom-entry-types~1]
+    @ParameterizedTest
+    @EnumSource(BibDatabaseMode.class)
+    void compareAcrossModesUsesCustomTypeFromEitherSnapshot(BibDatabaseMode configuredMode) {
+        registerMeasurementType(configuredMode);
+        BibEntry original = createMeasurement("first reading", "lab A");
+        BibEntry changed = createMeasurement("totally other", "lab B");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(List.of(original)));
+        originalDatabase.setMode(BibDatabaseMode.BIBTEX);
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(changed)));
+        changedDatabase.setMode(BibDatabaseMode.BIBLATEX);
+
+        assertEquals(List.of(new BibEntryDiff(original, changed)),
+                BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences());
+        assertEquals(List.of(new BibEntryDiff(changed, original)),
+                BibDatabaseDiff.compare(changedDatabase, originalDatabase, entryTypesManager).getEntryDifferences());
+    }
+
+    // [utest->req~ux.external-library-changes.custom-entry-types~1]
+    @Test
+    void compareFindsCustomRequiredFieldMatchBehindMoreSimilarCandidate() {
+        registerMeasurementType(BibDatabaseMode.BIBLATEX);
+        BibEntry original = createMeasurement("first reading", "lab A")
+                .withField(StandardField.VOLUME, "12")
+                .withField(StandardField.PUBLISHER, "Publisher");
+        BibEntry changed = createMeasurement("totally other", "lab B");
+        BibEntry unrelated = createMeasurement("unrelated title", "lab A")
+                .withField(StandardField.NUMBER, "X-99")
+                .withField(StandardField.VOLUME, "12")
+                .withField(StandardField.PUBLISHER, "Publisher");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(List.of(original)));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(unrelated, changed)));
+
+        assertEquals(List.of(new BibEntryDiff(original, changed), new BibEntryDiff(null, unrelated)),
+                BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences());
+    }
+
+    @Test
+    void comparePrefersEqualCitationKeyOverMoreSimilarCandidate() {
+        BibEntry original = createMeasurement("first reading", "lab A").withCitationKey("original");
+        BibEntry changed = createMeasurement("totally other", "lab B").withCitationKey("original");
+        BibEntry unrelated = createMeasurement("first reading", "lab A").withCitationKey("unrelated");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(List.of(original)));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(unrelated, changed)));
+
+        assertEquals(List.of(new BibEntryDiff(original, changed), new BibEntryDiff(null, unrelated)),
+                BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences());
+    }
+
+    // [utest->req~ux.external-library-changes.custom-entry-types~1]
+    @Test
+    void compareDoesNotReuseExactlyMatchedEntryForDeletedCustomEntry() {
+        registerMeasurementType(BibDatabaseMode.BIBLATEX);
+        BibEntry unchanged = createMeasurement("first reading", "lab A");
+        BibEntry deleted = createMeasurement("totally other", "lab B");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(List.of(unchanged, deleted)));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(unchanged)));
+
+        assertEquals(List.of(new BibEntryDiff(deleted, null)),
+                BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences());
+    }
+
+    private void registerMeasurementType(BibDatabaseMode mode) {
+        entryTypesManager.addCustomOrModifiedType(
+                new BibEntryTypeBuilder().withType(MEASUREMENT)
+                                         .withRequiredFields(StandardField.NUMBER)
+                                         .build(),
+                mode);
     }
 
     private BibEntry createMeasurement(String title, String note) {
