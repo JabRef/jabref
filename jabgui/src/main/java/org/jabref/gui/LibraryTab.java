@@ -29,6 +29,7 @@ import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
@@ -70,6 +71,7 @@ import org.jabref.gui.shared.SharedDatabaseCleanup;
 import org.jabref.gui.shared.SharedDatabaseUIManager;
 import org.jabref.gui.undo.GuiUndoManager;
 import org.jabref.gui.util.BindingsHelper;
+import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.InsertUtil;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.ai.AiService;
@@ -133,6 +135,7 @@ import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -976,7 +979,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         // Consuming the action keeps the dialog open: the diff is informational, the user still has to decide
         dialog.getDialogPane().lookupButton(showDiff).addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
-            showDiffToSavedFile();
+            showDiffToSavedFile((Button) dialog.getDialogPane().lookupButton(showDiff));
         });
 
         Optional<ButtonType> response = dialogService.showCustomDialogAndWait(dialog);
@@ -1015,20 +1018,22 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     /// Shows the unsaved in-memory changes compared to the file on disk (or to an empty library if never saved).
     // [impl->req~ux.close.show-diff~1]
-    private void showDiffToSavedFile() {
-        BackgroundTask.wrap(this::loadSavedFile)
-                      .onSuccess(this::showDiffDialog)
-                      .onFailure(this::showDiffError)
-                      .executeWith(taskExecutor);
+    // [impl->req~ux.library-comparison.background~1]
+    private void showDiffToSavedFile(Button button) {
+        var task = SavedLibrarySnapshot.createTask(bibDatabaseContext)
+                                       .then(currentLibrary -> BackgroundTask.wrap(() -> {
+                                           BibDatabaseContext savedLibrary = currentLibrary.getDatabasePath()
+                                                                                           .map(this::parseSavedFile)
+                                                                                           .orElseGet(BibDatabaseContext::empty);
+                                           List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(savedLibrary, currentLibrary, entryTypesManager, null);
+                                           return new SavedFileDiff(savedLibrary, currentLibrary, changes);
+                                       }))
+                                       .onSuccess(this::showDiffDialog)
+                                       .onFailure(this::showDiffError);
+        ControlHelper.executeWithProgress(button, Localization.lang("Calculating differences..."), task, taskExecutor);
     }
 
     /// Parses the file on disk; its TeX groups must not register with the shared file monitor because the snapshot is discarded after the diff.
-    private BibDatabaseContext loadSavedFile() {
-        return bibDatabaseContext.getDatabasePath()
-                                 .map(this::parseSavedFile)
-                                 .orElseGet(BibDatabaseContext::empty);
-    }
-
     private BibDatabaseContext parseSavedFile(Path path) {
         try {
             return GitDiffChecker.checkSavedWorkingTreeVersion(path, preferences.getImportFormatPreferences(), new DummyFileUpdateMonitor());
@@ -1037,9 +1042,15 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         }
     }
 
-    private void showDiffDialog(BibDatabaseContext savedDatabase) {
-        List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(savedDatabase, bibDatabaseContext, null);
-        dialogService.showCustomDialogAndWait(new GitDiffDialogView(changes, savedDatabase, bibDatabaseContext,
+    @NullMarked
+    private record SavedFileDiff(BibDatabaseContext savedLibrary, BibDatabaseContext currentLibrary, List<DatabaseChange> changes) {
+    }
+
+    private void showDiffDialog(SavedFileDiff diff) {
+        if (!tabContainer.getLibraryTabs().contains(this)) {
+            return;
+        }
+        dialogService.showCustomDialogAndWait(new GitDiffDialogView(diff.changes(), diff.savedLibrary(), diff.currentLibrary(),
                 Localization.lang("Saved file"), Localization.lang("Unsaved changes")));
     }
 
@@ -1248,6 +1259,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 taskExecutor,
                 dialogService,
                 preferences,
+                entryTypesManager,
                 getUndoManager(),
                 stateManager,
                 this,
