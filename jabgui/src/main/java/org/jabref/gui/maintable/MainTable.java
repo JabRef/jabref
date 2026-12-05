@@ -7,10 +7,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
@@ -83,7 +81,6 @@ import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import com.google.common.eventbus.Subscribe;
-import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -100,8 +97,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
     private final LibraryTab libraryTab;
     private final StateManager stateManager;
-    private final AtomicReference<BibEntry> editedEntryToReveal = new AtomicReference<>();
-    private final Subscription editorShowingSubscription;
+    private final EditedEntryVisibility editedEntryVisibility;
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
     private final DialogService dialogService;
@@ -246,18 +242,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
         model.searchResultsVersionProperty().addListener(_ -> showSearchMatchesIfNoneVisible());
 
-        // Editing is finished when the user goes back to the table or closes the entry editor.
-        // The click that moves the focus may also change the selection, so reveal the entry only after it is handled.
-        focusedProperty().addListener((_, _, focused) -> {
-            if (focused) {
-                Platform.runLater(this::revealEditedEntry);
-            }
-        });
-        editorShowingSubscription = EasyBind.subscribe(stateManager.getEditorShowing(), showing -> {
-            if (!showing) {
-                revealEditedEntry();
-            }
-        });
+        editedEntryVisibility = new EditedEntryVisibility(this, stateManager.getEditorShowing());
 
         // Enable sorting
         // Workaround for a JavaFX bug: https://bugs.openjdk.org/browse/JDK-8301761 (The sorting of the SortedList can become invalid)
@@ -411,23 +396,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
     @Subscribe
     public void listen(FieldChangedEvent event) {
-        // Scrolling on every keystroke would move the view while typing, so only remember the entry and reveal it once the editing is finished
-        editedEntryToReveal.set(event.getBibEntry());
-    }
-
-    private void revealEditedEntry() {
-        BibEntry editedEntry = editedEntryToReveal.getAndSet(null);
-        if (editedEntry == null) {
-            return;
-        }
-        BibEntryTableViewModel selectedEntry = getSelectionModel().getSelectedItem();
-        if (selectedEntry == null || selectedEntry.getEntry() != editedEntry) {
-            return;
-        }
-        int selectedIndex = getSelectionModel().getSelectedIndex();
-        // Unlike TableView#scrollTo, this scrolls only as far as needed and does nothing if the row is already fully visible
-        Optional.ofNullable((VirtualFlow<?>) lookup(".virtual-flow"))
-                .ifPresent(flow -> flow.scrollTo(selectedIndex));
+        editedEntryVisibility.markEdited(event.getBibEntry());
     }
 
     private void scrollToNextMatchCategory() {
@@ -641,7 +610,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         wrapTextSubscription.unsubscribe();
         columnPreferencesApplier.unbind();
         columnPreferencesRecorder.unbind();
-        editorShowingSubscription.unsubscribe();
+        editedEntryVisibility.dispose();
         database.getDatabase().unregisterListener(this);
     }
 

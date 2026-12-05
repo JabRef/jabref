@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -14,11 +16,8 @@ import javafx.beans.Observable;
 import javafx.beans.binding.Binding;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
-import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
@@ -72,9 +71,7 @@ public class BibEntryTableViewModel {
     private boolean isMatchedByGroup = true;
     private boolean isVisibleByGroup = true;
     private final ObjectProperty<MatchCategory> matchCategory = new SimpleObjectProperty<>(MatchCategory.MATCHING_SEARCH_AND_GROUPS);
-    // Changes whenever a cached value of this row was invalidated, so that lists can report the row as updated
-    // only after its values changed, not before
-    private final IntegerProperty valuesRevision = new SimpleIntegerProperty(this, "valuesRevision");
+    private final List<Consumer<BibEntryTableViewModel>> valuesListeners = new CopyOnWriteArrayList<>();
     private EasyBinding<List<LinkedFile>> linkedFiles;
     private EasyBinding<Map<Field, String>> linkedIdentifiers;
     private Binding<List<AbstractGroup>> matchedGroups;
@@ -166,12 +163,16 @@ public class BibEntryTableViewModel {
         return value;
     }
 
-    public ReadOnlyIntegerProperty valuesRevisionProperty() {
-        return valuesRevision;
+    void addValuesListener(Consumer<BibEntryTableViewModel> listener) {
+        valuesListeners.add(listener);
+    }
+
+    void removeValuesListener(Consumer<BibEntryTableViewModel> listener) {
+        valuesListeners.remove(listener);
     }
 
     private <T extends Observable> T reportChanges(T value) {
-        value.addListener(_ -> valuesRevision.set(valuesRevision.get() + 1));
+        value.addListener(_ -> valuesListeners.forEach(listener -> listener.accept(this)));
         return value;
     }
 

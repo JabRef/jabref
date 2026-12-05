@@ -4,45 +4,53 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.SequencedSet;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import javafx.application.Platform;
-import javafx.beans.InvalidationListener;
-import javafx.beans.Observable;
-import javafx.beans.property.ReadOnlyProperty;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.TransformationList;
 
 import org.jspecify.annotations.NullMarked;
 
-/// Passes all changes of the source on and additionally reports a row as updated once its displayed values changed.
+/// Passes structural changes on immediately and batches row updates after cached values have been invalidated.
 ///
 /// The source already reports an update when an entry changes, but before the cached values of the row are recomputed.
 /// A sorted list would then move the row using its old value.
-/// Reporting the row again after its values changed lets the sorted list move only this row to its correct position.
+/// Combining source updates and value invalidations avoids sorting twice for the same edit.
 @NullMarked
 class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, BibEntryTableViewModel> {
 
     private final SequencedSet<BibEntryTableViewModel> changedRows = new LinkedHashSet<>();
-    private final InvalidationListener rowValuesListener = this::onRowValuesChanged;
+    private final Consumer<BibEntryTableViewModel> rowValuesListener = this::onRowValuesChanged;
 
     RowValueUpdatesList(ObservableList<BibEntryTableViewModel> source) {
         super(source);
-        source.forEach(row -> row.valuesRevisionProperty().addListener(rowValuesListener));
+        source.forEach(row -> row.addValuesListener(rowValuesListener));
     }
 
     @Override
     protected void sourceChanged(ListChangeListener.Change<? extends BibEntryTableViewModel> change) {
+        beginChange();
         while (change.next()) {
-            change.getRemoved().forEach(row -> row.valuesRevisionProperty().removeListener(rowValuesListener));
-            change.getAddedSubList().forEach(row -> row.valuesRevisionProperty().addListener(rowValuesListener));
+            if (change.wasUpdated()) {
+                for (int index = change.getFrom(); index < change.getTo(); index++) {
+                    onRowValuesChanged(getSource().get(index));
+                }
+            } else if (change.wasPermutated()) {
+                int[] permutation = IntStream.range(change.getFrom(), change.getTo()).map(change::getPermutation).toArray();
+                nextPermutation(change.getFrom(), change.getTo(), permutation);
+            } else {
+                change.getRemoved().forEach(row -> row.removeValuesListener(rowValuesListener));
+                change.getAddedSubList().forEach(row -> row.addValuesListener(rowValuesListener));
+                nextReplace(change.getFrom(), change.getTo(), change.getRemoved());
+            }
         }
-        change.reset();
-        fireChange(change);
+        endChange();
     }
 
-    private void onRowValuesChanged(Observable valuesRevision) {
-        BibEntryTableViewModel row = (BibEntryTableViewModel) ((ReadOnlyProperty<?>) valuesRevision).getBean();
+    private void onRowValuesChanged(BibEntryTableViewModel row) {
         boolean reportAlreadyScheduled;
         synchronized (changedRows) {
             reportAlreadyScheduled = !changedRows.isEmpty();
