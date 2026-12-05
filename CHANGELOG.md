@@ -12,6 +12,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
+- We added "Center selected entry" (`Ctrl+Alt+L`) to scroll the selected entry to the middle of the main table. [#16658](https://github.com/JabRef/jabref/issues/16658)
 
 ### Changed
 
