@@ -158,12 +158,12 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     @FXML
     void exportPreferences() {
-        viewModel.exportPreferences();
+        viewModel.exportPreferences(this.getDialogPane().getScene().getWindow());
     }
 
     @FXML
     void importPreferences() {
-        if (viewModel.importPreferences()) {
+        if (viewModel.importPreferences(this.getDialogPane().getScene().getWindow())) {
             // Hint the user that preferences are already loaded into the UI
             // ToDo: Import into the ui directly and save changes on click on Save button
             this.getDialogPane().lookupButton(cancelButton).setDisable(true);

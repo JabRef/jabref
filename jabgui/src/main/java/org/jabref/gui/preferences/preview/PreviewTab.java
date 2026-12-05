@@ -245,7 +245,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                 .withInitialDirectory(preferences.getFilePreferences().getWorkingDirectory())
                 .build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(bstFile -> viewModel.addBstStyle(bstFile));
+        dialogService.showFileOpenDialog(fileDialogConfiguration, this.getContent().getScene().getWindow()).ifPresent(bstFile -> viewModel.addBstStyle(bstFile));
     }
 
     private void wireControls() {
