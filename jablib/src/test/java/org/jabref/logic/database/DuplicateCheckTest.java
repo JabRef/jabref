@@ -425,6 +425,19 @@ public class DuplicateCheckTest {
         assertTrue(duplicateChecker.isDuplicate(preprint, published, BibDatabaseMode.BIBTEX));
     }
 
+    // [utest->req~duplicate-detection.different-dois~1]
+    @Test
+    void entriesWithSameEprintButDifferentDoisAreNoDuplicates() {
+        BibEntry conferenceVersion = new BibEntry(simpleArticle)
+                .withField(StandardField.EPRINT, "2101.00001")
+                .withField(StandardField.DOI, "10.1016/j.is.2004.02.002");
+        BibEntry journalVersion = new BibEntry(simpleArticle)
+                .withField(StandardField.EPRINT, "2101.00001")
+                .withField(StandardField.DOI, "10.1016/j.is.2004.02.003");
+
+        assertFalse(duplicateChecker.isDuplicate(conferenceVersion, journalVersion, BibDatabaseMode.BIBTEX));
+    }
+
     @Test
     void duplicateDetectionWithSamePages() {
         BibEntry one = new BibEntry(StandardEntryType.Article)

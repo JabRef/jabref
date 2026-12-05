@@ -24,6 +24,7 @@ Needs: impl, utest
 Issue: [#13762](https://github.com/JabRef/jabref/issues/13762)
 
 Two entries whose DOIs differ describe different publications, even if author and title are nearly identical, for example yearly reports.
+This also holds when both entries share another identifier, such as an eprint or a PubMed ID.
 An arXiv DOI next to a non-arXiv DOI does not count as a difference, because a preprint and its published version describe the same work.
 
 Needs: impl, utest

@@ -328,13 +328,13 @@ public class DuplicateCheck {
 
     /// Checks if the two entries represent the same publication.
     public boolean isDuplicate(final BibEntry one, final BibEntry two, final BibDatabaseMode bibDatabaseMode) {
+        if (haveDifferentDois(one, two)) {
+            return false;
+        }
+
         // Checks DOI and other identifiers
         if (haveSameIdentifier(one, two)) {
             return true;
-        }
-
-        if (haveDifferentDois(one, two)) {
-            return false;
         }
 
         if (!areCompatibleTypes(one, two) ||
