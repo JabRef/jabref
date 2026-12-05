@@ -549,8 +549,16 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 // Different actions depending on where the user releases the drop in the target row
                 // - Bottom + top -> import entries
                 case TOP,
-                     BOTTOM ->
-                        importHandler.importDroppedFiles(files, transferMode);
+                     BOTTOM -> {
+                    if (!importHandler.confirmBibFileImportIfNecessary(files)) {
+                        event.setDropCompleted(false);
+                        event.consume();
+                        return;
+                    }
+
+                    importHandler.importDroppedFiles(files, transferMode);
+                }
+
                 // - Center -> modify entry: link files to entry
                 case CENTER -> {
                     Map<Boolean, List<Path>> partitionedFiles = files.stream()
@@ -559,6 +567,12 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                     List<Path> otherFiles = partitionedFiles.get(false);
 
                     if (!importableFiles.isEmpty()) {
+                        if (!importHandler.confirmBibFileImportIfNecessary(importableFiles)) {
+                            event.setDropCompleted(false);
+                            event.consume();
+                            return;
+                        }
+
                         importHandler.importDroppedFiles(importableFiles, transferMode);
                     }
                     if (!otherFiles.isEmpty()) {
@@ -584,6 +598,12 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                                     .map(File::toPath)
                                     .map(FileUtil::resolveIfShortcut)
                                     .toList();
+            if (!importHandler.confirmBibFileImportIfNecessary(files)) {
+                event.setDropCompleted(false);
+                event.consume();
+                return;
+            }
+
             importHandler.importDroppedFiles(files, event.getTransferMode());
             success = true;
         }
