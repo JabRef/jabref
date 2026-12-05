@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
@@ -101,6 +102,117 @@ class JabRefUndoManagerTest {
 
         assertFalse(undoRedoManager.canUndo());
         assertFalse(undoRedoManager.canRedo());
+    }
+
+    @Test
+    void largeCallbackGroupUndoesAndRedoesInOrderAsOneStep() {
+        int callbackCount = 10_000;
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        for (int callback = 1; callback <= callbackCount; callback++) {
+            String author = "Author " + callback;
+            group.accept(() -> undoRedoManager.addEdit(setAuthor(author)));
+        }
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.undo());
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.redo());
+        assertEquals(Optional.of("Author " + callbackCount), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.redo());
+    }
+
+    @Test
+    void groupedCallbacksPreserveTheSavedPosition() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        undoRedoManager.markUnchanged();
+
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+        assertFalse(undoRedoManager.hasChanged());
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void saveDuringSuspendedImportKeepsCallbacksInOneUndoStep() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        try (UndoSuspension suspended = undoRedoManager.suspendUndo("import")) {
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+            undoRedoManager.markUnchanged();
+            assertTrue(undoRedoManager.hasChanged());
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        }
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.undo());
+        assertTrue(undoRedoManager.hasChanged());
+    }
+
+    @Test
+    void unrecordedChangeBreaksTheCallbackGroup() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        try (UndoSuspension suspended = undoRedoManager.suspendUndo("import")) {
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+            entry.setField(StandardField.TITLE, "Shared title");
+            undoRedoManager.markChanged();
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        }
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of("Shared title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void groupedCallbacksStaySeparateAfterInterveningEditIsUndone() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        undoRedoManager.addEdit(setAuthor("Planck"));
+        undoRedoManager.undo();
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void groupedCallbackJoinsEnclosingUndoBlock() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        undoRedoManager.addEdit("outer", outer -> {
+            outer.addEdit(entry.setField(StandardField.AUTHOR, "Bohr"));
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        });
+
+        assertEquals(Optional.of(new UndoStep("outer", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.undo());
+        assertEquals(Optional.of(new UndoStep("outer", true)), undoRedoManager.redo());
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void groupedCallbacksPreserveTheOrderOfInterveningEdits() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        undoRedoManager.addEdit(setAuthor("Planck"));
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
     }
 
     @Test

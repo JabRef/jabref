@@ -90,6 +90,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                         .checkbox(Localization.lang("Show confirmation dialog when deleting entries"), viewModel.confirmDeleteProperty())
                         .checkbox(Localization.lang("Ask whether to include cross-references when copying to another library"), viewModel.shouldAskForIncludingCrossReferences())
                         .checkbox(Localization.lang("Hide tab bar when single library is present"), viewModel.confirmHideTabBarProperty())
+                        .checkbox(Localization.lang("Show number of entries in library tabs"), viewModel.showLibraryTabEntryCountProperty())
                         .checkbox(Localization.lang("Experimental search (Postgres)"), viewModel.usePostgresSearchProperty()))
 
                 .section(Localization.lang("Single instance"), singleInstance -> singleInstance

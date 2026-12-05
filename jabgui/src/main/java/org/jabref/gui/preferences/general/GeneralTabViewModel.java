@@ -97,6 +97,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty shouldAskForIncludingCrossReferencesProperty = new SimpleBooleanProperty();
     private final BooleanProperty hideTabBarProperty = new SimpleBooleanProperty();
     private final BooleanProperty wrapMainTableTextProperty = new SimpleBooleanProperty();
+    private final BooleanProperty showLibraryTabEntryCountProperty = new SimpleBooleanProperty();
 
     private final ListProperty<BibDatabaseMode> bibliographyModeListProperty = new SimpleListProperty<>();
     private final ObjectProperty<BibDatabaseMode> selectedBiblatexModeProperty = new SimpleObjectProperty<>();
@@ -248,6 +249,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         shouldAskForIncludingCrossReferencesProperty.setValue(preferences.getCopyToPreferences().getShouldAskForIncludingCrossReferences());
         hideTabBarProperty.setValue(workspacePreferences.shouldHideTabBar());
         wrapMainTableTextProperty.setValue(workspacePreferences.shouldWrapMainTableText());
+        showLibraryTabEntryCountProperty.setValue(workspacePreferences.shouldShowLibraryTabEntryCount());
 
         bibliographyModeListProperty.setValue(FXCollections.observableArrayList(BibDatabaseMode.values()));
         selectedBiblatexModeProperty.setValue(libraryPreferences.getDefaultBibDatabaseMode());
@@ -299,6 +301,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         preferences.getCopyToPreferences().setShouldAskForIncludingCrossReferences(shouldAskForIncludingCrossReferencesProperty.getValue());
         workspacePreferences.setHideTabBar(confirmHideTabBarProperty().getValue());
         workspacePreferences.setWrapMainTableText(wrapMainTableTextProperty.getValue());
+        workspacePreferences.setShowLibraryTabEntryCount(showLibraryTabEntryCountProperty.getValue());
 
         libraryPreferences.setDefaultBibDatabaseMode(selectedBiblatexModeProperty.getValue());
 
@@ -486,6 +489,10 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
 
     public BooleanProperty wrapMainTableTextProperty() {
         return this.wrapMainTableTextProperty;
+    }
+
+    public BooleanProperty showLibraryTabEntryCountProperty() {
+        return this.showLibraryTabEntryCountProperty;
     }
 
     public ListProperty<BibDatabaseMode> biblatexModeListProperty() {

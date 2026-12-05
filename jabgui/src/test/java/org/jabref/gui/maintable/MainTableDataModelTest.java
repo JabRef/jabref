@@ -10,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -20,6 +21,7 @@ import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
@@ -66,6 +68,35 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(JavaFxExtension.class)
 class MainTableDataModelTest {
+
+    @Test
+    void formatterRefreshReportsAllRowsInSourceOrder() {
+        List<Integer> updatedIndices = new ArrayList<>();
+        JavaFxExtension.invokeAndWait(() -> {
+            BibDatabaseContext context = new BibDatabaseContext();
+            var formatter = new SimpleObjectProperty<>(new MainTableFieldValueFormatter(NameDisplayPreferences.getDefault(), context));
+            ObservableList<BibEntryTableViewModel> source = FXCollections.observableArrayList();
+            for (int index = 0; index < 10_000; index++) {
+                source.add(new BibEntryTableViewModel(new BibEntry().withField(StandardField.TITLE, "Title " + index), context, formatter));
+            }
+            for (BibEntryTableViewModel row : source.reversed()) {
+                row.getFields(FieldFactory.parseOrFields("title")).getValue();
+            }
+            var updates = new RowValueUpdatesList(source);
+            updates.addListener((ListChangeListener<BibEntryTableViewModel>) change -> {
+                while (change.next()) {
+                    if (change.wasUpdated()) {
+                        for (int index = change.getFrom(); index < change.getTo(); index++) {
+                            updatedIndices.add(index);
+                        }
+                    }
+                }
+            });
+
+            formatter.set(new MainTableFieldValueFormatter(NameDisplayPreferences.getDefault(), context));
+        });
+        JavaFxExtension.invokeAndWait(() -> assertEquals(IntStream.range(0, 10_000).boxed().toList(), updatedIndices));
+    }
 
     @Test
     void nameBindingIsReusedAndUpdatesWhenSourceChangesWithoutChangingDisplay() {
