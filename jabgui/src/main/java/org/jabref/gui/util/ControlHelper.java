@@ -6,11 +6,13 @@ import java.util.function.UnaryOperator;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Cell;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
@@ -18,6 +20,8 @@ import javafx.scene.input.DragEvent;
 
 import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.theme.StyleClasses;
+import org.jabref.logic.util.BackgroundTask;
+import org.jabref.logic.util.TaskExecutor;
 
 public class ControlHelper {
 
@@ -68,6 +72,26 @@ public class ControlHelper {
         button.setGraphic(icon.getGraphicNode());
         button.getStyleClass().add("icon-button");
         return button;
+    }
+
+    // [impl->req~ux.library-comparison.progress~1]
+    public static <T> void executeWithProgress(Button button, String message, BackgroundTask<T> task, TaskExecutor taskExecutor) {
+        if (button.isDisabled()) {
+            return;
+        }
+        String text = button.getText();
+        Node graphic = button.getGraphic();
+        ProgressIndicator progress = new ProgressIndicator();
+        progress.setPrefSize(16, 16);
+        progress.setMaxSize(16, 16);
+        button.setGraphic(progress);
+        button.setText(message);
+        button.setDisable(true);
+        task.onFinished(() -> {
+            button.setGraphic(graphic);
+            button.setText(text);
+            button.setDisable(false);
+        }).executeWith(taskExecutor);
     }
 
     public static void setAction(ButtonType buttonType, DialogPane dialogPane, Consumer<Event> consumer) {

@@ -197,6 +197,14 @@ Saved-file previews must compare a detached snapshot of the in-memory library.
 
 Needs: impl, utest
 
+## Diff preview buttons must indicate progress while rejecting repeated requests
+`req~ux.library-comparison.progress~1`
+
+While a saved-file or Git preview is being calculated, its initiating button must show an indeterminate progress indicator and a calculation message.
+The button must be disabled until success or failure, then regain its original label and graphic.
+
+Needs: impl, utest
+
 ## Library comparison must use entry types customized after the library was opened
 `req~ux.external-library-changes.updated-entry-types~1`
 

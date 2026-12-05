@@ -2,6 +2,7 @@ package org.jabref.gui.git;
 
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextArea;
 
@@ -84,14 +85,14 @@ public class GitCommitDialogView extends BaseDialog<Void> {
     // [impl->req~git.commit.preview-current-library~1]
     @FXML
     private void showDiff() {
-        viewModel.diffTask()
-                 .onSuccess(this::openDiffDialog)
-                 .onFailure(ex -> dialogService.showErrorDialogAndWait(
-                         Localization.lang("Git diff failed"),
-                         ex.getMessage(),
-                         ex
-                 ))
-                 .executeWith(taskExecutor);
+        var task = viewModel.diffTask()
+                            .onSuccess(this::openDiffDialog)
+                            .onFailure(ex -> dialogService.showErrorDialogAndWait(
+                                    Localization.lang("Git diff failed"),
+                                    ex.getMessage(),
+                                    ex
+                            ));
+        ControlHelper.executeWithProgress((Button) getDialogPane().lookupButton(showDiffButtonType), Localization.lang("Calculating differences..."), task, taskExecutor);
     }
 
     private void openDiffDialog(GitCommitDialogViewModel.DiffPreview preview) {
