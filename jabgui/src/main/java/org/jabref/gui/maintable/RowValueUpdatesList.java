@@ -1,8 +1,9 @@
 package org.jabref.gui.maintable;
 
+import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.SequencedSet;
+import java.util.Set;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -54,17 +55,18 @@ class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, Bib
     }
 
     private void reportChangedRows() {
-        List<BibEntryTableViewModel> rows;
+        Set<BibEntryTableViewModel> rows;
         synchronized (changedRows) {
-            rows = List.copyOf(changedRows);
+            rows = new HashSet<>(changedRows);
             changedRows.clear();
         }
         beginChange();
-        for (BibEntryTableViewModel row : rows) {
-            int index = getSource().indexOf(row);
-            if (index >= 0) {
+        int index = 0;
+        for (BibEntryTableViewModel row : getSource()) {
+            if (rows.contains(row)) {
                 nextUpdate(index);
             }
+            index++;
         }
         endChange();
     }
