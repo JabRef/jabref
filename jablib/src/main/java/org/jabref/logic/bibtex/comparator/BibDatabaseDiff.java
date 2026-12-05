@@ -1,18 +1,27 @@
 package org.jabref.logic.bibtex.comparator;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.BitSet;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jabref.logic.database.DuplicateCheck;
+import org.jabref.logic.os.OS;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.EntryType;
 
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,31 +85,27 @@ public class BibDatabaseDiff {
             return differences;
         }
 
-        // Create a HashSet where we can put references to entries in the new
-        // database that we have matched. This is to avoid matching them twice.
-        Set<Integer> matchedEntries = new HashSet<>(newEntries.size());
-        Set<BibEntry> notMatched = new HashSet<>(originalEntries.size());
-
-        // Loop through the entries of the original database, looking for exact matches in the new one.
-        // We must finish scanning for exact matches before looking for near matches, to avoid an exact
-        // match being "stolen" from another entry.
-        mainLoop:
-        for (BibEntry originalEntry : originalEntries) {
-            for (int i = 0; i < newEntries.size(); i++) {
-                if (!matchedEntries.contains(i)) {
-                    double score = DuplicateCheck.compareEntriesStrictly(originalEntry, newEntries.get(i));
-                    if (score > 1) {
-                        matchedEntries.add(i);
-                        continue mainLoop;
-                    }
-                }
-            }
-
-            // No? Add this entry to the list of non-matched entries.
-            notMatched.add(originalEntry);
+        if (originalEntries.isEmpty()) {
+            newEntries.forEach(newEntry -> differences.add(new BibEntryDiff(null, newEntry)));
+            return differences;
         }
 
-        // We've found all exact matches - and stored the non-matched entries in the notMatched set.
+        BitSet matchedEntries = new BitSet(newEntries.size());
+        List<BibEntry> notMatched = new ArrayList<>(originalEntries.size());
+
+        Map<ExactEntry, Deque<Integer>> exactMatches = new HashMap<>();
+        for (int i = 0; i < newEntries.size(); i++) {
+            exactMatches.computeIfAbsent(ExactEntry.of(newEntries.get(i)), _ -> new ArrayDeque<>()).addLast(i);
+        }
+
+        // Reserve exact matches before fuzzy matching can consume them. Buckets preserve repeated identical entries.
+        for (BibEntry originalEntry : originalEntries) {
+            Optional.ofNullable(exactMatches.get(ExactEntry.of(originalEntry)))
+                    .filter(matches -> !matches.isEmpty())
+                    .ifPresentOrElse(matches -> matchedEntries.set(matches.removeFirst()), () -> notMatched.add(originalEntry));
+        }
+
+        // We've found all exact matches - and stored the non-matched entries in notMatched.
         // Look through the remaining entries, looking for close matches.
         for (BibEntry originalEntry : notMatched) {
             double bestMatch = MATCH_THRESHOLD;
@@ -108,7 +113,7 @@ public class BibDatabaseDiff {
             double bestDuplicateScore = -1;
             int bestDuplicateIndex = -1;
             for (int i = 0; i < newEntries.size(); i++) {
-                if (matchedEntries.contains(i)) {
+                if (matchedEntries.get(i)) {
                     continue;
                 }
                 BibEntry candidate = newEntries.get(i);
@@ -131,7 +136,7 @@ public class BibDatabaseDiff {
 
             int matchIndex = bestDuplicateIndex >= 0 ? bestDuplicateIndex : bestMatchIndex;
             if (matchIndex >= 0) {
-                matchedEntries.add(matchIndex);
+                matchedEntries.set(matchIndex);
                 differences.add(new BibEntryDiff(originalEntry, newEntries.get(matchIndex)));
             } else {
                 differences.add(new BibEntryDiff(originalEntry, null));
@@ -140,12 +145,22 @@ public class BibDatabaseDiff {
 
         // Finally, look if there are still untouched entries in the new database. These may have been added.
         for (int i = 0; i < newEntries.size(); i++) {
-            if (!matchedEntries.contains(i)) {
+            if (!matchedEntries.get(i)) {
                 differences.add(new BibEntryDiff(null, newEntries.get(i)));
             }
         }
 
         return differences;
+    }
+
+    @NullMarked
+    private record ExactEntry(EntryType type, Map<Field, String> fields, String comments) {
+        private static ExactEntry of(BibEntry entry) {
+            Map<Field, String> fields = entry.getFieldMap().entrySet().stream()
+                                             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                                                     field -> StringUtil.unifyLineBreaks(field.getValue(), OS.NEWLINE)));
+            return new ExactEntry(entry.getType(), fields, StringUtil.unifyLineBreaks(entry.getUserComments(), OS.NEWLINE));
+        }
     }
 
     private static boolean hasEqualCitationKey(BibEntry oneEntry, BibEntry twoEntry) {

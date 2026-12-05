@@ -3,6 +3,8 @@ package org.jabref.logic.bibtex.comparator;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
 
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -16,6 +18,7 @@ import org.jabref.model.entry.types.UnknownEntryType;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -260,6 +263,85 @@ class BibDatabaseDiffTest {
 
         assertEquals(List.of(new BibEntryDiff(deleted, null)),
                 BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences());
+    }
+
+    @Test
+    void compareReportsModificationAndDeletionAmongManyUnchangedEntries() {
+        List<BibEntry> originalEntries = IntStream.range(0, 200)
+                                                  .mapToObj(index -> new BibEntry()
+                                                          .withCitationKey("entry" + index)
+                                                          .withField(StandardField.TITLE, "Title " + index))
+                                                  .toList();
+        BibEntry deleted = originalEntries.get(130);
+        BibEntry modified = originalEntries.getLast();
+        List<BibEntry> changedEntries = originalEntries.stream()
+                                                       .filter(entry -> entry != deleted)
+                                                       .map(BibEntry::new)
+                                                       .toList();
+        BibEntry changed = changedEntries.getLast().withField(StandardField.TITLE, "Changed title");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(originalEntries));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(changedEntries));
+
+        List<BibEntryDiff> differences = BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences();
+
+        assertEquals(2, differences.size());
+        assertEquals(Set.of(new BibEntryDiff(deleted, null), new BibEntryDiff(modified, changed)), Set.copyOf(differences));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 2", "2, 1", "2, 3", "3, 2", "1, 4", "4, 1"})
+    void comparePreservesMultiplicityOfIdenticalEntries(int originalCount, int changedCount) {
+        List<BibEntry> originalEntries = IntStream.range(0, originalCount)
+                                                  .mapToObj(_ -> createMeasurement("Identical reading", "Lab A"))
+                                                  .toList();
+        List<BibEntry> changedEntries = IntStream.range(0, changedCount)
+                                                 .mapToObj(_ -> createMeasurement("Identical reading", "Lab A"))
+                                                 .toList();
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(originalEntries));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(changedEntries));
+
+        List<BibEntryDiff> differences = BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences();
+
+        List<BibEntryDiff> expected = IntStream.range(0, Math.abs(originalCount - changedCount))
+                                               .mapToObj(_ -> originalCount < changedCount
+                                                              ? new BibEntryDiff(null, changedEntries.getLast())
+                                                              : new BibEntryDiff(originalEntries.getLast(), null))
+                                               .toList();
+        assertEquals(expected, differences);
+    }
+
+    @Test
+    void compareNormalizesUserCommentLineEndings() {
+        BibEntry original = createMeasurement("Reading", "Lab A").withUserComments("First line\r\nSecond line\rLast line");
+        BibEntry changed = createMeasurement("Reading", "Lab A").withUserComments("First line\nSecond line\nLast line");
+
+        assertEquals(List.of(), compareEntries(original, changed).getEntryDifferences());
+    }
+
+    @Test
+    void compareDistinguishesDifferentContentWithEqualStringHashes() {
+        BibEntry original = new BibEntry().withCitationKey("key").withField(StandardField.TITLE, "Aa");
+        BibEntry changed = new BibEntry().withCitationKey("key").withField(StandardField.TITLE, "BB");
+
+        assertEquals(List.of(new BibEntryDiff(original, changed)), compareEntries(original, changed).getEntryDifferences());
+    }
+
+    @Test
+    void compareIgnoresFieldInsertionOrder() {
+        BibEntry original = new BibEntry().withField(StandardField.TITLE, "Reading").withField(StandardField.NOTE, "Lab A");
+        BibEntry changed = new BibEntry().withField(StandardField.NOTE, "Lab A").withField(StandardField.TITLE, "Reading");
+
+        assertEquals(List.of(), compareEntries(original, changed).getEntryDifferences());
+    }
+
+    @Test
+    void compareOfEmptyDatabaseAgainstEntriesReportsAllAdditions() {
+        BibEntry first = new BibEntry().withField(StandardField.TITLE, "First");
+        BibEntry second = new BibEntry().withField(StandardField.TITLE, "Second");
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(first, second)));
+
+        assertEquals(List.of(new BibEntryDiff(null, second), new BibEntryDiff(null, first)),
+                BibDatabaseDiff.compare(new BibDatabaseContext(), changedDatabase, entryTypesManager).getEntryDifferences());
     }
 
     private void registerMeasurementType(BibDatabaseMode mode) {
