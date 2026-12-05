@@ -16,13 +16,16 @@ import org.jabref.logic.remote.Protocol;
 import org.jabref.logic.remote.RemoteMessage;
 import org.jabref.logic.remote.RemotePreferences;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+@NullMarked
 public class RemoteListenerServer implements Runnable {
     private static final Logger LOGGER = LoggerFactory.getLogger(RemoteListenerServer.class);
 
-    private static final int BACKLOG = 1;
+    private static final int BACKLOG = 50;
 
     private static final int TIMEOUT = 1000;
 
@@ -42,14 +45,17 @@ public class RemoteListenerServer implements Runnable {
     @Override
     public void run() {
         try {
-            while (!Thread.interrupted()) {
+            while (!Thread.interrupted() && !serverSocket.isClosed()) {
                 try (Socket socket = serverSocket.accept()) {
                     socket.setSoTimeout(TIMEOUT);
                     handleConnection(socket);
-                } catch (SocketException _) {
-                    return;
+                } catch (SocketException e) {
+                    if (serverSocket.isClosed()) {
+                        return;
+                    }
+                    LOGGER.warn("RemoteListenerServer connection failed", e);
                 } catch (IOException e) {
-                    LOGGER.warn("RemoteListenerServer crashed", e);
+                    LOGGER.warn("RemoteListenerServer connection failed", e);
                 }
             }
         } finally {
@@ -66,7 +72,7 @@ public class RemoteListenerServer implements Runnable {
             }
 
             try (Protocol protocol = new Protocol(socket, input)) {
-                Pair<RemoteMessage, Object> message = protocol.receiveMessage();
+                Pair<RemoteMessage, @Nullable Object> message = protocol.receiveMessage();
                 handleMessage(protocol, message.getKey(), message.getValue());
             }
         }
@@ -103,7 +109,7 @@ public class RemoteListenerServer implements Runnable {
         }
     }
 
-    private void handleMessage(Protocol protocol, RemoteMessage type, Object argument) throws IOException {
+    private void handleMessage(Protocol protocol, RemoteMessage type, @Nullable Object argument) throws IOException {
         switch (type) {
             case PING:
                 protocol.sendMessage(RemoteMessage.PONG, Protocol.IDENTIFIER);
