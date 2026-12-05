@@ -52,10 +52,21 @@ class InputOption {
     /// @return the resolved input file, downloading it to a temporary file first if a URL was supplied
     /// @throws ImportServiceException if a URL was supplied and could not be downloaded
     Path getInputFile(CliPreferences preferences) throws ImportServiceException {
-        return resolveInput(inputSource.positionalInput != null
-                            ? inputSource.positionalInput
-                            : inputSource.optionInput,
-                preferences);
+        return resolveInput(input(), preferences);
+    }
+
+    /// Whether the input names a local file, which a command can write back to, rather than a URL
+    /// or a shared database, which [#getInputFile] only copies to a temporary file.
+    boolean isLocalFile() {
+        String input = input();
+        boolean sharedDatabase = isPostgreSqlUrl(input) && DBMSConnectionUrl.parse(input).isPresent();
+        return !sharedDatabase && !URLUtil.isURL(input);
+    }
+
+    private String input() {
+        return inputSource.positionalInput != null
+               ? inputSource.positionalInput
+               : inputSource.optionInput;
     }
 
     /// Resolves a single input argument to a local file: a URL is downloaded to a temporary file,
