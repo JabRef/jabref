@@ -122,7 +122,6 @@ import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.groups.GroupTreeNode;
-import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangeSource;
 import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import org.jabref.model.search.query.SearchQuery;
@@ -1021,20 +1020,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     // [impl->req~ux.close.show-diff~1]
     // [impl->req~ux.library-comparison.background~1]
     private void showDiffToSavedFile(Button button) {
-        Optional<Path> savedPath = bibDatabaseContext.getDatabasePath();
-        BibDatabase source = bibDatabaseContext.getDatabase();
-        BibDatabase snapshot = new BibDatabase(source.getEntries().stream().map(BibEntry::new).toList());
-        snapshot.copyPreamble(source);
-        snapshot.setStrings(source.getStringValues().stream().map(BibtexString::clone).map(BibtexString.class::cast).toList());
-        BibDatabaseContext currentDatabase = new BibDatabaseContext(snapshot, MetaData.copyOf(bibDatabaseContext.getMetaData()));
-        savedPath.ifPresent(currentDatabase::setDatabasePath);
-        var task = BackgroundTask.wrap(() -> savedPath.map(this::parseSavedFile).orElseGet(BibDatabaseContext::empty))
-                                 .then(savedDatabase -> BackgroundTask.wrap(() -> {
-                                     List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(savedDatabase, currentDatabase, entryTypesManager, null);
-                                     return new SavedFileDiff(savedDatabase, currentDatabase, changes);
-                                 }))
-                                 .onSuccess(this::showDiffDialog)
-                                 .onFailure(this::showDiffError);
+        var task = SavedLibrarySnapshot.createTask(bibDatabaseContext)
+                                       .then(currentLibrary -> BackgroundTask.wrap(() -> {
+                                           BibDatabaseContext savedLibrary = currentLibrary.getDatabasePath()
+                                                                                           .map(this::parseSavedFile)
+                                                                                           .orElseGet(BibDatabaseContext::empty);
+                                           List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(savedLibrary, currentLibrary, entryTypesManager, null);
+                                           return new SavedFileDiff(savedLibrary, currentLibrary, changes);
+                                       }))
+                                       .onSuccess(this::showDiffDialog)
+                                       .onFailure(this::showDiffError);
         ControlHelper.executeWithProgress(button, Localization.lang("Calculating differences..."), task, taskExecutor);
     }
 
@@ -1048,14 +1043,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     @NullMarked
-    private record SavedFileDiff(BibDatabaseContext savedDatabase, BibDatabaseContext currentDatabase, List<DatabaseChange> changes) {
+    private record SavedFileDiff(BibDatabaseContext savedLibrary, BibDatabaseContext currentLibrary, List<DatabaseChange> changes) {
     }
 
     private void showDiffDialog(SavedFileDiff diff) {
         if (!tabContainer.getLibraryTabs().contains(this)) {
             return;
         }
-        dialogService.showCustomDialogAndWait(new GitDiffDialogView(diff.changes(), diff.savedDatabase(), diff.currentDatabase(),
+        dialogService.showCustomDialogAndWait(new GitDiffDialogView(diff.changes(), diff.savedLibrary(), diff.currentLibrary(),
                 Localization.lang("Saved file"), Localization.lang("Unsaved changes")));
     }
 

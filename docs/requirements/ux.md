@@ -194,6 +194,7 @@ Needs: impl, utest
 Saved-file previews, Git previews, and backup reviews must compute their differences in the background.
 Dialogs must be created and shown on the JavaFX application thread.
 Saved-file previews must compare a detached snapshot of the in-memory library.
+Progress must start before live-state capture; constructing entries and installing the detached library's indexes must run on a worker.
 
 Needs: impl, utest
 
