@@ -85,6 +85,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added "Settings → More settings" in the LibreOffice/OpenOffice panel to open JabRef's integration preferences without connecting a document. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We added citation refresh in LibreOffice/OpenOffice for CSL styles that do not generate bibliographies. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We added entry details on hover to the JabRef language server, which now also reads `bibliography:` from Markdown front matter. [#17302](https://github.com/JabRef/jabref/pull/17302)
+- We added a keyboard shortcut to assign the selected entries to a group chosen by name. [#10889](https://github.com/JabRef/jabref/issues/10889)
 
 ### Changed
 
@@ -251,6 +252,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where the external changes dialog showed modified entries of custom entry types as removed and added. [#9566](https://github.com/JabRef/jabref/issues/9566)
 - We fixed slow library comparisons and missing changes for repeated identical entries. [#17603](https://github.com/JabRef/jabref/pull/17603)
 - We fixed an issue where the generate citation keys toolbar button stopped working after canceling an overwrite. [#17748](https://github.com/JabRef/jabref/issues/17748)
+- We fixed an issue where keyboard shortcuts added in a newer version were missing from the preferences. [#17708](https://github.com/JabRef/jabref/pull/17708)
 - We fixed a path traversal vulnerability where file directory patterns could write files outside the library folder. [#17916](https://github.com/JabRef/jabref/issues/17916)
 - We fixed an issue where RIS export split organization authors containing "and" into multiple authors. [#17821](https://github.com/JabRef/jabref/issues/17821)
 
