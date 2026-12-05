@@ -16,6 +16,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
@@ -73,6 +74,7 @@ public class BibEntryTableViewModel {
     private EasyBinding<Map<Field, String>> linkedIdentifiers;
     private Binding<List<AbstractGroup>> matchedGroups;
     private Observable[] fieldValueDependencies;
+    private SimpleIntegerProperty fieldValueRevision;
 
     public BibEntryTableViewModel(BibEntry entry, BibDatabaseContext bibDatabaseContext, ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter) {
         this.entry = entry;
@@ -236,10 +238,19 @@ public class BibEntryTableViewModel {
     private Observable[] getFieldValueDependencies() {
         if (fieldValueDependencies == null) {
             Observable[] entryObservables = entry.getObservables();
-            fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 1);
+            fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 2);
             fieldValueDependencies[entryObservables.length] = fieldValueFormatter;
+            fieldValueRevision = new SimpleIntegerProperty();
+            fieldValueDependencies[entryObservables.length + 1] = fieldValueRevision;
         }
         return fieldValueDependencies;
+    }
+
+    /// Refreshes cached field bindings when another entry supplying an inherited value has been removed.
+    void invalidateFieldValues() {
+        if (fieldValueRevision != null) {
+            fieldValueRevision.set(fieldValueRevision.get() + 1);
+        }
     }
 
     public StringProperty bibDatabasePathProperty() {
