@@ -241,6 +241,31 @@
     -fx-icon-color: -color-accent;
 }
 
+/* Icon, title and count are in the graphic, so the tab's own text is hidden */
+.tab-pane > .tab-header-area > .headers-region > .tab.library-tab .tab-label {
+    -fx-content-display: graphic-only;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-graphic {
+    -fx-alignment: center-left;
+    -fx-spacing: 0.4em;
+}
+
+/* Entry count, looks like the counters on GitHub */
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-entry-count {
+    -fx-background-color: -color-border-light;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.1em 0.5em;
+    -fx-min-width: 1.8em;
+    -fx-alignment: center;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-entry-count {
+    -fx-background-color: -color-accent-subtle;
+}
+
 .tab-pane > .tab-header-area > .headers-region > .tab.drop {
     -fx-border-color: -color-drag-target;
     -fx-background-color: -color-drag-target-hover;
