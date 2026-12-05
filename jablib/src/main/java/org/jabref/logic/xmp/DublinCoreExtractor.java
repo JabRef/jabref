@@ -24,8 +24,11 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryTypeFactory;
 
+import org.apache.xmpbox.XmpConstants;
 import org.apache.xmpbox.schema.DublinCoreSchema;
+import org.apache.xmpbox.type.Attribute;
 import org.apache.xmpbox.type.BadFieldValueException;
+import org.apache.xmpbox.type.TextType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +40,9 @@ public class DublinCoreExtractor {
     public static final String DC_COVERAGE = "coverage";
     public static final String DC_RIGHTS = "rights";
     public static final String DC_SOURCE = "source";
+
+    /// Qualified name, because xmpbox otherwise generates a prefix for the RDF namespace
+    private static final String RDF_RESOURCE = XmpConstants.DEFAULT_RDF_PREFIX + ":resource";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DublinCoreExtractor.class);
 
@@ -359,6 +365,18 @@ public class DublinCoreExtractor {
         dcSchema.setSource(source);
     }
 
+    /// BibTeX: url; DC: `dc:relation` item with an `rdf:resource` attribute
+    ///
+    /// RDF serializes a URL as a resource (`<rdf:li rdf:resource="https://..."/>`) and not as a literal,
+    /// see <https://www.w3.org/TR/rdf-syntax-grammar/#section-Syntax-list-elements>.
+    /// The opposite method is [#extractUrl()].
+    private void fillUrl(String url) {
+        TextType relation = dcSchema.getMetadata().getTypeMapping()
+                                    .createText(null, XmpConstants.DEFAULT_RDF_PREFIX, XmpConstants.LIST_NAME, "");
+        relation.setAttribute(new Attribute(XmpConstants.RDF_NAMESPACE, RDF_RESOURCE, url));
+        dcSchema.addBagValue(DublinCoreSchema.RELATION, relation);
+    }
+
     /// All others (+ citation key) get packaged in the dc:relation attribute with `bibtex/` prefix in the content.
     /// The value of the given field is fetched from the class variable [DublinCoreExtractor#bibEntry].
     private void fillCustomField(Field field) {
@@ -415,6 +433,8 @@ public class DublinCoreExtractor {
                             this.fillTitle(value);
                     case LANGUAGE ->
                             this.fillLanguages(value);
+                    case URL ->
+                            this.fillUrl(value);
                     case FILE -> {
                         // we do not write the "file" field, because the file is the PDF itself
                     }
