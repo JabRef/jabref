@@ -45,14 +45,25 @@ public class DublinCoreExtractor {
 
     private final BibEntry bibEntry;
 
+    private final List<String> relationResources;
+
     private final UnprotectTermsFormatter unprotectTermsFormatter = new UnprotectTermsFormatter();
 
     /// @param dcSchema      Metadata in DublinCore format.
     /// @param resolvedEntry The BibEntry object, which is filled during metadata extraction.
     public DublinCoreExtractor(DublinCoreSchema dcSchema, XmpPreferences xmpPreferences, BibEntry resolvedEntry) {
+        this(dcSchema, xmpPreferences, resolvedEntry, List.of());
+    }
+
+    /// @param dcSchema          Metadata in DublinCore format.
+    /// @param resolvedEntry     The BibEntry object, which is filled during metadata extraction.
+    /// @param relationResources The `rdf:resource` values of the `dc:relation` items, see [XmpRelationResourceReader].
+    ///                          They are passed separately, because `dcSchema` does not contain them.
+    public DublinCoreExtractor(DublinCoreSchema dcSchema, XmpPreferences xmpPreferences, BibEntry resolvedEntry, List<String> relationResources) {
         this.dcSchema = dcSchema;
         this.xmpPreferences = xmpPreferences;
         this.bibEntry = resolvedEntry;
+        this.relationResources = relationResources;
     }
 
     /// Editor in BibTeX - Contributor in DublinCore
@@ -155,6 +166,15 @@ public class DublinCoreExtractor {
         }
     }
 
+    /// URL in BibTeX - `rdf:resource` of a `dc:relation` item in DublinCore
+    ///
+    /// Older JabRef versions wrote the URL as `bibtex/url/...` literal, which is still read by [#extractBibTexFields()].
+    private void extractUrl() {
+        relationResources.stream()
+                         .findFirst()
+                         .ifPresent(url -> bibEntry.setField(StandardField.URL, url));
+    }
+
     /// Rights are equivalent in both formats (BibTeX and DublinCore)
     private void extractRights() {
         String rights = null;
@@ -242,6 +262,8 @@ public class DublinCoreExtractor {
     public Optional<BibEntry> extractBibtexEntry() {
         // first extract "bibtex/" entries
         this.extractBibTexFields();
+        // the RDF resource takes precedence over a legacy "bibtex/url/" entry
+        this.extractUrl();
 
         // then extract all "standard" dublin core entries
         this.extractType();
