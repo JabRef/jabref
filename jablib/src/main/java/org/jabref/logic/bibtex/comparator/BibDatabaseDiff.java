@@ -3,6 +3,7 @@ package org.jabref.logic.bibtex.comparator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -108,39 +109,11 @@ public class BibDatabaseDiff {
         // We've found all exact matches - and stored the non-matched entries in notMatched.
         // Look through the remaining entries, looking for close matches.
         for (BibEntry originalEntry : notMatched) {
-            double bestMatch = MATCH_THRESHOLD;
-            int bestMatchIndex = -1;
-            double bestDuplicateScore = -1;
-            int bestDuplicateIndex = -1;
-            for (int i = 0; i < newEntries.size(); i++) {
-                if (matchedEntries.get(i)) {
-                    continue;
-                }
-                BibEntry candidate = newEntries.get(i);
-                if (hasEqualCitationKey(originalEntry, candidate)) {
-                    bestDuplicateIndex = i;
-                    break;
-                }
-                double score = DuplicateCheck.compareEntriesStrictly(originalEntry, candidate);
-                if (score > bestMatch) {
-                    bestMatch = score;
-                    bestMatchIndex = i;
-                }
-                if (score > bestDuplicateScore
-                        && (duplicateCheck.isDuplicate(originalEntry, candidate, originalMode)
-                        || (originalMode != newMode && duplicateCheck.isDuplicate(originalEntry, candidate, newMode)))) {
-                    bestDuplicateScore = score;
-                    bestDuplicateIndex = i;
-                }
-            }
-
-            int matchIndex = bestDuplicateIndex >= 0 ? bestDuplicateIndex : bestMatchIndex;
-            if (matchIndex >= 0) {
-                matchedEntries.set(matchIndex);
-                differences.add(new BibEntryDiff(originalEntry, newEntries.get(matchIndex)));
-            } else {
-                differences.add(new BibEntryDiff(originalEntry, null));
-            }
+            findMatch(originalEntry, newEntries, matchedEntries, originalMode, newMode, duplicateCheck)
+                    .ifPresentOrElse(index -> {
+                        matchedEntries.set(index);
+                        differences.add(new BibEntryDiff(originalEntry, newEntries.get(index)));
+                    }, () -> differences.add(new BibEntryDiff(originalEntry, null)));
         }
 
         // Finally, look if there are still untouched entries in the new database. These may have been added.
@@ -151,6 +124,34 @@ public class BibDatabaseDiff {
         }
 
         return differences;
+    }
+
+    private static Optional<Integer> findMatch(BibEntry originalEntry, List<BibEntry> newEntries, BitSet matchedEntries,
+                                               BibDatabaseMode originalMode, BibDatabaseMode newMode, DuplicateCheck duplicateCheck) {
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = matchedEntries.nextClearBit(0); i < newEntries.size(); i = matchedEntries.nextClearBit(i + 1)) {
+            BibEntry candidate = newEntries.get(i);
+            if (hasEqualCitationKey(originalEntry, candidate)) {
+                return Optional.of(i);
+            }
+            candidates.add(new Candidate(i, DuplicateCheck.compareEntriesStrictly(originalEntry, candidate)));
+        }
+        // Stable sorting retains the original candidate order when strict scores tie.
+        candidates.sort(Comparator.comparingDouble(Candidate::score).reversed());
+        for (Candidate candidate : candidates) {
+            BibEntry entry = newEntries.get(candidate.index());
+            if (duplicateCheck.isDuplicate(originalEntry, entry, originalMode)
+                    || (originalMode != newMode && duplicateCheck.isDuplicate(originalEntry, entry, newMode))) {
+                return Optional.of(candidate.index());
+            }
+        }
+        return candidates.stream().findFirst()
+                         .filter(candidate -> candidate.score() > MATCH_THRESHOLD)
+                         .map(Candidate::index);
+    }
+
+    @NullMarked
+    private record Candidate(int index, double score) {
     }
 
     @NullMarked

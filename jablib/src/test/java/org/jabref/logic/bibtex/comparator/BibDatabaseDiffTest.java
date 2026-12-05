@@ -23,6 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 class BibDatabaseDiffTest {
 
@@ -342,6 +344,34 @@ class BibDatabaseDiffTest {
 
         assertEquals(List.of(new BibEntryDiff(null, second), new BibEntryDiff(null, first)),
                 BibDatabaseDiff.compare(new BibDatabaseContext(), changedDatabase, entryTypesManager).getEntryDifferences());
+    }
+
+    @Test
+    void compareChecksHighestScoringDuplicateBeforeLowerScoringDuplicate() {
+        registerMeasurementType(BibDatabaseMode.BIBLATEX);
+        BibEntryTypesManager checkedTypes = spy(entryTypesManager);
+        BibEntry original = createMeasurement("Original", "Lab A");
+        BibEntry lowerScore = createMeasurement("Z low", "Lab B");
+        BibEntry higherScore = createMeasurement("A high", "Lab A");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(List.of(original)));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(lowerScore, higherScore)));
+
+        assertEquals(List.of(new BibEntryDiff(original, higherScore), new BibEntryDiff(null, lowerScore)),
+                BibDatabaseDiff.compare(originalDatabase, changedDatabase, checkedTypes).getEntryDifferences());
+        verify(checkedTypes).enrich(MEASUREMENT, BibDatabaseMode.BIBLATEX);
+    }
+
+    @Test
+    void compareRetainsCandidateOrderWhenDuplicateScoresTie() {
+        registerMeasurementType(BibDatabaseMode.BIBLATEX);
+        BibEntry original = createMeasurement("Original", "Lab A");
+        BibEntry first = createMeasurement("Z first", "Lab B");
+        BibEntry second = createMeasurement("A second", "Lab B");
+        BibDatabaseContext originalDatabase = new BibDatabaseContext(new BibDatabase(List.of(original)));
+        BibDatabaseContext changedDatabase = new BibDatabaseContext(new BibDatabase(List.of(first, second)));
+
+        assertEquals(List.of(new BibEntryDiff(original, first), new BibEntryDiff(null, second)),
+                BibDatabaseDiff.compare(originalDatabase, changedDatabase, entryTypesManager).getEntryDifferences());
     }
 
     private void registerMeasurementType(BibDatabaseMode mode) {
