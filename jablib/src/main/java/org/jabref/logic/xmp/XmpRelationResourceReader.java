@@ -36,6 +36,7 @@ public class XmpRelationResourceReader {
 
     /// @param xmp the XMP packet as XML
     /// @return the non-blank resources in document order, or an empty list if the XML cannot be parsed
+    // [impl->req~import.pdf.xmp-url-from-rdf-resource~1]
     public List<String> readRelationResources(String xmp) {
         Document document;
         try {

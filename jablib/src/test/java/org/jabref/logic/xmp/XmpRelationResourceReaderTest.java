@@ -12,6 +12,7 @@ class XmpRelationResourceReaderTest {
 
     private final XmpRelationResourceReader reader = new XmpRelationResourceReader();
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void readsResourceOfRelationItem() {
         String xmp = xmpWithDescription("""
@@ -29,6 +30,7 @@ class XmpRelationResourceReaderTest {
     }
 
     /// xmpbox writes the attribute with a generated prefix bound to the RDF namespace
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void readsResourceWithOtherPrefixForRdfNamespace() {
         String xmp = xmpWithDescription("""
@@ -44,6 +46,7 @@ class XmpRelationResourceReaderTest {
         assertEquals(List.of("https://adr.github.io/madr/"), reader.readRelationResources(xmp));
     }
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void ignoresResourceOutsideOfRelation() {
         String xmp = xmpWithDescription("""

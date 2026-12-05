@@ -35,6 +35,7 @@ class DublinCoreExtractorTest {
         when(xmpPreferences.getKeywordSeparator()).thenReturn(',');
     }
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void extractsUrlFromRelationResource() throws IOException {
         BibEntry entry = extractEntry(List.of(URL), """
@@ -47,6 +48,7 @@ class DublinCoreExtractorTest {
                 entry);
     }
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void relationResourceTakesPrecedenceOverLegacyBibtexUrl() throws IOException {
         BibEntry entry = extractEntry(List.of(URL), """
@@ -56,6 +58,7 @@ class DublinCoreExtractorTest {
         assertEquals(Optional.of(URL), entry.getField(StandardField.URL));
     }
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void extractsUrlFromLegacyBibtexRelation() throws IOException {
         BibEntry entry = extractEntry(List.of(), """

@@ -125,6 +125,7 @@ class XmpUtilReaderTest {
         assertEquals(List.of(), entries);
     }
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
     void readXmpReadsUrlFromRelationResource() throws IOException {
         String xmp = """
