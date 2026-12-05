@@ -1,6 +1,8 @@
 package org.jabref.gui.maintable;
 
 import java.util.Comparator;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -21,6 +23,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,12 +68,45 @@ class EditedEntryVisibilityTest extends JavaFxTest {
         });
         awaitEvents();
         interact(() -> {
-            table.layout();
-            assertEquals(99, table.getSelectionModel().getSelectedIndex());
-            VirtualFlow<?> flow = (VirtualFlow<?>) table.lookup(".virtual-flow");
-            flow.layout();
-            assertTrue(flow.getFirstVisibleCell().getIndex() <= 99);
-            assertTrue(flow.getLastVisibleCell().getIndex() >= 99);
+            assertLastEntryVisible();
+            visibility.dispose();
+        });
+    }
+
+    @Test
+    void unrelatedBackgroundChangePreservesPendingReveal() {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            interact(() -> {
+                var edited = table.getItems().getFirst();
+                var unrelated = table.getItems().get(1).getEntry();
+                table.getSelectionModel().select(edited);
+                edited.getEntry().setField(StandardField.TITLE, "ZZZ");
+                visibility.markEdited(edited.getEntry());
+                assertDoesNotThrow(() -> executor.submit(() -> visibility.markEdited(unrelated)).get(10, TimeUnit.SECONDS));
+                editorShowing.set(false);
+            });
+        }
+        awaitEvents();
+        interact(() -> {
+            assertLastEntryVisible();
+            visibility.dispose();
+        });
+    }
+
+    @Test
+    void selectedBackgroundChangeRecordsPendingReveal() {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            interact(() -> {
+                var edited = table.getItems().getFirst();
+                table.getSelectionModel().select(edited);
+                edited.getEntry().setField(StandardField.TITLE, "ZZZ");
+                assertDoesNotThrow(() -> executor.submit(() -> visibility.markEdited(edited.getEntry())).get(10, TimeUnit.SECONDS));
+                editorShowing.set(false);
+            });
+        }
+        awaitEvents();
+        interact(() -> {
+            assertLastEntryVisible();
             visibility.dispose();
         });
     }
@@ -123,5 +159,14 @@ class EditedEntryVisibilityTest extends JavaFxTest {
         });
         awaitEvents();
         interact(() -> assertEquals(0, ((VirtualFlow<?>) table.lookup(".virtual-flow")).getFirstVisibleCell().getIndex()));
+    }
+
+    private void assertLastEntryVisible() {
+        table.layout();
+        assertEquals(99, table.getSelectionModel().getSelectedIndex());
+        VirtualFlow<?> flow = (VirtualFlow<?>) table.lookup(".virtual-flow");
+        flow.layout();
+        assertTrue(flow.getFirstVisibleCell().getIndex() <= 99);
+        assertTrue(flow.getLastVisibleCell().getIndex() >= 99);
     }
 }

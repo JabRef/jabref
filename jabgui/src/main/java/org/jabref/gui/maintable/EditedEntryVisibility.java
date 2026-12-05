@@ -21,6 +21,9 @@ import org.jspecify.annotations.Nullable;
 class EditedEntryVisibility {
     private final TableView<BibEntryTableViewModel> table;
     private final AtomicReference<@Nullable BibEntry> editedEntry = new AtomicReference<>();
+    private final Object selectionLock = new Object();
+    private final ChangeListener<BibEntryTableViewModel> selectionListener;
+    private @Nullable BibEntry selectedEntry;
     private final ChangeListener<Boolean> focusListener;
     private final Subscription editorShowingSubscription;
     private boolean revealScheduled;
@@ -28,6 +31,9 @@ class EditedEntryVisibility {
 
     EditedEntryVisibility(TableView<BibEntryTableViewModel> table, ObservableValue<Boolean> editorShowing) {
         this.table = table;
+        selectionListener = (_, _, selected) -> updateSelectedEntry(selected);
+        updateSelectedEntry(table.getSelectionModel().getSelectedItem());
+        table.getSelectionModel().selectedItemProperty().addListener(selectionListener);
         focusListener = (_, _, focused) -> {
             if (focused) {
                 revealLater();
@@ -42,7 +48,18 @@ class EditedEntryVisibility {
     }
 
     void markEdited(BibEntry entry) {
-        editedEntry.set(entry);
+        synchronized (selectionLock) {
+            if (entry == selectedEntry) {
+                editedEntry.set(entry);
+            }
+        }
+    }
+
+    private void updateSelectedEntry(@Nullable BibEntryTableViewModel selected) {
+        // EventBus callbacks can run on a worker; mirror the selection without letting them read JavaFX controls.
+        synchronized (selectionLock) {
+            selectedEntry = selected == null ? null : selected.getEntry();
+        }
     }
 
     private void revealLater() {
@@ -69,8 +86,12 @@ class EditedEntryVisibility {
 
     void dispose() {
         disposed = true;
+        table.getSelectionModel().selectedItemProperty().removeListener(selectionListener);
         table.focusedProperty().removeListener(focusListener);
         editorShowingSubscription.unsubscribe();
-        editedEntry.set(null);
+        synchronized (selectionLock) {
+            selectedEntry = null;
+            editedEntry.set(null);
+        }
     }
 }
