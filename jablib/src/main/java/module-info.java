@@ -4,7 +4,13 @@
 ///
 /// Entry points: [org.jabref.model.database.BibDatabaseContext] (an open library),
 /// [org.jabref.model.entry.BibEntry], [org.jabref.logic.importer.ImportFormatReader],
-/// [org.jabref.logic.exporter.ExporterFactory].
+/// [org.jabref.logic.exporter.ExporterFactory], and
+/// [org.jabref.logic.openoffice.engine.CitationEngine] (Writer citation actions).
+/// Start library validation with [org.jabref.logic.integrity.IntegrityCheck].
+/// Bibliography text scanning, including inline URL diagnostics for BibLaTeX, is provided by
+/// [org.jabref.logic.util.strings.LatexSpecialCharacters].
+/// Writer style contracts live in [org.jabref.logic.openoffice.style]; family-specific helpers
+/// live in [org.jabref.logic.openoffice.bst], [org.jabref.logic.openoffice.csl], and [org.jabref.logic.openoffice.jstyle].
 ///
 /// @see <a href="https://devdocs.jabref.org/architecture-and-components.html">Architecture and components</a>
 open module org.jabref.jablib {
@@ -100,12 +106,15 @@ open module org.jabref.jablib {
     exports org.jabref.model.openoffice;
     exports org.jabref.logic.openoffice;
     exports org.jabref.logic.openoffice.bst;
-    exports org.jabref.logic.openoffice.action;
+    exports org.jabref.logic.openoffice.csl;
+    exports org.jabref.logic.openoffice.jstyle;
+
     exports org.jabref.logic.openoffice.frontend;
-    exports org.jabref.logic.openoffice.oocsltext;
-    exports org.jabref.model.openoffice.rangesort;
+    exports org.jabref.logic.openoffice.engine;
+    exports org.jabref.logic.openoffice.engine.storage;
+    exports org.jabref.logic.openoffice.rangesort;
     exports org.jabref.model.openoffice.style;
-    exports org.jabref.model.openoffice.uno;
+    exports org.jabref.logic.openoffice.uno;
     exports org.jabref.model.openoffice.util;
     exports org.jabref.logic.importer.plaincitation;
     exports org.jabref.logic.bst;
@@ -236,7 +245,7 @@ open module org.jabref.jablib {
 
     // region nimbusds / OAuth2
     requires json.smart;
-    requires transitive nimbusds.oauth2.oidc.sdk;
+    requires transitive oauth2.oidc.sdk;
     // endregion
 
     // region: SQL databases

@@ -57,6 +57,15 @@ Origin: <https://github.com/JabRef/jabref/issues/9622>
 
 Needs: impl, utest
 
+## BibTeX importer must report string declarations whose names start with an ASCII digit
+`req~import.bibtex.digit-leading-string-names~1`
+
+Keep the declaration available for correction in JabRef.
+Treat a bare non-integer token starting with an ASCII digit as an undefined string and preserve its text.
+An integer literal such as `2024` is valid.
+
+Needs: impl, utest
+
 ## BibTeX importer must recover entries missing their citation key
 `req~import.bibtex.missing-key-recovery~1`
 
@@ -121,26 +130,18 @@ If an entry's `doi` field is empty and another field contains a DOI, JabRef make
 
 Needs: impl, utest
 
-## Legacy libraries are migrated when opened
-`req~import.bibtex.legacy-migrations~1`
+## Libraries of older JabRef versions are converted after confirmation
+`req~import.legacy-library-migration~1`
 
-Opening a library written by JabRef 2.x/3.x converts its legacy content to the current representation: explicit group memberships stored inside the group tree move to the entries' `groups` field, `__markedentry` markings become groups, and special field values stored in `keywords` move to their own fields.
-The keyword separator used for splitting is the library's own, falling back to the configured one.
+When a library uses a data format of an older JabRef version (group tree of JabRef 3, `__markedentry` field of JabRef 4, special field values stored in `keywords` by JabRef 5.2 and older, search group flags of JabRef 5), JabRef lists the necessary conversions in a dialog after loading the library. The user selects which conversions to perform; a conversion whose old format JabRef no longer writes is always performed. A conversion the library does not need is listed as not applicable. Declined conversions are recorded in the library's metadata and not offered again. Performed conversions and recorded choices mark the library as changed.
 
 Needs: impl, utest
 
 ## Libraries without legacy content must skip legacy migration
 `req~import.bibtex.legacy-migrations.only-when-needed~1`
 
-After conversion and saving, reopening the library does not convert entries or rebuild the entries list again.
+After conversion and saving, reopening the library does not offer a conversion or rebuild the entries list again.
 Legacy content is identified by group membership keys, entry markings, and special field values in keywords, including in mixed-format libraries.
-
-Needs: impl, utest
-
-## Legacy library migration must announce conversion
-`req~import.bibtex.legacy-migrations.announcement~1`
-
-When legacy content is detected during opening, a localized notification names the library before conversion starts.
 
 Needs: impl, utest
 
@@ -156,11 +157,44 @@ Needs: impl, utest
 ## User can import cited entries from Zotero-compatible LibreOffice documents
 `feat~import.libreoffice.cited-entries~1`
 
-When a LibreOffice document contains Zotero-compatible reference marks, the user can import their cited entries into the active library. Marks in other formats do not provide the data needed for this import.
-Repeated citations are collected by Zotero item identity, preferring the item URI, with explicit citation keys used when no item identity is available.
-An existing citation key in the target library must not silently exclude a cited entry; bibliographic duplicates go through the ordinary import duplicate handler.
-Explicit document keys are retained, while Zotero-only entries receive generated keys.
+When a LibreOffice document contains native Zotero-compatible reference marks, the user can import their embedded bibliographic entries into the library active when the action starts.
+The panel offers this action with a CSL style selected and Zotero compatibility enabled; the collection API is independent of that setting.
+Canonical JabRef and legacy marks are ignored; collection is read-only and does not modify the document or trigger citation-format conversion.
+Each citation's collection identity is its native item URI, otherwise its explicit citation key, otherwise its numeric Zotero item ID.
+Only citations sharing that collection identity are deduplicated, retaining the first collected position and bibliographic data; a later explicit document key is retained when the first citation under that identity was keyless.
+Key-only and URI-bearing representations stay separate even when they share a citation key; both reach ordinary bibliographic duplicate handling.
+Bibliographic duplicates pass through the ordinary import handler and its duplicate-resolution preferences, subject to the cited-entry key-preservation and batch-ordering requirements below.
+Explicit document keys are retained, while entries without one receive generated keys.
 Importing without an open library or a connected document reports the missing prerequisite without reading citations.
+
+Origin: <https://github.com/JabRef/jabref/issues/16516>
+
+Needs: impl, utest
+
+## Cited-entry imports must preserve explicit document keys without creating duplicate citation keys
+`req~import.libreoffice.unambiguous-keys~1`
+
+If an unrelated entry in the target library already owns an explicit document key, the cited entry is not inserted and the user receives a warning rather than a silent rename or a second owner of that key.
+Normal bibliographic duplicate decisions must also preserve the explicit document key without conflicting with another entry; otherwise the import is declined with a warning.
+Replacing or merging an earlier accepted entry is also declined with a warning if the outcome would silently drop another explicit document key from the cited batch.
+All explicit keys in the collected batch are reserved before generating keys for keyless entries, including keys belonging to later entries.
+Generated keys, including suffixed candidates, avoid both existing library keys and those reservations.
+When batch reservations are supplied, these collision checks use each candidate's final normalized form.
+For example, an earlier keyless entry with base `Smith2024` receives `Smith2024a` when a later entry explicitly uses `Smith2024` and `Smith2024a` is free.
+
+Origin: <https://github.com/JabRef/jabref/pull/17851#issuecomment-6973013062>
+
+Needs: impl, utest
+
+## Cited-entry imports must finish processing each entry before searching for duplicates of the next entry
+`req~import.libreoffice.batch-duplicates~1`
+
+Within a cited-entry import batch, duplicate search, the user's decision, key adjustment, and any resulting insertion complete before the next entry's duplicate search begins.
+Later searches therefore see earlier accepted entries, including when distinct document item identities describe the same bibliographic entry.
+The ordinary import handler and duplicate-resolution preferences remain in use.
+Other imports retain their existing concurrent processing and citation-key preference behavior.
+
+Origin: <https://github.com/JabRef/jabref/pull/17851#issuecomment-6973013062>
 
 Needs: impl, utest
 
