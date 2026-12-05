@@ -370,6 +370,7 @@ public class DublinCoreExtractor {
     /// RDF serializes a URL as a resource (`<rdf:li rdf:resource="https://..."/>`) and not as a literal,
     /// see <https://www.w3.org/TR/rdf-syntax-grammar/#section-Syntax-list-elements>.
     /// The opposite method is [#extractUrl()].
+    // [impl->req~export.xmp-url-as-rdf-resource~1]
     private void fillUrl(String url) {
         TextType relation = dcSchema.getMetadata().getTypeMapping()
                                     .createText(null, XmpConstants.DEFAULT_RDF_PREFIX, XmpConstants.LIST_NAME, "");

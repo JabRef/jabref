@@ -243,6 +243,7 @@ class XmpUtilWriterTest {
     }
 
     /// Creates a temporary PDF-file with a single empty page.
+    // [utest->req~export.xmp-url-as-rdf-resource~1]
     @Test
     void writeUrlAsRdfResourceAndReadItBack() throws IOException, TransformerException {
         Path pdfFile = this.createDefaultFile("JabRef_url.pdf", tempDir);

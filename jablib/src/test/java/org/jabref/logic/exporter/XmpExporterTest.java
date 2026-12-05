@@ -195,6 +195,7 @@ class XmpExporterTest {
         assertEquals(expectedArmbrust, actualArmbrust);
     }
 
+    // [utest->req~export.xmp-url-as-rdf-resource~1]
     @Test
     void exportUrlAsRdfResource(@TempDir Path testFolder) throws IOException, SaveException, ParserConfigurationException, TransformerException {
         Path file = testFolder.resolve("ThisIsARandomlyNamedFile");
@@ -262,6 +263,7 @@ class XmpExporterTest {
         assertEquals(expected, actual);
     }
 
+    // [utest->req~export.xmp-url-as-rdf-resource~1]
     @Test
     void exportUrlNextToOtherRelations(@TempDir Path testFolder) throws IOException, SaveException, ParserConfigurationException, TransformerException {
         Path file = testFolder.resolve("ThisIsARandomlyNamedFile");
@@ -295,6 +297,7 @@ class XmpExporterTest {
         assertEquals(expected, actual);
     }
 
+    // [utest->req~export.xmp-url-as-rdf-resource~1]
     @Test
     void exportUrlWithPrivacyFilter(@TempDir Path testFolder) throws IOException, SaveException, ParserConfigurationException, TransformerException {
         when(xmpPreferences.getXmpPrivacyFilter()).thenReturn(FXCollections.observableSet(Set.of(StandardField.URL)));
