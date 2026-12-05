@@ -1639,8 +1639,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         @Subscribe
         public void listen(EntriesAddedEvent addedEntriesEvent) {
-            // if the event is an undo, don't add it to the current group
-            if (addedEntriesEvent.getEntriesEventSource() == EntriesEventSource.UNDO) {
+            // Dropped files assign their captured selection. Undo restores existing membership.
+            EntriesEventSource source = addedEntriesEvent.getEntriesEventSource();
+            if ((source == EntriesEventSource.UNDO) || (source == EntriesEventSource.LOCAL_FILE_IMPORT)) {
                 return;
             }
 
