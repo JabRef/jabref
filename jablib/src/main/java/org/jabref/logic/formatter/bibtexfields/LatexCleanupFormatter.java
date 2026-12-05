@@ -4,6 +4,7 @@ import java.util.regex.Pattern;
 
 import org.jabref.logic.formatter.Formatter;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.strings.LatexSpecialCharacters;
 
 import org.jspecify.annotations.NonNull;
 
@@ -17,7 +18,6 @@ public class LatexCleanupFormatter extends Formatter {
     private static final Pattern REPLACE_EVERY_OTHER_AT = Pattern.compile("([^@]*)@@([^@]*)@@");
     private static final Pattern MOVE_NUMBERS_WITH_OPERATORS = Pattern.compile("([0-9\\(\\.]+[ ]?[-+/]?[ ]?)\\$");
     private static final Pattern MOVE_NUMBERS_RIGHT_INTO_EQUATION = Pattern.compile("@@([ ]?[-+/]?[ ]?[0-9\\)\\.]+)");
-    private static final Pattern ESCAPE_PERCENT_SIGN_ONCE = Pattern.compile("(^|[^\\\\%])%");
 
     @Override
     public String getName() {
@@ -51,9 +51,7 @@ public class LatexCleanupFormatter extends Formatter {
         newValue = newValue.replace("$$", "");
         newValue = newValue.replace(" )$", ")$");
 
-        newValue = ESCAPE_PERCENT_SIGN_ONCE.matcher(newValue).replaceAll("$1\\\\%"); // escape %, but do not escapee \% again,  used for comments in TeX
-
-        return newValue;
+        return LatexSpecialCharacters.escapePercents(newValue);
     }
 
     @Override
