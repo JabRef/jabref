@@ -8,6 +8,8 @@ import java.net.URISyntaxException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
@@ -23,6 +25,7 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.citationkeypattern.BracketedPattern;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.format.RemoveLatexCommandsFormatter;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.util.StandardFileType;
@@ -436,6 +439,36 @@ public class FileUtil {
         targetName = FileNameCleaner.cleanDirectoryName(targetName);
 
         return targetName;
+    }
+
+    /// Checks a write destination against the selected directory, including paths that do not exist yet.
+    // [impl->req~files.pattern-destination-containment~1]
+    public static void ensurePathWithinDirectory(Path baseDirectory, Path destination) throws IOException {
+        Path base = baseDirectory.toAbsolutePath();
+        Path target = destination.toAbsolutePath();
+        if (!target.normalize().startsWith(base.normalize()) ||
+                !resolveThroughExistingAncestor(target).startsWith(resolveThroughExistingAncestor(base))) {
+            throw new IOException(Localization.lang("The destination is outside the selected file directory: %0", destination));
+        }
+    }
+
+    private static Path resolveThroughExistingAncestor(Path path) throws IOException {
+        Path ancestor = path;
+        while (true) {
+            Path realAncestor;
+            try {
+                realAncestor = ancestor.toRealPath();
+            } catch (NoSuchFileException exception) {
+                // A dangling link is an existing entry with an unresolved destination.
+                if (ancestor.getNameCount() == 0 || !Files.notExists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+                    throw exception;
+                }
+                LOGGER.trace("Checking the parent of missing destination {}", ancestor, exception);
+                ancestor = ancestor.getParent();
+                continue;
+            }
+            return realAncestor.resolve(ancestor.relativize(path)).normalize();
+        }
     }
 
     /// Finds a file inside a directory structure. Will also look for the file inside nested directories.
