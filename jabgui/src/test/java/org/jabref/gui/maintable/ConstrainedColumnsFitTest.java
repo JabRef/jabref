@@ -38,7 +38,8 @@ class ConstrainedColumnsFitTest extends JavaFxTest {
                 List.of());
         MainTablePreferences mainTablePreferences = new MainTablePreferences(columnPreferences, true, false);
 
-        // Icon columns can have different fixed widths per table, e.g., because they fit their content
+        // Fixed column widths can differ per table, e.g., the ranking column fits the rating control of its cells.
+        // Then each table fits the remaining columns differently.
         firstTable = createTable(mainTablePreferences, 40);
         secondTable = createTable(mainTablePreferences, 60);
         firstTable.setPrefWidth(600);
@@ -52,7 +53,7 @@ class ConstrainedColumnsFitTest extends JavaFxTest {
         awaitEvents();
 
         interact(() -> {
-            // The preferences dialog stores copies of the models
+            // Like the preferences dialog: new model instances, not those the table columns were created from
             List<MainTableColumnModel> columns = new ArrayList<>(columnPreferences.getColumns().stream()
                                                                                   .map(model -> new MainTableColumnModel(model.getType(), model.getQualifier(), model.getWidth()))
                                                                                   .toList());

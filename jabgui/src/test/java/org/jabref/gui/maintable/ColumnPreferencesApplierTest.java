@@ -162,7 +162,8 @@ class ColumnPreferencesApplierTest {
         assertSame(relevanceColumn, columnPreferences.getColumns().get(2));
     }
 
-    /// Icon columns such as [org.jabref.gui.maintable.columns.SpecialFieldColumn] fit their width to the header graphic
+    /// Icon columns such as [org.jabref.gui.maintable.columns.SpecialFieldColumn] set their width in their constructor,
+    /// i.e., before the applier has added them to the table
     @Test
     void addingColumnThatAdjustsItsWidthOnCreationCreatesItOnce() {
         when(columnFactory.createColumn(relevanceColumn)).thenAnswer(_ -> {
