@@ -47,6 +47,7 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preview.BstPreviewLayout;
 import org.jabref.logic.preview.PreviewLayout;
+import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.TestEntry;
 import org.jabref.model.database.BibDatabaseContext;
@@ -319,7 +320,6 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                         });
         new ViewModelListCellFactory<PreviewLayout>()
                 .withText(PreviewLayout::getDisplayName)
-                .withContextMenu(this::createContextMenu)
                 .install(cslListView);
         customizedListView.setCellFactory(this::createCustomizedStyleCell);
 
@@ -547,13 +547,13 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
     private void focusAvailableOnLastRoutedLayout() {
         PreviewLayout lastLayout = viewModel.lastRoutedLayoutProperty().getValue();
         if (lastLayout != null) {
-            boolean customized = PreviewTabViewModel.isCustomized(lastLayout);
-            availableTabPane.getSelectionModel().select(customized ? customizedTab : cslTab);
+            boolean inCustomized = viewModel.destinationFor(lastLayout) == viewModel.customizedListProperty();
+            availableTabPane.getSelectionModel().select(inCustomized ? customizedTab : cslTab);
 
             viewModel.availableSelectionModelProperty().getValue().clearSelection();
             viewModel.availableSelectionModelProperty().getValue().select(lastLayout);
 
-            ListView<PreviewLayout> targetListView = customized ? customizedListView : cslListView;
+            ListView<PreviewLayout> targetListView = inCustomized ? customizedListView : cslListView;
             targetListView.scrollTo(lastLayout);
             targetListView.requestFocus();
         }
@@ -650,6 +650,10 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                     return;
                 }
                 nameLabel.setText(layout.getDisplayName());
+                // Only text-based styles have an editable name; BST styles are named after their file
+                boolean renamable = layout instanceof TextBasedPreviewLayout;
+                editButton.setVisible(renamable);
+                editButton.setManaged(renamable);
                 setGraphic(content);
             }
         };

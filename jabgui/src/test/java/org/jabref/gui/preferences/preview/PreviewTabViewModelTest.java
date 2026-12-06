@@ -3,6 +3,7 @@ package org.jabref.gui.preferences.preview;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import javafx.beans.property.ListProperty;
@@ -21,6 +22,7 @@ import org.jabref.logic.citationstyle.CSLStyleLoader;
 import org.jabref.logic.citationstyle.CSLStyleUtils;
 import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.layout.format.NameFormatterPreferences;
 import org.jabref.logic.preview.BstPreviewLayout;
@@ -248,9 +250,9 @@ class PreviewTabViewModelTest extends JavaFxTest {
         PreviewLayout defaultPreviewLayout = viewModel.chosenListProperty().getFirst();
         assertInstanceOf(TextBasedPreviewLayout.class, defaultPreviewLayout);
         TextBasedPreviewLayout textBasedPreviewLayout = (TextBasedPreviewLayout) defaultPreviewLayout;
-        assertEquals(CustomizedPreviewStyle.DEFAULT.id(), textBasedPreviewLayout.getId());
-        assertEquals(CustomizedPreviewStyle.DEFAULT.name(), textBasedPreviewLayout.getName());
-        assertEquals(CustomizedPreviewStyle.DEFAULT.text(), textBasedPreviewLayout.getText());
+        assertEquals(CustomizedPreviewStyle.createDefault().id(), textBasedPreviewLayout.getId());
+        assertEquals(CustomizedPreviewStyle.createDefault().name(), textBasedPreviewLayout.getName());
+        assertEquals(CustomizedPreviewStyle.createDefault().text(), textBasedPreviewLayout.getText());
     }
 
     @Test
@@ -556,7 +558,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
     }
 
     @Test
-    void renameStyleFailsOnBlankLayoutNameAndTextFiledUnchanged() {
+    void renameStyleToBlankNameUsesNextDefaultName() {
         PreviewTabViewModel viewModel = setUpViewModel();
 
         TextBasedPreviewLayout textBasedPreviewLayout = new TextBasedPreviewLayout(ID1, NAME1, TEXT1,
@@ -565,10 +567,9 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.setPreviewLayout(textBasedPreviewLayout);
 
         viewModel.renameStyle("   ", textBasedPreviewLayout);
-        assertEquals(NAME1, textBasedPreviewLayout.getDisplayName());
-        viewModel.renameStyle("", textBasedPreviewLayout);
+
         assertEquals(ID1, textBasedPreviewLayout.getId());
-        assertEquals(NAME1, textBasedPreviewLayout.getDisplayName());
+        assertEquals(Localization.lang("Customized preview style"), textBasedPreviewLayout.getDisplayName());
         assertEquals(TEXT1, textBasedPreviewLayout.getText());
     }
 
@@ -581,12 +582,11 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.setValues();
 
         assertEquals(1, viewModel.chosenListProperty().size());
-        assertEquals(0, viewModel.cslListProperty().size());
-        assertTrue(viewModel.cslListProperty().stream().noneMatch(BstPreviewLayout.class::isInstance));
+        assertEquals(0, viewModel.customizedListProperty().size());
     }
 
     @Test
-    void setValuesListsUnchosenBstLayoutInCslList(@TempDir Path tempDir) throws IOException {
+    void setValuesListsUnchosenBstLayoutInCustomizedList(@TempDir Path tempDir) throws IOException {
         Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
         PreviewPreferences previewPreferences = new PreviewPreferences(
                 List.of(), 0, List.of(), false, false, 0, List.of(bstPath), false);
@@ -595,7 +595,40 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.setValues();
 
         assertEquals(0, viewModel.chosenListProperty().size());
-        assertEquals(1, viewModel.cslListProperty().stream().filter(BstPreviewLayout.class::isInstance).count());
-        assertEquals(1, viewModel.cslListProperty().size());
+        assertEquals(List.of(bstPath), viewModel.customizedListProperty().stream()
+                                                .map(layout -> ((BstPreviewLayout) layout).getFilePath())
+                                                .toList());
+        assertEquals(0, viewModel.cslListProperty().size());
+    }
+
+    @Test
+    void addBstStyleAddsToCustomizedListAndSelectsIt(@TempDir Path tempDir) throws IOException {
+        Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
+        PreviewTabViewModel viewModel = setUpViewModel();
+        viewModel.availableSelectionModelProperty().setValue(selectionModelWith(viewModel.customizedListProperty()));
+
+        viewModel.addBstStyle(bstPath);
+
+        PreviewLayout added = viewModel.customizedListProperty().getFirst();
+        assertInstanceOf(BstPreviewLayout.class, added);
+        assertSame(added, viewModel.availableSelectionModelProperty().getValue().getSelectedItem());
+        assertSame(viewModel.customizedListProperty(), viewModel.destinationFor(added));
+        assertTrue(viewModel.chosenListProperty().isEmpty());
+        assertTrue(viewModel.cslListProperty().isEmpty());
+    }
+
+    @Test
+    void removeStyleRemovesBstStyleAndItsPath(@TempDir Path tempDir) throws IOException {
+        Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
+        PreviewPreferences previewPreferences = new PreviewPreferences(
+                List.of(), 0, List.of(), false, false, 0, new ArrayList<>(List.of(bstPath)), false);
+        PreviewTabViewModel viewModel = viewModelWith(previewPreferences);
+        viewModel.setValues();
+
+        viewModel.removeStyle(viewModel.customizedListProperty().getFirst());
+        viewModel.storeSettings();
+
+        assertTrue(viewModel.customizedListProperty().stream().noneMatch(BstPreviewLayout.class::isInstance));
+        assertTrue(previewPreferences.getBstPreviewLayoutPaths().isEmpty());
     }
 }

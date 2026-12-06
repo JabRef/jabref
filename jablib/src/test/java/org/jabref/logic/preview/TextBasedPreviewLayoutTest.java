@@ -53,9 +53,9 @@ class TextBasedPreviewLayoutTest {
     @Test
     void blankNameFallsBackToDefaultName() {
         TextBasedPreviewLayout layout = new TextBasedPreviewLayout(TEST_ID, " ", TEXT1, layoutFormatterPreferences, abbreviationRepository);
-        assertEquals(TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME, layout.getName());
-        assertEquals(TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME, layout.getDisplayName());
-        assertEquals(TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME, layout.getShortTitle());
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getName());
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getDisplayName());
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getShortTitle());
     }
 
     @Test

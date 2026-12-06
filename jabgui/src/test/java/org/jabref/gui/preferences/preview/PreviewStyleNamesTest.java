@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.preview.PreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
@@ -41,9 +42,9 @@ class PreviewStyleNamesTest {
 
     @Test
     void nextDefaultNameSkipsTakenNames() {
-        assertEquals("Customized preview style", styleNames.nextDefaultName());
-        layouts.add(layoutNamed("Customized preview style"));
-        layouts.add(layoutNamed("Customized preview style 1"));
-        assertEquals("Customized preview style 2", styleNames.nextDefaultName());
+        assertEquals(Localization.lang("Customized preview style"), styleNames.nextDefaultName());
+        layouts.add(layoutNamed(Localization.lang("Customized preview style")));
+        layouts.add(layoutNamed(Localization.lang("Customized preview style %0", "1")));
+        assertEquals(Localization.lang("Customized preview style %0", "2"), styleNames.nextDefaultName());
     }
 }

@@ -53,7 +53,7 @@ public class PreviewPreferences {
         this(
                 List.of(),  // Layout cycle - empty by default, see JabRefPreferences::getPreviewPreferencesFromBackingStore
                 0,          // Layout cycle position
-                List.of(CustomizedPreviewStyle.DEFAULT),   // default custom style
+                List.of(CustomizedPreviewStyle.createDefault()),   // default custom style
                 false,      // Show preview as an extra tab
                 false,      // Show the preview entry table tooltip
                 0,          // Zero keeps the tooltip open while hovered
@@ -110,7 +110,7 @@ public class PreviewPreferences {
                 || layoutCyclePosition.getValue() < 0
                 || layoutCyclePosition.getValue() >= layoutCycle.size()) {
             CustomizedPreviewStyle fallback = customizedPreviewStyles.isEmpty()
-                                              ? CustomizedPreviewStyle.DEFAULT
+                                              ? CustomizedPreviewStyle.createDefault()
                                               : customizedPreviewStyles.getFirst();
             return TextBasedPreviewLayout.of(fallback, LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository());
         }

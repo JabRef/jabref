@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.Reader;
 
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.Layout;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.layout.LayoutHelper;
@@ -18,7 +19,6 @@ import org.slf4j.LoggerFactory;
 /// Caching supports only one instance
 public final class TextBasedPreviewLayout implements PreviewLayout {
     public static final String NAME = "PREVIEW";
-    public static final String DEFAULT_DISPLAY_NAME = "Default";
     public static final String DEFAULT = "<font face=\"sans-serif\">" +
             "<b>\\bibtextype</b><a name=\"\\citationkey\">\\begin{citationkey} (\\citationkey)</a>\\end{citationkey}__NEWLINE__" +
             "\\begin{author}<BR><BR>\\format[Authors(LastFirst, FullName,Sep= / ,LastSep= / ),HTMLChars]{\\author}\\end{author}__NEWLINE__" +
@@ -118,9 +118,15 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
         return name;
     }
 
-    /// A blank name falls back to [#DEFAULT_DISPLAY_NAME], so all name getters agree and never return a blank name.
+    /// A blank name falls back to [#defaultName()], so all name getters agree and never return a blank name.
     public void setName(@NonNull String name) {
-        this.name = name.isBlank() ? DEFAULT_DISPLAY_NAME : name;
+        this.name = name.isBlank() ? defaultName() : name;
+    }
+
+    /// Name of the built-in style. Like other localized defaults, it is stored in the language active when it was
+    /// first saved.
+    public static String defaultName() {
+        return Localization.lang("Default");
     }
 
     public String getId() {
