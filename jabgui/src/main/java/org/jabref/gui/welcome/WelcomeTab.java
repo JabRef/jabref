@@ -239,8 +239,8 @@ public class WelcomeTab extends Tab {
         grid.getColumnConstraints().clear();
 
         double fontSize = workspacePreferences.shouldOverrideDefaultFontSize()
-                ? workspacePreferences.getMainFontSize()
-                : WorkspacePreferences.getDefault().getMainFontSize();
+                          ? workspacePreferences.getMainFontSize()
+                          : WorkspacePreferences.getDefault().getMainFontSize();
 
         double startMinWidth = 24 * fontSize;
         double recentMinWidth = 26 * fontSize;
