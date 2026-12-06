@@ -211,6 +211,7 @@ class MedlineFetcherTest {
         assertEquals(List.of(), fetcher.performRawSearchQuery(""));
     }
 
+    // [utest->req~import.xml-input-resources~1]
     @Test
     void performRawSearchQueryFindsEntries() throws FetcherException {
         List<BibEntry> entryList = fetcher.performRawSearchQuery("vigmond[au] AND 2021[dp]");

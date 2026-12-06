@@ -1,18 +1,29 @@
 package org.jabref.logic.importer.util;
 
 import java.io.Reader;
+import java.util.Optional;
 import java.util.stream.Stream;
 
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.transform.TransformerConfigurationException;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
 
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 class MathMLParserTest {
     private static XMLInputFactory xmlInputFactory;
@@ -23,11 +34,39 @@ class MathMLParserTest {
         xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
     }
 
+    // [utest->req~import.xml-input-resources~1]
     @ParameterizedTest
     @MethodSource("tests")
     void parserConvertsMathMLIntoLatex(String expected, String input) throws XMLStreamException {
         XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(Reader.of(input));
         assertEquals(expected, MathMLParser.parse(reader));
+    }
+
+    @Test
+    void unsupportedSecureProcessingDisablesTransformation() throws TransformerConfigurationException {
+        TransformerFactory factory = mock(TestTransformerFactory.class);
+        doThrow(new TransformerConfigurationException("Unsupported secure processing"))
+                .when(factory).setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+
+        assertEquals(Optional.empty(), MathMLParser.createTransformerFactory(factory));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {XMLConstants.ACCESS_EXTERNAL_DTD, XMLConstants.ACCESS_EXTERNAL_STYLESHEET})
+    void unsupportedExternalAccessRestrictionDisablesTransformation(String attribute) {
+        TransformerFactory factory = mock(TestTransformerFactory.class);
+        doThrow(new IllegalArgumentException("Unsupported external access restriction"))
+                .when(factory).setAttribute(attribute, "");
+
+        assertEquals(Optional.empty(), MathMLParser.createTransformerFactory(factory));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file:///etc/passwd", "https://example.com/stylesheet.xsl", "../other.xsl"})
+    void transformationRejectsUnbundledStylesheets(String href) {
+        TransformerFactory factory = MathMLParser.createTransformerFactory(TransformerFactory.newInstance()).orElseThrow();
+
+        assertThrows(TransformerException.class, () -> factory.getURIResolver().resolve(href, ""));
     }
 
     private static Stream<Arguments> tests() {
@@ -116,5 +155,9 @@ class MathMLParserTest {
                                 </math>
                                 """)
         );
+    }
+
+    @NullMarked
+    abstract static class TestTransformerFactory extends TransformerFactory {
     }
 }

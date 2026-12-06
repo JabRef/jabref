@@ -38,6 +38,21 @@ class CitaviXmlImporterTest {
         assertEquals(expected, citaviXmlImporter.cleanUpText(input));
     }
 
+    // [utest->req~import.xml-input-resources~1]
+    @Test
+    void importDoesNotExpandEntities(@TempDir Path tempDir) throws IOException {
+        String xml = """
+                <!DOCTYPE CitaviExchangeData [<!ENTITY injected "Untrusted title">]>
+                <CitaviExchangeData Version="6.0.0.0"><References>
+                  <Reference id="abc-123"><ReferenceType>Book</ReferenceType>
+                    <Title>&injected;</Title>
+                  </Reference>
+                </References></CitaviExchangeData>
+                """;
+
+        assertEquals(List.of(), importFromXml(xml, tempDir));
+    }
+
     @Test
     void importPreservesCitationKey(@TempDir Path tempDir) throws IOException {
         String xml = """

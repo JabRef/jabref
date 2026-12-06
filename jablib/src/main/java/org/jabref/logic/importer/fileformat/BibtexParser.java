@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
@@ -93,7 +95,6 @@ public class BibtexParser implements Parser {
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexParser.class);
     private static final int LOOKAHEAD = 1024;
     private static final String BIB_DESK_ROOT_GROUP_NAME = "BibDeskGroups";
-    private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
     private static final Pattern EPILOG_PATTERN = Pattern.compile("\\w+\\s*=.*,");
     private static final Pattern INTEGER_LITERAL = Pattern.compile("[0-9]+");
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
@@ -102,6 +103,7 @@ public class BibtexParser implements Parser {
     private final Deque<Character> pureTextFromFile = new LinkedList<>();
     private final Deque<Character> unreadCharacters = new ArrayDeque<>();
     private final ImportFormatPreferences importFormatPreferences;
+    private final Optional<DocumentBuilderFactory> bibDeskFactory;
     private Reader reader;
     private BibDatabase database;
     private Set<BibEntryType> entryTypes;
@@ -128,12 +130,33 @@ public class BibtexParser implements Parser {
 
     public BibtexParser(@NonNull ImportFormatPreferences importFormatPreferences, FileUpdateMonitor fileMonitor) {
         this.importFormatPreferences = importFormatPreferences;
+        this.bibDeskFactory = createBibDeskFactory();
         this.metaDataParser = new MetaDataParser(fileMonitor);
         this.parsedBibDeskGroups = new LinkedHashMap<>();
     }
 
     public BibtexParser(ImportFormatPreferences importFormatPreferences) {
         this(importFormatPreferences, new DummyFileUpdateMonitor());
+    }
+
+    private static Optional<DocumentBuilderFactory> createBibDeskFactory() {
+        try {
+            // [impl->req~import.xml-external-entities~1]
+            // BibDesk plists declare Apple's DTD, but importing groups does not require loading it.
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            return Optional.of(factory);
+        } catch (ParserConfigurationException e) {
+            LOGGER.error("Could not configure BibDesk XML parser", e);
+            return Optional.empty();
+        }
     }
 
     /// Parses BibtexEntries from the given string and returns one entry found (or null if none found)
@@ -475,8 +498,11 @@ public class BibtexParser implements Parser {
     private void parseBibDeskComment(String comment, Map<String, String> meta) throws ParseException {
         String xml = comment.substring(MetaData.BIBDESK_STATIC_FLAG.length() + 1, comment.length() - 1);
         try {
-            // Build a document to handle the xml tags
-            Document doc = DOCUMENT_BUILDER_FACTORY.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes()));
+            DocumentBuilder builder = bibDeskFactory.orElseThrow(ParserConfigurationException::new).newDocumentBuilder();
+            builder.setEntityResolver((_, _) -> {
+                throw new SAXException("External BibDesk XML resources are not allowed");
+            });
+            Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes()));
             doc.getDocumentElement().normalize();
 
             NodeList dictList = doc.getElementsByTagName("dict");

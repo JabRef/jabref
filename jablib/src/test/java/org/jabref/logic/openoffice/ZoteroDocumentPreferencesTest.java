@@ -38,6 +38,27 @@ class ZoteroDocumentPreferencesTest {
     private static final String APA_STYLE_ID = "http://www.zotero.org/styles/apa";
     private static final String IEEE_STYLE_ID = "http://www.zotero.org/styles/ieee";
 
+    // [utest->req~import.xml-input-resources~1]
+    @Test
+    void findStyleIdRejectsDoctype() {
+        String serializedData = """
+                <!DOCTYPE data [<!ENTITY style "http://www.zotero.org/styles/apa">]>
+                <data><style id="&style;"/></data>
+                """;
+
+        assertEquals(Optional.empty(), ZoteroDocumentPreferences.findStyleId(serializedData));
+    }
+
+    @Test
+    void findStyleIdDoesNotLoadExternalDtd() {
+        String serializedData = """
+                <!DOCTYPE data SYSTEM "file:///nonexistent-zotero-preferences.dtd">
+                <data><style id="http://www.zotero.org/styles/apa"/></data>
+                """;
+
+        assertEquals(Optional.empty(), ZoteroDocumentPreferences.findStyleId(serializedData));
+    }
+
     @Test
     void findCitationStyleReadsStyleIdFromZoteroPreferenceChunks() throws Exception {
         TestDocument document = new TestDocument();

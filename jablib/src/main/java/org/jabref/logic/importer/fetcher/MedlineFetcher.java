@@ -57,11 +57,19 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     private static final String ID_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi";
     private static final String SEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi";
 
+    private final XMLInputFactory xmlInputFactory;
     private final ImporterPreferences importerPreferences;
     private int numberOfResultsFound;
 
+    // [impl->req~import.xml-input-resources~1]
     public MedlineFetcher(ImporterPreferences importerPreferences) {
         this.importerPreferences = importerPreferences;
+        xmlInputFactory = XMLInputFactory.newFactory();
+        xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        xmlInputFactory.setXMLResolver((_, _, _, _) -> {
+            throw new XMLStreamException("External XML resources are not allowed");
+        });
     }
 
     /// When using 'esearch.fcgi?db=&lt;database>&term=&lt;query>' we will get a list of IDs matching the query.
@@ -76,8 +84,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
         try {
             URL ncbi = createSearchUrl(query);
 
-            XMLInputFactory inputFactory = XMLInputFactory.newFactory();
-            XMLStreamReader streamReader = inputFactory.createXMLStreamReader(ncbi.openStream());
+            XMLStreamReader streamReader = xmlInputFactory.createXMLStreamReader(ncbi.openStream());
 
             fetchLoop:
             while (streamReader.hasNext()) {

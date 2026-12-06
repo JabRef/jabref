@@ -1855,6 +1855,45 @@ class BibtexParserTest {
                 ((ExplicitGroup) root.getChildren().get(2).getGroup()).getLegacyEntryKeys());
     }
 
+    // [utest->req~import.xml-external-entities~1]
+    @Test
+    void bibDeskGroupsDoNotLoadExternalDtd() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist SYSTEM "file:///nonexistent-jabref-test.dtd">
+                <plist><array><dict>
+                <key>group name</key><string>Safe group</string>
+                <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+    }
+
+    // [utest->req~import.xml-external-entities~1]
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<!ENTITY injected 'Unsafe group'>",
+            "<!ENTITY injected SYSTEM 'file:///nonexistent-jabref-entity.txt'>",
+            "<!ENTITY % external SYSTEM 'file:///nonexistent-jabref-parameter.dtd'>%external;<!ENTITY injected 'Unsafe group'>"
+    })
+    void bibDeskGroupsDoNotExpandEntities(String declaration) throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist [%s]>
+                <plist><array><dict>
+                <key>group name</key><string>Safe &injected;group</string>
+                <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """.formatted(declaration)));
+
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+    }
+
     /// Checks that BibDesk Static Groups are available after parsing the library
     @Test
     void integrationTestBibDeskStaticGroup() throws IOException {

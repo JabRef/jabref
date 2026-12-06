@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -39,6 +40,8 @@ import org.xml.sax.SAXException;
 @NullMarked
 public final class ZoteroDocumentPreferences {
     private static final Logger LOGGER = LoggerFactory.getLogger(ZoteroDocumentPreferences.class);
+
+    private static final Optional<DocumentBuilderFactory> DOCUMENT_BUILDER_FACTORY = createDocumentBuilderFactory();
 
     private static final int MAX_LENGTH = 255;
     private static final String ZOTERO_PREF = "ZOTERO_PREF";
@@ -124,10 +127,30 @@ public final class ZoteroDocumentPreferences {
         return serializeXmlDocument(document);
     }
 
-    private static Document buildXmlDocument(String serializedData) throws IOException {
+    // [impl->req~import.xml-input-resources~1]
+    private static Optional<DocumentBuilderFactory> createDocumentBuilderFactory() {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         try {
-            DocumentBuilder builder = factory.newDocumentBuilder();
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            return Optional.of(factory);
+        } catch (ParserConfigurationException e) {
+            LOGGER.error("Could not configure Zotero XML parser", e);
+            return Optional.empty();
+        }
+    }
+
+    private static Document buildXmlDocument(String serializedData) throws IOException {
+        try {
+            DocumentBuilderFactory factory = DOCUMENT_BUILDER_FACTORY.orElseThrow(ParserConfigurationException::new);
+            DocumentBuilder builder;
+            synchronized (factory) {
+                builder = factory.newDocumentBuilder();
+            }
             InputSource inputSource = new InputSource(Reader.of(serializedData));
             return builder.parse(inputSource);
         } catch (ParserConfigurationException | SAXException e) {
