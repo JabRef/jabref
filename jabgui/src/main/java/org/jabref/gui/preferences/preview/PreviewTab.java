@@ -157,6 +157,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         addCustomizedStyleMenuButton.getItems().addAll(newStyleItem, addBstStyleItem);
 
         HBox addCustomizedStyleRow = new HBox(5, addCustomizedStyleNameField, addCustomizedStyleMenuButton);
+        addCustomizedStyleRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(addCustomizedStyleNameField, Priority.ALWAYS);
 
         VBox customizedColumn = new VBox(5, customizedListView, addCustomizedStyleRow);
@@ -311,13 +312,19 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         availableTabPane.getSelectionModel()
                         .selectedItemProperty()
                         .addListener((_, _, newTab) -> {
-                            if (newTab == cslTab) {
-                                viewModel.availableSelectionModelProperty().setValue(cslListView.getSelectionModel());
-                            } else {
-                                viewModel.availableSelectionModelProperty().setValue(customizedListView.getSelectionModel());
-                            }
+                            ListView<PreviewLayout> activeListView = (newTab == cslTab) ? cslListView : customizedListView;
+                            viewModel.availableSelectionModelProperty().setValue(activeListView.getSelectionModel());
+                            showSelectedLayoutOf(activeListView);
                             focusRightButtonBinding();
                         });
+        // Each list keeps its own selection and the editor only follows selection changes. Re-entering a list whose
+        // item is still selected changes nothing, so the editor would stay bound to the layout picked in another list.
+        List.of(cslListView, customizedListView, chosenListView).forEach(listView ->
+                listView.focusedProperty().addListener((_, _, focused) -> {
+                    if (focused) {
+                        showSelectedLayoutOf(listView);
+                    }
+                }));
         new ViewModelListCellFactory<PreviewLayout>()
                 .withText(PreviewLayout::getDisplayName)
                 .withContextMenu(this::createContextMenu)
@@ -541,6 +548,13 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         return null;
     }
 
+    private void showSelectedLayoutOf(ListView<PreviewLayout> listView) {
+        PreviewLayout selected = listView.getSelectionModel().getSelectedItem();
+        if (selected != null && selected != viewModel.selectedLayoutProperty().getValue()) {
+            viewModel.setPreviewLayout(selected);
+        }
+    }
+
     private void focusRightButtonBinding() {
         toRightButton.disableProperty().unbind();
         toRightButton.disableProperty().bind(viewModel.availableSelectionModelProperty()
@@ -589,6 +603,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                 Region spacer = new Region();
                 HBox.setHgrow(spacer, Priority.ALWAYS);
                 content = new HBox(5, nameLabel, spacer, actions);
+                content.setAlignment(Pos.CENTER_LEFT);
 
                 actions.visibleProperty().bind(hoverProperty().and(emptyProperty().not()));
                 actions.managedProperty().bind(actions.visibleProperty());
