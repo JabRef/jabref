@@ -1,7 +1,7 @@
 package org.jabref.logic.xmp;
 
 import java.io.IOException;
-import java.io.StringReader;
+import java.io.Reader;
 import java.util.List;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -43,7 +43,7 @@ public class XmpRelationResourceReader {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setFeature(DISALLOW_DOCTYPE_DECLARATION, true);
             factory.setNamespaceAware(true);
-            document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xmp)));
+            document = factory.newDocumentBuilder().parse(new InputSource(Reader.of(xmp)));
         } catch (ParserConfigurationException | SAXException | IOException e) {
             LOGGER.debug("Could not parse XMP packet to read relation resources", e);
             return List.of();
