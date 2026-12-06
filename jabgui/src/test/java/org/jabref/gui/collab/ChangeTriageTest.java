@@ -16,6 +16,7 @@ import org.jabref.logic.sync.LibraryBaseline;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
@@ -60,7 +61,7 @@ class ChangeTriageTest {
     }
 
     private ChangeTriage.Triage triage() {
-        return ChangeTriage.triage(baseline, DatabaseChangeList.compareAndGetChanges(localContext, diskContext, null), localContext, null);
+        return ChangeTriage.triage(baseline, DatabaseChangeList.compareAndGetChanges(localContext, diskContext, new BibEntryTypesManager(), null), localContext, null);
     }
 
     @Test
@@ -362,9 +363,9 @@ class ChangeTriageTest {
     @Test
     void onlyTheSynchronizationSettingDifferingCountsAsMatchingTheFile() {
         localContext.getMetaData().setSynchronizeWithFile(true);
-        assertTrue(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, null), PATTERNS));
+        assertTrue(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, new BibEntryTypesManager(), null), PATTERNS));
 
         disk.setField(StandardField.TITLE, "Disk title");
-        assertFalse(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, null), PATTERNS));
+        assertFalse(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, new BibEntryTypesManager(), null), PATTERNS));
     }
 }
