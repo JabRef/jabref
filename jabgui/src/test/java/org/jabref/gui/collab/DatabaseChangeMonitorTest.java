@@ -13,6 +13,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.autosaveandbackup.BackupManager;
 import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.sync.LibraryBaseline;
@@ -25,6 +26,7 @@ import org.jabref.logic.util.io.BackupFileUtil;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.util.FileUpdateListener;
@@ -65,9 +67,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
         monitor.notifyExternalChanges(List.of());
         assertNotNull(monitor.getActiveNotification());
 
@@ -93,9 +97,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
 
         ArgumentCaptor<FileUpdateListener> listenerCaptor = ArgumentCaptor.forClass(FileUpdateListener.class);
         verify(fileUpdateMonitor).addListenerForFile(eq(originalPath), listenerCaptor.capture());
@@ -114,9 +120,11 @@ class DatabaseChangeMonitorTest {
                 taskExecutor,
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
     }
 
     @Test
@@ -237,9 +245,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(mergedChange), false);
 
@@ -269,9 +279,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(deniedChange), false);
 
@@ -300,9 +312,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(diskChange), true);
 
@@ -329,9 +343,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(diskChange), true);
 
@@ -362,9 +378,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 dialogService,
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
 
         DatabaseChange firstChange = new EntryAdd(new BibEntry().withCitationKey("first"), new BibDatabaseContext(), null);
         DatabaseChange secondChange = new EntryAdd(new BibEntry().withCitationKey("second"), new BibDatabaseContext(), null);
@@ -388,9 +406,11 @@ class DatabaseChangeMonitorTest {
                 new CurrentThreadTaskExecutor(),
                 dialogService,
                 preferences,
+                mock(BibEntryTypesManager.class),
                 new JabRefUndoManager(),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
     }
 
     @Test
@@ -440,21 +460,21 @@ class DatabaseChangeMonitorTest {
         // the same field changed differently in memory and in the copy
         entry.setField(StandardField.TITLE, "Memory");
         BibDatabaseContext copy = new BibDatabaseContext(new BibDatabase(List.of(new BibEntry().withCitationKey("a").withField(StandardField.TITLE, "Copy"))));
-        ChangeTriage.Triage triage = ChangeTriage.triage(baseline, DatabaseChangeList.compareAndGetChanges(databaseContext, copy, null), databaseContext, null);
+        ChangeTriage.Triage triage = ChangeTriage.triage(baseline, DatabaseChangeList.compareAndGetChanges(databaseContext, copy, new BibEntryTypesManager(), null), databaseContext, null);
         assertEquals(1, triage.bothSides().size());
         List<Boolean> outcomes = new ArrayList<>();
 
         // rejected: memory wins and the conflict is reported again next time
         monitor.completeReview(triage.bothSides(), triage.bothSides(), false, false, outcomes::add);
         assertEquals(Optional.of("Memory"), entry.getField(StandardField.TITLE));
-        ChangeTriage.Triage again = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, null), databaseContext, null);
+        ChangeTriage.Triage again = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, new BibEntryTypesManager(), null), databaseContext, null);
         assertEquals(1, again.bothSides().size());
 
         // accepted: the copy's value is applied and no longer a divergence
         again.bothSides().getFirst().accept();
         monitor.completeReview(again.bothSides(), again.bothSides(), false, false, outcomes::add);
         assertEquals(Optional.of("Copy"), entry.getField(StandardField.TITLE));
-        ChangeTriage.Triage settled = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, null), databaseContext, null);
+        ChangeTriage.Triage settled = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, new BibEntryTypesManager(), null), databaseContext, null);
         assertEquals(List.of(), settled.bothSides());
         assertEquals(List.of(false, true), outcomes);
     }

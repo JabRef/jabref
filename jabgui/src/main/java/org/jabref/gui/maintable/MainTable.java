@@ -75,10 +75,12 @@ import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -95,6 +97,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
     private final LibraryTab libraryTab;
     private final StateManager stateManager;
+    private final EditedEntryVisibility editedEntryVisibility;
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
     private final DialogService dialogService;
@@ -158,7 +161,8 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 preferences.getMainTableColumnPreferences(),
                 dialogService,
                 stateManager,
-                taskExecutor);
+                taskExecutor,
+                nativeDesktop);
 
         this.columnPreferencesApplier = new ColumnPreferencesApplier(this, mainTableColumnFactory, mainTablePreferences);
         columnPreferencesApplier.bind();
@@ -237,6 +241,8 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         libraryTab.getLoading().addListener((_, _, _) -> updatePlaceholder(placeholderBox, loadingPlaceholder));
 
         model.searchResultsVersionProperty().addListener(_ -> showSearchMatchesIfNoneVisible());
+
+        editedEntryVisibility = new EditedEntryVisibility(this, stateManager.getEditorShowing());
 
         // Enable sorting
         // Workaround for a JavaFX bug: https://bugs.openjdk.org/browse/JDK-8301761 (The sorting of the SortedList can become invalid)
@@ -388,6 +394,11 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         flow.scrollToTop(Math.max(0, lastMatch - fullyVisibleRows + 1));
     }
 
+    @Subscribe
+    public void listen(FieldChangedEvent event) {
+        editedEntryVisibility.markEdited(event.getBibEntry());
+    }
+
     private void scrollToNextMatchCategory() {
         BibEntryTableViewModel selectedEntry = getSelectionModel().getSelectedItem();
         if (selectedEntry == null) {
@@ -432,9 +443,9 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         EditAction copyAction = new EditAction(StandardActions.COPY, () -> libraryTab, stateManager);
         EditAction cutAction = new EditAction(StandardActions.CUT, () -> libraryTab, stateManager);
         EditAction deleteAction = new EditAction(StandardActions.DELETE_ENTRY, () -> libraryTab, stateManager);
-        OpenUrlAction openUrlAction = new OpenUrlAction(dialogService, stateManager, preferences);
-        OpenSelectedEntriesFilesAction openSelectedEntriesFilesActionFileAction = new OpenSelectedEntriesFilesAction(dialogService, stateManager, preferences, taskExecutor);
-        MergeWithFetchedEntryAction mergeWithFetchedEntryAction = new MergeWithFetchedEntryAction(dialogService, stateManager, taskExecutor, preferences);
+        OpenUrlAction openUrlAction = new OpenUrlAction(dialogService, stateManager, preferences, nativeDesktop);
+        OpenSelectedEntriesFilesAction openSelectedEntriesFilesActionFileAction = new OpenSelectedEntriesFilesAction(dialogService, stateManager, preferences, taskExecutor, nativeDesktop);
+        MergeWithFetchedEntryAction mergeWithFetchedEntryAction = new MergeWithFetchedEntryAction(dialogService, stateManager, taskExecutor, preferences, nativeDesktop);
         LookupIdentifierAction<DOI> lookupIdentifierAction = new LookupIdentifierAction<>(new CrossRef(preferences.getImporterPreferences()), stateManager, dialogService, taskExecutor);
 
         KeyBindingDispatcher keyBindingDispatcher = new KeyBindingDispatcher(keyBindings)
@@ -599,6 +610,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         wrapTextSubscription.unsubscribe();
         columnPreferencesApplier.unbind();
         columnPreferencesRecorder.unbind();
+        editedEntryVisibility.dispose();
         database.getDatabase().unregisterListener(this);
     }
 

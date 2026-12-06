@@ -8,12 +8,14 @@ import java.util.function.BooleanSupplier;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.sync.LibraryBaseline;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
 import org.jspecify.annotations.NullMarked;
@@ -26,16 +28,20 @@ public class ChangeScanner {
     private static final Logger LOGGER = LoggerFactory.getLogger(ChangeScanner.class);
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
+    private final BibEntryTypesManager entryTypesManager;
 
     private final DatabaseChangeResolverFactory databaseChangeResolverFactory;
 
     public ChangeScanner(BibDatabaseContext database,
                          DialogService dialogService,
                          GuiPreferences preferences,
-                         StateManager stateManager) {
+                         BibEntryTypesManager entryTypesManager,
+                         StateManager stateManager,
+                         NativeDesktop nativeDesktop) {
         this.database = database;
         this.preferences = preferences;
-        this.databaseChangeResolverFactory = new DatabaseChangeResolverFactory(dialogService, database, preferences, stateManager);
+        this.entryTypesManager = entryTypesManager;
+        this.databaseChangeResolverFactory = new DatabaseChangeResolverFactory(dialogService, database, preferences, stateManager, nativeDesktop);
     }
 
     public List<DatabaseChange> scanForChanges() {
@@ -68,7 +74,7 @@ public class ChangeScanner {
         if (result.isInvalid()) {
             throw new IOException("Could not parse " + file + ": " + result.getErrorMessage());
         }
-        return DatabaseChangeList.compareAndGetChanges(database, result.getDatabaseContext(), databaseChangeResolverFactory);
+        return DatabaseChangeList.compareAndGetChanges(database, result.getDatabaseContext(), entryTypesManager, databaseChangeResolverFactory);
     }
 
     /// @return the given external changes sorted by the side they happened on, see [ChangeTriage#triage]
@@ -85,6 +91,6 @@ public class ChangeScanner {
         }
 
         BibDatabaseContext databaseOnDisk = result.getDatabaseContext();
-        return DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, databaseChangeResolverFactory);
+        return DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory);
     }
 }

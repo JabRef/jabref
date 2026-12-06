@@ -31,8 +31,11 @@ public class CollationKeyComparator implements Comparator<@Nullable String> {
 
     @Override
     public int compare(@Nullable String value1, @Nullable String value2) {
+        if (value1 == value2) {
+            return 0;
+        }
         if (value1 == null) {
-            return value2 == null ? 0 : -1;
+            return -1;
         }
         if (value2 == null) {
             return 1;
