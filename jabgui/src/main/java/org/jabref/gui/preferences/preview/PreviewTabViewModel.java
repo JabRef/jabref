@@ -88,9 +88,11 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     private final ObjectProperty<PreviewLayout> lastRoutedLayoutProperty = new SimpleObjectProperty<>();
     private final ListProperty<PreviewLayout> cslListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final ListProperty<PreviewLayout> customizedListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
+    private final ListProperty<PreviewLayout> bstListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final ObjectProperty<MultipleSelectionModel<PreviewLayout>> availableSelectionModelProperty = new SimpleObjectProperty<>(new NoSelectionModel<>());
     private final FilteredList<PreviewLayout> filteredCslLayouts = new FilteredList<>(this.cslListProperty());
     private final FilteredList<PreviewLayout> filteredCustomizedLayouts = new FilteredList<>(this.customizedListProperty());
+    private final FilteredList<PreviewLayout> filteredBstLayouts = new FilteredList<>(this.bstListProperty);
     private final ListProperty<PreviewLayout> chosenListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final ObjectProperty<MultipleSelectionModel<PreviewLayout>> chosenSelectionModelProperty = new SimpleObjectProperty<>(new NoSelectionModel<>());
 
@@ -101,7 +103,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     private final StringProperty sourceTextProperty = new SimpleStringProperty("");
     private final StringProperty newCustomizedStyleNameProperty = new SimpleStringProperty("");
     private final PreviewStyleNames styleNames = new PreviewStyleNames(() ->
-            Stream.of(customizedListProperty, chosenListProperty, cslListProperty).flatMap(List::stream));
+            Stream.of(cslListProperty, customizedListProperty, bstListProperty, chosenListProperty).flatMap(List::stream));
 
     private final DialogService dialogService;
     private final JournalAbbreviationRepository abbreviationRepository;
@@ -156,6 +158,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
 
         cslListProperty.clear();
         customizedListProperty.clear();
+        bstListProperty.clear();
         Set<String> chosenCustomizedIds = chosenOfType(TextBasedPreviewLayout.class, TextBasedPreviewLayout::getId);
         previewPreferences.getCustomizedPreviewStyles().stream()
                           .filter(stored -> !chosenCustomizedIds.contains(stored.id()))
@@ -184,8 +187,8 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         bstStylesPaths.stream()
                       .filter(path -> !chosenBstStylesPaths.contains(path))
                       .map(BstPreviewLayout::new)
-                      .forEach(customizedListProperty::add);
-        customizedListProperty.sort(BY_DISPLAY_NAME);
+                      .forEach(bstListProperty::add);
+        bstListProperty.sort(BY_DISPLAY_NAME);
 
         shouldDownloadCovers.setValue(previewPreferences.shouldDownloadCovers());
     }
@@ -307,8 +310,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
             }
             lastRoutedLayoutProperty.setValue(layout);
         }
-        cslListProperty.sort(BY_DISPLAY_NAME);
-        customizedListProperty.sort(BY_DISPLAY_NAME);
+        sortAvailableLists();
     }
 
     public void selectedInChosenUp() {
@@ -545,9 +547,24 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return customizedListProperty;
     }
 
-    /// The available list a layout belongs to: bundled CSL styles in 'CSL', user-added styles (text-based and BST) in 'Customized'.
+    public ListProperty<PreviewLayout> bstListProperty() {
+        return bstListProperty;
+    }
+
+    /// The available list a layout belongs to: each layout type has its own tab.
     public ListProperty<PreviewLayout> destinationFor(PreviewLayout layout) {
-        return (layout instanceof CitationStylePreviewLayout) ? cslListProperty : customizedListProperty;
+        return switch (layout) {
+            case CitationStylePreviewLayout _ ->
+                    cslListProperty;
+            case TextBasedPreviewLayout _ ->
+                    customizedListProperty;
+            case BstPreviewLayout _ ->
+                    bstListProperty;
+        };
+    }
+
+    private void sortAvailableLists() {
+        Stream.of(cslListProperty, customizedListProperty, bstListProperty).forEach(list -> list.sort(BY_DISPLAY_NAME));
     }
 
     public FilteredList<PreviewLayout> getFilteredCslLayouts() {
@@ -558,6 +575,10 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return this.filteredCustomizedLayouts;
     }
 
+    public FilteredList<PreviewLayout> getFilteredBstLayouts() {
+        return this.filteredBstLayouts;
+    }
+
     public void setAvailableFilter(String searchTerm) {
         // need to filter on both csl and customized tabs now
         Predicate<PreviewLayout> predicate =
@@ -565,6 +586,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                         || preview.containsCaseIndependent(searchTerm);
         this.filteredCslLayouts.setPredicate(predicate);
         this.filteredCustomizedLayouts.setPredicate(predicate);
+        this.filteredBstLayouts.setPredicate(predicate);
     }
 
     public ObjectProperty<MultipleSelectionModel<PreviewLayout>> availableSelectionModelProperty() {
@@ -603,11 +625,10 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return newCustomizedStyleNameProperty;
     }
 
-    /// Adds a BST file as a user-added style to the 'Customized' list and selects it.
+    /// Adds a BST file to the 'BST' list and selects it.
     public void addBstStyle(Path bstFile) {
-        BstPreviewLayout layout = new BstPreviewLayout(bstFile);
         bstStylesPaths.add(bstFile);
-        addToCustomizedAndSelect(layout);
+        addToAvailableAndSelect(new BstPreviewLayout(bstFile));
     }
 
     /// Removes a user-added style. CSL styles are bundled and cannot be removed.
@@ -622,7 +643,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                 return;
             }
         }
-        customizedListProperty.remove(layout);
+        destinationFor(layout).remove(layout);
         chosenListProperty.remove(layout);
         if (availableSelectionModelProperty.getValue().getSelectedItem() == layout) {
             availableSelectionModelProperty.getValue().clearSelection();
@@ -632,7 +653,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     /// Adds a customized style named after the name field. A blank name gets the next free default name.
     public void addCustomizedStyle() {
         resolveName(newCustomizedStyleNameProperty.getValue(), null).ifPresent(name -> {
-            addToCustomizedAndSelect(TextBasedPreviewLayout.of(
+            addToAvailableAndSelect(TextBasedPreviewLayout.of(
                     new CustomizedPreviewStyle(name, TextBasedPreviewLayout.DEFAULT),
                     layoutFormatterPreferences,
                     abbreviationRepository));
@@ -640,9 +661,10 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         });
     }
 
-    private void addToCustomizedAndSelect(PreviewLayout layout) {
-        customizedListProperty.add(layout);
-        customizedListProperty.sort(BY_DISPLAY_NAME);
+    private void addToAvailableAndSelect(PreviewLayout layout) {
+        ListProperty<PreviewLayout> destination = destinationFor(layout);
+        destination.add(layout);
+        destination.sort(BY_DISPLAY_NAME);
         availableSelectionModelProperty.getValue().clearSelection();
         availableSelectionModelProperty.getValue().select(layout);
         setPreviewLayout(layout);

@@ -5,10 +5,10 @@ parent: Requirements
 
 ## Features
 
-### User can view the Available panel through the CSL and Customized tab views
+### User can view the Available panel through the CSL, Customized and BST tab views
 `feat~entry-preview.tabs~1`
 
-The Entry Preview displays two distinct views under the 'Available' Panel. Each view displays the styles corresponding to its respective tab. The CSL tab displays the bundled CSL styles. The Customized tab displays the user-added styles: custom preview layouts and BST files.
+The Entry Preview displays three distinct views under the 'Available' Panel. Each view displays the styles corresponding to its respective tab. The CSL tab displays the bundled CSL styles. The Customized tab displays the custom preview layouts. The BST tab displays the added BST files.
 
 Needs: impl
 

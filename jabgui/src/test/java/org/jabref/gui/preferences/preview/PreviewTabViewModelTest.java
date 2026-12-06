@@ -10,6 +10,7 @@ import javafx.beans.property.ListProperty;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MultipleSelectionModel;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.input.Dragboard;
 
 import org.jabref.gui.DialogService;
@@ -582,11 +583,11 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.setValues();
 
         assertEquals(1, viewModel.chosenListProperty().size());
-        assertEquals(0, viewModel.customizedListProperty().size());
+        assertTrue(viewModel.bstListProperty().isEmpty());
     }
 
     @Test
-    void setValuesListsUnchosenBstLayoutInCustomizedList(@TempDir Path tempDir) throws IOException {
+    void setValuesListsUnchosenBstLayoutInBstList(@TempDir Path tempDir) throws IOException {
         Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
         PreviewPreferences previewPreferences = new PreviewPreferences(
                 List.of(), 0, List.of(), false, false, 0, List.of(bstPath), false);
@@ -595,26 +596,28 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.setValues();
 
         assertEquals(0, viewModel.chosenListProperty().size());
-        assertEquals(List.of(bstPath), viewModel.customizedListProperty().stream()
+        assertEquals(List.of(bstPath), viewModel.bstListProperty().stream()
                                                 .map(layout -> ((BstPreviewLayout) layout).getFilePath())
                                                 .toList());
-        assertEquals(0, viewModel.cslListProperty().size());
+        assertTrue(viewModel.cslListProperty().isEmpty());
+        assertTrue(viewModel.customizedListProperty().isEmpty());
     }
 
     @Test
-    void addBstStyleAddsToCustomizedListAndSelectsIt(@TempDir Path tempDir) throws IOException {
+    void addBstStyleAddsToBstListAndSelectsIt(@TempDir Path tempDir) throws IOException {
         Path bstPath = Files.writeString(tempDir.resolve("style.bst"), "READ");
         PreviewTabViewModel viewModel = setUpViewModel();
-        viewModel.availableSelectionModelProperty().setValue(selectionModelWith(viewModel.customizedListProperty()));
+        viewModel.availableSelectionModelProperty().setValue(selectionModelWith(viewModel.bstListProperty()));
 
         viewModel.addBstStyle(bstPath);
 
-        PreviewLayout added = viewModel.customizedListProperty().getFirst();
+        PreviewLayout added = viewModel.bstListProperty().getFirst();
         assertInstanceOf(BstPreviewLayout.class, added);
         assertSame(added, viewModel.availableSelectionModelProperty().getValue().getSelectedItem());
-        assertSame(viewModel.customizedListProperty(), viewModel.destinationFor(added));
+        assertSame(viewModel.bstListProperty(), viewModel.destinationFor(added));
         assertTrue(viewModel.chosenListProperty().isEmpty());
         assertTrue(viewModel.cslListProperty().isEmpty());
+        assertTrue(viewModel.customizedListProperty().isEmpty());
     }
 
     @Test
@@ -625,10 +628,29 @@ class PreviewTabViewModelTest extends JavaFxTest {
         PreviewTabViewModel viewModel = viewModelWith(previewPreferences);
         viewModel.setValues();
 
-        viewModel.removeStyle(viewModel.customizedListProperty().getFirst());
+        viewModel.removeStyle(viewModel.bstListProperty().getFirst());
         viewModel.storeSettings();
 
-        assertTrue(viewModel.customizedListProperty().stream().noneMatch(BstPreviewLayout.class::isInstance));
+        assertTrue(viewModel.bstListProperty().isEmpty());
         assertTrue(previewPreferences.getBstPreviewLayoutPaths().isEmpty());
+    }
+
+    @Test
+    void removeFromChosenReturnsEachLayoutToTheListOfItsType(@TempDir Path tempDir) throws IOException {
+        PreviewTabViewModel viewModel = setUpViewModel();
+        CitationStylePreviewLayout cslLayout = ieeeLayout();
+        TextBasedPreviewLayout textLayout = new TextBasedPreviewLayout(ID1, NAME1, TEXT1, layoutFormatterPreferences, abbreviationRepository);
+        BstPreviewLayout bstLayout = new BstPreviewLayout(Files.writeString(tempDir.resolve("style.bst"), "READ"));
+        viewModel.chosenListProperty().addAll(cslLayout, textLayout, bstLayout);
+        MultipleSelectionModel<PreviewLayout> selectionModel = selectionModelWith(viewModel.chosenListProperty());
+        selectionModel.setSelectionMode(SelectionMode.MULTIPLE);
+        selectionModel.selectAll();
+        viewModel.chosenSelectionModelProperty().setValue(selectionModel);
+
+        viewModel.removeFromChosen();
+
+        assertEquals(List.of(cslLayout), viewModel.cslListProperty());
+        assertEquals(List.of(textLayout), viewModel.customizedListProperty());
+        assertEquals(List.of(bstLayout), viewModel.bstListProperty());
     }
 }
