@@ -405,7 +405,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
     /// Wires what all three list views share: drag and drop, jumping by typed keys, multiple selection, and
     /// showing the selected layout in the editor.
     private void wireListView(ListView<PreviewLayout> listView, ListProperty<PreviewLayout> listProperty, EventHandler<MouseEvent> onDragDetected) {
-        listView.setOnDragOver(this::dragOver);
+        listView.setOnDragOver(event -> viewModel.dragOver(listProperty, event));
         listView.setOnDragDetected(onDragDetected);
         listView.setOnDragDropped(event -> dragDropped(listProperty, event));
         listView.setOnKeyTyped(event -> jumpToSearchKey(listView, event));
@@ -440,10 +440,6 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
 
         list.getItems().stream().filter(item -> item.getDisplayName().toLowerCase().startsWith(listSearchTerm))
             .findFirst().ifPresent(list::scrollTo);
-    }
-
-    private void dragOver(DragEvent event) {
-        viewModel.dragOver(event);
     }
 
     private void dragDetectedInAvailable(ListView<PreviewLayout> sourceListView, ListProperty<PreviewLayout> sourceListProperty, MouseEvent event) {

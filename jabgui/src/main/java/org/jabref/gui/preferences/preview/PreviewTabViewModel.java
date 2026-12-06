@@ -423,10 +423,20 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return spansBuilder.create();
     }
 
-    public void dragOver(DragEvent event) {
-        if (event.getDragboard().hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS)) {
+    public void dragOver(ListProperty<PreviewLayout> targetList, DragEvent event) {
+        if (event.getDragboard().hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS) && acceptsDrop(targetList, localDragboard.getPreviewLayouts())) {
             event.acceptTransferModes(TransferMode.MOVE);
         }
+    }
+
+    /// 'Selected' accepts layouts from anywhere (adding or reordering). An available list only accepts layouts
+    /// coming back from 'Selected' that belong to it: each layout type has exactly one available list.
+    private boolean acceptsDrop(ListProperty<PreviewLayout> targetList, List<PreviewLayout> draggedLayouts) {
+        if (targetList == chosenListProperty) {
+            return true;
+        }
+        return (dragSourceList == chosenListProperty)
+                && draggedLayouts.stream().allMatch(layout -> destinationFor(layout) == targetList);
     }
 
     public void dragDetected(ListProperty<PreviewLayout> sourceList, ObjectProperty<MultipleSelectionModel<PreviewLayout>> sourceSelectionModel, List<PreviewLayout> selectedLayouts, Dragboard dragboard) {
@@ -440,14 +450,15 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
 
     /// This is called, when the user drops some PreviewLayouts either in the availableListView or in the empty space of chosenListView
     ///
-    /// @param targetList either availableListView or chosenListView
+    /// @param targetList one of the available lists or the chosen list
     public boolean dragDropped(ListProperty<PreviewLayout> targetList, Dragboard dragboard) {
         boolean success = false;
 
         if (dragboard.hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS)) {
             List<PreviewLayout> draggedLayouts = localDragboard.getPreviewLayouts();
             if (!draggedLayouts.isEmpty()) {
-                if (dragSourceList == targetList) { // ignore if dropping into the same list
+                // dropping into the empty space of the source list is no move
+                if ((dragSourceList == targetList) || !acceptsDrop(targetList, draggedLayouts)) {
                     return false;
                 }
 
@@ -455,21 +466,16 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                 dragSourceList.getValue().removeAll(draggedLayouts);
 
                 if (dragSourceList == chosenListProperty) {     // drag from 'Selected' list
-                    // Layouts go back to the list of their type, regardless of which available ListView received the drop.
                     returnToAvailable(draggedLayouts);
-                    success = true;
-                } else {                                        // drag from 'Available' lists
+                } else {                                        // drag from an 'Available' list into 'Selected'
                     // prevents adding duplicate names
-                    List<PreviewLayout> filteredLayouts = draggedLayouts.stream().filter(layout -> !targetList.getValue().contains(layout)).toList();
-                    targetList.getValue().addAll(filteredLayouts);
-                    success = true;
+                    List<PreviewLayout> filteredLayouts = draggedLayouts.stream().filter(layout -> !chosenListProperty.contains(layout)).toList();
+                    chosenListProperty.addAll(filteredLayouts);
                     if (!filteredLayouts.isEmpty()) {
                         lastRoutedLayoutProperty.setValue(filteredLayouts.getLast());
                     }
-                    if (targetList == cslListProperty) {
-                        targetList.getValue().sort(BY_DISPLAY_NAME);
-                    }
                 }
+                success = true;
             }
         }
 

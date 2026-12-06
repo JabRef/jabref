@@ -322,6 +322,48 @@ class PreviewTabViewModelTest extends JavaFxTest {
     }
 
     @Test
+    void dragDroppedFromCslOntoCustomizedListIsIgnored() {
+        PreviewTabViewModel viewModel = setUpViewModel();
+        CitationStylePreviewLayout cslLayout = ieeeLayout();
+        viewModel.cslListProperty().add(cslLayout);
+        MultipleSelectionModel<PreviewLayout> selectionModel = selectionModelWith(viewModel.cslListProperty());
+        selectionModel.select(cslLayout);
+        viewModel.availableSelectionModelProperty().setValue(selectionModel);
+
+        Dragboard dragboard = Mockito.mock(Dragboard.class);
+        when(dragboard.hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS)).thenReturn(true);
+        viewModel.dragDetected(viewModel.cslListProperty(), viewModel.availableSelectionModelProperty(), List.of(cslLayout), dragboard);
+        boolean success = viewModel.dragDropped(viewModel.customizedListProperty(), dragboard);
+
+        assertFalse(success);
+        assertEquals(List.of(cslLayout), viewModel.cslListProperty());
+        assertTrue(viewModel.customizedListProperty().isEmpty());
+    }
+
+    @Test
+    void dragDroppedFromChosenOnlyAcceptedByListOfItsType(@TempDir Path tempDir) throws IOException {
+        PreviewTabViewModel viewModel = setUpViewModel();
+        BstPreviewLayout bstLayout = new BstPreviewLayout(Files.writeString(tempDir.resolve("style.bst"), "READ"));
+        viewModel.chosenListProperty().add(bstLayout);
+        MultipleSelectionModel<PreviewLayout> selectionModel = selectionModelWith(viewModel.chosenListProperty());
+        selectionModel.select(bstLayout);
+        viewModel.chosenSelectionModelProperty().setValue(selectionModel);
+
+        Dragboard dragboard = Mockito.mock(Dragboard.class);
+        when(dragboard.hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS)).thenReturn(true);
+        viewModel.dragDetected(viewModel.chosenListProperty(), viewModel.chosenSelectionModelProperty(), List.of(bstLayout), dragboard);
+
+        assertFalse(viewModel.dragDropped(viewModel.cslListProperty(), dragboard));
+        assertFalse(viewModel.dragDropped(viewModel.customizedListProperty(), dragboard));
+        assertEquals(List.of(bstLayout), viewModel.chosenListProperty());
+
+        assertTrue(viewModel.dragDropped(viewModel.bstListProperty(), dragboard));
+        assertEquals(List.of(bstLayout), viewModel.bstListProperty());
+        assertTrue(viewModel.chosenListProperty().isEmpty());
+        assertTrue(viewModel.cslListProperty().isEmpty());
+    }
+
+    @Test
     void dragDroppedMovesLayoutFromCslToChosen() {
         // set up view model
         PreviewTabViewModel viewModel = setUpViewModel();
