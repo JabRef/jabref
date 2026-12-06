@@ -3,6 +3,15 @@ parent: Requirements
 ---
 # Import
 
+## JabRef must add entries as each dropped file is processed
+`req~import.progressive-file-entries~1`
+
+JabRef adds the entries for each completed file to the library while the remaining files are still being processed.
+
+Origin: <https://github.com/JabRef/jabref/issues/17998>
+
+Needs: impl, utest
+
 ## JabRef must report warnings when dropped files cannot be imported
 `req~import.dropped-file-diagnostics~1`
 

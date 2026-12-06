@@ -1,6 +1,7 @@
 package org.jabref.logic.undo;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -75,7 +77,22 @@ public class JabRefUndoManager implements UndoManager {
     /// modification, and a position in this journal is bookkeeping that only this class needs.
     /// Putting it on the change would also cost `inverted()` its involution: it would have to
     /// either copy the id, giving two distinct positions the same identity, or drop it.
-    private record UndoJournalEntry(long id, BibChange change) {
+    @NullMarked
+    private record UndoJournalEntry(long id, BibChange latestChange, @Nullable UndoJournalEntry previousInGroup) {
+        /// Grouped callbacks share immutable history. Assemble it iteratively at replay time so
+        /// neither recording nor the call stack grows with the length of the existing group.
+        BibChange changeForReplay() {
+            if (!(previousInGroup instanceof UndoJournalEntry previous)) {
+                return latestChange;
+            }
+            List<BibChange> changes = new ArrayList<>();
+            changes.add(latestChange);
+            for (UndoJournalEntry position = previous; position instanceof UndoJournalEntry entry; position = entry.previousInGroup()) {
+                changes.add(entry.latestChange());
+            }
+            // Only a named callback can extend a journal entry.
+            return new ChangeSet(((ChangeSet) latestChange).name(), changes.reversed());
+        }
     }
 
     private final Deque<UndoJournalEntry> undoStack = new ArrayDeque<>();
@@ -94,6 +111,10 @@ public class JabRefUndoManager implements UndoManager {
     /// lifetime of this manager: a position that history has discarded can never be matched by a
     /// later one that happens to sit at the same depth.
     private long nextId = ORIGIN + 1;
+
+    /// Advances when history changes or is traversed, even if its current position is restored.
+    /// Guarded by this object's monitor.
+    private long historyRevision;
 
     /// The identity of the empty undo stack: the position the library stands at once everything
     /// still on the stack has been undone.
@@ -248,7 +269,7 @@ public class JabRefUndoManager implements UndoManager {
             return;
         }
         if (!stepFinished && !undoStack.isEmpty() && (undoStack.getFirst().id() != savedId)) {
-            Optional<BibChange> merged = coalescingPolicy.merge(undoStack.getFirst().change(), change);
+            Optional<BibChange> merged = coalescingPolicy.merge(undoStack.getFirst().latestChange(), change);
             if (merged.isPresent()) {
                 undoStack.pop();
                 if (!isNoOp(merged.get())) {
@@ -256,6 +277,7 @@ public class JabRefUndoManager implements UndoManager {
                 } else {
                     // The redo stack is already empty: the first keystroke of the run pushed.
                     stepFinished = true;
+                    historyRevision++;
                 }
                 return;
             }
@@ -288,9 +310,14 @@ public class JabRefUndoManager implements UndoManager {
     /// Callers hold this object's monitor: the stack transition is what the monitor protects,
     /// and [#applyEdit] needs the model write to happen inside the same acquisition.
     private void push(BibChange change) {
+        push(change, null);
+    }
+
+    private void push(BibChange change, @Nullable UndoJournalEntry previousInGroup) {
         assert Thread.holdsLock(this);
 
-        undoStack.push(new UndoJournalEntry(nextId++, change));
+        undoStack.push(new UndoJournalEntry(nextId++, change, previousInGroup));
+        historyRevision++;
         if (undoStack.size() > LIMIT) {
             // The discarded change remains applied, so the empty stack now stands for the
             // position that change produced, and inherits its id. Trimming repeatedly walks that
@@ -318,6 +345,33 @@ public class JabRefUndoManager implements UndoManager {
     /// @return whether anything was recorded, for callers that report the outcome to the user
     @Override
     public boolean addEdit(String name, Consumer<CompoundEdit> mutations) {
+        return addEdit(name, mutations, this::addEdit);
+    }
+
+    @Override
+    public Consumer<Runnable> groupEdits(String name) {
+        AtomicLong previousRevision = new AtomicLong(-1);
+        return mutation -> addEdit(name, _ -> mutation.run(), changeSet -> {
+            if (active.get() instanceof CompoundEdit enclosing) {
+                enclosing.addEdit(changeSet);
+                return;
+            }
+            synchronized (this) {
+                if (undoStack.peek() instanceof UndoJournalEntry previous
+                        && previousRevision.get() == historyRevision
+                        && previous.id() != savedId) {
+                    push(changeSet, undoStack.pop());
+                } else {
+                    push(changeSet);
+                }
+                stepFinished = true;
+                previousRevision.set(historyRevision);
+            }
+            notifyListeners();
+        });
+    }
+
+    private boolean addEdit(String name, Consumer<CompoundEdit> mutations, Consumer<ChangeSet> recordChanges) {
         CompoundEdit enclosing = active.get();
         CompoundEdit compoundEdit = new CompoundEdit(name);
 
@@ -342,7 +396,7 @@ public class JabRefUndoManager implements UndoManager {
                 // `active` is restored first, so this lands in the enclosing block if there is one.
                 ChangeSet changeSet = compoundEdit.toChangeSet();
                 if (!changeSet.isEmpty()) {
-                    addEdit(changeSet);
+                    recordChanges.accept(changeSet);
                 }
             } finally {
                 // After the push, so the window does not reopen between the last write and the
@@ -440,13 +494,15 @@ public class JabRefUndoManager implements UndoManager {
                 return Optional.empty();
             }
             UndoJournalEntry journalEntry = undoStack.getFirst();
+            BibChange change = journalEntry.changeForReplay();
             step = new UndoStep(
-                    BibChangeDescriber.describe(journalEntry.change()),
-                    applying(() -> journalEntry.change().inverted().apply()).complete());
+                    BibChangeDescriber.describe(change),
+                    applying(() -> change.inverted().apply()).complete());
             undoStack.pop();
             // Moved with its id, so redoing returns to the position it came from rather than to
             // a new one that only looks the same.
             redoStack.push(journalEntry);
+            historyRevision++;
             stepFinished = true;
         }
         notifyListeners();
@@ -462,11 +518,13 @@ public class JabRefUndoManager implements UndoManager {
                 return Optional.empty();
             }
             UndoJournalEntry journalEntry = redoStack.getFirst();
+            BibChange change = journalEntry.changeForReplay();
             step = new UndoStep(
-                    BibChangeDescriber.describe(journalEntry.change()),
-                    applying(journalEntry.change()::apply).complete());
+                    BibChangeDescriber.describe(change),
+                    applying(change::apply).complete());
             redoStack.pop();
             undoStack.push(journalEntry);
+            historyRevision++;
             stepFinished = true;
         }
         notifyListeners();
@@ -485,9 +543,14 @@ public class JabRefUndoManager implements UndoManager {
     /// marker from [#hasChanged] has to hear about the one moment the answer turns false.
     public void markUnchanged() {
         synchronized (this) {
-            // Not while a command is mid-write: what it has applied is not on the stack yet, so the
-            // position being stamped does not describe what was just written to disk.
-            savedId = suspensions.isEmpty() ? currentPosition() : NEVER_SAVED;
+            if (suspensions.isEmpty()) {
+                savedId = currentPosition();
+                historyRevision++;
+            } else {
+                // A mid-command save cannot be represented by a journal position. Keep the
+                // command's group open, including when a periodic autosave wrote the partial state.
+                savedId = NEVER_SAVED;
+            }
         }
         notifyListeners();
     }
@@ -522,6 +585,7 @@ public class JabRefUndoManager implements UndoManager {
     public void markChanged() {
         synchronized (this) {
             savedId = NEVER_SAVED;
+            historyRevision++;
         }
         notifyListeners();
     }
@@ -555,6 +619,7 @@ public class JabRefUndoManager implements UndoManager {
         synchronized (this) {
             undoStack.clear();
             redoStack.clear();
+            historyRevision++;
             // A fresh id rather than ORIGIN: the discarded history is unreachable, so no position
             // saved before this point may ever compare equal again. Saving it as the current
             // position keeps a cleared manager reporting an unchanged library, as before.

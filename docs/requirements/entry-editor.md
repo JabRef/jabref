@@ -14,6 +14,17 @@ This holds within one library only: switching to a library tab without a selecte
 
 Needs: impl
 
+## Entry table must reveal the selected edited entry after editing finishes
+`req~entry-editor.reveal-edited-entry~1`
+
+When the editor closes or focus returns to the table, reveal the edited entry after its sorted position has settled.
+Scroll only enough to bring the entry into view.
+If the user selected another entry, preserve that selection and its viewport.
+
+See <https://github.com/JabRef/jabref/issues/11673>.
+
+Needs: impl, utest
+
 ## Single-line entry fields must return focus to the editor when <kbd>Enter</kbd> accepts their value
 `req~entry-editor.accept-single-line-value~1`
 
