@@ -1,7 +1,11 @@
 package org.jabref.logic.importer.util;
 
 import java.io.Reader;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 import javax.xml.XMLConstants;
@@ -11,6 +15,8 @@ import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
+
+import org.jabref.logic.util.io.XmlParserFactory;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.BeforeAll;
@@ -67,6 +73,24 @@ class MathMLParserTest {
         TransformerFactory factory = MathMLParser.createTransformerFactory(TransformerFactory.newInstance()).orElseThrow();
 
         assertThrows(TransformerException.class, () -> factory.getURIResolver().resolve(href, ""));
+    }
+
+    @Test
+    void compiledStylesheetsSupportConcurrentConversions() throws InterruptedException, ExecutionException {
+        Callable<String> conversion = () -> {
+            XMLStreamReader reader = XmlParserFactory.createInputFactory().createXMLStreamReader(Reader.of(
+                    "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>x</mi></math>"));
+            try {
+                return MathMLParser.parse(reader);
+            } finally {
+                reader.close();
+            }
+        };
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var result : executor.invokeAll(List.of(conversion, conversion, conversion, conversion))) {
+                assertEquals("$x$", result.get());
+            }
+        }
     }
 
     private static Stream<Arguments> tests() {

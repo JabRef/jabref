@@ -8,6 +8,8 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import org.jabref.logic.util.io.XmlParserFactory;
+
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,22 +27,19 @@ public record CSLStyleMetadata(String styleId,
                                boolean usesHangingIndent) {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CSLStyleMetadata.class);
-    private static final XMLInputFactory XML_INPUT_FACTORY = XMLInputFactory.newInstance();
+    private static final XMLInputFactory XML_INPUT_FACTORY = XmlParserFactory.createInputFactory();
 
     // [impl->req~import.xml-input-resources~1]
     static {
         XML_INPUT_FACTORY.setProperty(XMLInputFactory.IS_COALESCING, true);
-        XML_INPUT_FACTORY.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        XML_INPUT_FACTORY.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        XML_INPUT_FACTORY.setXMLResolver((_, _, _, _) -> {
-            throw new XMLStreamException("External XML resources are not allowed");
-        });
     }
 
     public static Optional<CSLStyleMetadata> parseStyleInfo(String filename, String content) {
         XMLStreamReader reader;
         try {
-            reader = XML_INPUT_FACTORY.createXMLStreamReader(Reader.of(content));
+            synchronized (XML_INPUT_FACTORY) {
+                reader = XML_INPUT_FACTORY.createXMLStreamReader(Reader.of(content));
+            }
         } catch (XMLStreamException exception) {
             LOGGER.error("Error opening CSL XML for file {}", filename, exception);
             return Optional.empty();

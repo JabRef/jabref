@@ -2,6 +2,7 @@ package org.jabref.logic.importer.fetcher;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
@@ -34,6 +35,7 @@ import org.jabref.logic.importer.fetcher.transformers.MedlineQueryTransformer;
 import org.jabref.logic.importer.fileformat.MedlineImporter;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.URLDownload;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
@@ -64,12 +66,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     // [impl->req~import.xml-input-resources~1]
     public MedlineFetcher(ImporterPreferences importerPreferences) {
         this.importerPreferences = importerPreferences;
-        xmlInputFactory = XMLInputFactory.newFactory();
-        xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        xmlInputFactory.setXMLResolver((_, _, _, _) -> {
-            throw new XMLStreamException("External XML resources are not allowed");
-        });
+        xmlInputFactory = XmlParserFactory.createInputFactory();
     }
 
     /// When using 'esearch.fcgi?db=&lt;database>&term=&lt;query>' we will get a list of IDs matching the query.
@@ -84,7 +81,11 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
         try {
             URL ncbi = createSearchUrl(query);
 
-            XMLStreamReader streamReader = xmlInputFactory.createXMLStreamReader(ncbi.openStream());
+            InputStream response = ncbi.openStream();
+            XMLStreamReader streamReader;
+            synchronized (xmlInputFactory) {
+                streamReader = xmlInputFactory.createXMLStreamReader(response);
+            }
 
             fetchLoop:
             while (streamReader.hasNext()) {

@@ -21,7 +21,6 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -39,6 +38,8 @@ import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.util.MetaDataParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.KeyCollisionException;
 import org.jabref.model.entry.BibEntry;
@@ -63,6 +64,7 @@ import com.dd.plist.NSArray;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSString;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -100,10 +102,12 @@ public class BibtexParser implements Parser {
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
     /// Git writes conflict markers as seven characters at the start of a line, but a botched merge can produce longer runs (https://github.com/JabRef/jabref/issues/9167).
     private static final int CONFLICT_MARKER_LENGTH = 7;
+    // BibDesk plists include Apple's DOCTYPE declaration, but never need its external DTD.
+    private static final @Nullable DocumentBuilderFactory BIB_DESK_FACTORY =
+            XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.ALLOW_DECLARATION);
     private final Deque<Character> pureTextFromFile = new LinkedList<>();
     private final Deque<Character> unreadCharacters = new ArrayDeque<>();
     private final ImportFormatPreferences importFormatPreferences;
-    private final Optional<DocumentBuilderFactory> bibDeskFactory;
     private Reader reader;
     private BibDatabase database;
     private Set<BibEntryType> entryTypes;
@@ -130,33 +134,12 @@ public class BibtexParser implements Parser {
 
     public BibtexParser(@NonNull ImportFormatPreferences importFormatPreferences, FileUpdateMonitor fileMonitor) {
         this.importFormatPreferences = importFormatPreferences;
-        this.bibDeskFactory = createBibDeskFactory();
         this.metaDataParser = new MetaDataParser(fileMonitor);
         this.parsedBibDeskGroups = new LinkedHashMap<>();
     }
 
     public BibtexParser(ImportFormatPreferences importFormatPreferences) {
         this(importFormatPreferences, new DummyFileUpdateMonitor());
-    }
-
-    private static Optional<DocumentBuilderFactory> createBibDeskFactory() {
-        try {
-            // [impl->req~import.xml-external-entities~1]
-            // BibDesk plists declare Apple's DTD, but importing groups does not require loading it.
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            return Optional.of(factory);
-        } catch (ParserConfigurationException e) {
-            LOGGER.error("Could not configure BibDesk XML parser", e);
-            return Optional.empty();
-        }
     }
 
     /// Parses BibtexEntries from the given string and returns one entry found (or null if none found)
@@ -498,10 +481,7 @@ public class BibtexParser implements Parser {
     private void parseBibDeskComment(String comment, Map<String, String> meta) throws ParseException {
         String xml = comment.substring(MetaData.BIBDESK_STATIC_FLAG.length() + 1, comment.length() - 1);
         try {
-            DocumentBuilder builder = bibDeskFactory.orElseThrow(ParserConfigurationException::new).newDocumentBuilder();
-            builder.setEntityResolver((_, _) -> {
-                throw new SAXException("External BibDesk XML resources are not allowed");
-            });
+            DocumentBuilder builder = XmlParserFactory.createDocumentBuilder(BIB_DESK_FACTORY);
             Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes()));
             doc.getDocumentElement().normalize();
 

@@ -7,6 +7,7 @@
 //DEPS tools.jackson.core:jackson-databind:3.3.0
 
 //SOURCES ../../../../jablib/src/main/java/org/jabref/logic/citationstyle/CSLStyleMetadata.java
+//SOURCES ../../../../jablib/src/main/java/org/jabref/logic/util/io/XmlParserFactory.java
 
 import java.io.IOException;
 import java.nio.file.Files;

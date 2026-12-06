@@ -5,17 +5,18 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -35,14 +36,17 @@ public class MSBibDatabase {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibDatabase.class);
 
-    private final Optional<DocumentBuilderFactory> factory;
+    private final @Nullable DocumentBuilderFactory factory;
 
     private Set<MSBibEntry> entriesForExport;
 
     /// Creates a [MSBibDatabase] for **import**
     public MSBibDatabase() {
         entriesForExport = new HashSet<>();
-        factory = createDocumentBuilderFactory();
+        factory = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
+        if (factory != null) {
+            factory.setNamespaceAware(true);
+        }
     }
 
     /// Creates a new [MSBibDatabase] for **export**.
@@ -61,24 +65,6 @@ public class MSBibDatabase {
         setEntriesForExport(resolvedEntries);
     }
 
-    private static Optional<DocumentBuilderFactory> createDocumentBuilderFactory() {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        try {
-            // [impl->req~import.xml-external-entities~1]
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            return Optional.of(factory);
-        } catch (ParserConfigurationException e) {
-            LOGGER.error("Could not configure MSBib XML parser", e);
-            return Optional.empty();
-        }
-    }
-
     /// Imports entries from an office XML file
     ///
     /// @return List of [BibEntry]
@@ -86,7 +72,7 @@ public class MSBibDatabase {
         entriesForExport = new HashSet<>();
         Document inputDocument;
         try {
-            DocumentBuilder documentBuilder = factory.orElseThrow(ParserConfigurationException::new).newDocumentBuilder();
+            DocumentBuilder documentBuilder = XmlParserFactory.createDocumentBuilder(factory);
             inputDocument = documentBuilder.parse(new InputSource(reader));
         } catch (ParserConfigurationException | SAXException | IOException e) {
             LOGGER.debug("Could not parse document", e);
@@ -122,7 +108,7 @@ public class MSBibDatabase {
     public Document getDomForExport() {
         Document document = null;
         try {
-            DocumentBuilder documentBuilder = factory.orElseThrow(ParserConfigurationException::new).newDocumentBuilder();
+            DocumentBuilder documentBuilder = XmlParserFactory.createDocumentBuilder(factory);
             document = documentBuilder.newDocument();
 
             Element rootNode = document.createElementNS(NAMESPACE, PREFIX + "Sources");
