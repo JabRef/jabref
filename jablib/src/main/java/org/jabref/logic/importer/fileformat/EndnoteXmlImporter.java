@@ -94,13 +94,16 @@ public class EndnoteXmlImporter extends Importer implements Parser {
 
     private final XMLInputFactory xmlInputFactory;
 
+    // [impl->req~import.xml-input-resources~1]
     public EndnoteXmlImporter(ImportFormatPreferences preferences) {
         this.preferences = preferences;
         xmlInputFactory = XMLInputFactory.newInstance();
+        xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        xmlInputFactory.setXMLResolver((_, _, _, _) -> {
+            throw new XMLStreamException("External XML resources are not allowed");
+        });
 
-        // prevent xxe (https://rules.sonarsource.com/java/RSPEC-2755)
-        // not supported by aalto-xml
-        // xmlInputFactory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
         // required for reading Unicode characters such as &#xf6;
         xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
     }

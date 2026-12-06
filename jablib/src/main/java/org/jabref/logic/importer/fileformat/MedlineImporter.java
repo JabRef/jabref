@@ -63,6 +63,9 @@ public class MedlineImporter extends Importer implements Parser {
         xmlInputFactory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
         xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        xmlInputFactory.setXMLResolver((_, _, _, _) -> {
+            throw new XMLStreamException("External XML resources are not allowed");
+        });
     }
 
     @Override

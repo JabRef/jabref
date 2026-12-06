@@ -27,8 +27,14 @@ public record CSLStyleMetadata(String styleId,
     private static final Logger LOGGER = LoggerFactory.getLogger(CSLStyleMetadata.class);
     private static final XMLInputFactory XML_INPUT_FACTORY = XMLInputFactory.newInstance();
 
+    // [impl->req~import.xml-input-resources~1]
     static {
         XML_INPUT_FACTORY.setProperty(XMLInputFactory.IS_COALESCING, true);
+        XML_INPUT_FACTORY.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        XML_INPUT_FACTORY.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        XML_INPUT_FACTORY.setXMLResolver((_, _, _, _) -> {
+            throw new XMLStreamException("External XML resources are not allowed");
+        });
     }
 
     public static Optional<CSLStyleMetadata> parseStyleInfo(String filename, String content) {

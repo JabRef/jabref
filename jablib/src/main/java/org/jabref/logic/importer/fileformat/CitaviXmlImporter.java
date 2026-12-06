@@ -79,8 +79,14 @@ public class CitaviXmlImporter extends Importer implements Parser {
     private final Map<String, List<String>> refIdWithKeywordsIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithPublisherIds = new HashMap<>();
 
+    // [impl->req~import.xml-input-resources~1]
     public CitaviXmlImporter() {
         xmlInputFactory = XMLInputFactory.newFactory();
+        xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        xmlInputFactory.setXMLResolver((_, _, _, _) -> {
+            throw new XMLStreamException("External XML resources are not allowed");
+        });
     }
 
     @Override
