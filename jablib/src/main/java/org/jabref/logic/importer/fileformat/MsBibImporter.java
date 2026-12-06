@@ -3,9 +3,7 @@ package org.jabref.logic.importer.fileformat;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
-import java.util.Optional;
 
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -15,9 +13,12 @@ import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.msbib.MSBibDatabase;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -31,9 +32,7 @@ import org.xml.sax.SAXParseException;
 public class MsBibImporter extends Importer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MsBibImporter.class);
-    private static final String DISABLEDTD = "http://apache.org/xml/features/disallow-doctype-decl";
-    private static final String DISABLEEXTERNALDTD = "http://apache.org/xml/features/nonvalidating/load-external-dtd";
-    private final Optional<DocumentBuilderFactory> documentBuilderFactory = makeSafeDocBuilderFactory(DocumentBuilderFactory.newInstance());
+    private final @Nullable DocumentBuilderFactory documentBuilderFactory = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
 
     /// The correct behavior is to return false if it is certain that the file is
     /// not of the MsBib type, and true otherwise. Returning true is the safe choice
@@ -42,7 +41,7 @@ public class MsBibImporter extends Importer {
     public boolean isRecognizedFormat(Reader reader) throws IOException {
         Document docin;
         try {
-            DocumentBuilder dbuild = documentBuilderFactory.orElseThrow(ParserConfigurationException::new).newDocumentBuilder();
+            DocumentBuilder dbuild = XmlParserFactory.createDocumentBuilder(documentBuilderFactory);
             dbuild.setErrorHandler(new ErrorHandler() {
                 @Override
                 public void warning(SAXParseException exception) throws SAXException {
@@ -92,19 +91,5 @@ public class MsBibImporter extends Importer {
     @Override
     public String getDescription() {
         return Localization.lang("Importer for the MS Office 2007 XML bibliography format.");
-    }
-
-    private static Optional<DocumentBuilderFactory> makeSafeDocBuilderFactory(DocumentBuilderFactory factory) {
-        try {
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature(DISABLEDTD, true);
-            factory.setFeature(DISABLEEXTERNALDTD, false);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            return Optional.of(factory);
-        } catch (ParserConfigurationException e) {
-            LOGGER.error("Could not configure MSBib format recognition", e);
-            return Optional.empty();
-        }
     }
 }

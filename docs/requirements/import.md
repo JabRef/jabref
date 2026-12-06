@@ -244,6 +244,7 @@ Needs: impl, utest
 `req~import.xml-external-entities~1`
 
 BibDesk group imports must preserve standard plist DOCTYPE declarations without loading external DTDs or expanding entities.
+This compatibility requirement supersedes the issue's suggestion to reject every BibDesk DOCTYPE declaration.
 MSBib imports must reject DOCTYPE declarations, including when format recognition is bypassed.
 Parser configuration failures must prevent parsing with an unhardened factory.
 
@@ -258,6 +259,7 @@ This applies to CSL metadata, Citavi, EndNote, Medline and MODS imports, PubMed 
 DTD processing and external entity resolution must be disabled before parsing input.
 Resolvers must reject unapproved external resources.
 MathML transformations may resolve only their bundled stylesheet includes.
+Shared XML configuration must keep the declaration-allowing BibDesk policy separate from the DOCTYPE-rejecting MSBib policy.
 Unsupported security settings must disable transformation without preventing class initialization.
 
 Needs: impl, utest

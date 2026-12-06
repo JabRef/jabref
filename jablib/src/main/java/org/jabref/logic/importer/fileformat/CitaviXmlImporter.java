@@ -39,6 +39,7 @@ import org.jabref.logic.importer.fileformat.citavi.KnowledgeItem;
 import org.jabref.logic.importer.fileformat.citavi.Reference;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.Author;
 import org.jabref.model.entry.AuthorList;
@@ -81,12 +82,7 @@ public class CitaviXmlImporter extends Importer implements Parser {
 
     // [impl->req~import.xml-input-resources~1]
     public CitaviXmlImporter() {
-        xmlInputFactory = XMLInputFactory.newFactory();
-        xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        xmlInputFactory.setXMLResolver((_, _, _, _) -> {
-            throw new XMLStreamException("External XML resources are not allowed");
-        });
+        xmlInputFactory = XmlParserFactory.createInputFactory();
     }
 
     @Override

@@ -8,11 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
 
-import javax.xml.XMLConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.Result;
 import javax.xml.transform.Source;
+import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerException;
@@ -21,7 +21,9 @@ import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
 import org.jabref.architecture.AllowedToUseClassGetResource;
+import org.jabref.logic.util.io.XmlParserFactory;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +32,7 @@ public final class MathMLParser {
     private static final Logger LOGGER = LoggerFactory.getLogger(MathMLParser.class);
     private static final String XSLT_FILE_PATH = "/xslt/mathml_latex/mmltex.xsl";
 
-    private static final Optional<TransformerFactory> TRANSFORMER_FACTORY = createTransformerFactory(TransformerFactory.newInstance());
+    private static final @Nullable Templates TEMPLATES = createTemplates();
 
     private MathMLParser() {
         throw new UnsupportedOperationException("Cannot instantiate a utility class");
@@ -39,9 +41,7 @@ public final class MathMLParser {
     // [impl->req~import.xml-input-resources~1]
     static Optional<TransformerFactory> createTransformerFactory(TransformerFactory factory) {
         try {
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+            XmlParserFactory.hardenTransformerFactory(factory);
             factory.setURIResolver((href, _) -> {
                 if (!Set.of("tokens.xsl", "glayout.xsl", "scripts.xsl", "tables.xsl", "entities.xsl", "cmarkup.xsl").contains(href)) {
                     throw new TransformerException("Only bundled MathML stylesheets may be resolved");
@@ -59,6 +59,19 @@ public final class MathMLParser {
         }
     }
 
+    private static @Nullable Templates createTemplates() {
+        TransformerFactory factory = createTransformerFactory(TransformerFactory.newInstance()).orElse(null);
+        if (factory == null) {
+            return null;
+        }
+        try (InputStream resource = MathMLParser.class.getResourceAsStream(XSLT_FILE_PATH)) {
+            return factory.newTemplates(new StreamSource(resource, MathMLParser.class.getResource(XSLT_FILE_PATH).toExternalForm()));
+        } catch (TransformerException | IOException e) {
+            LOGGER.error("Could not compile bundled MathML stylesheets", e);
+            return null;
+        }
+    }
+
     /// Parses the MathML element into its corresponding
     /// LaTeX representation, using an XSLT transformation file
     ///
@@ -68,22 +81,21 @@ public final class MathMLParser {
         String xmlContent = "";
         String latexResult;
 
-        try (InputStream xsltResource = MathMLParser.class.getResourceAsStream(XSLT_FILE_PATH)) {
+        try {
             // extract XML content
             xmlContent = StaxParser.getXMLContent(reader);
 
             // convert to LaTeX using XSLT file
             Source xmlSource = new StreamSource(Reader.of(xmlContent));
 
-            // No SystemId required, because no relative URLs need to be resolved
-            Source xsltSource = new StreamSource(xsltResource, MathMLParser.class.getResource(XSLT_FILE_PATH).toExternalForm());
-
-            Transformer transformer;
-            TransformerFactory factory = TRANSFORMER_FACTORY.orElseThrow(() ->
-                    new TransformerConfigurationException("MathML transformer factory could not be configured"));
-            synchronized (factory) {
-                transformer = factory.newTransformer(xsltSource);
+            Templates templates = TEMPLATES;
+            if (templates == null) {
+                throw new TransformerConfigurationException("MathML templates could not be configured");
             }
+            Transformer transformer = templates.newTransformer();
+            transformer.setURIResolver((_, _) -> {
+                throw new TransformerException("External XML resources are not allowed");
+            });
 
             StringWriter writer = new StringWriter();
             Result result = new StreamResult(writer);
@@ -91,8 +103,7 @@ public final class MathMLParser {
 
             latexResult = writer.getBuffer().toString();
         } catch (XMLStreamException
-                 | TransformerException
-                 | IOException e) {
+                 | TransformerException e) {
             LOGGER.error("Could not transform", e);
             return "<Unsupported MathML expression>";
         }

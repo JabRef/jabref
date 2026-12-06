@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -22,6 +21,8 @@ import javax.xml.transform.stream.StreamResult;
 
 import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.openoffice.uno.UnoUserDefinedProperty;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 
 import com.sun.star.beans.IllegalTypeException;
 import com.sun.star.beans.NotRemoveableException;
@@ -29,6 +30,7 @@ import com.sun.star.beans.PropertyVetoException;
 import com.sun.star.lang.WrappedTargetException;
 import com.sun.star.text.XTextDocument;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -41,7 +43,7 @@ import org.xml.sax.SAXException;
 public final class ZoteroDocumentPreferences {
     private static final Logger LOGGER = LoggerFactory.getLogger(ZoteroDocumentPreferences.class);
 
-    private static final Optional<DocumentBuilderFactory> DOCUMENT_BUILDER_FACTORY = createDocumentBuilderFactory();
+    private static final @Nullable DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
 
     private static final int MAX_LENGTH = 255;
     private static final String ZOTERO_PREF = "ZOTERO_PREF";
@@ -127,30 +129,9 @@ public final class ZoteroDocumentPreferences {
         return serializeXmlDocument(document);
     }
 
-    // [impl->req~import.xml-input-resources~1]
-    private static Optional<DocumentBuilderFactory> createDocumentBuilderFactory() {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        try {
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            return Optional.of(factory);
-        } catch (ParserConfigurationException e) {
-            LOGGER.error("Could not configure Zotero XML parser", e);
-            return Optional.empty();
-        }
-    }
-
     private static Document buildXmlDocument(String serializedData) throws IOException {
         try {
-            DocumentBuilderFactory factory = DOCUMENT_BUILDER_FACTORY.orElseThrow(ParserConfigurationException::new);
-            DocumentBuilder builder;
-            synchronized (factory) {
-                builder = factory.newDocumentBuilder();
-            }
+            DocumentBuilder builder = XmlParserFactory.createDocumentBuilder(DOCUMENT_BUILDER_FACTORY);
             InputSource inputSource = new InputSource(Reader.of(serializedData));
             return builder.parse(inputSource);
         } catch (ParserConfigurationException | SAXException e) {
