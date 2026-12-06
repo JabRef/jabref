@@ -55,7 +55,7 @@ dependencies.constraints {
 
     api("cc.jilt:jilt:1.9.2")
 
-    api("com.dlsc.gemsfx:gemsfx:4.17.0")
+    api("com.dlsc.gemsfx:gemsfx:4.18.0")
     api("com.dlsc.unitfx:unitfx:1.0.10")
     api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
@@ -129,7 +129,7 @@ dependencies.constraints {
     api("org.apache.pdfbox:fontbox:$pdfbox")
     api("org.apache.pdfbox:pdfbox:$pdfbox")
     api("org.apache.pdfbox:xmpbox:$pdfbox")
-    api("org.apache.velocity:velocity-engine-core:2.4.1")
+    api("org.apache.velocity:velocity-engine-core:2.5")
     api("org.bouncycastle:bcprov-jdk18on:1.87")
     api("org.controlsfx:controlsfx:11.2.7")
     api("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
@@ -149,7 +149,7 @@ dependencies.constraints {
     api("org.jabref:latex-conv:0.1.0")
     api("org.jabref:mslinks:1.2")
     api("org.jetbrains:annotations:26.1.0")
-    api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.21")
+    api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0")
     api("org.jooq:jool:0.9.16")
     api("org.jsoup:jsoup:1.24.1")
     api("org.jspecify:jspecify:1.0.1")
