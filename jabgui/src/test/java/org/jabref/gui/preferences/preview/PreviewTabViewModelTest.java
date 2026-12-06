@@ -289,7 +289,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
 
         // movement validation
         assertFalse(viewModel.cslListProperty().contains(cslLayout));
-        assertEquals(viewModel.chosenListProperty().getFirst(), cslLayout);
+        assertEquals(cslLayout, viewModel.chosenListProperty().getFirst());
         assertEquals(1, viewModel.chosenListProperty().size());
 
         // data validation
@@ -366,7 +366,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
 
         assertTrue(success);
         assertFalse(viewModel.cslListProperty().contains(cslLayout));
-        assertEquals(viewModel.chosenListProperty().getFirst(), cslLayout);
+        assertEquals(cslLayout, viewModel.chosenListProperty().getFirst());
     }
 
     @Test
@@ -433,7 +433,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.resetDefaultLayout();     // resets the given layout to default
 
         assertEquals(TextBasedPreviewLayout.DEFAULT.replace("__NEWLINE__", "\n"), textBasedPreviewLayout.getText());
-        assertEquals(viewModel.selectedLayoutProperty().getValue(), textBasedPreviewLayout);
+        assertEquals(textBasedPreviewLayout, viewModel.selectedLayoutProperty().getValue());
     }
 
     @Test
@@ -491,7 +491,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
         viewModel.removeCustomizedStyle(cslLayout);  // not removed, style is not a custom layout (TextBasedPreviewLayout)
 
         assertTrue(viewModel.cslListProperty().contains(cslLayout));
-        assertEquals(viewModel.availableSelectionModelProperty().getValue().getSelectedItem(), cslLayout);
+        assertEquals(cslLayout, viewModel.availableSelectionModelProperty().getValue().getSelectedItem());
     }
 
     @Test
