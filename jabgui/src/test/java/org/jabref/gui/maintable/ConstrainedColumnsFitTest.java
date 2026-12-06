@@ -16,6 +16,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -52,18 +53,18 @@ class ConstrainedColumnsFitTest extends JavaFxTest {
     @Test
     void columnAddedInPreferencesFitsEveryTable() {
         awaitEvents();
+        // Like the preferences dialog: new model instances, not those the table columns were created from
+        List<MainTableColumnModel> columns = new ArrayList<>(columnPreferences.getColumns().stream()
+                                                                              .map(model -> new MainTableColumnModel(model.getType(), model.getQualifier(), model.getWidth()))
+                                                                              .toList());
+        columns.add(new MainTableColumnModel(MainTableColumnModel.Type.NORMALFIELD, StandardField.AUTHOR.getName(), 150));
 
-        interact(() -> {
-            // Like the preferences dialog: new model instances, not those the table columns were created from
-            List<MainTableColumnModel> columns = new ArrayList<>(columnPreferences.getColumns().stream()
-                                                                                  .map(model -> new MainTableColumnModel(model.getType(), model.getQualifier(), model.getWidth()))
-                                                                                  .toList());
-            columns.add(new MainTableColumnModel(MainTableColumnModel.Type.NORMALFIELD, StandardField.AUTHOR.getName(), 150));
-            columnPreferences.setColumns(columns);
-        });
+        interact(() -> columnPreferences.setColumns(columns));
         awaitEvents();
 
         interact(() -> {
+            assertEquals(columns, visibleColumns(firstTable));
+            assertEquals(columns, visibleColumns(secondTable));
             assertFits(firstTable);
             assertFits(secondTable);
         });
@@ -87,6 +88,13 @@ class ConstrainedColumnsFitTest extends JavaFxTest {
             MainTableColumnFactory.setExactWidth(column, iconColumnWidth);
         }
         return column;
+    }
+
+    private static List<MainTableColumnModel> visibleColumns(TableView<BibEntryTableViewModel> table) {
+        return table.getColumns().stream()
+                    .filter(TableColumn::isVisible)
+                    .map(column -> ((MainTableColumn<?>) column).getModel())
+                    .toList();
     }
 
     private static void assertFits(TableView<BibEntryTableViewModel> table) {
