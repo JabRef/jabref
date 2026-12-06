@@ -27,9 +27,10 @@ class PreviewStyleNames {
                          .anyMatch(existing -> existing.getDisplayName().equalsIgnoreCase(name));
     }
 
-    String nextDefaultName() {
+    /// @param except the layout being renamed, so it can keep a default name it already has
+    String nextDefaultName(@Nullable PreviewLayout except) {
         String candidate = Localization.lang("Customized preview style");
-        for (int counter = 1; isTaken(candidate, null); counter++) {
+        for (int counter = 1; isTaken(candidate, except); counter++) {
             candidate = Localization.lang("Customized preview style %0", Integer.toString(counter));
         }
         return candidate;

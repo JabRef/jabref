@@ -697,7 +697,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     private Optional<String> resolveName(String requestedName, @Nullable PreviewLayout layout) {
         String trimmed = requestedName.trim();
         if (trimmed.isEmpty()) {
-            return Optional.of(styleNames.nextDefaultName());
+            return Optional.of(styleNames.nextDefaultName(layout));
         }
         if (styleNames.isTaken(trimmed, layout)) {
             dialogService.showWarningDialogAndWait(

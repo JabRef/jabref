@@ -42,9 +42,16 @@ class PreviewStyleNamesTest {
 
     @Test
     void nextDefaultNameSkipsTakenNames() {
-        assertEquals(Localization.lang("Customized preview style"), styleNames.nextDefaultName());
+        assertEquals(Localization.lang("Customized preview style"), styleNames.nextDefaultName(null));
         layouts.add(layoutNamed(Localization.lang("Customized preview style")));
         layouts.add(layoutNamed(Localization.lang("Customized preview style %0", "1")));
-        assertEquals(Localization.lang("Customized preview style %0", "2"), styleNames.nextDefaultName());
+        assertEquals(Localization.lang("Customized preview style %0", "2"), styleNames.nextDefaultName(null));
+    }
+
+    @Test
+    void layoutKeepsItsOwnDefaultName() {
+        TextBasedPreviewLayout layout = layoutNamed(Localization.lang("Customized preview style"));
+        layouts.add(layout);
+        assertEquals(Localization.lang("Customized preview style"), styleNames.nextDefaultName(layout));
     }
 }
