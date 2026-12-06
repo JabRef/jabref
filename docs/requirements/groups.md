@@ -31,4 +31,29 @@ See <https://github.com/JabRef/jabref/issues/8824#issuecomment-1169216030>.
 
 Needs: impl, utest
 
+## Group appearance edits must preserve entry assignments without scanning the library
+`req~groups.edit.preserve-unchanged-assignments~1`
+
+Changing a group's color, icon, or description leaves entry fields untouched when its assignment rule stays the same.
+
+Needs: impl, utest
+
+## Group drops must work without native object-graph deserialization
+`req~groups.drag-drop.no-native-deserialization~1`
+
+Dragging groups within JabRef must work with JavaFX's default clipboard settings for all group-drop targets:
+the group tree, another library tab, and an entry's Groups editor.
+All targets use the same application-local group paths; the native GROUP format only signals the drag.
+A native marker without local group paths must not cause paths to be read from the native clipboard.
+
+Rationale: JavaFX 27.0.1 disables clipboard and drag-and-drop object-graph deserialization by default
+(JDK-8383252, non-public; see the [JavaFX release notes](https://docs.oracle.com/en/java/java-components/javafx/27/release-notes/)).
+Custom serialized objects such as `List<String>` are returned as a `ByteBuffer`, so casting the native payload to a list causes a `ClassCastException`.
+Keeping paths in the typed local dragboard avoids depending on the compatibility setting `javafx.dnd.deserializeObjectGraph=true`.
+This behavior change is not limited to GTK or Linux.
+
+See <https://github.com/JabRef/jabref/pull/18034>.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

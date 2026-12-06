@@ -30,6 +30,7 @@ import org.jabref.architecture.AllowedToUseClassGetResource;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.clipboard.ClipBoardManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.fieldeditors.FieldNameLabel;
 import org.jabref.gui.fieldeditors.LinkedFilesEditor;
 import org.jabref.gui.keyboard.KeyBinding;
@@ -135,7 +136,7 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
         when(preferences.getAutoLinkPreferences()).thenReturn(new AutoLinkPreferences(AutoLinkPreferences.CitationKeyDependency.START, "", false, ';'));
 
         previewPreferences = mock(PreviewPreferences.class);
-        PreviewLayout previewLayout = new TextBasedPreviewLayout("", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class));
+        PreviewLayout previewLayout = new TextBasedPreviewLayout("id", "name", "", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class));
         doReturn(previewLayout).when(previewPreferences).getSelectedPreviewLayout();
         when(preferences.getPreviewPreferences()).thenReturn(previewPreferences);
 
@@ -207,7 +208,8 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
                 preferences,
                 stateManager,
                 dialogService,
-                taskExecutor);
+                taskExecutor,
+                mock(NativeDesktop.class));
     }
 
     private static ButtonType findButtonType(CitationEntryReviewDialog dialog, ButtonBar.ButtonData buttonData) {
@@ -414,7 +416,7 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
 
     @Test
     void preview_showsTheEntry_whenTheDialogIsBuilt() {
-        doReturn(new TextBasedPreviewLayout("\\title", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(new TextBasedPreviewLayout("id", "name", "\\title", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
 
         BibEntry entry = new BibEntry(StandardEntryType.Article)

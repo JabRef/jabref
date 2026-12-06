@@ -17,6 +17,7 @@ import org.jabref.gui.LibraryTab;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.clipboard.ClipBoardManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.maintable.MainTable;
@@ -82,6 +83,8 @@ class GlobalSearchResultDialogTest {
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
         org.mockito.Mockito.doReturn(
                 new org.jabref.logic.preview.TextBasedPreviewLayout(
+                        "id",
+                        "name",
                         "",
                         mock(org.jabref.logic.layout.LayoutFormatterPreferences.class),
                         mock(org.jabref.logic.journals.JournalAbbreviationRepository.class)
@@ -103,6 +106,7 @@ class GlobalSearchResultDialogTest {
         when(libraryTabContainer.getCurrentLibraryTab()).thenReturn(libraryTab);
 
         Injector.setModelOrService(GuiPreferences.class, preferences);
+        Injector.setModelOrService(NativeDesktop.class, mock(NativeDesktop.class));
         Injector.setModelOrService(StateManager.class, stateManager);
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(TaskExecutor.class, taskExecutor);
