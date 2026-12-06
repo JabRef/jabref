@@ -31,6 +31,7 @@ class ConstrainedColumnsFitTest extends JavaFxTest {
 
     @Override
     public void start(Stage stage) {
+        // Real instances, because the tables interact through the change notifications of the shared column list
         columnPreferences = new ColumnPreferences(
                 List.of(new MainTableColumnModel(MainTableColumnModel.Type.FILES),
                         new MainTableColumnModel(MainTableColumnModel.Type.NORMALFIELD, StandardField.TITLE.getName(), 400),
