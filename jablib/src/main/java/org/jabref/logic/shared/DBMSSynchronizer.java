@@ -1039,7 +1039,9 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     /// Only local changes (and their undo) are written; changes applied from the shared side are not echoed back.
     private static boolean isEventSourceAccepted(EntriesEvent event) {
         EntriesEventSource eventSource = event.getEntriesEventSource();
-        return (eventSource == EntriesEventSource.LOCAL) || (eventSource == EntriesEventSource.UNDO);
+        return (eventSource == EntriesEventSource.LOCAL)
+                || (eventSource == EntriesEventSource.LOCAL_FILE_IMPORT)
+                || (eventSource == EntriesEventSource.UNDO);
     }
 
     @Override
