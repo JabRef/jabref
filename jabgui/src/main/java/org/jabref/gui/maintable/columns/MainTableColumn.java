@@ -14,11 +14,18 @@ public class MainTableColumn<T> extends TableColumn<BibEntryTableViewModel, T> {
     public MainTableColumn(MainTableColumnModel model) {
         this.model = model;
 
+        // Subclasses adjust the width while being constructed (e.g., icon columns fit their header graphic). Writing
+        // that to the model, which the column preferences share and observe, would make them re-apply the columns
+        // before this column is in the table, which creates it again, endlessly.
         BindingsHelper.bindBidirectional(
                 this.widthProperty(),
                 model.widthProperty(),
                 _ -> this.setPrefWidth(model.widthProperty().getValue()),
-                _ -> model.widthProperty().setValue(this.getWidth()));
+                _ -> {
+                    if (this.getTableView() != null) {
+                        model.widthProperty().setValue(this.getWidth());
+                    }
+                });
 
         BindingsHelper.bindBidirectional(
                 this.sortTypeProperty(),
