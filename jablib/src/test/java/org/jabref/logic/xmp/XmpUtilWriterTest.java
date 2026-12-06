@@ -390,7 +390,6 @@ class XmpUtilWriterTest {
         assertEquals(List.of(Optional.of(original)), reimported.stream().map(entry -> entry.getField(StandardField.DOI)).toList());
     }
 
-    /// Creates a temporary PDF-file with a single empty page.
     // [utest->req~export.xmp-url-as-rdf-resource~1]
     @Test
     void writeUrlAsRdfResourceAndReadItBack() throws IOException, TransformerException {
@@ -412,6 +411,7 @@ class XmpUtilWriterTest {
         assertEquals(List.of(entry), entriesRead);
     }
 
+    /// Creates a temporary PDF-file with a single empty page.
     private Path createDefaultFile(String fileName, Path tempDir) throws IOException {
         // create a default PDF
         Path pdfFile = tempDir.resolve(fileName);
