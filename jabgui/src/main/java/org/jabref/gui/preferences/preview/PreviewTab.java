@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.beans.property.ListProperty;
+import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -46,7 +47,6 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preview.BstPreviewLayout;
 import org.jabref.logic.preview.PreviewLayout;
-import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.TestEntry;
 import org.jabref.model.database.BibDatabaseContext;
@@ -317,43 +317,14 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                             showSelectedLayoutOf(activeListView);
                             focusRightButtonBinding();
                         });
-        // Each list keeps its own selection and the editor only follows selection changes. Re-entering a list whose
-        // item is still selected changes nothing, so the editor would stay bound to the layout picked in another list.
-        List.of(cslListView, customizedListView, chosenListView).forEach(listView ->
-                listView.focusedProperty().addListener((_, _, focused) -> {
-                    if (focused) {
-                        showSelectedLayoutOf(listView);
-                    }
-                }));
         new ViewModelListCellFactory<PreviewLayout>()
                 .withText(PreviewLayout::getDisplayName)
                 .withContextMenu(this::createContextMenu)
                 .install(cslListView);
         customizedListView.setCellFactory(this::createCustomizedStyleCell);
 
-        cslListView.setOnDragOver(this::dragOver);
-        cslListView.setOnDragDetected(this::dragDetectedInAvailable);
-        cslListView.setOnDragDropped(event -> dragDropped(viewModel.cslListProperty(), event));
-        cslListView.setOnKeyTyped(event -> jumpToSearchKey(cslListView, event));
-        cslListView.setOnMouseClicked(event -> {
-            viewModel.availableSelectionModelProperty().setValue(cslListView.getSelectionModel());
-            mouseClickedAvailable(event);
-        });
-        cslListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        cslListView.selectionModelProperty().getValue().selectedItemProperty().addListener((_, _, newValue) ->
-                viewModel.setPreviewLayout(newValue));
-
-        customizedListView.setOnDragOver(this::dragOver);
-        customizedListView.setOnDragDetected(this::dragDetectedInAvailable);
-        customizedListView.setOnDragDropped(event -> dragDropped(viewModel.customizedListProperty(), event));
-        customizedListView.setOnKeyTyped(event -> jumpToSearchKey(customizedListView, event));
-        customizedListView.setOnMouseClicked(event -> {
-            viewModel.availableSelectionModelProperty().setValue(customizedListView.getSelectionModel());
-            mouseClickedAvailable(event);
-        });
-        customizedListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        customizedListView.selectionModelProperty().getValue().selectedItemProperty().addListener((_, _, newValue) ->
-                viewModel.setPreviewLayout(newValue));
+        wireAvailableListView(cslListView, viewModel.cslListProperty());
+        wireAvailableListView(customizedListView, viewModel.customizedListProperty());
 
         chosenListView.itemsProperty().bindBidirectional(viewModel.chosenListProperty());
         viewModel.chosenSelectionModelProperty().setValue(chosenListView.getSelectionModel());
@@ -362,14 +333,8 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                 .setOnDragDropped(this::dragDroppedInChosenCell)
                 .withContextMenu(this::createContextMenu)
                 .install(chosenListView);
-        chosenListView.setOnDragOver(this::dragOver);
-        chosenListView.setOnDragDetected(this::dragDetectedInChosen);
-        chosenListView.setOnDragDropped(event -> dragDropped(viewModel.chosenListProperty(), event));
-        chosenListView.setOnKeyTyped(event -> jumpToSearchKey(chosenListView, event));
+        wireListView(chosenListView, viewModel.chosenListProperty(), this::dragDetectedInChosen);
         chosenListView.setOnMouseClicked(this::mouseClickedChosen);
-        chosenListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        chosenListView.selectionModelProperty().getValue().selectedItemProperty().addListener((_, _, newValue) ->
-                viewModel.setPreviewLayout(newValue));
 
         // [impl->feat~entry-preview.create-custom-style~1]
         viewModel.newCustomizedStyleNameProperty().bindBidirectional(addCustomizedStyleNameField.textProperty());
@@ -417,6 +382,32 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         editArea.editableProperty().bind(viewModel.selectedIsEditableProperty());
     }
 
+    private void wireAvailableListView(ListView<PreviewLayout> listView, ListProperty<PreviewLayout> listProperty) {
+        wireListView(listView, listProperty, event -> dragDetectedInAvailable(listView, listProperty, event));
+        listView.setOnMouseClicked(event -> {
+            viewModel.availableSelectionModelProperty().setValue(listView.getSelectionModel());
+            mouseClickedAvailable(event);
+        });
+    }
+
+    /// Wires what all three list views share: drag and drop, jumping by typed keys, multiple selection, and
+    /// showing the selected layout in the editor.
+    private void wireListView(ListView<PreviewLayout> listView, ListProperty<PreviewLayout> listProperty, EventHandler<MouseEvent> onDragDetected) {
+        listView.setOnDragOver(this::dragOver);
+        listView.setOnDragDetected(onDragDetected);
+        listView.setOnDragDropped(event -> dragDropped(listProperty, event));
+        listView.setOnKeyTyped(event -> jumpToSearchKey(listView, event));
+        listView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        listView.getSelectionModel().selectedItemProperty().addListener((_, _, newValue) -> viewModel.setPreviewLayout(newValue));
+        // Each list keeps its own selection and the editor only follows selection changes. Re-entering a list whose
+        // item is still selected changes nothing, so the editor would stay bound to the layout picked in another list.
+        listView.focusedProperty().addListener((_, _, focused) -> {
+            if (focused) {
+                showSelectedLayoutOf(listView);
+            }
+        });
+    }
+
     /// This is called, if a user starts typing some characters into the keyboard with focus on one ListView. The
     /// ListView will scroll to the next cell with the name of the PreviewLayout fitting those characters.
     ///
@@ -443,18 +434,8 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         viewModel.dragOver(event);
     }
 
-    private void dragDetectedInAvailable(MouseEvent event) {
+    private void dragDetectedInAvailable(ListView<PreviewLayout> sourceListView, ListProperty<PreviewLayout> sourceListProperty, MouseEvent event) {
         List<PreviewLayout> selectedLayouts = new ArrayList<>(viewModel.availableSelectionModelProperty().getValue().getSelectedItems());
-        ListView<PreviewLayout> sourceListView;
-        ListProperty<PreviewLayout> sourceListProperty;
-        if (availableTabPane.getSelectionModel().getSelectedItem() == cslTab) {
-            sourceListView = this.cslListView;
-            sourceListProperty = viewModel.cslListProperty();
-        } else {
-            sourceListView = this.customizedListView;
-            sourceListProperty = viewModel.customizedListProperty();
-        }
-
         if (!selectedLayouts.isEmpty()) {
             Dragboard dragboard = sourceListView.startDragAndDrop(TransferMode.MOVE);
             viewModel.dragDetected(sourceListProperty, viewModel.availableSelectionModelProperty(), selectedLayouts, dragboard);
@@ -541,7 +522,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         if (layout instanceof BstPreviewLayout) {
             ContextMenu menu = new ContextMenu();
             MenuItem deleteItem = new MenuItem(Localization.lang("Remove"));
-            deleteItem.setOnAction(_ -> viewModel.removeCustomStyle(layout));
+            deleteItem.setOnAction(_ -> viewModel.removeStyle(layout));
             menu.getItems().add(deleteItem);
             return menu;
         }
@@ -566,13 +547,13 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
     private void focusAvailableOnLastRoutedLayout() {
         PreviewLayout lastLayout = viewModel.lastRoutedLayoutProperty().getValue();
         if (lastLayout != null) {
-            availableTabPane.getSelectionModel()
-                            .select((lastLayout instanceof TextBasedPreviewLayout) ? customizedTab : cslTab);
+            boolean customized = PreviewTabViewModel.isCustomized(lastLayout);
+            availableTabPane.getSelectionModel().select(customized ? customizedTab : cslTab);
 
             viewModel.availableSelectionModelProperty().getValue().clearSelection();
             viewModel.availableSelectionModelProperty().getValue().select(lastLayout);
 
-            ListView<PreviewLayout> targetListView = (lastLayout instanceof TextBasedPreviewLayout) ? customizedListView : cslListView;
+            ListView<PreviewLayout> targetListView = customized ? customizedListView : cslListView;
             targetListView.scrollTo(lastLayout);
             targetListView.requestFocus();
         }
@@ -611,7 +592,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                 editButton.setOnAction(_ -> startRename());
                 deleteButton.setOnAction(_ -> {
                     if (getItem() != null) {
-                        viewModel.removeCustomizedStyle(getItem());
+                        viewModel.removeStyle(getItem());
                     }
                 });
 

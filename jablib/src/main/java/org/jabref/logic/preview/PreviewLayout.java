@@ -24,6 +24,9 @@ public sealed interface PreviewLayout permits BstPreviewLayout, CitationStylePre
 
     String getShortTitle();
 
+    /// The key under which the layout is stored in the preview cycle; [#of] resolves it back to a layout.
+    String getPersistenceKey();
+
     default boolean containsCaseIndependent(String searchTerm) {
         return this.getDisplayName().toLowerCase(Locale.ROOT).contains(searchTerm.toLowerCase(Locale.ROOT))
                 || this.getShortTitle().toLowerCase(Locale.ROOT).contains(searchTerm.toLowerCase(Locale.ROOT));
@@ -50,7 +53,6 @@ public sealed interface PreviewLayout permits BstPreviewLayout, CitationStylePre
         return customizedPreviewLayouts.stream()
                                        .filter(c -> c.id().equals(layoutIdentifier))
                                        .findFirst()
-                                       .map(c -> (PreviewLayout) TextBasedPreviewLayout.of(
-                                               c.id(), c.name(), c.text(), preferences, abbreviationRepository));
+                                       .map(style -> (PreviewLayout) TextBasedPreviewLayout.of(style, preferences, abbreviationRepository));
     }
 }

@@ -21,11 +21,6 @@ import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 public class PreviewPreferences {
-    public static final CustomizedPreviewStyle DEFAULT_STYLE = new CustomizedPreviewStyle(
-            TextBasedPreviewLayout.NAME,
-            TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME,
-            TextBasedPreviewLayout.DEFAULT.replace("__NEWLINE__", "\n"));
-
     private final ObservableList<PreviewLayout> layoutCycle;
     private final IntegerProperty layoutCyclePosition;
     private final ObservableList<CustomizedPreviewStyle> customizedPreviewStyles;
@@ -58,7 +53,7 @@ public class PreviewPreferences {
         this(
                 List.of(),  // Layout cycle - empty by default, see JabRefPreferences::getPreviewPreferencesFromBackingStore
                 0,          // Layout cycle position
-                List.of(DEFAULT_STYLE),   // default custom style
+                List.of(CustomizedPreviewStyle.DEFAULT),   // default custom style
                 false,      // Show preview as an extra tab
                 false,      // Show the preview entry table tooltip
                 0,          // Zero keeps the tooltip open while hovered
@@ -115,10 +110,9 @@ public class PreviewPreferences {
                 || layoutCyclePosition.getValue() < 0
                 || layoutCyclePosition.getValue() >= layoutCycle.size()) {
             CustomizedPreviewStyle fallback = customizedPreviewStyles.isEmpty()
-                                              ? DEFAULT_STYLE
+                                              ? CustomizedPreviewStyle.DEFAULT
                                               : customizedPreviewStyles.getFirst();
-            return TextBasedPreviewLayout.of(fallback.id(), fallback.name(), fallback.text(),
-                    LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository());
+            return TextBasedPreviewLayout.of(fallback, LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository());
         }
         return layoutCycle.get(layoutCyclePosition.getValue());
     }

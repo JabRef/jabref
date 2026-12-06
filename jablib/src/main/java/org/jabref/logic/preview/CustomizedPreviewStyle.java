@@ -3,13 +3,24 @@ package org.jabref.logic.preview;
 import io.github.thibaultmeyer.cuid.CUID;
 import org.jspecify.annotations.NullMarked;
 
-/// A persisted record of a custom citation preview style. ID introduced as an uuid to help with keeping track of renaming custom citations
-/// Meant to act as a persisted snapshot of the data needed to reconstruct a TextBasedPreviewLayout
+/// A persisted snapshot of a customized (text-based) preview style: the data needed to reconstruct a
+/// [TextBasedPreviewLayout]. The id is stable across renames, so the layout cycle can reference the style by it.
+/// The text is held with real line breaks; encoding them for storage is up to the preferences.
 @NullMarked
 public record CustomizedPreviewStyle(String id, String name, String text) {
-    private static final int CUID_LENGTH = 12;
+    /// Legacy layout cycles reference the built-in style by [TextBasedPreviewLayout#NAME], so it doubles as its id.
+    public static final CustomizedPreviewStyle DEFAULT = new CustomizedPreviewStyle(
+            TextBasedPreviewLayout.NAME,
+            TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME,
+            TextBasedPreviewLayout.decodeNewlines(TextBasedPreviewLayout.DEFAULT));
+
+    private static final int ID_LENGTH = 12;
 
     public CustomizedPreviewStyle(String name, String text) {
-        this(CUID.randomCUID2(CUID_LENGTH).toString(), name, text);
+        this(newId(), name, text);
+    }
+
+    public static String newId() {
+        return CUID.randomCUID2(ID_LENGTH).toString();
     }
 }
