@@ -162,7 +162,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         Set<String> chosenCustomizedIds = chosenOfType(TextBasedPreviewLayout.class, TextBasedPreviewLayout::getId);
         previewPreferences.getCustomizedPreviewStyles().stream()
                           .filter(stored -> !chosenCustomizedIds.contains(stored.id()))
-                          .map(stored -> TextBasedPreviewLayout.of(stored, layoutFormatterPreferences, abbreviationRepository))
+                          .map(stored -> TextBasedPreviewLayout.fromStyle(stored, layoutFormatterPreferences, abbreviationRepository))
                           .forEach(customizedListProperty::add);
 
         BibEntryTypesManager entryTypesManager = Injector.instantiateModelOrService(BibEntryTypesManager.class);
@@ -234,8 +234,8 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
             PreviewLayout defaultLayout = customizedListProperty.stream()
                                                                 .filter(TextBasedPreviewLayout.class::isInstance)
                                                                 .findFirst()
-                                                                .orElseGet(() -> TextBasedPreviewLayout.of(
-                                                                        CustomizedPreviewStyle.createDefault(),
+                                                                .orElseGet(() -> TextBasedPreviewLayout.fromStyle(
+                                                                        PreviewPreferences.getDefault().getCustomizedPreviewStyles().getFirst(),
                                                                         layoutFormatterPreferences,
                                                                         abbreviationRepository));
             chosenListProperty.add(defaultLayout);
@@ -659,7 +659,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     /// Adds a customized style named after the name field. A blank name gets the next free default name.
     public void addCustomizedStyle() {
         resolveName(newCustomizedStyleNameProperty.getValue(), null).ifPresent(name -> {
-            addToAvailableAndSelect(TextBasedPreviewLayout.of(
+            addToAvailableAndSelect(TextBasedPreviewLayout.fromStyle(
                     new CustomizedPreviewStyle(name, TextBasedPreviewLayout.DEFAULT),
                     layoutFormatterPreferences,
                     abbreviationRepository));

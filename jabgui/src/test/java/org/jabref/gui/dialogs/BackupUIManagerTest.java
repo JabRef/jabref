@@ -32,6 +32,7 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
+import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.undo.UndoStep;
 import org.jabref.logic.util.BackupFileType;
@@ -216,7 +217,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 });
         // Sealed, so deep stubs cannot mock it
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
-        doReturn(new TextBasedPreviewLayout("id", "name", "", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(GuiPreferences.class, preferences);
@@ -418,7 +419,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 });
 
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
-        doReturn(new TextBasedPreviewLayout("id", "name", "", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(GuiPreferences.class, preferences);
@@ -471,7 +472,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 });
 
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
-        doReturn(new TextBasedPreviewLayout("id", "name", "", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(GuiPreferences.class, preferences);

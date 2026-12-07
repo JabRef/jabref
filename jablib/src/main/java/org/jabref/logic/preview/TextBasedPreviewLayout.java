@@ -51,29 +51,34 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
     private LayoutFormatterPreferences layoutFormatterPreferences;
     private JournalAbbreviationRepository abbreviationRepository;
 
-    public TextBasedPreviewLayout(@NonNull String id,
-                                  @NonNull String name,
-                                  @NonNull String text,
-                                  @NonNull LayoutFormatterPreferences layoutFormatterPreferences,
-                                  @NonNull JournalAbbreviationRepository abbreviationRepository) {
-        this.id = id;
-        setName(name);
+    private TextBasedPreviewLayout(CustomizedPreviewStyle style,
+                                   LayoutFormatterPreferences layoutFormatterPreferences,
+                                   JournalAbbreviationRepository abbreviationRepository) {
+        this.id = style.id();
+        setName(style.name());
         this.layoutFormatterPreferences = layoutFormatterPreferences;
         this.abbreviationRepository = abbreviationRepository;
-        setText(text);
+        setText(style.text());
     }
 
-    public TextBasedPreviewLayout(Layout layout) {
+    private TextBasedPreviewLayout(Layout layout) {
         this.layout = layout;
         this.text = decodeNewlines(layout.getText());
         this.id = CustomizedPreviewStyle.newId();
         this.name = NAME;
     }
 
-    public static TextBasedPreviewLayout of(@NonNull CustomizedPreviewStyle style,
-                                            @NonNull LayoutFormatterPreferences preferences,
-                                            @NonNull JournalAbbreviationRepository repository) {
-        return new TextBasedPreviewLayout(style.id(), style.name(), style.text(), preferences, repository);
+    /// Creates an editable layout from a stored customized style.
+    public static TextBasedPreviewLayout fromStyle(@NonNull CustomizedPreviewStyle style,
+                                                   @NonNull LayoutFormatterPreferences preferences,
+                                                   @NonNull JournalAbbreviationRepository repository) {
+        return new TextBasedPreviewLayout(style, preferences, repository);
+    }
+
+    /// Wraps an already parsed layout for display only, e.g. the reference format of an OpenOffice style.
+    /// It gets a fresh id and is not meant to be stored.
+    public static TextBasedPreviewLayout fromLayout(@NonNull Layout layout) {
+        return new TextBasedPreviewLayout(layout);
     }
 
     public CustomizedPreviewStyle toStyle() {

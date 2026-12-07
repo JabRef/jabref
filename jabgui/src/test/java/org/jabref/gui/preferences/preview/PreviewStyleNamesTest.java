@@ -6,6 +6,7 @@ import java.util.List;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
+import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.PreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 
@@ -22,7 +23,7 @@ class PreviewStyleNamesTest {
     private final PreviewStyleNames styleNames = new PreviewStyleNames(layouts::stream);
 
     private TextBasedPreviewLayout layoutNamed(String name) {
-        return new TextBasedPreviewLayout(name, name, "",
+        return TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(name, name, ""),
                 Mockito.mock(LayoutFormatterPreferences.class), Mockito.mock(JournalAbbreviationRepository.class));
     }
 

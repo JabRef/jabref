@@ -53,6 +53,6 @@ public sealed interface PreviewLayout permits BstPreviewLayout, CitationStylePre
         return customizedPreviewLayouts.stream()
                                        .filter(c -> c.id().equals(layoutIdentifier))
                                        .findFirst()
-                                       .map(style -> (PreviewLayout) TextBasedPreviewLayout.of(style, preferences, abbreviationRepository));
+                                       .map(style -> (PreviewLayout) TextBasedPreviewLayout.fromStyle(style, preferences, abbreviationRepository));
     }
 }

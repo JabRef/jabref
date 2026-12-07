@@ -13,6 +13,7 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.layout.format.NameFormatterPreferences;
 import org.jabref.logic.os.OS;
+import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.PreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.model.database.BibDatabaseContext;
@@ -170,8 +171,8 @@ class ClipboardContentGeneratorTest {
         NameFormatterPreferences nameFormatterPreferences = mock(NameFormatterPreferences.class);
         when(formatterPreferences.getNameFormatterPreferences()).thenReturn(nameFormatterPreferences);
         when(nameFormatterPreferences.getNameFormatterKey()).thenReturn(FXCollections.observableArrayList(new ArrayList<>()));
-        TextBasedPreviewLayout first = new TextBasedPreviewLayout("id1", "name1", "style1", formatterPreferences, journalAbbreviationRepository);
-        TextBasedPreviewLayout second = new TextBasedPreviewLayout("id2", "name2", "style2", formatterPreferences, journalAbbreviationRepository);
+        TextBasedPreviewLayout first = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id1", "name1", "style1"), formatterPreferences, journalAbbreviationRepository);
+        TextBasedPreviewLayout second = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id2", "name2", "style2"), formatterPreferences, journalAbbreviationRepository);
 
         int selectedPosition = 0;
         List<PreviewLayout> previewLayoutList = new ArrayList<>(List.of(first, second));
