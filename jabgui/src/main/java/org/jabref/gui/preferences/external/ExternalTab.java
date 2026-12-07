@@ -118,13 +118,13 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
         useCustomTerminal.selectedProperty().bindBidirectional(viewModel.useCustomTerminalProperty());
         customTerminalCommand = commandField(viewModel.customTerminalCommandProperty(), useCustomTerminal);
         Button terminalBrowse = browseButton(useCustomTerminal, viewModel::customTerminalBrowse);
-        Button terminalArguments = argumentsButton(viewModel.customTerminalCommandProperty(), useCustomTerminal);
+        Button terminalArguments = argumentsButton(viewModel.customTerminalCommandProperty(), useCustomTerminal, Localization.lang("Terminal arguments"));
 
         CheckBox useCustomFileBrowser = new CheckBox(Localization.lang("Use custom file browser"));
         useCustomFileBrowser.selectedProperty().bindBidirectional(viewModel.useCustomFileBrowserProperty());
         customFileBrowserCommand = commandField(viewModel.customFileBrowserCommandProperty(), useCustomFileBrowser);
         Button fileBrowserBrowse = browseButton(useCustomFileBrowser, viewModel::customFileBrowserBrowse);
-        Button fileBrowserArguments = argumentsButton(viewModel.customFileBrowserCommandProperty(), useCustomFileBrowser);
+        Button fileBrowserArguments = argumentsButton(viewModel.customFileBrowserCommandProperty(), useCustomFileBrowser, Localization.lang("File browser arguments"));
 
         GridPane grid = new GridPane();
         grid.setHgap(4.0);
@@ -182,8 +182,9 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
                                      : Localization.lang("Application")));
     }
 
-    private Button argumentsButton(StringProperty command, CheckBox enabler) {
+    private Button argumentsButton(StringProperty command, CheckBox enabler, String label) {
         Button button = new Button(Localization.lang("Arguments"));
+        button.setAccessibleText(label);
         button.disableProperty().bind(enabler.selectedProperty().not());
         button.setOnAction(_ -> {
             TextArea arguments = new TextArea(ExternalTabViewModel.getArguments(command.get()));
@@ -193,7 +194,7 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
             DialogPane pane = new DialogPane();
             pane.setContent(new VBox(10, instructions, arguments));
             ButtonType clear = new ButtonType(Localization.lang("Clear"), ButtonBar.ButtonData.OTHER);
-            dialogService.showCustomDialogAndWait(Localization.lang("Arguments"), pane, ButtonType.OK, clear, ButtonType.CANCEL)
+            dialogService.showCustomDialogAndWait(label, pane, ButtonType.OK, clear, ButtonType.CANCEL)
                          .ifPresent(result -> {
                              if (result == ButtonType.OK) {
                                  command.set(ExternalTabViewModel.replaceArguments(command.get(), arguments.getText()));
