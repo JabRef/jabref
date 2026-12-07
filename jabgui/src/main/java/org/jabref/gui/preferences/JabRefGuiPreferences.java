@@ -62,8 +62,6 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.CommandLineParser;
 import org.jabref.logic.preferences.AutoCompleteFirstNameMode;
 import org.jabref.logic.preferences.JabRefCliPreferences;
-import org.jabref.logic.preview.BstPreviewLayout;
-import org.jabref.logic.preview.CitationStylePreviewLayout;
 import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.PreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
@@ -1094,17 +1092,12 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         putStringList(PREVIEW_BST_LAYOUT_PATHS, bstPaths.stream().map(Path::toAbsolutePath).map(Path::toString).toList());
     }
 
-    private List<PreviewLayout> getPreviewLayouts(List<String> cycle, List<CustomizedPreviewStyle> customizedLayouts) {
-        // For backwards compatibility always add at least the default preview to the cycle
-        if (cycle.isEmpty()) {
-            if (customizedLayouts.isEmpty()) {
-                customizedLayouts.add(PreviewPreferences.DEFAULT_STYLE);
-                cycle.add(PreviewPreferences.DEFAULT_STYLE.id());
-            } else {
-                cycle.add(customizedLayouts.getFirst().id());
-            }
-            cycle.add(CSLStyleLoader.DEFAULT_STYLE);
-        }
+    private List<PreviewLayout> getPreviewLayouts(List<String> storedCycle, List<CustomizedPreviewStyle> customizedLayouts) {
+        // For backwards compatibility always add at least a customized preview to the cycle.
+        // customizedLayouts falls back to the default style, so it is never empty.
+        List<String> cycle = storedCycle.isEmpty()
+                             ? List.of(customizedLayouts.getFirst().id(), CSLStyleLoader.DEFAULT_STYLE)
+                             : storedCycle;
 
         return cycle.stream()
                     .map(layout -> PreviewLayout.of(layout, customizedLayouts,
@@ -1117,15 +1110,7 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
     }
 
     private List<String> previewLayoutsToStrings(List<PreviewLayout> previewList) {
-        return previewList.stream()
-                          .map(layout -> switch (layout) {
-                              case CitationStylePreviewLayout csl ->
-                                      csl.getFilePath();
-                              case TextBasedPreviewLayout text ->
-                                      text.getId();
-                              case BstPreviewLayout bst ->
-                                      bst.getName();
-                          }).toList();
+        return previewList.stream().map(PreviewLayout::getPersistenceKey).toList();
     }
 
     private int getPreviewCyclePosition(List<PreviewLayout> layouts, int defaultPosition) {
@@ -1143,28 +1128,21 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
             result.add(new CustomizedPreviewStyle(
                     get(PREVIEW_STYLE_CUSTOMIZED_ID + i, ""),
                     get(PREVIEW_STYLE_CUSTOMIZED_NAME + i, ""),
-                    get(PREVIEW_STYLE_CUSTOMIZED_TEXT + i, "").replace("__NEWLINE__", "\n")));
+                    TextBasedPreviewLayout.decodeNewlines(get(PREVIEW_STYLE_CUSTOMIZED_TEXT + i, ""))));
         }
         return result.isEmpty() ? defaults : result;
     }
 
     public void storeCustomizedPreviewStyle(List<CustomizedPreviewStyle> layouts) {
-        if (layouts.isEmpty()) {
-            purgeSeries(PREVIEW_STYLE_CUSTOMIZED_ID, 0);
-            purgeSeries(PREVIEW_STYLE_CUSTOMIZED_NAME, 0);
-            purgeSeries(PREVIEW_STYLE_CUSTOMIZED_TEXT, 0);
-        } else {
-            for (int i = 0; i < layouts.size(); i++) {
-                // On store, we must replace \n with __NEWLINE__ to correctly store text
-                CustomizedPreviewStyle layout = layouts.get(i);
-                put(PREVIEW_STYLE_CUSTOMIZED_ID + i, layout.id());
-                put(PREVIEW_STYLE_CUSTOMIZED_NAME + i, layout.name());
-                put(PREVIEW_STYLE_CUSTOMIZED_TEXT + i, layout.text().replace("\n", "__NEWLINE__"));
-            }
-            purgeSeries(PREVIEW_STYLE_CUSTOMIZED_ID, layouts.size());
-            purgeSeries(PREVIEW_STYLE_CUSTOMIZED_NAME, layouts.size());
-            purgeSeries(PREVIEW_STYLE_CUSTOMIZED_TEXT, layouts.size());
+        for (int i = 0; i < layouts.size(); i++) {
+            CustomizedPreviewStyle layout = layouts.get(i);
+            put(PREVIEW_STYLE_CUSTOMIZED_ID + i, layout.id());
+            put(PREVIEW_STYLE_CUSTOMIZED_NAME + i, layout.name());
+            put(PREVIEW_STYLE_CUSTOMIZED_TEXT + i, TextBasedPreviewLayout.encodeNewlines(layout.text()));
         }
+        purgeSeries(PREVIEW_STYLE_CUSTOMIZED_ID, layouts.size());
+        purgeSeries(PREVIEW_STYLE_CUSTOMIZED_NAME, layouts.size());
+        purgeSeries(PREVIEW_STYLE_CUSTOMIZED_TEXT, layouts.size());
     }
     // endregion
 
