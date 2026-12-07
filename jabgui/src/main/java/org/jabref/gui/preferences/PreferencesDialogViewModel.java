@@ -18,6 +18,7 @@ import javafx.collections.ObservableList;
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.ai.AiTab;
+import org.jabref.gui.preferences.appearance.AppearanceTab;
 import org.jabref.gui.preferences.autocompletion.AutoCompletionTab;
 import org.jabref.gui.preferences.citationkeypattern.CitationKeyPatternTab;
 import org.jabref.gui.preferences.customentrytypes.CustomEntryTypesTab;
@@ -29,11 +30,11 @@ import org.jabref.gui.preferences.export.ExportTab;
 import org.jabref.gui.preferences.external.ExternalTab;
 import org.jabref.gui.preferences.externalfiletypes.ExternalFileTypesTab;
 import org.jabref.gui.preferences.externalstorages.ExternalStoragesTab;
-import org.jabref.gui.preferences.general.GeneralTab;
 import org.jabref.gui.preferences.git.GitTab;
 import org.jabref.gui.preferences.groups.GroupsTab;
 import org.jabref.gui.preferences.journals.JournalAbbreviationsTab;
 import org.jabref.gui.preferences.keybindings.KeyBindingsTab;
+import org.jabref.gui.preferences.libraries.LibrariesTab;
 import org.jabref.gui.preferences.linkedfiles.LinkedFilesTab;
 import org.jabref.gui.preferences.nameformatter.NameFormatterTab;
 import org.jabref.gui.preferences.network.NetworkTab;
@@ -88,11 +89,12 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
         AiPreferences workingAiPreferences = AiPreferences.copyOf(preferences.getAiPreferences());
 
         preferenceTabs = FXCollections.observableArrayList(
-                new GeneralTab(),
+                new AppearanceTab(),
                 new KeyBindingsTab(),
                 new GroupsTab(),
                 new WebSearchTab(workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
                 new AiTab(workingAiPreferences),
+                new LibrariesTab(),
                 new EntryTab(),
                 new TableTab(),
                 new PreviewTab(),

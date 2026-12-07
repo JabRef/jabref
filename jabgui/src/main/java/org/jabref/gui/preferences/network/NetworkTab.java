@@ -9,12 +9,20 @@ import javafx.scene.control.Button;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 
+import org.jabref.gui.StateManager;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
 import org.jabref.gui.util.ValueTableCellFactory;
+import org.jabref.http.server.manager.HttpServerManager;
+import org.jabref.languageserver.controller.LanguageServerController;
+import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
+import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.remote.server.RemoteListenerServerManager;
 
+import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 
 public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
@@ -26,7 +34,15 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
                 preferences.getInternalPreferences(),
                 preferences.getSSLPreferences(),
                 preferences.getFilePreferences(),
-                keyringAvailable);
+                keyringAvailable,
+                new LocalServersViewModel(
+                        preferences,
+                        Injector.instantiateModelOrService(HttpServerManager.class),
+                        Injector.instantiateModelOrService(LanguageServerController.class),
+                        Injector.instantiateModelOrService(UiMessageHandler.class),
+                        Injector.instantiateModelOrService(OAuthSessionRegistry.class),
+                        Injector.instantiateModelOrService(RemoteListenerServerManager.class),
+                        Injector.instantiateModelOrService(StateManager.class)));
         buildView();
     }
 
@@ -39,6 +55,23 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
         setContent(form()
                 .checkbox(Localization.lang("Check for updates on startup"), viewModel.versionCheckProperty(),
                         versionCheck -> versionCheck.description(Localization.lang("If you encounter an issue or a bug, please check the latest version, whether the issue is still present.")))
+
+                .section(Localization.lang("Single instance"), singleInstance -> singleInstance
+                        .checkWithField(Localization.lang("Enforce single JabRef instance (and allow remote operations) using port"),
+                                viewModel.localServers().remoteServerProperty(), viewModel.localServers().remotePortProperty(),
+                                port -> port.validate(viewModel.localServers().remotePortValidationStatus())
+                                            .help(HelpFile.REMOTE)))
+
+                .section(Localization.lang("HTTP Server"), httpServer -> httpServer
+                        .checkWithField(Localization.lang("Enable HTTP Server (e.g., for JabMap) on port"),
+                                viewModel.localServers().enableHttpServerProperty(), viewModel.localServers().httpPortProperty(),
+                                port -> port.validate(viewModel.localServers().httpPortValidationStatus()))
+                        .checkbox(Localization.lang("Skip import dialog for entries received from browser extensions"), viewModel.localServers().directHttpImportProperty()))
+
+                .section(Localization.lang("LSP Server"), lspServer -> lspServer
+                        .checkWithField(Localization.lang("Enable LSP Server on port"),
+                                viewModel.localServers().enableLanguageServerProperty(), viewModel.localServers().languageServerPortProperty(),
+                                port -> port.validate(viewModel.localServers().languageServerPortValidationStatus())))
 
                 .section(Localization.lang("Proxy configuration"), proxy -> proxy
                         .checkbox(Localization.lang("Use custom proxy configuration"), viewModel.proxyUseProperty(),

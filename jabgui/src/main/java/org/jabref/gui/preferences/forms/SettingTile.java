@@ -141,11 +141,12 @@ final class SettingTile extends VBox {
         details.disableProperty().bind(toggle.selectedProperty().not().or(toggle.disabledProperty()));
     }
 
-    /// Makes the row open and close the details on a click, with a chevron at the end of the row
+    /// Makes the row close and open the details on a click, with a chevron at the end of the row
     /// showing which way: for a setting whose options need more room than fits in the row, such as
-    /// a gallery to pick from.
+    /// a gallery to pick from. The details start open, so that the options are in sight.
     void expandOnClick() {
         expandable = true;
+        expanded.set(true);
         Node chevron = IconTheme.JabRefIcons.EXPAND.getGraphicNode();
         chevron.rotateProperty().bind(Bindings.when(expanded).then(180).otherwise(0));
         header.getChildren().add(chevron);
@@ -211,6 +212,10 @@ final class SettingTile extends VBox {
 
     void expand() {
         expanded.set(true);
+    }
+
+    void collapse() {
+        expanded.set(false);
     }
 
     void addDescription(Label description) {

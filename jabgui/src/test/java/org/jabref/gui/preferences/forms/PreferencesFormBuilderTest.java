@@ -299,7 +299,7 @@ class PreferencesFormBuilderTest {
     }
 
     @Test
-    void expanderBuildsItsContentIntoTheClosedDetails() {
+    void expanderBuildsItsContentIntoTheOpenDetails() {
         Label summary = new Label("Light");
         VBox root = form()
                 .section("Section", section -> section
@@ -308,7 +308,7 @@ class PreferencesFormBuilderTest {
 
         SettingTile tile = onlyTileIn(sectionGroup(root));
         assertEquals(List.of(summary), tile.controls());
-        assertFalse(tile.details().isVisible());
+        assertTrue(tile.details().isVisible());
         assertEquals(1, tile.details().getChildren().size());
     }
 
@@ -334,6 +334,7 @@ class PreferencesFormBuilderTest {
                 .build();
 
         SettingTile tile = onlyTileIn(sectionGroup(root));
+        tile.collapse();
         assertTrue(PreferencesFormBuilder.reveal(gallery));
         assertTrue(tile.details().isVisible());
     }
@@ -349,6 +350,7 @@ class PreferencesFormBuilderTest {
                 .build();
 
         SettingTile tile = onlyTileIn(sectionGroup(root));
+        tile.collapse();
         assertFalse(PreferencesFormBuilder.reveal(path));
         assertFalse(tile.details().isVisible());
     }

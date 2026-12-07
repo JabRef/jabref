@@ -360,8 +360,8 @@ public class PreferencesFormBuilder {
     // region labelled fields
 
     /// A setting whose options need more room than fits beside its caption, e.g. a gallery to pick
-    /// from: a tile that shows `summary` (the current value) and opens on a click to show
-    /// `content` below its row.
+    /// from: a tile that shows `summary` (the current value) and `content` below its row. The
+    /// content starts open; a click on the row folds it away and back.
     public PreferencesFormBuilder expander(String title, Node summary, Consumer<PreferencesFormBuilder> content) {
         SettingTile tile = placeTile(title, summary);
         tile.expandOnClick();
