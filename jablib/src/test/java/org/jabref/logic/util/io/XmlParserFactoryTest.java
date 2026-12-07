@@ -72,8 +72,9 @@ class XmlParserFactoryTest {
         factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", true);
         DocumentBuilder builder = XmlParserFactory.createDocumentBuilder(factory);
 
-        assertThrows(SAXException.class, () -> builder.parse(new InputSource(Reader.of(
+        SAXException exception = assertThrows(SAXException.class, () -> builder.parse(new InputSource(Reader.of(
                 "<!DOCTYPE data SYSTEM 'https://example.com/untrusted.dtd'><data/>"))));
+        assertEquals("External XML resources are not allowed", exception.getMessage());
     }
 
     // [utest->req~import.xml-input-resources~1]

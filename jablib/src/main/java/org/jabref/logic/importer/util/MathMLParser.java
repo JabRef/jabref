@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringWriter;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
@@ -32,7 +33,7 @@ public final class MathMLParser {
     private static final Logger LOGGER = LoggerFactory.getLogger(MathMLParser.class);
     private static final String XSLT_FILE_PATH = "/xslt/mathml_latex/mmltex.xsl";
 
-    private static final @Nullable Templates TEMPLATES = createTemplates();
+    private static final @Nullable Templates TEMPLATES = createTemplates(XSLT_FILE_PATH);
 
     private MathMLParser() {
         throw new UnsupportedOperationException("Cannot instantiate a utility class");
@@ -46,11 +47,7 @@ public final class MathMLParser {
                 if (!Set.of("tokens.xsl", "glayout.xsl", "scripts.xsl", "tables.xsl", "entities.xsl", "cmarkup.xsl").contains(href)) {
                     throw new TransformerException("Only bundled MathML stylesheets may be resolved");
                 }
-                try (InputStream resource = MathMLParser.class.getResourceAsStream("/xslt/mathml_latex/" + href)) {
-                    return new StreamSource(Reader.of(new String(resource.readAllBytes(), StandardCharsets.UTF_8)));
-                } catch (IOException e) {
-                    throw new TransformerException("Could not read bundled MathML stylesheet", e);
-                }
+                return readStylesheet("/xslt/mathml_latex/" + href);
             });
             return Optional.of(factory);
         } catch (TransformerConfigurationException | IllegalArgumentException e) {
@@ -59,16 +56,28 @@ public final class MathMLParser {
         }
     }
 
-    private static @Nullable Templates createTemplates() {
+    static @Nullable Templates createTemplates(String resourcePath) {
         @Nullable TransformerFactory factory = createTransformerFactory(TransformerFactory.newInstance()).orElse(null);
         if (factory == null) {
             return null;
         }
-        try (InputStream resource = MathMLParser.class.getResourceAsStream(XSLT_FILE_PATH)) {
-            return factory.newTemplates(new StreamSource(resource, MathMLParser.class.getResource(XSLT_FILE_PATH).toExternalForm()));
-        } catch (TransformerException | IOException e) {
+        try {
+            return factory.newTemplates(readStylesheet(resourcePath));
+        } catch (TransformerException e) {
             LOGGER.error("Could not compile bundled MathML stylesheets", e);
             return null;
+        }
+    }
+
+    static Source readStylesheet(String resourcePath) throws TransformerException {
+        @Nullable URL resourceUrl = MathMLParser.class.getResource(resourcePath);
+        if (resourceUrl == null) {
+            throw new TransformerException("Bundled MathML stylesheet is missing: " + resourcePath);
+        }
+        try (InputStream resource = resourceUrl.openStream()) {
+            return new StreamSource(Reader.of(new String(resource.readAllBytes(), StandardCharsets.UTF_8)), resourceUrl.toExternalForm());
+        } catch (IOException e) {
+            throw new TransformerException("Could not read bundled MathML stylesheet", e);
         }
     }
 
