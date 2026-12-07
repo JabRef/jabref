@@ -1,5 +1,7 @@
 package org.jabref.gui.preferences.external;
 
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -146,14 +148,38 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
         return grid;
     }
 
-    private TextField commandField(StringProperty value, CheckBox enabler) {
+    static TextField commandField(StringProperty value, CheckBox enabler) {
         TextField field = new TextField(ExternalTabViewModel.getExecutable(value.get()));
-        value.addListener((_, _, command) -> field.setText(ExternalTabViewModel.getExecutable(command)));
-        field.textProperty().addListener((_, _, executable) -> value.set(ExternalTabViewModel.replaceExecutable(value.get(), executable)));
-        field.setTooltip(new Tooltip(Localization.lang("Application")));
+        BooleanProperty updatingField = new SimpleBooleanProperty();
+        value.addListener((_, _, command) -> {
+            String executable = ExternalTabViewModel.getExecutable(command);
+            updatingField.set(true);
+            try {
+                if (!executable.equals(field.getText())) {
+                    field.setText(executable);
+                }
+                configurePathEditing(field, executable);
+            } finally {
+                updatingField.set(false);
+            }
+        });
+        field.textProperty().addListener((_, _, executable) -> {
+            if (!updatingField.get()) {
+                value.set(ExternalTabViewModel.replaceExecutable(value.get(), executable));
+            }
+        });
+        configurePathEditing(field, ExternalTabViewModel.getExecutable(value.get()));
         field.setAccessibleText(enabler.getText());
         field.disableProperty().bind(enabler.selectedProperty().not());
         return field;
+    }
+
+    private static void configurePathEditing(TextField field, String executable) {
+        boolean containsTab = executable.contains("\t");
+        field.setEditable(!containsTab);
+        field.setTooltip(new Tooltip(containsTab
+                                     ? Localization.lang("This path contains tab characters. Use Browse to change it.")
+                                     : Localization.lang("Application")));
     }
 
     private Button argumentsButton(StringProperty command, CheckBox enabler) {
