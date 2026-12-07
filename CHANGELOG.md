@@ -11,6 +11,40 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
+
+### Changed
+
+- We changed LaTeX integrity checks to flag unescaped characters, mismatched math delimiters, unsafe inline URLs, and percent signs in keys. [#8712](https://github.com/JabRef/jabref/issues/8712)
+- We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
+
+### Fixed
+
+- We fixed an issue where star-rating icons overlapped in the group icon picker. [#17949](https://github.com/JabRef/jabref/issues/17949)
+- We fixed slow Git merges when many entries are deleted from large libraries. [#18035](https://github.com/JabRef/jabref/pull/18035)
+- We fixed missing warnings for BibTeX string names starting with a digit. [#17894](https://github.com/JabRef/jabref/pull/17894)
+- We fixed an issue where BST entry previews showed italic and bold text as Unicode mathematical letters. [#17902](https://github.com/JabRef/jabref/pull/17902)
+- We fixed an issue where BST entry previews showed style setup code, for example a link to ams.org with [amsalpha.bst](https://ctan.org/pkg/amscls). [#16357](https://github.com/JabRef/jabref/issues/16357)
+- We fixed an issue where BST styles with hyphens in field names, such as [achemso.bst](https://ctan.org/pkg/achemso), could not be used. [#16357](https://github.com/JabRef/jabref/issues/16357)
+- We fixed an issue where the customized entry preview ignored small caps and showed LaTeX commands inside emphasized text. [#17902](https://github.com/JabRef/jabref/pull/17902)
+- We fixed nested LaTeX formatting, spacing, and ampersand escaping in HTML output and JStyle bibliographies. [#17921](https://github.com/JabRef/jabref/pull/17921)
+- We fixed an issue where RIS import stored a book's ISBN in the ISSN field. [#17889](https://github.com/JabRef/jabref/issues/17889)
+- We fixed dropped PDF imports so entries appear as each file is processed. [#17998](https://github.com/JabRef/jabref/issues/17998)
+- We fixed dropped PDF imports so files remain linked when no file directory is configured. [#18012](https://github.com/JabRef/jabref/pull/18012)
+- We fixed an issue with wrong text shown for preferences menu item and the preferences dialog shortcut opening directly LibreOffice panel in preferences. [#17966](https://github.com/JabRef/jabref/issues/17966)
+- We fixed MODS contributor name and role handling, including names containing “and”, organizations, suffixes, and patent assignees. [#17898](https://github.com/JabRef/jabref/issues/17898)
+- We fixed the RIS export writing wrong start and end pages when the pages field started with whitespace. [#17774](https://github.com/JabRef/jabref/issues/17774)
+- We fixed RIS handling of editors, ISBNs, ISSNs, PDF attachments, record boundaries, and publication dates. [#17866](https://github.com/JabRef/jabref/pull/17866)
+- We fixed an issue where the citations tab did not refresh when an entry's DOI was updated. [#14769](https://github.com/JabRef/jabref/issues/14769)
+- We fixed RIS handling of patent assignees, dates without years, and entries with multiple PDF attachments. [#17992](https://github.com/JabRef/jabref/pull/17992)
+- We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
+
+### Removed
+
+## [6.0-beta.2] - 2026-11-24
+
+### Added
+
 - We added the ability to import citations from a LibreOffice document into the current JabRef library. [#16516](https://github.com/JabRef/jabref/issues/16516)
 - We added native macOS text-editing shortcuts, such as <kbd>Ctrl</kbd> + <kbd>A</kbd>, to text fields and the BibTeX source editor. [#16529](https://github.com/JabRef/jabref/issues/16529)
 - We added an option to enable AI provider debugging in expert settings for testing AI features without external API calls. [#17607](https://github.com/JabRef/jabref/pull/17607)
@@ -43,6 +77,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added support for displaying and sorting BibLaTeX extended names. [#4558](https://github.com/JabRef/jabref/issues/4558)
 - We added a hint showing the effective file directory to empty directory fields in the library properties. [#17572](https://github.com/JabRef/jabref/issues/17572)
 - We added Markdown publication exports with recent papers, grouped sections, and DOI, URL, and PDF links. [#12729](https://github.com/JabRef/jabref/issues/12729)
+- We added support for multiple customized preview styles in the entry preview preferences. [#16075](https://github.com/JabRef/jabref/issues/16075)
 - We added checkboxes to enable or disable individual journal abbreviation lists without removing them. [#12468](https://github.com/JabRef/jabref/issues/12468)
 - We added support for resolving BibLaTeX `xdata` field references in entry previews. [#10865](https://github.com/JabRef/jabref/issues/10865)
 - Added a "Get more JStyles" link in the OpenOffice style selection dialog. [#17882](https://github.com/JabRef/jabref/issues/17882)
@@ -56,6 +91,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Changed
 
+- We aligned the add/review dropdown in the citations tab and made its focus and hover styling more subtle. [#17892](https://github.com/JabRef/jabref/issues/17892)
 - We combined the add and review actions in the citations tab into one button and arranged entry buttons compactly. [#17847](https://github.com/JabRef/jabref/issues/17847)
 - We improved OCR failure messages to show the executed command and diagnostic output. [#16679](https://github.com/JabRef/jabref/issues/16679)
 - We moved the JabRef version display in the Welcome tab onto the "Download development version" line to save space. [#17160](https://github.com/JabRef/jabref/issues/17160)
@@ -86,12 +122,14 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed "Separate citations" for JStyle styles in LibreOffice/OpenOffice to preserve in-text, invisible, no-parentheses, author-only, and year-only citation groups. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We changed LibreOffice/OpenOffice citation refresh to order citations by document text when citation positions on screen are unavailable. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We simplified secure credential storage and reduced macOS approval prompts for saved API keys. [#13687](https://github.com/JabRef/jabref/issues/13687)
+- We changed the groups field in the merge entries dialog to show groups as tags. [#15109](https://github.com/JabRef/jabref/issues/15109)
 
 ### Fixed
 
 - We fixed an issue where filled and empty rating stars were hard to distinguish in dark and colored themes. [#17819](https://github.com/JabRef/jabref/issues/17819)
 - We fixed the `IfPlural` export formatter treating organizations containing “and” as multiple editors. [#17780](https://github.com/JabRef/jabref/issues/17780)
 - We fixed an issue where the DocBook export wrote invalid XML for emoji and some math symbols. [#17747](https://github.com/JabRef/jabref/issues/17747)
+- We fixed an issue where assigning a color to a group did not update all affected entries. [#7325](https://github.com/JabRef/jabref/issues/7325)
 - We fixed an issue where clicking "Generate" in the AUX file import dialog before parsing caused an exception.
 - We fixed an issue where it was hard to distinguish between enabled/disabled status of search buttons in dark mode and added tooltips. [#11569](https://github.com/JabRef/jabref/issues/11569)
 - We fixed an issue where entries containing dollar signs, backslashes, or unset fields passed to `substring$` caused citation style preview and export to fail. [#12799](https://github.com/JabRef/jabref/issues/12799)
@@ -122,6 +160,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where case-sensitive search (`=!`, `==!`, `=~!`) in linked files ignored the casing and matched text in any casing. [#13048](https://github.com/JabRef/jabref/issues/13048)
 - We fixed linked-file full-text search results missing from the entry editor. [#17367](https://github.com/JabRef/jabref/pull/17367)
 - We fixed missing backups of values typed into newly added fields. [#17846](https://github.com/JabRef/jabref/pull/17846)
+- We fixed inaccurate affected-entry counts in the automatic field editor. [#17960](https://github.com/JabRef/jabref/issues/17960)
 - We fixed an issue where merging a backup file did not prompt the user to save upon exiting. [#12265](https://github.com/JabRef/jabref/issues/12265)
 - We fixed an issue where accepting a backup that adds groups to a library without groups failed with an error. [#17165](https://github.com/JabRef/jabref/pull/17165)
 - We fixed an issue where accepting changes from a backup did not mark the restored library as modified. [#15846](https://github.com/JabRef/jabref/issues/15846)
@@ -133,6 +172,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed HTML export displaying uppercase named entities as text. [#17776](https://github.com/JabRef/jabref/issues/17776)
 - We fixed book page ranges appearing in the Journal/Proceedings column of HTML table exports. [#10118](https://github.com/JabRef/jabref/issues/10118)
 - We fixed an issue where the "Simple HTML" export separated author initials with spaces. [#17306](https://github.com/JabRef/jabref/pull/17306)
+- We fixed LaTeX commands appearing in exported PDF metadata instead of readable text. [#12270](https://github.com/JabRef/jabref/issues/12270)
 - We fixed an issue where the Hayagriva YAML export wrote braced author names, such as company names, as invalid YAML. [#17316](https://github.com/JabRef/jabref/issues/17316)
 - We fixed an issue where the Hayagriva YAML export failed for libraries containing performance or custom entry types. [#17620](https://github.com/JabRef/jabref/issues/17620)
 - We fixed an issue where "Community forum" in the Help menu opened the donation page instead of the forum. [#17162](https://github.com/JabRef/jabref/pull/17162)
@@ -144,13 +184,16 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed consistency checks omitting missing required fields and reporting absent fields of other entry types. [#17454](https://github.com/JabRef/jabref/pull/17454)
 - We fixed the entry counts in the groups panel being misaligned with the group names. [#17253](https://github.com/JabRef/jabref/issues/17253)
 - We fixed an issue where unmarked entries looked marked as relevant when hovering over them in the entry table. [#16881](https://github.com/JabRef/jabref/issues/16881)
+- We fixed an issue where the entry table did not keep the edited entry visible after it was re-sorted. [#11673](https://github.com/JabRef/jabref/issues/11673)
 - We fixed an issue where long entry previews were cut off without a vertical scrollbar. [#17359](https://github.com/JabRef/jabref/issues/17359)
 - We fixed an issue where linked files in the entry editor were not updated immediately upon addition or removal. [#16067](https://github.com/JabRef/jabref/issues/16067)
 - We fixed an issue where the Semantic Scholar API key was ignored when fetching citations and references. [#17291](https://github.com/JabRef/jabref/issues/17291)
+- We fixed clipped citation controls and metrics in small windows by adding horizontal scrolling. [#17897](https://github.com/JabRef/jabref/issues/17897)
 - We fixed API key validation when saving a new or edited key. [#17012](https://github.com/JabRef/jabref/pull/17012)
 - We fixed an issue where back navigation selected a deleted entry instead of skipping it. [#17353](https://github.com/JabRef/jabref/issues/17353)
 - We fixed an issue where JabRef asked to store a library's custom entry types at every start. [#9930](https://github.com/JabRef/jabref/issues/9930)
 - We fixed the group icon picker background and borders not following the active theme. [#17887](https://github.com/JabRef/jabref/issues/17887)
+- We fixed an error when moving groups by drag and drop on Linux. [#18034](https://github.com/JabRef/jabref/pull/18034)
 - We fixed subgroups disappearing after adding them from the "All entries" context menu in a new library. [#17764](https://github.com/JabRef/jabref/issues/17764)
 - We fixed an issue where group selections were lost when changing library tabs. [#1104](https://github.com/JabRef/jabref/issues/1104)
 - We fixed obsolete group assignments remaining after changing an explicit group's grouping method. [#8824](https://github.com/JabRef/jabref/issues/8824)
@@ -179,6 +222,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where the side panels were not reachable in small windows. [#17470](https://github.com/JabRef/jabref/issues/17470)
 - We fixed an issue where the consistency check reported missing linked files as an inconsistency. [#17309](https://github.com/JabRef/jabref/issues/17309)
 - We fixed an issue where disabling linked-file full-text indexing did not stop ongoing indexing. [#17577](https://github.com/JabRef/jabref/issues/17577)
+- We fixed a shutdown delay for libraries with large full-text search indexes. [#17958](https://github.com/JabRef/jabref/issues/17958)
 - We reduced the flickering of the entry editor when switching between entries with groups or keywords. [#17229](https://github.com/JabRef/jabref/issues/17229)
 - We fixed the issue where a missing comma after a BibTeX citation key led to a wrong key. [#17549](https://github.com/JabRef/jabref/issues/17549)
 - We fixed an issue where dropping an invalid file onto JabRef showed no error message. [#8625](https://github.com/JabRef/jabref/issues/8625)
@@ -208,7 +252,11 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed missing bibliography paragraph styles blocking JStyle citation insertion in LibreOffice/OpenOffice when bibliography synchronization is disabled. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We fixed LibreOffice/OpenOffice citation updates modifying citations marked for deletion through Track Changes after change recording was disabled. [#17673](https://github.com/JabRef/jabref/pull/17673)
 - We fixed edits to selected JStyle files not taking effect when inserting or refreshing citations in LibreOffice/OpenOffice. [#17673](https://github.com/JabRef/jabref/pull/17673)
+- We fixed an issue where the external changes dialog showed modified entries of custom entry types as removed and added. [#9566](https://github.com/JabRef/jabref/issues/9566)
+- We fixed slow library comparisons and missing changes for repeated identical entries. [#17603](https://github.com/JabRef/jabref/pull/17603)
 - We fixed an issue where the generate citation keys toolbar button stopped working after canceling an overwrite. [#17748](https://github.com/JabRef/jabref/issues/17748)
+- We fixed a path traversal vulnerability where file directory patterns could write files outside the library folder. [#17916](https://github.com/JabRef/jabref/issues/17916)
+- We fixed an issue where RIS export split organization authors containing "and" into multiple authors. [#17821](https://github.com/JabRef/jabref/issues/17821)
 
 ### Removed
 
@@ -2522,7 +2570,8 @@ The changelog of JabRef 4.x is available at the [v4.3.1 tag](https://github.com/
 The changelog of JabRef 3.x is available at the [v3.8.2 tag](https://github.com/JabRef/jabref/blob/v3.8.2/CHANGELOG.md).
 The changelog of JabRef 2.11 and all previous versions is available as [text file in the v2.11.1 tag](https://github.com/JabRef/jabref/blob/v2.11.1/CHANGELOG).
 
-[Unreleased]: https://github.com/JabRef/jabref/compare/v6.0-beta.1...HEAD
+[Unreleased]: https://github.com/JabRef/jabref/compare/v6.0-beta.2...HEAD
+[6.0-beta.2]: https://github.com/JabRef/jabref/compare/v6.0-beta.1...v6.0-beta.2
 [6.0-beta.1]: https://github.com/JabRef/jabref/compare/v6.0-alpha.6...v6.0-beta.1
 [6.0-alpha.6]: https://github.com/JabRef/jabref/compare/v6.0-alpha.5...v6.0-alpha.6
 [6.0-alpha.5]: https://github.com/JabRef/jabref/compare/v6.0-alpha.4...v6.0-alpha.5

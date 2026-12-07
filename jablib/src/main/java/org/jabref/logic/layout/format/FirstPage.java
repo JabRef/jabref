@@ -6,18 +6,12 @@ import org.jabref.logic.layout.LayoutFormatter;
 ///
 /// For instance, if the pages field is set to "345-360" or "345--360",
 /// this formatter will return "345".
+/// Leading and trailing whitespace is ignored, so " 345-360" also
+/// returns "345".
 public class FirstPage implements LayoutFormatter {
 
     @Override
     public String format(String s) {
-        if (s == null) {
-            return "";
-        }
-        String[] pageParts = s.split("[ \\-\u2013\u2014]+");
-        if (pageParts.length == 2) {
-            return pageParts[0];
-        } else {
-            return s;
-        }
+        return PageRangeFormatter.FIRST.format(s);
     }
 }

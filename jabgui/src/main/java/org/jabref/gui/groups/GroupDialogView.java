@@ -2,11 +2,13 @@ package org.jabref.gui.groups;
 
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.SequencedSet;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
@@ -32,6 +34,7 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.help.HelpAction;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.IkonliIcon;
@@ -125,6 +128,7 @@ public class GroupDialogView extends BaseDialog<AbstractGroup> {
     @Inject private DialogService dialogService;
     @Inject private GuiPreferences preferences;
     @Inject private StateManager stateManager;
+    @Inject private NativeDesktop nativeDesktop;
 
     public GroupDialogView(BibDatabaseContext currentDatabase,
                            @Nullable GroupTreeNode parentNode,
@@ -155,7 +159,7 @@ public class GroupDialogView extends BaseDialog<AbstractGroup> {
         final Button helpButton = (Button) getDialogPane().lookupButton(helpButtonType);
 
         ActionFactory actionFactory = new ActionFactory();
-        HelpAction helpAction = new HelpAction(HelpFile.GROUPS, dialogService, preferences.getExternalApplicationsPreferences());
+        HelpAction helpAction = new HelpAction(HelpFile.GROUPS, dialogService, nativeDesktop);
         actionFactory.configureIconButton(
                 StandardActions.HELP_GROUPS,
                 helpAction,
@@ -329,10 +333,19 @@ public class GroupDialogView extends BaseDialog<AbstractGroup> {
     }
 
     private static final class GroupIconPickerItems {
+        // Rating indicators make no sense as group icons, and their five-star rows overflow the picker's grid cells
+        private static final Set<IconTheme.JabRefIcons> EXCLUDED = EnumSet.of(
+                IconTheme.JabRefIcons.RANK1,
+                IconTheme.JabRefIcons.RANK2,
+                IconTheme.JabRefIcons.RANK3,
+                IconTheme.JabRefIcons.RANK4,
+                IconTheme.JabRefIcons.RANK5);
+
         private static final List<GroupIconPickerItem> ALL = load();
 
         private static List<GroupIconPickerItem> load() {
             SequencedSet<GroupIconPickerItem> pickerItems = Arrays.stream(IconTheme.JabRefIcons.values())
+                                                                  .filter(ikon -> !EXCLUDED.contains(ikon))
                                                                   .map(ikon -> new GroupIconPickerItem(
                                                                           ikon,
                                                                           ikon.name(),
