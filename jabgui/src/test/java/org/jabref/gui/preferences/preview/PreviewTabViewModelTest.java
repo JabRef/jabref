@@ -44,6 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PreviewTabViewModelTest extends JavaFxTest {
@@ -462,6 +464,56 @@ class PreviewTabViewModelTest extends JavaFxTest {
         assertInstanceOf(TextBasedPreviewLayout.class, layout);
         assertEquals(TextBasedPreviewLayout.DEFAULT.replace("__NEWLINE__", "\n"), layout.getText());
         assertEquals(layout, viewModel.selectedLayoutProperty().getValue());
+    }
+
+    @Test
+    void addCustomizedStyleWithoutNameNumbersDefaultNames() {
+        PreviewTabViewModel viewModel = setUpViewModel();
+
+        viewModel.addCustomizedStyle();
+        viewModel.addCustomizedStyle();
+
+        assertEquals(List.of(Localization.lang("Customized preview style"), Localization.lang("Customized preview style %0", "1")),
+                viewModel.customizedListProperty().stream().map(PreviewLayout::getDisplayName).toList());
+    }
+
+    @Test
+    void addCustomizedStyleRejectsNameTakenIgnoringCase() {
+        PreviewTabViewModel viewModel = setUpViewModel();
+        viewModel.newCustomizedStyleNameProperty().setValue("My Style");
+        viewModel.addCustomizedStyle();
+
+        viewModel.newCustomizedStyleNameProperty().setValue("my style");
+        viewModel.addCustomizedStyle();
+
+        assertEquals(1, viewModel.customizedListProperty().size());
+        verify(dialogService).showWarningDialogAndWait(Localization.lang("Error"), Localization.lang("A style with this name already exists."));
+    }
+
+    @Test
+    void renameStyleDoesNotClashWithOwnName() {
+        PreviewTabViewModel viewModel = setUpViewModel();
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(ID1, NAME1, TEXT1),
+                layoutFormatterPreferences, abbreviationRepository);
+        viewModel.customizedListProperty().add(layout);
+
+        viewModel.renameStyle("Name1", layout);
+
+        assertEquals("Name1", layout.getDisplayName());
+        verify(dialogService, never()).showWarningDialogAndWait(Localization.lang("Error"), Localization.lang("A style with this name already exists."));
+    }
+
+    @Test
+    void renameStyleToBlankKeepsOwnDefaultName() {
+        PreviewTabViewModel viewModel = setUpViewModel();
+        String defaultName = Localization.lang("Customized preview style");
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(ID1, defaultName, TEXT1),
+                layoutFormatterPreferences, abbreviationRepository);
+        viewModel.customizedListProperty().add(layout);
+
+        viewModel.renameStyle(" ", layout);
+
+        assertEquals(defaultName, layout.getDisplayName());
     }
 
     @Test

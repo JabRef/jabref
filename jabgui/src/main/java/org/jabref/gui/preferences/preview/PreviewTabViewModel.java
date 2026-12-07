@@ -102,8 +102,6 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     private final ObjectProperty<PreviewLayout> selectedLayoutProperty = new SimpleObjectProperty<>();
     private final StringProperty sourceTextProperty = new SimpleStringProperty("");
     private final StringProperty newCustomizedStyleNameProperty = new SimpleStringProperty("");
-    private final PreviewStyleNames styleNames = new PreviewStyleNames(() ->
-            Stream.of(cslListProperty, customizedListProperty, bstListProperty, chosenListProperty).flatMap(List::stream));
 
     private final DialogService dialogService;
     private final JournalAbbreviationRepository abbreviationRepository;
@@ -697,15 +695,34 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     private Optional<String> resolveName(String requestedName, @Nullable PreviewLayout layout) {
         String trimmed = requestedName.trim();
         if (trimmed.isEmpty()) {
-            return Optional.of(styleNames.nextDefaultName(layout));
+            return Optional.of(nextDefaultName(layout));
         }
-        if (styleNames.isTaken(trimmed, layout)) {
+        if (isNameTaken(trimmed, layout)) {
             dialogService.showWarningDialogAndWait(
                     Localization.lang("Error"),
                     Localization.lang("A style with this name already exists."));
             return Optional.empty();
         }
         return Optional.of(trimmed);
+    }
+
+    /// A name is unique across all layouts, ignoring case.
+    ///
+    /// @param except the layout being renamed, so it does not clash with its own name
+    private boolean isNameTaken(String name, @Nullable PreviewLayout except) {
+        return Stream.of(cslListProperty, customizedListProperty, bstListProperty, chosenListProperty)
+                     .flatMap(List::stream)
+                     .filter(existing -> existing != except)
+                     .anyMatch(existing -> existing.getDisplayName().equalsIgnoreCase(name));
+    }
+
+    /// @param except the layout being renamed, so it can keep a default name it already has
+    private String nextDefaultName(@Nullable PreviewLayout except) {
+        String candidate = Localization.lang("Customized preview style");
+        for (int counter = 1; isNameTaken(candidate, except); counter++) {
+            candidate = Localization.lang("Customized preview style %0", Integer.toString(counter));
+        }
+        return candidate;
     }
 
     private <T extends PreviewLayout, R> Set<R> chosenOfType(Class<T> type, Function<T, R> key) {
