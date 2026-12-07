@@ -507,6 +507,30 @@ class BibDatabaseTest {
     }
 
     @Test
+    void resolveForStringsPreservesLiteralHashesAndNewlines() {
+        database.addString(new BibtexString("example", "50%"));
+
+        assertEquals("Issue #3\n50% and \\#example\\#\n", database.resolveForStrings("Issue #3\n#example# and \\#example\\#\n"));
+    }
+
+    @Test
+    void resolveForStringsDoesNotReuseUndefinedReferenceDelimiter() {
+        assertEquals("#missing#jan#", database.resolveForStrings("#missing#jan#"));
+    }
+
+    @Test
+    void resolveForStringsFindsMonthAfterUndefinedNumericReference() {
+        assertEquals("#3#fooJanuary", database.resolveForStrings("#3#foo#jan#"));
+    }
+
+    @Test
+    void resolveForStringsPreservesLiteralHashesAroundDigitLeadingNames() {
+        database.addString(new BibtexString("2024edition", "Invalid name"));
+
+        assertEquals("Issue #2024edition#", database.resolveForStrings("Issue #2024edition#"));
+    }
+
+    @Test
     void resolveForStringsOddHashMarkAtTheEnd() {
         BibtexString string = new BibtexString("AAA", "aaa");
         database.addString(string);
