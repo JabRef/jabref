@@ -161,7 +161,7 @@ public class ImportCommand extends SimpleCommand {
 
     /// @throws IOException of a specified importer
     @NullMarked
-    private ParserResult doImport(List<Path> files, @Nullable Importer importFormat) throws IOException {
+    ParserResult doImport(List<Path> files, @Nullable Importer importFormat) throws IOException {
         Optional<Importer> importer = Optional.ofNullable(importFormat);
 
         ImportFormatReader importFormatReader = new ImportFormatReader(
@@ -196,9 +196,13 @@ public class ImportCommand extends SimpleCommand {
                     });
                     // Specific importer
                     ParserResult pr = importer.get().importDatabase(filename);
+                    if (pr.isInvalid()) {
+                        throw new ImportException(filename.getFileName() + ": " + pr.getErrorMessage());
+                    }
                     imports.add(new ImportFormatReader.ImportResult(importer.get().getName(), pr));
                 }
             } catch (ImportException ex) {
+                LOGGER.warn("Could not import file {}", filename, ex);
                 UiTaskExecutor.runAndWaitInJavaFXThread(
                         () -> dialogService.showWarningDialogAndWait(
                                 Localization.lang("Import error"),
@@ -209,12 +213,7 @@ public class ImportCommand extends SimpleCommand {
         }
 
         if (imports.isEmpty()) {
-            UiTaskExecutor.runAndWaitInJavaFXThread(
-                    () -> dialogService.showWarningDialogAndWait(
-                            Localization.lang("Import error"),
-                            Localization.lang("No entries found. Please make sure you are using the correct import filter.")));
-
-            return new ParserResult();
+            throw new IOException(Localization.lang("No entries found. Please make sure you are using the correct import filter."));
         }
 
         return ImportResultsMerger.mergeImportResults(imports, preferences.getBibEntryPreferences().getKeywordSeparator(), preferences.getOwnerPreferences(), preferences.getTimestampPreferences());

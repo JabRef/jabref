@@ -15,6 +15,7 @@ import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.TransformerFactoryConfigurationError;
 
 import org.jabref.logic.util.io.XmlParserFactory;
 
@@ -47,6 +48,13 @@ class MathMLParserTest {
     void parserConvertsMathMLIntoLatex(String expected, String input) throws XMLStreamException {
         XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(Reader.of(input));
         assertEquals(expected, MathMLParser.parse(reader));
+    }
+
+    @Test
+    void unavailableTransformerProviderDisablesConversion() {
+        assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/mmltex.xsl", () -> {
+            throw new TransformerFactoryConfigurationError("Unavailable provider");
+        }));
     }
 
     @Test
