@@ -60,7 +60,7 @@ public final class MathMLParser {
     }
 
     private static @Nullable Templates createTemplates() {
-        TransformerFactory factory = createTransformerFactory(TransformerFactory.newInstance()).orElse(null);
+        @Nullable TransformerFactory factory = createTransformerFactory(TransformerFactory.newInstance()).orElse(null);
         if (factory == null) {
             return null;
         }
@@ -88,7 +88,7 @@ public final class MathMLParser {
             // convert to LaTeX using XSLT file
             Source xmlSource = new StreamSource(Reader.of(xmlContent));
 
-            Templates templates = TEMPLATES;
+            @Nullable Templates templates = TEMPLATES;
             if (templates == null) {
                 throw new TransformerConfigurationException("MathML templates could not be configured");
             }
