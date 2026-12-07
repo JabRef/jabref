@@ -251,7 +251,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
         PreviewLayout defaultPreviewLayout = viewModel.chosenListProperty().getFirst();
         assertInstanceOf(TextBasedPreviewLayout.class, defaultPreviewLayout);
         TextBasedPreviewLayout textBasedPreviewLayout = (TextBasedPreviewLayout) defaultPreviewLayout;
-        assertEquals(PreviewPreferences.getDefault().getCustomizedPreviewStyles().getFirst(), textBasedPreviewLayout.toStyle());
+        assertEquals(CustomizedPreviewStyle.createDefault(), textBasedPreviewLayout.toStyle());
     }
 
     @Test

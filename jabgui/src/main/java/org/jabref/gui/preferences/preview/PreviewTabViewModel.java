@@ -235,7 +235,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                                                                 .filter(TextBasedPreviewLayout.class::isInstance)
                                                                 .findFirst()
                                                                 .orElseGet(() -> TextBasedPreviewLayout.fromStyle(
-                                                                        PreviewPreferences.getDefault().getCustomizedPreviewStyles().getFirst(),
+                                                                        CustomizedPreviewStyle.createDefault(),
                                                                         layoutFormatterPreferences,
                                                                         abbreviationRepository));
             chosenListProperty.add(defaultLayout);
