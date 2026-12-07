@@ -15,6 +15,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.StandardActions;
@@ -161,9 +162,10 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
         button.setOnAction(_ -> {
             TextArea arguments = new TextArea(ExternalTabViewModel.getArguments(command.get()));
             arguments.setPrefRowCount(5);
+            Label instructions = new Label(Localization.lang("Enter one argument per line. Use %DIR% for the library directory."));
+            instructions.setWrapText(true);
             DialogPane pane = new DialogPane();
-            pane.setHeaderText(Localization.lang("Enter one argument per line. Use %DIR% for the library directory."));
-            pane.setContent(arguments);
+            pane.setContent(new VBox(10, instructions, arguments));
             ButtonType clear = new ButtonType(Localization.lang("Clear"), ButtonBar.ButtonData.OTHER);
             dialogService.showCustomDialogAndWait(Localization.lang("Arguments"), pane, ButtonType.OK, clear, ButtonType.CANCEL)
                          .ifPresent(result -> {
