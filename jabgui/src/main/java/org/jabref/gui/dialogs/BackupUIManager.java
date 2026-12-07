@@ -22,7 +22,7 @@ import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.gui.collab.DatabaseChangesResolverDialog;
-import org.jabref.gui.frame.ExternalApplicationsPreferences;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.importer.ImportFormatPreferences;
@@ -32,6 +32,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.io.BackupFileUtil;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateMonitor;
 
@@ -54,13 +55,15 @@ public class BackupUIManager {
                                                                  LibraryTabContainer tabContainer,
                                                                  Path originalPath,
                                                                  GuiPreferences preferences,
+                                                                 BibEntryTypesManager entryTypesManager,
                                                                  FileUpdateMonitor fileUpdateMonitor,
-                                                                 StateManager stateManager) {
+                                                                 StateManager stateManager,
+                                                                 NativeDesktop nativeDesktop) {
         Optional<ButtonType> actionOpt = showBackupResolverDialog(
                 dialogService,
                 tabContainer,
                 stateManager,
-                preferences.getExternalApplicationsPreferences(),
+                nativeDesktop,
                 originalPath,
                 preferences.getFilePreferences().getBackupDirectory());
         return actionOpt.flatMap(action -> {
@@ -92,7 +95,7 @@ public class BackupUIManager {
                 }
                 return Optional.empty();
             } else if (action == BackupResolverDialog.REVIEW_BACKUP) {
-                return showReviewBackupDialog(dialogService, tabContainer, originalPath, preferences, fileUpdateMonitor, stateManager);
+                return showReviewBackupDialog(dialogService, tabContainer, originalPath, preferences, entryTypesManager, fileUpdateMonitor, stateManager, nativeDesktop);
             }
             return Optional.empty();
         });
@@ -101,11 +104,11 @@ public class BackupUIManager {
     private static Optional<ButtonType> showBackupResolverDialog(DialogService dialogService,
                                                                  LibraryTabContainer tabContainer,
                                                                  StateManager stateManager,
-                                                                 ExternalApplicationsPreferences externalApplicationsPreferences,
+                                                                 NativeDesktop nativeDesktop,
                                                                  Path originalPath,
                                                                  Path backupDir) {
         return UiTaskExecutor.runInJavaFXThread(() -> showForLibrary(tabContainer, stateManager, originalPath,
-                () -> dialogService.showCustomDialogAndWait(new BackupResolverDialog(originalPath, backupDir, externalApplicationsPreferences, dialogService))));
+                () -> dialogService.showCustomDialogAndWait(new BackupResolverDialog(originalPath, backupDir, nativeDesktop, dialogService))));
     }
 
     private static <T> T showForLibrary(LibraryTabContainer tabContainer, StateManager stateManager, Path path, Supplier<T> showDialog) {
@@ -146,13 +149,16 @@ public class BackupUIManager {
         libraryTab.ifPresent(tabContainer::showLibraryTab);
     }
 
+    // [impl->req~ux.library-comparison.background~1]
     private static Optional<ParserResult> showReviewBackupDialog(
             DialogService dialogService,
             LibraryTabContainer tabContainer,
             Path originalPath,
             GuiPreferences preferences,
+            BibEntryTypesManager entryTypesManager,
             FileUpdateMonitor fileUpdateMonitor,
-            StateManager stateManager) {
+            StateManager stateManager,
+            NativeDesktop nativeDesktop) {
         try {
             ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
 
@@ -164,10 +170,10 @@ public class BackupUIManager {
             Path backupPath = BackupFileUtil.getPathOfLatestExistingBackupFile(originalPath, preferences.getFilePreferences().getBackupDirectory()).orElseThrow();
             BibDatabaseContext backupDatabase = OpenDatabase.loadDatabase(backupPath, importFormatPreferences, new DummyFileUpdateMonitor()).getDatabaseContext();
 
-            DatabaseChangeResolverFactory changeResolverFactory = new DatabaseChangeResolverFactory(dialogService, originalDatabase, preferences, stateManager);
+            DatabaseChangeResolverFactory changeResolverFactory = new DatabaseChangeResolverFactory(dialogService, originalDatabase, preferences, stateManager, nativeDesktop);
 
-            return UiTaskExecutor.runInJavaFXThread(() -> {
-                List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(originalDatabase, backupDatabase, changeResolverFactory);
+            List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(originalDatabase, backupDatabase, entryTypesManager, changeResolverFactory);
+            Optional<ParserResult> reviewed = UiTaskExecutor.runInJavaFXThread(() -> {
                 DatabaseChangesResolverDialog reviewBackupDialog = new DatabaseChangesResolverDialog(
                         changes,
                         originalDatabase, Localization.lang("Review backup")
@@ -177,7 +183,9 @@ public class BackupUIManager {
                 if (allChangesResolved.orElse(false)) {
                     List<DatabaseChange> resolvedChanges = reviewBackupDialog.getResolvedChanges();
                     // The library is still being opened, so no tab exists for it yet - the active tab (if any) belongs to another
-                    // library. Its change monitor is set up when the tab is created.
+                    // library. Its change monitor is set up when the tab is created. The tab installs this very context once
+                    // loading finished, so the merge lands in the journal that drives its modified marker and undo.
+                    // [impl->req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1]
                     stateManager.getUndoManager(originalDatabase).addEdit(Localization.lang("Merged external changes"), edit ->
                             resolvedChanges.stream().filter(DatabaseChange::isAccepted).forEach(change -> change.applyChange(edit)));
 
@@ -192,9 +200,10 @@ public class BackupUIManager {
                     return Optional.of(originalParserResult);
                 }
 
-                // In case not all changes are resolved, start from scratch
-                return showRestoreBackupDialog(dialogService, tabContainer, originalPath, preferences, fileUpdateMonitor, stateManager);
+                return Optional.empty();
             });
+            // Retry on the loading thread so parsing and comparison stay off the FX thread.
+            return reviewed.or(() -> showRestoreBackupDialog(dialogService, tabContainer, originalPath, preferences, entryTypesManager, fileUpdateMonitor, stateManager, nativeDesktop));
         } catch (IOException e) {
             LOGGER.error("Error while loading backup or current database", e);
             return Optional.empty();
