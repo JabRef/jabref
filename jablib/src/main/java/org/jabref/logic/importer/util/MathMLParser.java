@@ -8,6 +8,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
@@ -18,6 +19,7 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.TransformerFactoryConfigurationError;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
@@ -57,14 +59,18 @@ public final class MathMLParser {
     }
 
     static @Nullable Templates createTemplates(String resourcePath) {
-        @Nullable TransformerFactory factory = createTransformerFactory(TransformerFactory.newInstance()).orElse(null);
-        if (factory == null) {
-            return null;
-        }
+        return createTemplates(resourcePath, TransformerFactory::newInstance);
+    }
+
+    static @Nullable Templates createTemplates(String resourcePath, Supplier<TransformerFactory> factorySupplier) {
         try {
+            @Nullable TransformerFactory factory = createTransformerFactory(factorySupplier.get()).orElse(null);
+            if (factory == null) {
+                return null;
+            }
             return factory.newTemplates(readStylesheet(resourcePath));
-        } catch (TransformerException e) {
-            LOGGER.error("Could not compile bundled MathML stylesheets", e);
+        } catch (TransformerException | TransformerFactoryConfigurationError e) {
+            LOGGER.error("Could not configure bundled MathML stylesheets", e);
             return null;
         }
     }
