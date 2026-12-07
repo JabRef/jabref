@@ -2509,7 +2509,7 @@ class BibtexParserTest {
         BibEntry next = new BibEntry(StandardEntryType.Misc)
                 .withCitationKey("next")
                 .withField(StandardField.TITLE, "Next entry")
-                .withUserComments((separator.equals("\t") ? separator : "") + "% @misc{fake, title={Comment entry}}\n");
+                .withUserComments(("\t".equals(separator) ? separator : "") + "% @misc{fake, title={Comment entry}}\n");
         BibDatabase expectedDatabase = new BibDatabase(List.of(first, next), "\n");
 
         ParserResult result = parser.parse(Reader.of(bibtex));
