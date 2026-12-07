@@ -3,6 +3,15 @@ parent: Requirements
 ---
 # Import
 
+## JabRef must add entries as each dropped file is processed
+`req~import.progressive-file-entries~1`
+
+JabRef adds the entries for each completed file to the library while the remaining files are still being processed.
+
+Origin: <https://github.com/JabRef/jabref/issues/17998>
+
+Needs: impl, utest
+
 ## JabRef must report warnings when dropped files cannot be imported
 `req~import.dropped-file-diagnostics~1`
 
@@ -54,6 +63,15 @@ somebody2023,
 ```
 
 Origin: <https://github.com/JabRef/jabref/issues/9622>
+
+Needs: impl, utest
+
+## BibTeX importer must report string declarations whose names start with an ASCII digit
+`req~import.bibtex.digit-leading-string-names~1`
+
+Keep the declaration available for correction in JabRef.
+Treat a bare non-integer token starting with an ASCII digit as an undefined string and preserve its text.
+An integer literal such as `2024` is valid.
 
 Needs: impl, utest
 
@@ -121,26 +139,18 @@ If an entry's `doi` field is empty and another field contains a DOI, JabRef make
 
 Needs: impl, utest
 
-## Legacy libraries are migrated when opened
-`req~import.bibtex.legacy-migrations~1`
+## Libraries of older JabRef versions are converted after confirmation
+`req~import.legacy-library-migration~1`
 
-Opening a library written by JabRef 2.x/3.x converts its legacy content to the current representation: explicit group memberships stored inside the group tree move to the entries' `groups` field, `__markedentry` markings become groups, and special field values stored in `keywords` move to their own fields.
-The keyword separator used for splitting is the library's own, falling back to the configured one.
+When a library uses a data format of an older JabRef version (group tree of JabRef 3, `__markedentry` field of JabRef 4, special field values stored in `keywords` by JabRef 5.2 and older, search group flags of JabRef 5), JabRef lists the necessary conversions in a dialog after loading the library. The user selects which conversions to perform; a conversion whose old format JabRef no longer writes is always performed. A conversion the library does not need is listed as not applicable. Declined conversions are recorded in the library's metadata and not offered again. Performed conversions and recorded choices mark the library as changed.
 
 Needs: impl, utest
 
 ## Libraries without legacy content must skip legacy migration
 `req~import.bibtex.legacy-migrations.only-when-needed~1`
 
-After conversion and saving, reopening the library does not convert entries or rebuild the entries list again.
+After conversion and saving, reopening the library does not offer a conversion or rebuild the entries list again.
 Legacy content is identified by group membership keys, entry markings, and special field values in keywords, including in mixed-format libraries.
-
-Needs: impl, utest
-
-## Legacy library migration must announce conversion
-`req~import.bibtex.legacy-migrations.announcement~1`
-
-When legacy content is detected during opening, a localized notification names the library before conversion starts.
 
 Needs: impl, utest
 
