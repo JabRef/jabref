@@ -584,7 +584,9 @@ public class BibtexParser implements Parser {
     private void parseBibtexString() throws IOException {
         int startLine = line;
         int startColumn = column;
-        BibtexString bibtexString = parseString();
+        // The text read so far ends with `@string`; comments in front of it may contain `@`, too
+        String commentsAndStringDefinition = dumpTextReadSoFarToString();
+        BibtexString bibtexString = parseString(commentsAndStringDefinition);
         if (BibtexString.startsWithAsciiDigit(bibtexString.getName())) {
             parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column),
                     Localization.lang("BibTeX string name '%0' cannot start with a digit", bibtexString.getName()));
@@ -805,7 +807,7 @@ public class BibtexParser implements Parser {
         }
     }
 
-    private BibtexString parseString() throws IOException {
+    private BibtexString parseString(String commentsAndStringDefinition) throws IOException {
         skipWhitespace();
         consume('{', '(');
         skipWhitespace();
@@ -822,7 +824,8 @@ public class BibtexParser implements Parser {
         skipOneNewline();
         LOGGER.debug("Finished string parsing.");
 
-        return new BibtexString(name, content, dumpTextReadSoFarToString());
+        String userComments = commentsAndStringDefinition.substring(0, commentsAndStringDefinition.lastIndexOf('@'));
+        return new BibtexString(name, content, commentsAndStringDefinition + dumpTextReadSoFarToString(), userComments);
     }
 
     private String parsePreamble() throws IOException {
