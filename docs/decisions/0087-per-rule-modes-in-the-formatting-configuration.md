@@ -1,7 +1,7 @@
 ---
-nav_order: 86
+nav_order: 87
 parent: Decision Records
-status: "accepted"
+status: "proposed"
 ---
 # Per-rule modes in the formatting configuration
 `adr~per-rule-modes-in-the-formatting-configuration~1`

@@ -8,7 +8,7 @@
 /// The rules run when [org.jabref.logic.exporter.BibDatabaseWriter] saves a library that carries a configuration, and in `jabkit fix`.
 ///
 /// @see <a href="https://devdocs.jabref.org/code-howtos/jabfix.html">JabFix code howto</a>
-/// @see <a href="https://devdocs.jabref.org/decisions/0086-per-rule-modes-in-the-formatting-configuration.html">ADR-0086: Per-rule modes in the formatting configuration</a>
+/// @see <a href="https://devdocs.jabref.org/decisions/0087-per-rule-modes-in-the-formatting-configuration.html">ADR-0087: Per-rule modes in the formatting configuration</a>
 @NullMarked
 package org.jabref.logic.lint;
 

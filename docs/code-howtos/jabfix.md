@@ -104,7 +104,7 @@ The configuration is the `formatting` block of the library's embedded JSON metad
 
 `JsonMetaDataParser` reads the block and `JsonMetaDataSerializer` writes it.
 Whatever this JabRef cannot read in the block is written back unchanged.
-[ADR-0086](../decisions/0086-per-rule-modes-in-the-formatting-configuration.md) describes the format and why it was chosen.
+[ADR-0087](../decisions/0087-per-rule-modes-in-the-formatting-configuration.md) describes the format and why it was chosen.
 
 ## Switching rules off for one entry
 
