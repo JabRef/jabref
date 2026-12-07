@@ -1452,6 +1452,12 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 /* ThemeGalleryView: one card per theme, the selected one framed in the accent color. */
+/* The preview and the style source sit on the dialog's background, as the preview does in the entry
+   editor, rather than on the tinted surface of the section around them. */
+.preferences-dialog .preview-editor > .tab-content-area {
+    -fx-background-color: -color-bg-overlay;
+}
+
 .theme-gallery .theme-card {
     -fx-background-color: transparent;
     -fx-background-radius: 8;

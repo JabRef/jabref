@@ -99,6 +99,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         editTab.setClosable(false);
 
         TabPane tabPane = new TabPane(previewTab, editTab);
+        tabPane.getStyleClass().add("preview-editor");
         tabPane.setPrefHeight(250.0);
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         AnchorPane.setTopAnchor(tabPane, 0.0);
