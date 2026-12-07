@@ -20,6 +20,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.SpinnerValueFactory;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -444,7 +445,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return customThemeEnabled;
     }
 
-    public void importCSSFile() {
+    public void importCSSFile(Window owner) {
         String fileDir = customPathToThemeProperty.getValue().isEmpty() ? preferences.getInternalPreferences().getLastPreferencesExportPath().toString()
                                                                         : customPathToThemeProperty.getValue();
 
@@ -453,7 +454,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                 .withDefaultExtension(StandardFileType.CSS)
                 .withInitialDirectory(fileDir).build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(file ->
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(file ->
                 customPathToThemeProperty.setValue(file.toAbsolutePath().toString()));
     }
 
@@ -521,10 +522,10 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.usePostgresSearchProperty;
     }
 
-    public void backupFileDirBrowse() {
+    public void backupFileDirBrowse(Window owner) {
         DirectoryDialogConfiguration dirDialogConfiguration =
                 new DirectoryDialogConfiguration.Builder().withInitialDirectory(Path.of(backupDirectoryProperty().getValue())).build();
-        dialogService.showDirectorySelectionDialog(dirDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(dirDialogConfiguration, owner)
                      .ifPresent(dir -> backupDirectoryProperty.setValue(dir.toString()));
     }
 
