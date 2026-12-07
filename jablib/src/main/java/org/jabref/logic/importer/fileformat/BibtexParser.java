@@ -257,6 +257,9 @@ public class BibtexParser implements Parser {
                 if (BibDatabaseWriter.DATABASE_ID_PREFIX.equals(label)) {
                     skipWhitespaceOnLine();
                     database.setSharedDatabaseID(parseTextToken().trim());
+                    if (peek() == '@') {
+                        return;
+                    }
                 } else if (SaveConfiguration.ENCODING_PREFIX.trim().equals(label)) {
                     skipWhitespaceOnLine();
                     String encoding = parseTextToken();

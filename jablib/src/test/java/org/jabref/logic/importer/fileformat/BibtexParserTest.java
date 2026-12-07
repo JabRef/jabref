@@ -2773,6 +2773,23 @@ class BibtexParserTest {
         assertEquals(expectedDatabase, result.getDatabase());
     }
 
+    /// Older JabRef versions could write the next block directly after the shared database ID, without a line break.
+    // [utest->req~import.bibtex.percent-comments~2]
+    @Test
+    void parsePreservesEntryDirectlyAfterSharedDatabaseId() throws IOException {
+        String bibtex = "% DBID: abc@article{real, title={Real}}";
+        BibEntry expected = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("real")
+                .withField(StandardField.TITLE, "Real");
+        BibDatabase expectedDatabase = new BibDatabase(List.of(expected), OS.NEWLINE);
+        expectedDatabase.setSharedDatabaseID("abc");
+
+        ParserResult result = parser.parse(Reader.of(bibtex));
+
+        assertFalse(result.hasWarnings());
+        assertEquals(expectedDatabase, result.getDatabase());
+    }
+
     @Test
     void preserveEncodingPrefixInsideEntry() throws ParseException {
         BibEntry expected = new BibEntry(StandardEntryType.Article)
