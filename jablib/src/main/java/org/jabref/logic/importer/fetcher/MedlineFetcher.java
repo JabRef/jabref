@@ -81,48 +81,52 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
         try {
             URL ncbi = createSearchUrl(query);
 
-            InputStream response = ncbi.openStream();
-            XMLStreamReader streamReader;
-            synchronized (xmlInputFactory) {
-                streamReader = xmlInputFactory.createXMLStreamReader(response);
-            }
-
-            fetchLoop:
-            while (streamReader.hasNext()) {
-                int event = streamReader.getEventType();
-
-                switch (event) {
-                    case XMLStreamConstants.START_ELEMENT:
-                        if ("Count".equals(streamReader.getName().toString())) {
-                            firstOccurrenceOfCount = true;
-                        }
-
-                        if ("IdList".equals(streamReader.getName().toString())) {
-                            fetchIDs = true;
-                        }
-                        break;
-
-                    case XMLStreamConstants.CHARACTERS:
-                        if (firstOccurrenceOfCount) {
-                            numberOfResultsFound = Integer.parseInt(streamReader.getText());
-                            firstOccurrenceOfCount = false;
-                        }
-
-                        if (fetchIDs) {
-                            idList.add(streamReader.getText());
-                        }
-                        break;
-
-                    case XMLStreamConstants.END_ELEMENT:
-                        // Everything relevant is listed before the IdList. So we break the loop right after the IdList tag closes.
-                        if ("IdList".equals(streamReader.getName().toString())) {
-                            break fetchLoop;
-                        }
+            try (InputStream response = ncbi.openStream()) {
+                XMLStreamReader streamReader;
+                synchronized (xmlInputFactory) {
+                    streamReader = xmlInputFactory.createXMLStreamReader(response);
                 }
-                streamReader.next();
+
+                try {
+                    fetchLoop:
+                    while (streamReader.hasNext()) {
+                        int event = streamReader.getEventType();
+
+                        switch (event) {
+                            case XMLStreamConstants.START_ELEMENT:
+                                if ("Count".equals(streamReader.getName().toString())) {
+                                    firstOccurrenceOfCount = true;
+                                }
+
+                                if ("IdList".equals(streamReader.getName().toString())) {
+                                    fetchIDs = true;
+                                }
+                                break;
+
+                            case XMLStreamConstants.CHARACTERS:
+                                if (firstOccurrenceOfCount) {
+                                    numberOfResultsFound = Integer.parseInt(streamReader.getText());
+                                    firstOccurrenceOfCount = false;
+                                }
+
+                                if (fetchIDs) {
+                                    idList.add(streamReader.getText());
+                                }
+                                break;
+
+                            case XMLStreamConstants.END_ELEMENT:
+                                // Everything relevant is listed before the IdList. So we break the loop right after the IdList tag closes.
+                                if ("IdList".equals(streamReader.getName().toString())) {
+                                    break fetchLoop;
+                                }
+                        }
+                        streamReader.next();
+                    }
+                    return idList;
+                } finally {
+                    streamReader.close();
+                }
             }
-            streamReader.close();
-            return idList;
         } catch (IOException | URISyntaxException e) {
             throw new FetcherException("Unable to get PubMed IDs", Localization.lang("Unable to get PubMed IDs"), e);
         } catch (XMLStreamException e) {

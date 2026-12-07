@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -46,6 +47,19 @@ class MathMLParserTest {
     void parserConvertsMathMLIntoLatex(String expected, String input) throws XMLStreamException {
         XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(Reader.of(input));
         assertEquals(expected, MathMLParser.parse(reader));
+    }
+
+    @Test
+    void missingRootStylesheetDisablesConversionWithoutFailingInitialization() {
+        assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/missing-root.xsl"));
+        assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/missing-root.xsl"));
+    }
+
+    @Test
+    void missingIncludedStylesheetReportsTransformerFailure() {
+        TransformerException exception = assertThrows(TransformerException.class, () ->
+                MathMLParser.readStylesheet("/xslt/mathml_latex/missing-include.xsl"));
+        assertEquals("Bundled MathML stylesheet is missing: /xslt/mathml_latex/missing-include.xsl", exception.getMessage());
     }
 
     @Test
