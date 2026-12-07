@@ -36,6 +36,34 @@ class ExternalTabViewModelTest {
     }
 
     @Test
+    void confirmingUnchangedArgumentsPreservesStoredEmptyArgument() {
+        List<String> storedCommand = List.of("terminal", "");
+        String command = String.join("\n", storedCommand);
+
+        String confirmed = ExternalTabViewModel.replaceArguments(command, ExternalTabViewModel.getArguments(command));
+
+        assertEquals(storedCommand, ExternalTabViewModel.toCommandArguments(confirmed));
+    }
+
+    @Test
+    void confirmingUnchangedCommandWithoutArgumentsKeepsNoArguments() {
+        assertEquals(List.of("terminal"), ExternalTabViewModel.toCommandArguments(
+                ExternalTabViewModel.replaceArguments("terminal", "")));
+    }
+
+    @Test
+    void clearingArgumentsRemovesStoredEmptyArgument() {
+        assertEquals(List.of("terminal"), ExternalTabViewModel.toCommandArguments(
+                ExternalTabViewModel.getExecutable(String.join("\n", List.of("terminal", "")))));
+    }
+
+    @Test
+    void deletingArgumentTextRemovesArguments() {
+        assertEquals(List.of("terminal"), ExternalTabViewModel.toCommandArguments(
+                ExternalTabViewModel.replaceArguments("terminal\n--old", "")));
+    }
+
+    @Test
     void pastedWindowsLineEndingsDoNotBecomePartOfArguments() {
         assertEquals(
                 List.of("C:\\Program Files\\ConEmu\\ConEmu64.exe", "/dir", "%DIR%"),

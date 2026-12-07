@@ -235,6 +235,9 @@ public class ExternalTabViewModel implements PreferenceTabViewModel {
     }
 
     static String replaceArguments(String command, String arguments) {
+        if (arguments.equals(getArguments(command))) {
+            return command;
+        }
         return getExecutable(command) + (arguments.isEmpty() ? "" : "\n" + arguments);
     }
 

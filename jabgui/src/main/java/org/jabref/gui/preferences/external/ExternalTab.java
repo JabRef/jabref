@@ -4,6 +4,7 @@ import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.DialogPane;
@@ -163,9 +164,15 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
             DialogPane pane = new DialogPane();
             pane.setHeaderText(Localization.lang("Enter one argument per line. Use %DIR% for the library directory."));
             pane.setContent(arguments);
-            dialogService.showCustomDialogAndWait(Localization.lang("Arguments"), pane, ButtonType.OK, ButtonType.CANCEL)
-                         .filter(ButtonType.OK::equals)
-                         .ifPresent(_ -> command.set(ExternalTabViewModel.replaceArguments(command.get(), arguments.getText())));
+            ButtonType clear = new ButtonType(Localization.lang("Clear"), ButtonBar.ButtonData.OTHER);
+            dialogService.showCustomDialogAndWait(Localization.lang("Arguments"), pane, ButtonType.OK, clear, ButtonType.CANCEL)
+                         .ifPresent(result -> {
+                             if (result == ButtonType.OK) {
+                                 command.set(ExternalTabViewModel.replaceArguments(command.get(), arguments.getText()));
+                             } else if (result == clear) {
+                                 command.set(ExternalTabViewModel.getExecutable(command.get()));
+                             }
+                         });
         });
         return button;
     }
