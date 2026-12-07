@@ -22,6 +22,7 @@ public class Iso690NamesAuthors implements LayoutFormatter {
         for (int i = 0; i < authors.size(); i++) {
             Author author = authors.get(i);
             StringJoiner name = new StringJoiner(", ");
+            // ISO 690 formats family names in uppercase to distinguish them from given names (e.g. "SMITH, Sandra").
             String family = author.getNamePrefixAndFamilyName().toUpperCase(Locale.ROOT);
             if (!family.isEmpty()) {
                 name.add(family);
@@ -29,6 +30,8 @@ public class Iso690NamesAuthors implements LayoutFormatter {
             author.getNameSuffix().ifPresent(name::add);
             author.getGivenName().ifPresent(name::add);
 
+            // Per ISO 690 (https://www.iso.org/standard/72642.html), the final two creators are joined using
+            // the bibliography language's conjunction; JabRef's ISO 690 templates use Spanish (" y ").
             if ((i == authors.size() - 1) && (i > 0)) {
                 return formatted + " y " + name;
             }
