@@ -65,7 +65,10 @@ public final class XmlParserFactory {
 
     // [impl->req~import.xml-input-resources~1]
     public static XMLInputFactory createInputFactory() {
-        XMLInputFactory factory = XMLInputFactory.newFactory();
+        return hardenInputFactory(XMLInputFactory.newFactory());
+    }
+
+    static XMLInputFactory hardenInputFactory(XMLInputFactory factory) {
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         factory.setXMLResolver((_, _, _, _) -> {

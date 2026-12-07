@@ -40,7 +40,7 @@ class CitaviXmlImporterTest {
 
     // [utest->req~import.xml-input-resources~1]
     @Test
-    void importDoesNotExpandEntities(@TempDir Path tempDir) throws IOException {
+    void importRejectsDoctypeProlog(@TempDir Path tempDir) throws IOException {
         String xml = """
                 <!DOCTYPE CitaviExchangeData [<!ENTITY injected "Untrusted title">]>
                 <CitaviExchangeData Version="6.0.0.0"><References>
