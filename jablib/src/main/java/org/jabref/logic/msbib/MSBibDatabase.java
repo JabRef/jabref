@@ -55,7 +55,7 @@ public class MSBibDatabase {
     /// @param database The bib database
     /// @param entries  List of [BibEntry]
     public MSBibDatabase(BibDatabase database, List<BibEntry> entries) {
-        this();
+        factory = null;
         List<BibEntry> resolvedEntries;
         if (entries == null) {
             resolvedEntries = database.resolveForStrings(database.getEntries(), false);
@@ -68,15 +68,15 @@ public class MSBibDatabase {
     /// Imports entries from an office XML file
     ///
     /// @return List of [BibEntry]
-    public List<BibEntry> importEntriesFromXml(BufferedReader reader) {
+    public List<BibEntry> importEntriesFromXml(BufferedReader reader) throws IOException {
         entriesForExport = new HashSet<>();
         Document inputDocument;
         try {
             DocumentBuilder documentBuilder = XmlParserFactory.createDocumentBuilder(factory);
             inputDocument = documentBuilder.parse(new InputSource(reader));
-        } catch (ParserConfigurationException | SAXException | IOException e) {
+        } catch (ParserConfigurationException | SAXException e) {
             LOGGER.debug("Could not parse document", e);
-            return List.of();
+            throw new IOException("Could not parse MSBib document", e);
         }
         NodeList rootList = inputDocument.getElementsByTagNameNS("*", "Sources");
         if (rootList.getLength() == 0) {
@@ -105,26 +105,20 @@ public class MSBibDatabase {
         }
     }
 
-    public Document getDomForExport() {
-        Document document = null;
-        try {
-            DocumentBuilder documentBuilder = XmlParserFactory.createDocumentBuilder(factory);
-            document = documentBuilder.newDocument();
+    public Document getDomForExport() throws ParserConfigurationException {
+        Document document = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder().newDocument();
 
-            Element rootNode = document.createElementNS(NAMESPACE, PREFIX + "Sources");
-            rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns", NAMESPACE);
-            rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/",
-                    "xmlns:" + PREFIX.substring(0, PREFIX.length() - 1), NAMESPACE);
-            rootNode.setAttribute("SelectedStyle", "");
+        Element rootNode = document.createElementNS(NAMESPACE, PREFIX + "Sources");
+        rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns", NAMESPACE);
+        rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/",
+                "xmlns:" + PREFIX.substring(0, PREFIX.length() - 1), NAMESPACE);
+        rootNode.setAttribute("SelectedStyle", "");
 
-            for (MSBibEntry entry : entriesForExport) {
-                Node node = entry.getEntryDom(document);
-                rootNode.appendChild(node);
-            }
-            document.appendChild(rootNode);
-        } catch (ParserConfigurationException e) {
-            LOGGER.warn("Could not build XML document", e);
+        for (MSBibEntry entry : entriesForExport) {
+            Node node = entry.getEntryDom(document);
+            rootNode.appendChild(node);
         }
+        document.appendChild(rootNode);
         return document;
     }
 }

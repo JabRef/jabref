@@ -70,7 +70,12 @@ public class MsBibImporter extends Importer {
     @Override
     public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
         MSBibDatabase dbase = new MSBibDatabase();
-        return new ParserResult(dbase.importEntriesFromXml(reader));
+        try {
+            return new ParserResult(dbase.importEntriesFromXml(reader));
+        } catch (IOException e) {
+            LOGGER.debug("Could not import MSBib XML", e);
+            return ParserResult.fromError(e);
+        }
     }
 
     @Override

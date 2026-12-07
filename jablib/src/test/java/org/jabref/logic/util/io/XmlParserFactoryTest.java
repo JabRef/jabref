@@ -9,6 +9,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
@@ -81,6 +82,31 @@ class XmlParserFactoryTest {
         XMLInputFactory factory = XmlParserFactory.createInputFactory();
 
         assertThrows(XMLStreamException.class, () -> factory.getXMLResolver().resolveEntity("", "https://example.com/untrusted.dtd", "", ""));
+    }
+
+    @Test
+    void streamFactoryDoesNotExpandInternalEntity() throws XMLStreamException {
+        assertThrows(XMLStreamException.class, () -> readInternalEntity(XmlParserFactory.createInputFactory()));
+        XMLInputFactory factory = XmlParserFactory.hardenInputFactory(XMLInputFactory.newDefaultFactory());
+        assertThrows(XMLStreamException.class, () -> readInternalEntity(factory));
+
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, true);
+        assertEquals("injected", readInternalEntity(factory));
+    }
+
+    private String readInternalEntity(XMLInputFactory factory) throws XMLStreamException {
+        XMLStreamReader reader = factory.createXMLStreamReader(Reader.of(
+                "<!DOCTYPE data [<!ENTITY value 'injected'>]><data>&value;</data>"));
+        try {
+            while (reader.hasNext()) {
+                if (reader.next() == XMLStreamConstants.START_ELEMENT) {
+                    return reader.getElementText();
+                }
+            }
+            return "";
+        } finally {
+            reader.close();
+        }
     }
 
     @Test

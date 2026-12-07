@@ -246,6 +246,8 @@ Needs: impl, utest
 BibDesk group imports must preserve standard plist DOCTYPE declarations without loading external DTDs or expanding entities.
 This compatibility requirement supersedes the issue's suggestion to reject every BibDesk DOCTYPE declaration.
 MSBib imports must reject DOCTYPE declarations, including when format recognition is bypassed.
+Rejected MSBib input must produce an invalid import result with a diagnostic; valid empty bibliographies remain valid.
+MSBib export must build its DOM independently of import settings before opening the destination, preserving existing contents on failure.
 Parser configuration failures must prevent parsing with an unhardened factory.
 
 Origin: <https://github.com/JabRef/jabref/issues/17967>
