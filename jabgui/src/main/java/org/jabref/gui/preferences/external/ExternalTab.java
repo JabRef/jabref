@@ -1,7 +1,17 @@
 package org.jabref.gui.preferences.external;
 
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.StringProperty;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.VBox;
 
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
@@ -31,8 +41,6 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
     }
 
     private void buildView() {
-        String commandHint = Localization.lang("Enter the application on the first line and one argument per following line. Use %DIR% for the library directory.");
-
         setContent(form()
 
                 .section(Localization.lang("Sending of emails"), emails -> emails
@@ -53,18 +61,18 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
                 .section(Localization.lang("Custom applications"), applications -> applications
                         .checkbox(Localization.lang("Use custom terminal emulator"), viewModel.useCustomTerminalProperty(),
                                 terminal -> terminal.dependents(command -> command
-                                        .field(Localization.lang("Application"), commandArea(viewModel.customTerminalCommandProperty()),
-                                                field -> field.description(commandHint)
-                                                              .validate(viewModel.terminalCommandValidationStatus())
+                                        .field(Localization.lang("Application"), commandField(viewModel.customTerminalCommandProperty()),
+                                                field -> field.validate(viewModel.terminalCommandValidationStatus())
                                                               .grow()
-                                                              .browse(viewModel::customTerminalBrowse))))
+                                                              .browse(viewModel::customTerminalBrowse)
+                                                              .attach(argumentsButton(viewModel.customTerminalCommandProperty(), Localization.lang("Terminal arguments"))))))
                         .checkbox(Localization.lang("Use custom file browser"), viewModel.useCustomFileBrowserProperty(),
                                 fileBrowser -> fileBrowser.dependents(command -> command
-                                        .field(Localization.lang("Application"), commandArea(viewModel.customFileBrowserCommandProperty()),
-                                                field -> field.description(commandHint)
-                                                              .validate(viewModel.fileBrowserCommandValidationStatus())
+                                        .field(Localization.lang("Application"), commandField(viewModel.customFileBrowserCommandProperty()),
+                                                field -> field.validate(viewModel.fileBrowserCommandValidationStatus())
                                                               .grow()
-                                                              .browse(viewModel::customFileBrowserBrowse)))))
+                                                              .browse(viewModel::customFileBrowserBrowse)
+                                                              .attach(argumentsButton(viewModel.customFileBrowserCommandProperty(), Localization.lang("File browser arguments")))))))
 
                 .build());
     }
@@ -80,11 +88,60 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
         return pushToApplicationCombo;
     }
 
-    /// A command with its arguments, one per line, as the custom application settings expect it.
-    private static TextArea commandArea(StringProperty command) {
-        TextArea area = new TextArea();
-        area.setPrefRowCount(3);
-        area.textProperty().bindBidirectional(command);
-        return area;
+    /// The executable of a custom application command; its arguments are edited in a dialog of
+    /// their own (see [#argumentsButton]). Disabled together with the band of its switch.
+    static TextField commandField(StringProperty value) {
+        TextField field = new TextField(ExternalTabViewModel.getExecutable(value.get()));
+        BooleanProperty updatingField = new SimpleBooleanProperty();
+        value.addListener((_, _, command) -> {
+            String executable = ExternalTabViewModel.getExecutable(command);
+            updatingField.set(true);
+            try {
+                if (!executable.equals(field.getText())) {
+                    field.setText(executable);
+                }
+                configurePathEditing(field, executable);
+            } finally {
+                updatingField.set(false);
+            }
+        });
+        field.textProperty().addListener((_, _, executable) -> {
+            if (!updatingField.get()) {
+                value.set(ExternalTabViewModel.replaceExecutable(value.get(), executable));
+            }
+        });
+        configurePathEditing(field, ExternalTabViewModel.getExecutable(value.get()));
+        return field;
+    }
+
+    private static void configurePathEditing(TextField field, String executable) {
+        boolean containsTab = executable.contains("\t");
+        field.setEditable(!containsTab);
+        field.setTooltip(new Tooltip(containsTab
+                                     ? Localization.lang("This path contains tab characters. Use Browse to change it.")
+                                     : Localization.lang("Application")));
+    }
+
+    private Button argumentsButton(StringProperty command, String label) {
+        Button button = new Button(Localization.lang("Arguments"));
+        button.setAccessibleText(label);
+        button.setOnAction(_ -> {
+            TextArea arguments = new TextArea(ExternalTabViewModel.getArguments(command.get()));
+            arguments.setPrefRowCount(5);
+            Label instructions = new Label(Localization.lang("Enter one argument per line. Use %DIR% for the library directory."));
+            instructions.setWrapText(true);
+            DialogPane pane = new DialogPane();
+            pane.setContent(new VBox(10, instructions, arguments));
+            ButtonType clear = new ButtonType(Localization.lang("Clear"), ButtonBar.ButtonData.OTHER);
+            dialogService.showCustomDialogAndWait(label, pane, ButtonType.OK, clear, ButtonType.CANCEL)
+                         .ifPresent(result -> {
+                             if (result == ButtonType.OK) {
+                                 command.set(ExternalTabViewModel.replaceArguments(command.get(), arguments.getText()));
+                             } else if (result == clear) {
+                                 command.set(ExternalTabViewModel.getExecutable(command.get()));
+                             }
+                         });
+        });
+        return button;
     }
 }
