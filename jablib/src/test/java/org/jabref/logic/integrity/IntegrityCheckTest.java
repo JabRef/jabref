@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyGeneratorTestUtils;
+import org.jabref.logic.formatter.bibtexfields.EscapePercentSignFormatter;
 import org.jabref.logic.journals.JournalAbbreviationLoader;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -100,8 +101,8 @@ class IntegrityCheckTest {
 
         assertEquals(List.of(
                         new IntegrityMessage("contains a URL", entry, StandardField.TITLE),
-                        new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
-                createChecker(context).check());
+                        new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE, new EscapePercentSignFormatter())),
+                        createChecker(context).check());
     }
 
     @ParameterizedTest
