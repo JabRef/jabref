@@ -10,6 +10,9 @@ import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jabref.logic.formatter.Formatter;
+import org.jabref.logic.formatter.bibtexfields.EscapeDollarSignFormatter;
+import org.jabref.logic.formatter.bibtexfields.EscapePercentSignFormatter;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.LatexSpecialCharacters;
 import org.jabref.logic.util.strings.LatexSpecialCharacters.LiteralIssue;
@@ -23,6 +26,7 @@ import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// Reports unescaped special characters in LaTeX fields alongside the syntax checks in [LatexIntegrityChecker].
 // [impl->req~entry-editor.latex-special-characters~6]
@@ -57,21 +61,30 @@ public class LatexSpecialCharacterChecker implements EntryChecker {
             Set<Integer> offsets = new LinkedHashSet<>();
             Map<LiteralIssue, Map<Character, Integer>> literalCounts = new LinkedHashMap<>();
             boolean reportInlineUrls = checkInlineUrls.getAsBoolean();
-            LatexSpecialCharacters.forEachFieldIssue(resolved, offsets::add, (issue, offset) -> {
-                if (reportInlineUrls || issue == LiteralIssue.KEY_PERCENT) {
-                    literalCounts.computeIfAbsent(issue, _ -> new LinkedHashMap<>())
-                                 .merge(resolved.charAt(offset), 1, Integer::sum);
+            LatexSpecialCharacters.forEachFieldIssue(resolved, offsets::add, (literalIssue, offset) -> {
+                if (reportInlineUrls || literalIssue == LiteralIssue.KEY_PERCENT) {
+                    literalCounts.computeIfAbsent(literalIssue, _ -> new LinkedHashMap<>()).merge(resolved.charAt(offset), 1, Integer::sum);
                 }
             });
             reportUndefinedStrings(resolved, offsets, entry, field, messages);
 
             Map<Character, Integer> counts = new LinkedHashMap<>();
             offsets.forEach(offset -> counts.merge(resolved.charAt(offset), 1, Integer::sum));
-            counts.forEach((character, count) -> messages.add(new IntegrityMessage(message(character, count), entry, field)));
-            literalCounts.forEach((issue, issueCounts) -> issueCounts.forEach((character, count) ->
-                    messages.add(new IntegrityMessage(literalMessage(issue, character, count), entry, field))));
+            counts.forEach((character, count) -> messages.add(new IntegrityMessage(message(character, count), entry, field, getFixer(character))));
+            literalCounts.forEach((literalIssue, issueCounts) -> issueCounts.forEach((character, count) -> messages.add(new IntegrityMessage(literalMessage(literalIssue, character, count), entry, field, literalIssue == LiteralIssue.INLINE_URL_CHARACTER ? getFixer(character) : null))));
         });
         return messages;
+    }
+
+    private static @Nullable Formatter getFixer(char character) {
+        return switch (character) {
+            case '%' ->
+                    new EscapePercentSignFormatter();
+            case '$' ->
+                    new EscapeDollarSignFormatter();
+            default ->
+                    null;
+        };
     }
 
     private static void reportUndefinedStrings(String value, Set<Integer> offsets, BibEntry entry, Field field, List<IntegrityMessage> messages) {
@@ -100,11 +113,7 @@ public class LatexSpecialCharacterChecker implements EntryChecker {
     }
 
     static boolean isLatexTextField(Field field) {
-        return FieldFactory.isLatexField(field)
-                && field != StandardField.GROUPS
-                && field != StandardField.OWNER
-                && field != StandardField.PDF
-                && field != StandardField.PS;
+        return FieldFactory.isLatexField(field) && field != StandardField.GROUPS && field != StandardField.OWNER && field != StandardField.PDF && field != StandardField.PS;
     }
 
     private static String message(char character, int count) {
