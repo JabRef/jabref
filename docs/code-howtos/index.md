@@ -61,6 +61,9 @@ To run JabRef with the JavaFX of an [openjdk/jfx](https://github.com/openjdk/jfx
 ./gradlew :jabgui:run -PjavafxPr=https://github.com/openjdk/jfx/pull/2369
 ```
 
+`javafxPr` cannot be combined with bundled JavaFX (`useLibericaJdkFull`), because JabRef would use the JDK's JavaFX instead of the PR build.
+If bundled JavaFX is enabled in your Gradle properties, add `-PuseLibericaJdkFull=false` to test a JavaFX PR. Gradle rejects the conflicting options before resolving the PR build's toolchain or fetching the PR.
+
 Gradle fetches the PR into `<Gradle user home>/caches/jabref/javafx-pr/checkouts/<number>`, builds the JavaFX modules JabRef overrides (no WebView, no media) with JDK 25 (taken from the toolchains, downloaded if missing), publishes it as `<major>-pr<number>-<commit>`, and uses it.
 PR builds use a dedicated Maven repository at `<Gradle user home>/caches/jabref/javafx-pr/repository` for publication, cache checks, artifact renaming, and dependency resolution.
 Only OpenJFX PR versions are resolved from this repository. Setting `javafxPr` alone does not enable `mavenLocal()` or change unrelated dependencies.

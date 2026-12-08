@@ -1,6 +1,7 @@
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
 import org.jabref.gradle.JavaFxFromPr
 import org.jabref.gradle.javafxPrRepository
+import org.jabref.gradle.useLibericaJdkFull
 
 plugins {
     id("java-platform")
@@ -21,6 +22,12 @@ val javafxDefault = "27.0.1.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`,
 // or built from an openjdk/jfx pull request via `javafxPr` (see docs/code-howtos/index.md).
 val javafx = providers.gradleProperty("javafxPr").flatMap { pr ->
+    if (useLibericaJdkFull) {
+        throw GradleException(
+            "Do not combine -PjavafxPr with -PuseLibericaJdkFull; bundled JavaFX would hide the PR build. " +
+                "Pass -PuseLibericaJdkFull=false to test a JavaFX PR."
+        )
+    }
     providers.of(JavaFxFromPr::class) {
         parameters.pr = pr
         parameters.repository.set(javafxPrRepository)
