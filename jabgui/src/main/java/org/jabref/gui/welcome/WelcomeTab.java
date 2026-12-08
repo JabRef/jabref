@@ -167,7 +167,7 @@ public class WelcomeTab extends Tab {
     }
 
     /// Section width and gap come from CSS, so the breakpoints scale with the font size.
-    private static void arrangeSections(GridPane grid, List<VBox> sections, double width) {
+    private static void arrangeSections(GridPane grid, List<? extends Region> sections, double width) {
         double sectionWidth = sections.stream().mapToDouble(section -> section.prefWidth(-1)).max().orElse(0);
         double gap = grid.getHgap();
         int columns = WIDE_COLUMN_COUNTS.stream()
