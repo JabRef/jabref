@@ -60,6 +60,9 @@ import org.slf4j.LoggerFactory;
 public class WelcomeTab extends Tab {
     private static final Logger LOGGER = LoggerFactory.getLogger(WelcomeTab.class);
 
+    /// Column counts above one, widest first. Three is left out: it would leave a lone section in the second row.
+    private static final List<Integer> WIDE_COLUMN_COUNTS = List.of(4, 2);
+
     private final VBox recentLibrariesBox;
     private final LibraryTabContainer tabContainer;
     private final GuiPreferences preferences;
@@ -167,10 +170,10 @@ public class WelcomeTab extends Tab {
     private static void arrangeSections(GridPane grid, List<VBox> sections, double width) {
         double sectionWidth = sections.stream().mapToDouble(section -> section.prefWidth(-1)).max().orElse(0);
         double gap = grid.getHgap();
-        // Three columns would leave a lone section in the second row, so go straight from four to two.
-        int columns = width >= 4 * sectionWidth + 3 * gap ? 4
-                      : width >= 2 * sectionWidth + gap ? 2
-                        : 1;
+        int columns = WIDE_COLUMN_COUNTS.stream()
+                                        .filter(count -> width >= count * sectionWidth + (count - 1) * gap)
+                                        .findFirst()
+                                        .orElse(1);
         if (grid.getColumnConstraints().size() == columns) {
             return;
         }
