@@ -109,11 +109,11 @@ public class WelcomeTab extends Tab {
         this.fileHistoryMenu = fileHistoryMenu;
         this.buildInfo = buildInfo;
         this.stage = stage;
-        this.recentLibrariesBox = new VBox(8);
-        recentLibrariesBox.getStyleClass().add("welcome-recent-libraries");
+        this.recentLibrariesBox = new VBox();
+        recentLibrariesBox.getStyleClass().addAll("welcome-recent-libraries", "spacing-8");
 
-        VBox main = new VBox(24, createTopTitles(), createSections(), createCommunityBox());
-        main.getStyleClass().addAll("welcome-main-container", "align-center");
+        VBox main = new VBox(createTopTitles(), createSections(), createCommunityBox());
+        main.getStyleClass().addAll("welcome-main-container", "align-center", "spacing-24");
         // Sized to its content, so the StackPane centers it: whitespace above and below on a tall window.
         main.setMaxHeight(Region.USE_PREF_SIZE);
 
@@ -137,8 +137,8 @@ public class WelcomeTab extends Tab {
         welcomeLabel.getStyleClass().addAll("h1", "text-accent");
         Label descriptionLabel = new Label(Localization.lang("Stay on top of your literature"));
         descriptionLabel.getStyleClass().addAll("h2", "text-muted");
-        VBox topTitles = new VBox(12, welcomeLabel, descriptionLabel);
-        topTitles.getStyleClass().add("align-top-left");
+        VBox topTitles = new VBox(welcomeLabel, descriptionLabel);
+        topTitles.getStyleClass().addAll("align-top-left", "spacing-12");
         return topTitles;
     }
 
@@ -173,8 +173,8 @@ public class WelcomeTab extends Tab {
                 this::importIntoNewLibrary
         );
 
-        VBox container = new VBox(8);
-        container.getStyleClass().addAll("align-top-left");
+        VBox container = new VBox();
+        container.getStyleClass().addAll("align-top-left", "spacing-8");
         container.getChildren().addAll(newLibraryLink, openExampleLibraryLink, openLibraryLink, importIntoNewLibraryLink);
 
         return createVBoxContainer(header, container);
@@ -256,8 +256,8 @@ public class WelcomeTab extends Tab {
         header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
         FlowPane iconLinksContainer = createIconLinksContainer();
         FlowPane textLinksContainer = createTextLinksContainer();
-        VBox container = new VBox(12);
-        container.getStyleClass().add("align-top-left");
+        VBox container = new VBox();
+        container.getStyleClass().addAll("align-top-left", "spacing-12");
         container.getChildren().addAll(iconLinksContainer, textLinksContainer);
         return createVBoxContainer(header, container);
     }
@@ -324,8 +324,8 @@ public class WelcomeTab extends Tab {
     }
 
     private VBox createVBoxContainer(Node... nodes) {
-        VBox box = new VBox(12);
-        box.getStyleClass().add("align-top-left");
+        VBox box = new VBox();
+        box.getStyleClass().addAll("align-top-left", "spacing-12");
         box.getChildren().addAll(nodes);
         return box;
     }

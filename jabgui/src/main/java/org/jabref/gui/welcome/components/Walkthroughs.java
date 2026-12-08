@@ -26,8 +26,7 @@ public class Walkthroughs extends VBox {
         this.stateManager = stateManager;
         this.preferences = preferences;
 
-        setSpacing(12);
-        getStyleClass().add("align-top-left");
+        getStyleClass().addAll("align-top-left", "spacing-12");
 
         Label header = new Label(Localization.lang("Walkthroughs"));
         header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
@@ -35,8 +34,8 @@ public class Walkthroughs extends VBox {
     }
 
     private VBox createWalkthroughContent() {
-        VBox content = new VBox(4);
-        content.getStyleClass().add("align-top-left");
+        VBox content = new VBox();
+        content.getStyleClass().addAll("align-top-left", "spacing-4");
 
         Button mainFileDirWalkthroughButton = createWalkthroughButton(
                 Localization.lang("Set main file directory"),

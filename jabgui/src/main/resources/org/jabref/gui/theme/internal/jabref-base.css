@@ -58,6 +58,7 @@
  * 4 -> 0.333em
  * 8 -> 0.667em
  * 12 -> 1em
+ * 24 -> 2em
  * ========================================================================== */
 
 /* Type scale */
@@ -111,6 +112,12 @@
 .gap-4 { -fx-hgap: 0.333em; -fx-vgap: 0.333em; }
 .gap-8 { -fx-hgap: 0.667em; -fx-vgap: 0.667em; }
 .gap-12 { -fx-hgap: 1em; -fx-vgap: 1em; }
+
+/* Spacing between the children of a VBox / HBox */
+.spacing-4 { -fx-spacing: 0.333em; }
+.spacing-8 { -fx-spacing: 0.667em; }
+.spacing-12 { -fx-spacing: 1em; }
+.spacing-24 { -fx-spacing: 2em; }
 
 /* Alignment */
 .align-center { -fx-alignment: center; }

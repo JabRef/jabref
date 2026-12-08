@@ -31,8 +31,7 @@ public class QuickSettings extends VBox {
         this.dialogService = dialogService;
         this.taskExecutor = taskExecutor;
 
-        setSpacing(12);
-        getStyleClass().add("align-top-left");
+        getStyleClass().addAll("align-top-left", "spacing-12");
 
         Label header = new Label(Localization.lang("Quick settings"));
         header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
@@ -80,7 +79,7 @@ public class QuickSettings extends VBox {
                 IconTheme.JabRefIcons.TOGGLE_GROUPS,
                 this::showEntryTableConfigurationDialog);
 
-        VBox newContent = new VBox(4,
+        VBox newContent = new VBox(
                 httpServerToggle,
                 coverImagesDownloadToggle,
                 mainFileDirButton,
@@ -89,7 +88,7 @@ public class QuickSettings extends VBox {
                 entryTableButton,
                 pushApplicationButton,
                 onlineServicesButton);
-        newContent.getStyleClass().add("align-top-left");
+        newContent.getStyleClass().addAll("align-top-left", "spacing-4");
         return newContent;
     }
 
