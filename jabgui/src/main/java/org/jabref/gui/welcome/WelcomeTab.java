@@ -1,19 +1,12 @@
 package org.jabref.gui.welcome;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.Reader;
 import java.util.List;
 
-import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuItem;
-import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -21,7 +14,6 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import org.jabref.gui.DialogService;
-import org.jabref.gui.LibraryTab;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.StandardActions;
@@ -30,35 +22,24 @@ import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.edit.OpenBrowserAction;
 import org.jabref.gui.frame.FileHistoryMenu;
 import org.jabref.gui.icon.IconTheme;
-import org.jabref.gui.importer.NewDatabaseAction;
-import org.jabref.gui.importer.actions.ImportCommand;
-import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.URLs;
 import org.jabref.gui.util.component.ResponsiveColumnsPane;
 import org.jabref.gui.welcome.components.DonationProvider;
 import org.jabref.gui.welcome.components.QuickSettings;
+import org.jabref.gui.welcome.components.RecentSection;
+import org.jabref.gui.welcome.components.StartSection;
 import org.jabref.gui.welcome.components.Walkthroughs;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.git.util.GitHandlerRegistry;
-import org.jabref.logic.importer.Importer;
-import org.jabref.logic.importer.ParserResult;
-import org.jabref.logic.importer.fileformat.BibtexParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.BuildInfo;
 import org.jabref.logic.util.TaskExecutor;
-import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.FileUpdateMonitor;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 public class WelcomeTab extends Tab {
-    private static final Logger LOGGER = LoggerFactory.getLogger(WelcomeTab.class);
-
-    private final VBox recentLibrariesBox;
     private final LibraryTabContainer tabContainer;
     private final GuiPreferences preferences;
     private final NativeDesktop nativeDesktop;
@@ -109,8 +90,6 @@ public class WelcomeTab extends Tab {
         this.fileHistoryMenu = fileHistoryMenu;
         this.buildInfo = buildInfo;
         this.stage = stage;
-        this.recentLibrariesBox = new VBox();
-        recentLibrariesBox.getStyleClass().addAll("welcome-recent-libraries", "spacing-8");
 
         VBox main = new VBox(createTopTitles(), createSections(), createCommunityBox());
         main.getStyleClass().addAll("welcome-main-container", "align-center", "spacing-24");
@@ -144,8 +123,9 @@ public class WelcomeTab extends Tab {
 
     private ResponsiveColumnsPane createSections() {
         List<VBox> sections = List.of(
-                createWelcomeStartBox(),
-                createWelcomeRecentBox(),
+                new StartSection(tabContainer, preferences, aiService, dialogService, stateManager, fileUpdateMonitor,
+                        entryTypesManager, clipBoardManager, taskExecutor, gitHandlerRegistry, nativeDesktop),
+                new RecentSection(fileHistoryMenu),
                 new QuickSettings(preferences, dialogService, taskExecutor),
                 new Walkthroughs(stage, tabContainer, stateManager, preferences));
         sections.forEach(section -> section.getStyleClass().add("welcome-section"));
@@ -153,102 +133,6 @@ public class WelcomeTab extends Tab {
         ResponsiveColumnsPane columns = new ResponsiveColumnsPane(sections.toArray(VBox[]::new));
         columns.getStyleClass().add("welcome-sections");
         return columns;
-    }
-
-    private VBox createWelcomeStartBox() {
-        Label header = new Label(Localization.lang("Start"));
-        header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
-
-        Hyperlink newLibraryLink = createActionLink(Localization.lang("New empty library"),
-                () -> new NewDatabaseAction(tabContainer, preferences).execute());
-
-        Hyperlink openLibraryLink = createActionLink(Localization.lang("Open library..."),
-                () -> new OpenDatabaseAction(tabContainer, preferences, aiService, dialogService,
-                        stateManager, fileUpdateMonitor, entryTypesManager, clipBoardManager,
-                        taskExecutor, gitHandlerRegistry, nativeDesktop).execute());
-
-        Hyperlink openExampleLibraryLink = createActionLink(Localization.lang("New example library"),
-                this::openExampleLibrary);
-        Hyperlink importIntoNewLibraryLink = createActionLink(Localization.lang("Import into new library..."),
-                this::importIntoNewLibrary
-        );
-
-        VBox container = new VBox();
-        container.getStyleClass().addAll("align-top-left", "spacing-8");
-        container.getChildren().addAll(newLibraryLink, openExampleLibraryLink, openLibraryLink, importIntoNewLibraryLink);
-
-        return createVBoxContainer(header, container);
-    }
-
-    private void importIntoNewLibrary() {
-        new ImportCommand(tabContainer, ImportCommand.ImportMethod.AS_NEW, preferences, stateManager, fileUpdateMonitor, taskExecutor, dialogService).execute();
-    }
-
-    private VBox createWelcomeRecentBox() {
-        Label header = new Label(Localization.lang("Recent"));
-        header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
-
-        updateWelcomeRecentLibraries();
-        fileHistoryMenu.getItems().addListener((ListChangeListener<MenuItem>) _ -> updateWelcomeRecentLibraries());
-
-        return createVBoxContainer(header, recentLibrariesBox);
-    }
-
-    private Hyperlink createActionLink(String text, Runnable action) {
-        Hyperlink link = new Hyperlink(text);
-        link.getStyleClass().addAll("welcome-hyperlink", "h4");
-        link.setOnAction(_ -> action.run());
-        return link;
-    }
-
-    private void openExampleLibrary() {
-        try (InputStream in = WelcomeTab.class.getClassLoader().getResourceAsStream("Chocolate.bib")) {
-            if (in == null) {
-                LOGGER.warn("Example library file not found.");
-                return;
-            }
-            Reader reader = Importer.getReader(in);
-            BibtexParser bibtexParser = new BibtexParser(preferences.getImportFormatPreferences(), fileUpdateMonitor);
-            ParserResult result = bibtexParser.parse(reader);
-            BibDatabaseContext databaseContext = result.getDatabaseContext();
-            LibraryTab libraryTab = LibraryTab.createLibraryTab(databaseContext, tabContainer, dialogService, aiService,
-                    preferences, stateManager, fileUpdateMonitor, entryTypesManager, clipBoardManager, taskExecutor,
-                    gitHandlerRegistry);
-            tabContainer.addTab(libraryTab, true);
-        } catch (IOException e) {
-            LOGGER.error("Failed to load example library", e);
-        }
-    }
-
-    private void updateWelcomeRecentLibraries() {
-        if (fileHistoryMenu.getItems().isEmpty()) {
-            displayNoRecentLibrariesMessage();
-            return;
-        }
-        recentLibrariesBox.getChildren().clear();
-        recentLibrariesBox.getStyleClass().addAll("align-top-left");
-        fileHistoryMenu.disableProperty().unbind();
-        fileHistoryMenu.setDisable(false);
-        for (MenuItem item : fileHistoryMenu.getItems()) {
-            Hyperlink recentLibraryLink = new Hyperlink(item.getText());
-            // Shortened to whatever the column offers. Character-wise, not word-wise: a path has
-            // hardly any word boundaries, so the word variant drops whole segments and leaves half
-            // of the column empty.
-            recentLibraryLink.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
-            recentLibraryLink.setTooltip(new Tooltip(item.getText()));
-            recentLibraryLink.getStyleClass().addAll("welcome-hyperlink", "h4");
-            recentLibraryLink.setOnAction(item.getOnAction());
-            recentLibrariesBox.getChildren().add(recentLibraryLink);
-        }
-    }
-
-    private void displayNoRecentLibrariesMessage() {
-        recentLibrariesBox.getChildren().clear();
-        Label noRecentLibrariesLabel = new Label(Localization.lang("No recent libraries"));
-        noRecentLibrariesLabel.getStyleClass().addAll("h4", "text-accent");
-        recentLibrariesBox.getChildren().add(noRecentLibrariesLabel);
-        fileHistoryMenu.disableProperty().unbind();
-        fileHistoryMenu.setDisable(true);
     }
 
     private VBox createCommunityBox() {
