@@ -3,6 +3,7 @@ package org.jabref.gui.welcome;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
+import java.util.List;
 
 import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
@@ -16,7 +17,6 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -26,7 +26,6 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
-import org.jabref.gui.WorkspacePreferences;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -39,7 +38,6 @@ import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.URLs;
-import org.jabref.gui.walkthrough.utils.WalkthroughUtils;
 import org.jabref.gui.welcome.components.DonationProvider;
 import org.jabref.gui.welcome.components.QuickSettings;
 import org.jabref.gui.welcome.components.Walkthroughs;
@@ -55,7 +53,6 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.FileUpdateMonitor;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,11 +74,7 @@ public class WelcomeTab extends Tab {
     private final FileHistoryMenu fileHistoryMenu;
     private final BuildInfo buildInfo;
     private final Stage stage;
-    private final WorkspacePreferences workspacePreferences;
 
-    private final VBox main;
-    private Walkthroughs walkthroughs;
-    private QuickSettings quickSettings;
     private final DonationProvider donationProvider;
 
     public WelcomeTab(Stage stage,
@@ -97,7 +90,6 @@ public class WelcomeTab extends Tab {
                       GitHandlerRegistry gitHandlerRegistry,
                       FileHistoryMenu fileHistoryMenu,
                       BuildInfo buildInfo,
-                      WorkspacePreferences workspacePreferences,
                       NativeDesktop nativeDesktop) {
         super(Localization.lang("Welcome"));
         setClosable(true);
@@ -118,15 +110,13 @@ public class WelcomeTab extends Tab {
         this.fileHistoryMenu = fileHistoryMenu;
         this.buildInfo = buildInfo;
         this.stage = stage;
-        this.workspacePreferences = workspacePreferences;
         this.recentLibrariesBox = new VBox(8);
         recentLibrariesBox.getStyleClass().add("welcome-recent-libraries");
 
-        main = new VBox(24, createTopTitles(), new VBox(), createCommunityBox());
+        VBox main = new VBox(24, createTopTitles(), createSections(), createCommunityBox());
         main.getStyleClass().addAll("welcome-main-container", "align-center");
         // Sized to its content, so the StackPane centers it: whitespace above and below on a tall window.
         main.setMaxHeight(Region.USE_PREF_SIZE);
-        initializeColumns();
 
         StackPane rootPane = new StackPane(main);
         // Scrolls only when the window is lower than the content.
@@ -153,99 +143,43 @@ public class WelcomeTab extends Tab {
         return topTitles;
     }
 
-    private void initializeColumns() {
-        GridPane grid = new GridPane(24, 24);
-        grid.getStyleClass().add("align-top-center");
-
-        VBox leftColumn = createLeftColumn();
-        GridPane.setHgrow(leftColumn, Priority.ALWAYS);
-
-        VBox rightColumn = createRightColumn();
-        GridPane.setHgrow(rightColumn, Priority.ALWAYS);
-
-        WalkthroughUtils.DebouncedRunnable updater = WalkthroughUtils.debounced(() -> updateColumnsLayout(grid, leftColumn, rightColumn, grid.getWidth()));
-
-        grid.localToSceneTransformProperty().addListener(_ -> updater.run());
-        grid.layoutBoundsProperty().addListener(_ -> updater.run());
-        contentProperty().addListener((_, _, newContent) -> {
-            if (newContent == null) {
-                return;
-            }
-            newContent.boundsInParentProperty().addListener(_ -> updater.run());
-            newContent.parentProperty().addListener((_, _, newParent) -> {
-                if (newParent == null) {
-                    return;
-                }
-                newParent.boundsInParentProperty().addListener(_ -> updater.run());
-            });
-        });
-        VBox.setVgrow(grid, Priority.ALWAYS);
-        updater.run();
-    }
-
-    private VBox createLeftColumn() {
-        VBox leftColumn = new VBox(24,
+    private GridPane createSections() {
+        List<VBox> sections = List.of(
                 createWelcomeStartBox(),
-                createWelcomeRecentBox()
-        );
-        leftColumn.getStyleClass().addAll("align-top-left");
-        return leftColumn;
+                createWelcomeRecentBox(),
+                new QuickSettings(preferences, dialogService, taskExecutor),
+                new Walkthroughs(stage, tabContainer, stateManager, preferences));
+        sections.forEach(section -> section.getStyleClass().add("welcome-section"));
+
+        GridPane grid = new GridPane();
+        grid.getStyleClass().add("welcome-sections");
+        arrangeSections(grid, sections, 0);
+        grid.widthProperty().addListener((_, _, width) -> arrangeSections(grid, sections, width.doubleValue()));
+        return grid;
     }
 
-    private VBox createRightColumn() {
-        this.quickSettings = new QuickSettings(preferences, dialogService, taskExecutor);
-        this.walkthroughs = new Walkthroughs(stage, tabContainer, stateManager, preferences);
-        VBox rightColumn = new VBox(24, quickSettings, walkthroughs);
-        rightColumn.getStyleClass().addAll("align-top-left");
-        return rightColumn;
-    }
-
-    private void updateColumnsLayout(@NonNull GridPane grid,
-                                     @NonNull VBox leftColumn,
-                                     @NonNull VBox rightColumn,
-                                     double availableWidth) {
-        grid.getChildren().clear();
-        grid.getColumnConstraints().clear();
-
-        boolean scrollNeeded = false;
-        double threshold = 48 * workspacePreferences.getMainFontSize();
-        if (availableWidth < threshold) {
-            grid.getStyleClass().add("compact");
-            ColumnConstraints single = new ColumnConstraints();
-            single.setPercentWidth(100);
-            grid.getColumnConstraints().add(single);
-            grid.add(leftColumn, 0, 0);
-            grid.add(rightColumn, 0, 1);
-            scrollNeeded = true;
-        } else {
-            grid.getStyleClass().remove("compact");
-            ColumnConstraints half = new ColumnConstraints();
-            half.setPercentWidth(50);
-            grid.getColumnConstraints().addAll(half, half);
-            grid.add(leftColumn, 0, 0);
-            grid.add(rightColumn, 1, 0);
-        }
-
-        if (!scrollNeeded) {
-            if (!(main.getChildren().get(1) instanceof GridPane)) {
-                main.getChildren().set(1, grid);
-            }
-            quickSettings.enableScroll();
-            walkthroughs.enableScroll();
+    /// Section width and gap come from CSS, so the breakpoints scale with the font size.
+    private static void arrangeSections(GridPane grid, List<VBox> sections, double width) {
+        double sectionWidth = sections.stream().mapToDouble(section -> section.prefWidth(-1)).max().orElse(0);
+        double gap = grid.getHgap();
+        // Three columns would leave a lone section in the second row, so go straight from four to two.
+        int columns = width >= 4 * sectionWidth + 3 * gap ? 4
+                      : width >= 2 * sectionWidth + gap ? 2
+                        : 1;
+        if (grid.getColumnConstraints().size() == columns) {
             return;
         }
 
-        ScrollPane scrollPane = new ScrollPane(grid);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.getStyleClass().add("bg-transparent");
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
-        if (!(main.getChildren().get(1) instanceof ScrollPane)) {
-            main.getChildren().set(1, scrollPane);
+        grid.getChildren().clear();
+        grid.getColumnConstraints().clear();
+        for (int column = 0; column < columns; column++) {
+            ColumnConstraints constraints = new ColumnConstraints();
+            constraints.setPercentWidth(100.0 / columns);
+            grid.getColumnConstraints().add(constraints);
         }
-        quickSettings.disableScroll();
-        walkthroughs.disableScroll();
+        for (int i = 0; i < sections.size(); i++) {
+            grid.add(sections.get(i), i % columns, i / columns);
+        }
     }
 
     private VBox createWelcomeStartBox() {
