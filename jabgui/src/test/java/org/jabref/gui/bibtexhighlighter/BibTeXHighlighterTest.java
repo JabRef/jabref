@@ -2,7 +2,6 @@ package org.jabref.gui.bibtexhighlighter;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.IntStream;
 
 import org.jabref.gui.StateManager;
@@ -131,6 +130,7 @@ class BibTeXHighlighterTest {
 
         assertDoesNotThrow(() -> highlighter.createRichParagraph(model, 4));
     }
+
     @Test
     void fieldSearchDoesNotHighlightDelimitersOrTrailingComma() {
         String doiLine = "  doi = {10.1000/xyz},";
