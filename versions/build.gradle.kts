@@ -22,6 +22,7 @@ val javafxDefault = "27.0.1.1"
 val javafx = providers.gradleProperty("javafxPr").flatMap { pr ->
     providers.of(JavaFxFromPr::class) {
         parameters.pr = pr
+        parameters.macosArtifactRenameScript = rootProject.layout.projectDirectory.file("gradle/rename-javafx-macos-artifacts.py")
         parameters.javaHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
             .map { it.metadata.installationPath.asFile.absolutePath }
     }

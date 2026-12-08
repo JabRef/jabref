@@ -44,6 +44,15 @@ To test a different (e.g., locally built) JavaFX, override it via the gradle pro
 
 Setting `javafxVersion` enables `mavenLocal()` implicitly, so a JavaFX build published to `~/.m2` is picked up without setting `useMavenLocal`.
 
+If an Apple Silicon JavaFX build publishes its jars with the `mac` classifier, rename them to the `mac-aarch64` classifier expected by JabRef:
+
+```shell
+python3 gradle/rename-javafx-macos-artifacts.py 28-pr2369-0aefd620
+```
+
+Replace the version with your locally published version. Only use this for jars built for Apple Silicon; `mac` is the correct classifier for Intel builds.
+The script handles both JavaFX and incubator modules, skips existing targets without deleting either jar, and accepts `--repository /path/to/repository` for a custom Maven repository.
+
 ### Trying out a JavaFX pull request
 
 To run JabRef with the JavaFX of an [openjdk/jfx](https://github.com/openjdk/jfx/pulls) pull request, pass its link (or number) via the gradle property `javafxPr`:
@@ -54,6 +63,7 @@ To run JabRef with the JavaFX of an [openjdk/jfx](https://github.com/openjdk/jfx
 
 Gradle fetches the PR into `<tmpdir>/jabref-jfx-pr-<number>`, builds the JavaFX modules JabRef overrides (no WebView, no media) with JDK 25 (taken from the toolchains, downloaded if missing), publishes it to `~/.m2` as `<major>-pr<number>-<commit>`, and uses it.
 The first run takes several minutes; later runs only rebuild JavaFX when the PR got new commits.
+On macOS AArch64 (Apple Silicon), Gradle automatically runs the artifact rename script for this version, including when reusing an existing build. This requires `python3` on `PATH`.
 This runs the PR's build scripts on your machine with your permissions: only use PRs you trust.
 Building JavaFX needs its native build prerequisites (C compiler, GTK development headers on Linux, ...), see [Building OpenJFX](https://wiki.openjdk.org/display/OpenJFX/Building+OpenJFX).
 

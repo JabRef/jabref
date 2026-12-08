@@ -1,6 +1,7 @@
 package org.jabref.gradle
 
 import org.gradle.api.GradleException
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
@@ -23,6 +24,8 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
 
         /** JDK used to run the JavaFX build. */
         val javaHome: Property<String>
+
+        val macosArtifactRenameScript: RegularFileProperty
     }
 
     @get:Inject
@@ -60,6 +63,13 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
                 )
             }
             marker.createNewFile()
+        }
+        if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true) &&
+            System.getProperty("os.arch").lowercase() in listOf("aarch64", "arm64")
+        ) {
+            exec.exec {
+                commandLine("python3", parameters.macosArtifactRenameScript.get().asFile.absolutePath, version)
+            }
         }
         return version
     }
