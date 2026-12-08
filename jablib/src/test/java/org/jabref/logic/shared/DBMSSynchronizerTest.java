@@ -56,6 +56,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -114,12 +116,13 @@ class DBMSSynchronizerTest {
         connectorTest.close();
     }
 
-    @Test
-    void entryAddedEventListener() throws SQLException {
+    @ParameterizedTest
+    @EnumSource(value = EntriesEventSource.class, names = {"LOCAL", "LOCAL_FILE_IMPORT"})
+    void entryAddedEventListener(EntriesEventSource source) throws SQLException {
         BibEntry expectedEntry = createExampleBibEntry(1);
         BibEntry furtherEntry = createExampleBibEntry(1);
 
-        bibDatabase.insertEntry(expectedEntry);
+        bibDatabase.insertEntry(expectedEntry, source);
         // should not add into shared database.
         bibDatabase.insertEntry(furtherEntry, EntriesEventSource.SHARED);
 
@@ -826,11 +829,12 @@ class DBMSSynchronizerTest {
     }
 
     @Test
-    void remoteGroupDeletionBeforeRestartIsAppliedLocally() throws Exception {
+    void remoteGroupAndMigrationChoiceDeletionBeforeRestartIsAppliedLocally() throws Exception {
         GroupTreeNode groupRoot = new GroupTreeNode(new ExplicitGroup("All entries", GroupHierarchyType.INDEPENDENT, ','));
         groupRoot.addSubgroup(new ExplicitGroup("Group A", GroupHierarchyType.INDEPENDENT, ','));
         MetaData groupedMetaData = new MetaData();
         groupedMetaData.setGroups(groupRoot);
+        groupedMetaData.setSkippedMigrations(List.of("markings"));
         Map<String, String> groupedSnapshot = MetaDataSerializer.getSerializedStringMap(groupedMetaData, pattern);
         dbmsProcessor.setSharedMetaData(groupedSnapshot);
 
@@ -843,6 +847,7 @@ class DBMSSynchronizerTest {
 
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase());
         context.getMetaData().setGroups(groupRoot);
+        context.getMetaData().setSkippedMigrations(List.of("markings"));
         // Another client deletes the groups while this library is closed.
         dbmsProcessor.setSharedMetaData(Map.of("databaseType", "bibtex;"));
 
@@ -851,6 +856,7 @@ class DBMSSynchronizerTest {
         synchronizer.openSharedDatabase(connection);
         try {
             assertEquals(Optional.empty(), context.getMetaData().getGroups());
+            assertEquals(List.of(), context.getMetaData().getSkippedMigrations());
         } finally {
             synchronizer.closeSharedDatabase();
         }
