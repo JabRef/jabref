@@ -84,7 +84,7 @@ public class OOBibBase {
     private BstUpdateBibliography bstUpdateBibliography;
 
     public OOBibBase(Path loPath, DialogService dialogService, OpenOfficePreferences openOfficePreferences, BibEntryTypesManager bibEntryTypesManager)
-            throws BootstrapException, CreationException, IOException, InterruptedException {
+                                                                                                                                                       throws BootstrapException, CreationException, IOException, InterruptedException {
 
         this.dialogService = dialogService;
         this.connection = new OOBibBaseConnect(loPath, dialogService);
@@ -136,7 +136,7 @@ public class OOBibBase {
             XTextDocument doc = this.getXTextDocument().get();
             initializeCitationAdapter(doc);
             dialogService.notify(Localization.lang("Connected to document") + ": "
-                    + this.getCurrentDocumentTitle().orElse(""));
+                + this.getCurrentDocumentTitle().orElse(""));
         }
     }
 
@@ -204,8 +204,8 @@ public class OOBibBase {
             boolean result = ZoteroDocumentPreferences.writeCitationStyle(doc, citationStyle);
             if (!result) {
                 return OOVoidResult.error(new OOError(
-                        Localization.lang("Problem modifying citation"),
-                        Localization.lang("Could not update document preferences.")));
+                                                      Localization.lang("Problem modifying citation"),
+                                                      Localization.lang("Could not update document preferences.")));
             }
             return OOVoidResult.ok();
         } catch (IllegalTypeException | NotRemoveableException | PropertyVetoException | WrappedTargetException e) {
@@ -260,10 +260,9 @@ public class OOBibBase {
         try {
             cursor.getStart();
         } catch (com.sun.star.uno.RuntimeException ex) {
-            String msg =
-                    Localization.lang("Please move the cursor"
-                            + " to the location for the new citation.") + "\n"
-                            + Localization.lang("I cannot insert to the cursor's current location.");
+            String msg = Localization.lang("Please move the cursor"
+                + " to the location for the new citation.") + "\n"
+                + Localization.lang("I cannot insert to the cursor's current location.");
             return OOResult.error(new OOError(errorTitle, msg, ex));
         }
         return OOResult.ok(cursor);
@@ -271,12 +270,11 @@ public class OOBibBase {
 
     /// This may move the view cursor.
     OOResult<FunctionalTextViewCursor, OOError> getFunctionalTextViewCursor(XTextDocument doc, String errorTitle) {
-        String messageOnFailureToObtain =
-                Localization.lang("Please move the cursor into the document text.")
-                        + "\n"
-                        + Localization.lang("To get the visual positions of your citations"
-                        + " I need to move the cursor around,"
-                        + " but could not get it.");
+        String messageOnFailureToObtain = Localization.lang("Please move the cursor into the document text.")
+            + "\n"
+            + Localization.lang("To get the visual positions of your citations"
+                + " I need to move the cursor around,"
+                + " but could not get it.");
         OOResult<FunctionalTextViewCursor, String> result = FunctionalTextViewCursor.get(doc);
         if (result.isError()) {
             LOGGER.warn(result.getError());
@@ -289,9 +287,9 @@ public class OOBibBase {
         boolean requireSeparation = false;
         int maxReportedOverlaps = 10;
         return frontend.checkRangeOverlaps(doc,
-                               new ArrayList<>(),
-                               requireSeparation,
-                               maxReportedOverlaps)
+                                           new ArrayList<>(),
+                                           requireSeparation,
+                                           maxReportedOverlaps)
                        .mapError(OOError::from);
     }
 
@@ -304,14 +302,14 @@ public class OOBibBase {
         boolean requireSeparation = false;
         OOVoidResult<JabRefException> res;
         res = frontend.checkRangeOverlapsWithCursor(doc,
-                userRanges,
-                requireSeparation,
-                style);
+                                                    userRanges,
+                                                    requireSeparation,
+                                                    style);
 
         if (res.isError()) {
             final String xtitle = Localization.lang("The cursor is in a protected area.");
             return OOVoidResult.error(
-                    new OOError(xtitle, xtitle + "\n" + res.getError().getLocalizedMessage() + "\n"));
+                                      new OOError(xtitle, xtitle + "\n" + res.getError().getLocalizedMessage() + "\n"));
         }
         return res.mapError(OOError::from);
     }
@@ -339,8 +337,8 @@ public class OOBibBase {
                 return OOVoidResult.ok();
             }
             String msg = Localization.lang("Citations inside deletions that have not been accepted yet may reappear.")
-                    + "\n"
-                    + Localization.lang("Use [Edit]/[Track Changes]/[Manage] to resolve them first.");
+                + "\n"
+                + Localization.lang("Use [Edit]/[Track Changes]/[Manage] to resolve them first.");
             return OOVoidResult.error(new OOError(errorTitle, msg));
         } catch (WrappedTargetException ex) {
             String msg = Localization.lang("Error while checking if Writer is recording changes or has recorded changes.");
@@ -361,9 +359,9 @@ public class OOBibBase {
         } catch (UnoRedlines.TrackChangesRestoreException ex) {
             LOGGER.warn("Could not restore change recording", ex);
             dialogService.showWarningDialogAndWait(
-                    Localization.lang("Track changes"),
-                    Localization.lang("JabRef updated the document, but could not restore Track Changes."
-                            + " Please verify [Edit]/[Track Changes]/[Record]."));
+                                                   Localization.lang("Track changes"),
+                                                   Localization.lang("JabRef updated the document, but could not restore Track Changes."
+                                                       + " Please verify [Edit]/[Track Changes]/[Record]."));
             return holder.getFirst();
         } catch (WrappedTargetException ex) {
             LOGGER.warn("Could not suspend change recording", ex);
@@ -406,67 +404,44 @@ public class OOBibBase {
     }
 
     /*
-     * Checks existence and also checks if it is not an internal name.
+     * Checks existence and resolves display names to internal programmatic style names.
      */
-    private OOVoidResult<OOError> checkStyleExistsInTheDocument(String familyName,
-                                                                String styleName,
-                                                                XTextDocument doc,
-                                                                String labelInJstyleFile,
-                                                                String pathToStyleFile)
-            throws
-            WrappedTargetException {
+    private OOResult<String, OOError> checkStyleExistsInTheDocument(String familyName,
+                                                                    String styleName,
+                                                                    XTextDocument doc,
+                                                                    String labelInJstyleFile,
+                                                                    String pathToStyleFile)
+        throws WrappedTargetException {
 
         Optional<String> internalName = UnoStyle.getInternalNameOfStyle(doc, familyName, styleName);
 
         if (internalName.isEmpty()) {
-            String msg =
-                    switch (familyName) {
-                        case UnoStyle.PARAGRAPH_STYLES ->
-                                Localization.lang("The %0 paragraph style '%1' is missing from the document",
-                                        labelInJstyleFile,
-                                        styleName);
-                        case UnoStyle.CHARACTER_STYLES ->
-                                Localization.lang("The %0 character style '%1' is missing from the document",
-                                        labelInJstyleFile,
-                                        styleName);
-                        default ->
-                                throw new IllegalArgumentException("Expected " + UnoStyle.CHARACTER_STYLES
-                                        + " or " + UnoStyle.PARAGRAPH_STYLES
-                                        + " for familyName");
-                    }
-                            + "\n"
-                            + Localization.lang("Please create it in the document or change in the file:")
-                            + "\n"
-                            + pathToStyleFile;
-            return OOVoidResult.error(new OOError("StyleIsNotKnown", msg));
+            String msg = switch (familyName) {
+                case UnoStyle.PARAGRAPH_STYLES ->
+                    Localization.lang("The %0 paragraph style '%1' is missing from the document",
+                                      labelInJstyleFile,
+                                      styleName);
+                case UnoStyle.CHARACTER_STYLES ->
+                    Localization.lang("The %0 character style '%1' is missing from the document",
+                                      labelInJstyleFile,
+                                      styleName);
+                default ->
+                    throw new IllegalArgumentException("Expected " + UnoStyle.CHARACTER_STYLES
+                        + " or " + UnoStyle.PARAGRAPH_STYLES
+                        + " for familyName");
+            }
+                + "\n"
+                + Localization.lang("Please create it in the document or change in the file:")
+                + "\n"
+                + pathToStyleFile;
+            return OOResult.error(new OOError("StyleIsNotKnown", msg));
         }
 
         if (!internalName.get().equals(styleName)) {
-            String msg =
-                    switch (familyName) {
-                        case UnoStyle.PARAGRAPH_STYLES ->
-                                Localization.lang("The %0 paragraph style '%1' is a display name for '%2'.",
-                                        labelInJstyleFile,
-                                        styleName,
-                                        internalName.get());
-                        case UnoStyle.CHARACTER_STYLES ->
-                                Localization.lang("The %0 character style '%1' is a display name for '%2'.",
-                                        labelInJstyleFile,
-                                        styleName,
-                                        internalName.get());
-                        default ->
-                                throw new IllegalArgumentException("Expected " + UnoStyle.CHARACTER_STYLES
-                                        + " or " + UnoStyle.PARAGRAPH_STYLES
-                                        + " for familyName");
-                    }
-                            + "\n"
-                            + Localization.lang("Please use the latter in the style file below"
-                            + " to avoid localization problems.")
-                            + "\n"
-                            + pathToStyleFile;
-            return OOVoidResult.error(new OOError("StyleNameIsNotInternal", msg));
+            LOGGER.debug("Resolved {} '{}' to internal style name '{}'", labelInJstyleFile, styleName, internalName.get());
         }
-        return OOVoidResult.ok();
+
+        return OOResult.ok(internalName.get());
     }
 
     public OOVoidResult<OOError> checkStylesExistInTheDocument(JStyle jStyle, XTextDocument doc) {
@@ -474,27 +449,38 @@ public class OOBibBase {
 
         List<OOVoidResult<OOError>> results = new ArrayList<>();
         try {
-            results.add(checkStyleExistsInTheDocument(UnoStyle.PARAGRAPH_STYLES,
-                    jStyle.getReferenceHeaderParagraphFormat(),
-                    doc,
-                    "ReferenceHeaderParagraphFormat",
-                    pathToStyleFile));
-            results.add(checkStyleExistsInTheDocument(UnoStyle.PARAGRAPH_STYLES,
-                    jStyle.getReferenceParagraphFormat(),
-                    doc,
-                    "ReferenceParagraphFormat",
-                    pathToStyleFile));
+            OOResult<String, OOError> headerFormatResult = checkStyleExistsInTheDocument(
+                                                                                         UnoStyle.PARAGRAPH_STYLES,
+                                                                                         jStyle.getReferenceHeaderParagraphFormat(),
+                                                                                         doc,
+                                                                                         "ReferenceHeaderParagraphFormat",
+                                                                                         pathToStyleFile);
+            headerFormatResult.ifPresent(jStyle::setReferenceHeaderParagraphFormat);
+            results.add(headerFormatResult.asVoidResult());
+
+            OOResult<String, OOError> referenceFormatResult = checkStyleExistsInTheDocument(
+                                                                                            UnoStyle.PARAGRAPH_STYLES,
+                                                                                            jStyle.getReferenceParagraphFormat(),
+                                                                                            doc,
+                                                                                            "ReferenceParagraphFormat",
+                                                                                            pathToStyleFile);
+            referenceFormatResult.ifPresent(jStyle::setReferenceParagraphFormat);
+            results.add(referenceFormatResult.asVoidResult());
+
             if (jStyle.isFormatCitations()) {
-                results.add(checkStyleExistsInTheDocument(UnoStyle.CHARACTER_STYLES,
-                        jStyle.getCitationCharacterFormat(),
-                        doc,
-                        "CitationCharacterFormat",
-                        pathToStyleFile));
+                OOResult<String, OOError> charFormatResult = checkStyleExistsInTheDocument(
+                                                                                           UnoStyle.CHARACTER_STYLES,
+                                                                                           jStyle.getCitationCharacterFormat(),
+                                                                                           doc,
+                                                                                           "CitationCharacterFormat",
+                                                                                           pathToStyleFile);
+                charFormatResult.ifPresent(jStyle::setCitationCharacterFormat);
+                results.add(charFormatResult.asVoidResult());
             }
         } catch (WrappedTargetException ex) {
             results.add(OOVoidResult.error(new OOError("Other error in checkStyleExistsInTheDocument",
-                    ex.getMessage(),
-                    ex)));
+                                                       ex.getMessage(),
+                                                       ex)));
         }
 
         return collectResults("checkStyleExistsInTheDocument failed", results);
@@ -535,9 +521,9 @@ public class OOBibBase {
     ///
     /// Since the only call to applyCitationEntries() only changes pageInfo w.r.t those returned by getCitationEntries(), we can do with the following restrictions:
     ///
-    /// -  Missing pageInfo means no action.
-    /// -  Missing CitationEntry means no action (no attempt to remove
-    /// citation from the text).
+    /// - Missing pageInfo means no action.
+    /// - Missing CitationEntry means no action (no attempt to remove
+    ///   citation from the text).
     public void guiActionApplyCitationEntries(List<CitationEntry> citationEntries) {
         final String errorTitle = Localization.lang("Problem modifying citation");
 
@@ -576,9 +562,9 @@ public class OOBibBase {
 
         OOResult<XTextDocument, OOError> odoc = getXTextDocument();
         if (testDialog(errorTitle,
-                odoc.asVoidResult(),
-                styleIsRequired(style),
-                selectedBibEntryIsRequired(entries, OOError::noEntriesSelectedForCitation))) {
+                       odoc.asVoidResult(),
+                       styleIsRequired(style),
+                       selectedBibEntryIsRequired(entries, OOError::noEntriesSelectedForCitation))) {
             return;
         }
         XTextDocument doc = odoc.get();
@@ -598,12 +584,10 @@ public class OOBibBase {
         }
 
         if (style instanceof JStyle jStyle) {
-            OOVoidResult<OOError> pendingDeletionOverlap = syncOptions.isPresent()
-                                                           ? checkCitationMarkersOutsidePendingDeletions(doc, style, frontend.get())
-                                                           : OOVoidResult.ok();
+            OOVoidResult<OOError> pendingDeletionOverlap = syncOptions.isPresent() ? checkCitationMarkersOutsidePendingDeletions(doc, style, frontend.get()) : OOVoidResult.ok();
             if (testDialog(errorTitle,
-                    checkStylesExistInTheDocument(jStyle, doc),
-                    pendingDeletionOverlap)) {
+                           checkStylesExistInTheDocument(jStyle, doc),
+                           pendingDeletionOverlap)) {
                 return;
             }
         }
@@ -616,7 +600,7 @@ public class OOBibBase {
             fcursor = getFunctionalTextViewCursor(doc, errorTitle);
             syncOptions.map(e -> e.setAlwaysAddCitedOnPages(openOfficePreferences.getAlwaysAddCitedOnPages()));
             if (testDialog(errorTitle, fcursor.asVoidResult()) || testDialog(databaseIsRequired(syncOptions.get().databases,
-                    OOError::noDataBaseIsOpenForSyncingAfterCitation))) {
+                                                                                                OOError::noDataBaseIsOpenForSyncingAfterCitation))) {
                 return;
             }
         }
@@ -626,30 +610,30 @@ public class OOBibBase {
             UnoUndo.enterUndoContext(doc, "Insert citation");
             OOVoidResult<OOError> result = switch (style) {
                 case CitationStyle citationStyle ->
-                        insertCSLCitation(entries,
-                                doc,
-                                citationType,
-                                citationStyle,
-                                bibDatabaseContext,
-                                selectedDatabases,
-                                cursor,
-                                syncOptions);
+                    insertCSLCitation(entries,
+                                      doc,
+                                      citationType,
+                                      citationStyle,
+                                      bibDatabaseContext,
+                                      selectedDatabases,
+                                      cursor,
+                                      syncOptions);
                 case BstStyle bstStyle ->
-                        insertBstCitation(entries, doc, bstStyle, bibDatabaseContext, cursor);
+                    insertBstCitation(entries, doc, bstStyle, bibDatabaseContext, cursor);
                 case JStyle jStyle ->
-                        insertJStyleCitation(entries,
-                                doc,
-                                citationType,
-                                jStyle,
-                                frontend,
-                                cursor,
-                                bibDatabaseContext,
-                                syncOptions,
-                                pageInfo,
-                                fcursor);
+                    insertJStyleCitation(entries,
+                                         doc,
+                                         citationType,
+                                         jStyle,
+                                         frontend,
+                                         cursor,
+                                         bibDatabaseContext,
+                                         syncOptions,
+                                         pageInfo,
+                                         fcursor);
                 case null,
-                     default ->
-                        OOVoidResult.ok();
+                    default ->
+                    OOVoidResult.ok();
             };
             testDialog(errorTitle, result);
         } finally {
@@ -681,8 +665,8 @@ public class OOBibBase {
             convertReferenceMarks = cslCitationOOAdapter.needsReferenceMarkConversion();
             if (convertReferenceMarks) {
                 dialogService.showWarningDialogAndWait(
-                        Localization.lang("Reference mark format"),
-                        Localization.lang("Converting references to selected format"));
+                                                       Localization.lang("Reference mark format"),
+                                                       Localization.lang("Converting references to selected format"));
             }
         } catch (com.sun.star.uno.Exception e) {
             return OOVoidResult.error(OOError.fromMisc(e));
@@ -761,16 +745,17 @@ public class OOBibBase {
                                                       String pageInfo,
                                                       OOResult<FunctionalTextViewCursor, OOError> fcursor) {
         OOVoidResult<OOError> insertResult = EditInsert.insertCitationGroup(doc,
-                componentContext,
-                frontend.get(),
-                cursor.get(),
-                entries,
-                bibDatabaseContext.getDatabase(),
-                jStyle,
-                citationType,
-                pageInfo,
-                openOfficePreferences.getAddSpaceBefore(),
-                openOfficePreferences.getAddSpaceAfter()).mapError(OOError::from);
+                                                                            componentContext,
+                                                                            frontend.get(),
+                                                                            cursor.get(),
+                                                                            entries,
+                                                                            bibDatabaseContext.getDatabase(),
+                                                                            jStyle,
+                                                                            citationType,
+                                                                            pageInfo,
+                                                                            openOfficePreferences.getAddSpaceBefore(),
+                                                                            openOfficePreferences.getAddSpaceAfter())
+                                                       .mapError(OOError::from);
 
         if (insertResult.isError()) {
             return insertResult;
@@ -778,8 +763,8 @@ public class OOBibBase {
 
         if (syncOptions.isPresent()) {
             return supplyWithTrackChangesSuspended(doc,
-                    () -> Update.resyncDocument(doc, jStyle, fcursor.get(), syncOptions.get())
-                                .asVoidResult().mapError(OOError::from));
+                                                   () -> Update.resyncDocument(doc, jStyle, fcursor.get(), syncOptions.get())
+                                                               .asVoidResult().mapError(OOError::from));
         }
         return OOVoidResult.ok();
     }
@@ -814,9 +799,9 @@ public class OOBibBase {
         if (style instanceof JStyle jStyle) {
             OOResult<XTextDocument, OOError> odoc = getXTextDocument();
             if (testDialog(errorTitle,
-                    odoc.asVoidResult(),
-                    styleIsRequired(jStyle),
-                    databaseIsRequired(databases, OOError::noDataBaseIsOpen))) {
+                           odoc.asVoidResult(),
+                           styleIsRequired(jStyle),
+                           databaseIsRequired(databases, OOError::noDataBaseIsOpen))) {
                 return;
             }
             XTextDocument doc = odoc.get();
@@ -824,8 +809,8 @@ public class OOBibBase {
             OOResult<FunctionalTextViewCursor, OOError> fcursor = getFunctionalTextViewCursor(doc, errorTitle);
 
             if (testDialog(errorTitle,
-                    fcursor.asVoidResult(),
-                    checkStylesExistInTheDocument(jStyle, doc))) {
+                           fcursor.asVoidResult(),
+                           checkStylesExistInTheDocument(jStyle, doc))) {
                 return;
             }
 
@@ -842,7 +827,7 @@ public class OOBibBase {
                 }
 
                 OOResult<Boolean, JabRefException> mergeResult = supplyWithTrackChangesSuspended(doc,
-                        () -> EditMerge.mergeCitationGroups(doc, componentContext, frontend, jStyle));
+                                                                                                 () -> EditMerge.mergeCitationGroups(doc, componentContext, frontend, jStyle));
                 if (testDialog(errorTitle, mergeResult.asVoidResult().mapError(OOError::from))) {
                     return;
                 }
@@ -871,9 +856,9 @@ public class OOBibBase {
         if (style instanceof JStyle jStyle) {
             OOResult<XTextDocument, OOError> odoc = getXTextDocument();
             if (testDialog(errorTitle,
-                    odoc.asVoidResult(),
-                    styleIsRequired(jStyle),
-                    databaseIsRequired(databases, OOError::noDataBaseIsOpen))) {
+                           odoc.asVoidResult(),
+                           styleIsRequired(jStyle),
+                           databaseIsRequired(databases, OOError::noDataBaseIsOpen))) {
                 return;
             }
 
@@ -882,8 +867,8 @@ public class OOBibBase {
             OOResult<FunctionalTextViewCursor, OOError> fcursor = getFunctionalTextViewCursor(doc, errorTitle);
 
             if (testDialog(errorTitle,
-                    fcursor.asVoidResult(),
-                    checkStylesExistInTheDocument(jStyle, doc))) {
+                           fcursor.asVoidResult(),
+                           checkStylesExistInTheDocument(jStyle, doc))) {
                 return;
             }
 
@@ -900,7 +885,7 @@ public class OOBibBase {
                 }
 
                 OOResult<Boolean, JabRefException> separateResult = supplyWithTrackChangesSuspended(doc,
-                        () -> EditSeparate.separateCitations(doc, componentContext, frontend, databases, jStyle));
+                                                                                                    () -> EditSeparate.separateCitations(doc, componentContext, frontend, databases, jStyle));
                 if (testDialog(errorTitle, separateResult.asVoidResult().mapError(OOError::from))) {
                     return;
                 }
@@ -931,8 +916,8 @@ public class OOBibBase {
 
         OOResult<XTextDocument, OOError> odoc = getXTextDocument();
         if (testDialog(errorTitle,
-                odoc.asVoidResult(),
-                databaseIsRequired(databases, OOError::noDataBaseIsOpenForExport))) {
+                       odoc.asVoidResult(),
+                       databaseIsRequired(databases, OOError::noDataBaseIsOpenForExport))) {
             return FAIL;
         }
         XTextDocument doc = odoc.get();
@@ -942,12 +927,12 @@ public class OOBibBase {
             UnoUndo.enterUndoContext(doc, "Changes during \"Export cited\"");
             OOResult<ExportCited.GenerateDatabaseResult, JabRefException> generateResult = switch (style) {
                 case CitationStyle _ ->
-                        exportCitedForCSL(databases);
+                    exportCitedForCSL(databases);
                 case BstStyle _ ->
-                        exportCitedForBST(databases);
+                    exportCitedForBST(databases);
                 case null,
-                     default ->
-                        ExportCited.generateDatabase(doc, databases);
+                    default ->
+                    ExportCited.generateDatabase(doc, databases);
             };
             if (testDialog(errorTitle, generateResult.asVoidResult().mapError(OOError::from))) {
                 return FAIL;
@@ -961,23 +946,23 @@ public class OOBibBase {
 
         if (!result.newDatabase.hasEntries()) {
             dialogService.showErrorDialogAndWait(
-                    errorTitle,
-                    Localization.lang("Your OpenOffice/LibreOffice document references"
-                            + " no citation keys"
-                            + " which could also be found in your current library."));
+                                                 errorTitle,
+                                                 Localization.lang("Your OpenOffice/LibreOffice document references"
+                                                     + " no citation keys"
+                                                     + " which could also be found in your current library."));
             return FAIL;
         }
 
         List<String> unresolvedKeys = result.unresolvedKeys;
         if (!unresolvedKeys.isEmpty()) {
             dialogService.showErrorDialogAndWait(
-                    errorTitle,
-                    Localization.lang("Your OpenOffice/LibreOffice document references"
-                                    + " at least %0 citation keys"
-                                    + " which could not be found in your current library."
-                                    + " Some of these are %1.",
-                            String.valueOf(unresolvedKeys.size()),
-                            String.join(", ", unresolvedKeys)));
+                                                 errorTitle,
+                                                 Localization.lang("Your OpenOffice/LibreOffice document references"
+                                                     + " at least %0 citation keys"
+                                                     + " which could not be found in your current library."
+                                                     + " Some of these are %1.",
+                                                                   String.valueOf(unresolvedKeys.size()),
+                                                                   String.join(", ", unresolvedKeys)));
             if (returnPartialResult) {
                 return Optional.of(result.newDatabase);
             } else {
@@ -1016,8 +1001,8 @@ public class OOBibBase {
 
         OOResult<XTextDocument, OOError> odoc = getXTextDocument();
         if (testDialog(errorTitle,
-                odoc.asVoidResult(),
-                styleIsRequired(style))) {
+                       odoc.asVoidResult(),
+                       styleIsRequired(style))) {
             return;
         }
 
@@ -1027,8 +1012,8 @@ public class OOBibBase {
 
         if (style instanceof JStyle jStyle) {
             if (testDialog(errorTitle,
-                    fcursor.asVoidResult(),
-                    checkStylesExistInTheDocument(jStyle, doc))) {
+                           fcursor.asVoidResult(),
+                           checkStylesExistInTheDocument(jStyle, doc))) {
                 return;
             }
 
@@ -1039,38 +1024,38 @@ public class OOBibBase {
             OOFrontend frontend = ofrontend.get();
 
             if (testDialog(errorTitle,
-                    checkRangeOverlaps(doc, frontend),
-                    checkCitationMarkersOutsidePendingDeletions(doc, jStyle, frontend))) {
+                           checkRangeOverlaps(doc, frontend),
+                           checkCitationMarkersOutsidePendingDeletions(doc, jStyle, frontend))) {
                 return;
             }
 
             testDialog(errorTitle, supplyWithTrackChangesSuspended(doc,
-                    () -> updateJStyleBibliography(databases, jStyle, doc, frontend, fcursor, errorTitle)));
+                                                                   () -> updateJStyleBibliography(databases, jStyle, doc, frontend, fcursor, errorTitle)));
         } else if (style instanceof CitationStyle citationStyle) {
             if (!citationStyle.hasBibliography()) {
                 return;
             }
             OOResult<OOFrontend, OOError> ofrontend = getFrontend(doc);
             if (testDialog(errorTitle,
-                    fcursor.asVoidResult(),
-                    ofrontend.asVoidResult())) {
+                           fcursor.asVoidResult(),
+                           ofrontend.asVoidResult())) {
                 return;
             }
             testDialog(errorTitle,
-                    checkCitationMarkersOutsidePendingDeletions(doc, citationStyle, ofrontend.get()),
-                    supplyWithTrackChangesSuspended(doc,
-                            () -> updateCSLBibliography(databases, citationStyle, doc, fcursor, errorTitle)));
+                       checkCitationMarkersOutsidePendingDeletions(doc, citationStyle, ofrontend.get()),
+                       supplyWithTrackChangesSuspended(doc,
+                                                       () -> updateCSLBibliography(databases, citationStyle, doc, fcursor, errorTitle)));
         } else if (style instanceof BstStyle bstStyle) {
             OOResult<OOFrontend, OOError> ofrontend = getFrontend(doc);
             if (testDialog(errorTitle,
-                    fcursor.asVoidResult(),
-                    ofrontend.asVoidResult())) {
+                           fcursor.asVoidResult(),
+                           ofrontend.asVoidResult())) {
                 return;
             }
             testDialog(errorTitle,
-                    checkCitationMarkersOutsidePendingDeletions(doc, bstStyle, ofrontend.get()),
-                    supplyWithTrackChangesSuspended(doc,
-                            () -> updateBstBibliography(databases, bstStyle, doc, fcursor, errorTitle)));
+                       checkCitationMarkersOutsidePendingDeletions(doc, bstStyle, ofrontend.get()),
+                       supplyWithTrackChangesSuspended(doc,
+                                                       () -> updateBstBibliography(databases, bstStyle, doc, fcursor, errorTitle)));
         }
     }
 
@@ -1089,8 +1074,8 @@ public class OOBibBase {
 
             Update.SyncOptions syncOptions = new Update.SyncOptions(databases);
             syncOptions
-                    .setUpdateBibliography(true)
-                    .setAlwaysAddCitedOnPages(openOfficePreferences.getAlwaysAddCitedOnPages());
+                       .setUpdateBibliography(true)
+                       .setAlwaysAddCitedOnPages(openOfficePreferences.getAlwaysAddCitedOnPages());
 
             syncResult = Update.synchronizeDocument(doc, frontend, jStyle, fcursor.get(), syncOptions);
         } finally {
@@ -1103,9 +1088,9 @@ public class OOBibBase {
         List<String> unresolvedKeys = syncResult.get();
         if (!unresolvedKeys.isEmpty()) {
             String msg = Localization.lang(
-                    "Your OpenOffice/LibreOffice document references the citation key '%0',"
-                            + " which could not be found in your current library.",
-                    unresolvedKeys.getFirst());
+                                           "Your OpenOffice/LibreOffice document references the citation key '%0',"
+                                               + " which could not be found in your current library.",
+                                           unresolvedKeys.getFirst());
             dialogService.showErrorDialogAndWait(errorTitle, msg);
         }
         return OOVoidResult.ok();
@@ -1139,8 +1124,8 @@ public class OOBibBase {
 
             if (citedEntries.isEmpty()) {
                 dialogService.showInformationDialogAndWait(
-                        Localization.lang("Bibliography"),
-                        Localization.lang("No cited entries found in the document."));
+                                                           Localization.lang("Bibliography"),
+                                                           Localization.lang("No cited entries found in the document."));
                 return OOVoidResult.ok();
             }
 
@@ -1150,7 +1135,7 @@ public class OOBibBase {
             doc.lockControllers();
             try {
                 bstUpdateBibliography.rebuildBstBibliography(
-                        doc, bstCitationOOAdapter, bstStyle, citedEntries, bibDatabaseContext);
+                                                             doc, bstCitationOOAdapter, bstStyle, citedEntries, bibDatabaseContext);
             } catch (MissingStyleDefinedCitationLabelException _) {
                 return OOVoidResult.error(OOError.bstStyleDoesNotDefineCitationFormat());
             } catch (IOException | InterruptedException | com.sun.star.uno.Exception | CreationException e) {
@@ -1217,9 +1202,8 @@ public class OOBibBase {
             // If no entries are cited, show a message and return
             if (citedEntries.isEmpty()) {
                 dialogService.showInformationDialogAndWait(
-                        Localization.lang("Bibliography"),
-                        Localization.lang("No cited entries found in the document.")
-                );
+                                                           Localization.lang("Bibliography"),
+                                                           Localization.lang("No cited entries found in the document."));
                 return OOVoidResult.ok();
             }
 
