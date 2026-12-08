@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.util.List;
 
+import javafx.beans.InvalidationListener;
 import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
 import javafx.scene.control.Hyperlink;
@@ -154,7 +155,11 @@ public class WelcomeTab extends Tab {
         GridPane grid = new GridPane();
         grid.getStyleClass().add("welcome-sections");
         arrangeSections(grid, sections, 0);
-        grid.widthProperty().addListener((_, _, width) -> arrangeSections(grid, sections, width.doubleValue()));
+        // Gap and section width are in em, so a font size change can cross a breakpoint without resizing the grid.
+        InvalidationListener rearrange = _ -> arrangeSections(grid, sections, grid.getWidth());
+        grid.widthProperty().addListener(rearrange);
+        grid.hgapProperty().addListener(rearrange);
+        sections.forEach(section -> section.prefWidthProperty().addListener(rearrange));
         return grid;
     }
 
