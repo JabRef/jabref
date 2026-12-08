@@ -1,6 +1,8 @@
 package org.jabref.gradle
 
 import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
@@ -11,8 +13,11 @@ import java.io.File
 import java.util.Properties
 import javax.inject.Inject
 
+val Project.javafxPrRepository: File
+    get() = File(gradle.gradleUserHomeDir, "caches/jabref/javafx-pr/repository")
+
 /**
- * Builds JavaFX from an [openjdk/jfx](https://github.com/openjdk/jfx) pull request, publishes it to `~/.m2`,
+ * Builds JavaFX from an [openjdk/jfx](https://github.com/openjdk/jfx) pull request, publishes it to a dedicated repository,
  * and returns the published version. Enabled by `-PjavafxPr=<PR link or number>` (see `versions/build.gradle.kts`).
  *
  * The PR head is fetched on every build; JavaFX is only rebuilt when the head commit changed.
@@ -26,6 +31,8 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
         val javaHome: Property<String>
 
         val macosArtifactRenameScript: RegularFileProperty
+
+        val repository: DirectoryProperty
     }
 
     @get:Inject
@@ -48,7 +55,8 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
         val version = "$major-pr$number-$sha"
 
         val marker = File(dir, "build/jabref-published-$version")
-        val published = File(System.getProperty("user.home"), ".m2/repository/org/openjfx/javafx-controls/$version")
+        val repository = parameters.repository.get().asFile
+        val published = File(repository, "org/openjfx/javafx-controls/$version")
         if (!marker.exists() || !published.isDirectory) {
             val gradlew = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", "gradlew.bat") else listOf("sh", "gradlew")
             exec.exec {
@@ -57,7 +65,7 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
                 // Only the modules JabRef takes from the override; web (and media/jsobject it needs) stay unbuilt,
                 // javafx-web is always taken from the default version.
                 commandLine(
-                    gradlew + listOf("-PMAVEN_PUBLISH=true", "-PMAVEN_VERSION=$version", "-PCOMPILE_WEBKIT=false", "-PCOMPILE_MEDIA=false") +
+                    gradlew + listOf("-Dmaven.repo.local=${repository.absolutePath}", "-PMAVEN_PUBLISH=true", "-PMAVEN_VERSION=$version", "-PCOMPILE_WEBKIT=false", "-PCOMPILE_MEDIA=false") +
                         listOf("base", "graphics", "controls", "fxml", "swing", "incubator.input", "incubator.richtext").map { ":$it:publishToMavenLocal" } +
                         listOf("web", "media", "jsobject").flatMap { listOf("-x", ":$it:compileJava") }
                 )
@@ -68,7 +76,7 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
             System.getProperty("os.arch").lowercase() in listOf("aarch64", "arm64")
         ) {
             exec.exec {
-                commandLine("python3", parameters.macosArtifactRenameScript.get().asFile.absolutePath, version)
+                commandLine("python3", parameters.macosArtifactRenameScript.get().asFile.absolutePath, version, "--repository", repository.absolutePath)
             }
         }
         return version
