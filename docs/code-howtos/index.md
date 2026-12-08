@@ -61,10 +61,11 @@ To run JabRef with the JavaFX of an [openjdk/jfx](https://github.com/openjdk/jfx
 ./gradlew :jabgui:run -PjavafxPr=https://github.com/openjdk/jfx/pull/2369
 ```
 
-Gradle fetches the PR into `<tmpdir>/jabref-jfx-pr-<number>`, builds the JavaFX modules JabRef overrides (no WebView, no media) with JDK 25 (taken from the toolchains, downloaded if missing), publishes it as `<major>-pr<number>-<commit>`, and uses it.
+Gradle fetches the PR into `<Gradle user home>/caches/jabref/javafx-pr/checkouts/<number>`, builds the JavaFX modules JabRef overrides (no WebView, no media) with JDK 25 (taken from the toolchains, downloaded if missing), publishes it as `<major>-pr<number>-<commit>`, and uses it.
 PR builds use a dedicated Maven repository at `<Gradle user home>/caches/jabref/javafx-pr/repository` for publication, cache checks, artifact renaming, and dependency resolution.
 Only OpenJFX PR versions are resolved from this repository. Setting `javafxPr` alone does not enable `mavenLocal()` or change unrelated dependencies.
 The first run takes several minutes; later runs only rebuild JavaFX when the PR got new commits.
+Concurrent builds of the same PR wait for a shared lock covering checkout, publication, and artifact renaming. Different PRs can build independently.
 On macOS AArch64 (Apple Silicon), Gradle automatically runs the artifact rename script for this version, including when reusing an existing build. This requires `python3` on `PATH`.
 This runs the PR's build scripts on your machine with your permissions: only use PRs you trust.
 Building JavaFX needs its native build prerequisites (C compiler, GTK development headers on Linux, ...), see [Building OpenJFX](https://wiki.openjdk.org/display/OpenJFX/Building+OpenJFX).

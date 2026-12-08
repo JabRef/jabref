@@ -10,6 +10,9 @@ import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.process.ExecOperations
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.Properties
 import javax.inject.Inject
 
@@ -42,7 +45,20 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
         val pr = parameters.pr.get().trim()
         val number = Regex("""^(?:https://github\.com/openjdk/jfx/pull/)?(\d+)(?:/.*)?$""").find(pr)?.groupValues?.get(1)
             ?: throw GradleException("Invalid value '$pr' for property 'javafxPr'. Expected a link like https://github.com/openjdk/jfx/pull/2369 or a PR number.")
-        val dir = File(System.getProperty("java.io.tmpdir"), "jabref-jfx-pr-$number")
+        val dir = File(parameters.repository.get().asFile.parentFile, "checkouts/$number")
+        dir.parentFile.mkdirs()
+        val lockFile = File(dir.parentFile, "$number.lock")
+        // File locks coordinate processes; the monitor also serializes callers in the same JVM.
+        return synchronized(lockFile.canonicalPath.intern()) {
+            FileChannel.open(lockFile.toPath(), CREATE, WRITE).use { channel ->
+                channel.lock().use {
+                    buildAndPublish(number, dir)
+                }
+            }
+        }
+    }
+
+    private fun buildAndPublish(number: String, dir: File): String {
         if (!File(dir, ".git").isDirectory) {
             dir.mkdirs()
             run(dir, "git", "init", "-q")
@@ -70,7 +86,6 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
                         listOf("web", "media", "jsobject").flatMap { listOf("-x", ":$it:compileJava") }
                 )
             }
-            marker.createNewFile()
         }
         if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true) &&
             System.getProperty("os.arch").lowercase() in listOf("aarch64", "arm64")
@@ -79,6 +94,7 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
                 commandLine("python3", parameters.macosArtifactRenameScript.get().asFile.absolutePath, version, "--repository", repository.absolutePath)
             }
         }
+        marker.createNewFile()
         return version
     }
 
