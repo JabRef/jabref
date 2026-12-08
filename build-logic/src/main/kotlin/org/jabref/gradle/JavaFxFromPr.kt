@@ -8,6 +8,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.process.ExecOperations
+import org.gradle.process.ExecSpec
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.channels.FileChannel
@@ -85,6 +86,7 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
             val gradlew = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", "gradlew.bat") else listOf("sh", "gradlew")
             exec.exec {
                 workingDir = dir
+                isolateGitRepository()
                 environment("JAVA_HOME", parameters.javaHome.get())
                 // Only the modules JabRef takes from the override; web (and media/jsobject it needs) stay unbuilt,
                 // javafx-web is always taken from the default version.
@@ -138,9 +140,37 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
         val out = ByteArrayOutputStream()
         exec.exec {
             workingDir = dir
+            isolateGitRepository()
             commandLine(*command)
             standardOutput = out
         }
         return out.toString().trim()
+    }
+
+    private fun ExecSpec.isolateGitRepository() {
+        // Repository overrides survive a working-directory change, including in the nested JavaFX build.
+        setEnvironment(environment.filterKeys { it.uppercase() !in GIT_REPOSITORY_ENVIRONMENT })
+    }
+
+    companion object {
+        // Repository-local variables reported by `git rev-parse --local-env-vars`, plus ref namespaces.
+        private val GIT_REPOSITORY_ENVIRONMENT = setOf(
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_DIR",
+            "GIT_GRAFT_FILE",
+            "GIT_IMPLICIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_PREFIX",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_SHALLOW_FILE",
+            "GIT_WORK_TREE"
+        )
     }
 }

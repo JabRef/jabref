@@ -71,6 +71,7 @@ The first run takes several minutes; later runs only rebuild JavaFX when the PR 
 PR resolution is deferred until the JavaFX constraints are needed, so commands such as `help` and `clean` do not fetch or build JavaFX.
 With `--offline`, a consuming task reuses the most recently used complete local publication for that PR without fetching or building it, or reports that an online run is required. All overridden modules must have their POM and platform jar cached.
 Concurrent builds of the same PR wait for a shared lock covering checkout, publication, and artifact renaming. Different PRs can build independently.
+Git commands and the nested JavaFX build clear inherited Git repository overrides, such as `GIT_DIR` and `GIT_WORK_TREE`, to keep operations inside the cached checkout.
 On macOS AArch64 (Apple Silicon), Gradle automatically runs the artifact rename script for this version, including when reusing an existing build. This requires `python3` on `PATH`.
 This runs the PR's build scripts on your machine with your permissions: only use PRs you trust.
 Building JavaFX needs its native build prerequisites (C compiler, GTK development headers on Linux, ...), see [Building OpenJFX](https://wiki.openjdk.org/display/OpenJFX/Building+OpenJFX).
