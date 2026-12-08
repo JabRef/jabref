@@ -81,9 +81,20 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
                 // Only the modules JabRef takes from the override; web (and media/jsobject it needs) stay unbuilt,
                 // javafx-web is always taken from the default version.
                 commandLine(
-                    gradlew + listOf("-Dmaven.repo.local=${repository.absolutePath}", "-PMAVEN_PUBLISH=true", "-PMAVEN_VERSION=$version", "-PCOMPILE_WEBKIT=false", "-PCOMPILE_MEDIA=false") +
-                        listOf("base", "graphics", "controls", "fxml", "swing", "incubator.input", "incubator.richtext").map { ":$it:publishToMavenLocal" } +
-                        listOf("web", "media", "jsobject").flatMap { listOf("-x", ":$it:compileJava") }
+                    buildList {
+                        addAll(
+                            gradlew
+                        )
+                        addAll(
+                            listOf("-Dmaven.repo.local=${repository.absolutePath}", "-PMAVEN_PUBLISH=true", "-PMAVEN_VERSION=$version", "-PCOMPILE_WEBKIT=false", "-PCOMPILE_MEDIA=false")
+                        )
+                        listOf("base", "graphics", "controls", "fxml", "swing", "incubator.input", "incubator.richtext").mapTo(
+                            this
+                        ) { ":$it:publishToMavenLocal" }
+                        listOf("web", "media", "jsobject").flatMapTo(
+                            this
+                        ) { listOf("-x", ":$it:compileJava") }
+                    }
                 )
             }
         }
