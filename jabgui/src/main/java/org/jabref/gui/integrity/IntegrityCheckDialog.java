@@ -113,7 +113,7 @@ public class IntegrityCheckDialog extends BaseDialog<Void> {
 
         Set<IntegrityMessage> fixedMessages = new HashSet<>();
         actionsColumn.setSortable(false);
-        actionsColumn.setCellFactory(column -> new TableCell<>() {
+        actionsColumn.setCellFactory(_ -> new TableCell<>() {
             private final Button fixButton = new Button();
 
             @Override
@@ -131,7 +131,7 @@ public class IntegrityCheckDialog extends BaseDialog<Void> {
                 } else {
                     fixButton.setText(Localization.lang("Fix"));
                     fixButton.setDisable(false);
-                    fixButton.setOnAction(event -> {
+                    fixButton.setOnAction(_ -> {
                         var fixer = message.fixer();
                         if (fixer != null) {
                             message.entry().getField(message.field()).ifPresent(oldValue -> {
