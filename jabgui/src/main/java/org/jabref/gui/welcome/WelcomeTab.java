@@ -137,7 +137,7 @@ public class WelcomeTab extends Tab {
         Label welcomeLabel = new Label(Localization.lang("Welcome to JabRef"));
         welcomeLabel.getStyleClass().addAll("h1", "text-accent");
         Label descriptionLabel = new Label(Localization.lang("Stay on top of your literature"));
-        descriptionLabel.getStyleClass().add("h2");
+        descriptionLabel.getStyleClass().addAll("h2", "text-muted");
         VBox topTitles = new VBox(12, welcomeLabel, descriptionLabel);
         topTitles.getStyleClass().add("align-top-left");
         return topTitles;
