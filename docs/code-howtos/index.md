@@ -81,7 +81,7 @@ Example: [NormalizePagesFormatter](https://github.com/JabRef/jabref/blob/main/ja
 
 ## Drag and Drop
 
-Drag and Drop makes usage of the Dragboard. For JavaFX the following [tutorial](https://docs.oracle.com/javafx/2/drag_drop/jfxpub-drag_drop.htm) is helpful. Note that the data has to be serializable which is put on the dragboard. For drag and drop of Bib-entries between the maintable and the groups panel, a custom Dragboard is used, `CustomLocalDragboard` which is a generic alternative to the system one.
+Drag and Drop makes usage of the Dragboard. For JavaFX the following [tutorial](https://docs.oracle.com/javafx/2/drag_drop/jfxpub-drag_drop.htm) is helpful. Note that the data has to be serializable which is put on the dragboard. For moving groups and for drag and drop of Bib-entries between the maintable and the groups panel, a custom Dragboard is used, `CustomLocalDragboard` which is a generic alternative to the system one.
 
 For accessing or putting data into the Clipboard use the `ClipboardManager`.
 
@@ -119,11 +119,7 @@ org.jabref.logic.util.io.FileUtil.relativize(java.nio.file.Path, org.jabref.mode
 
 ## How to work with Preferences
 
-`model` and `logic` must not know `JabRefPreferences`. See `ProxyPreferences` for encapsulated preferences and [https://github.com/JabRef/jabref/pull/658](https://github.com/JabRef/jabref/pull/658) for a detailed discussion.
-
-See [https://github.com/JabRef/jabref/blob/main/jablib/src/main/java/org/jabref/logic/preferences/TimestampPreferences.java](https://github.com/JabRef/jabref/blob/master/src/main/java/org/jabref/logic/preferences/TimestampPreferences.java) (via [https://github.com/JabRef/jabref/pull/3092](https://github.com/JabRef/jabref/pull/3092)) for the current way how to deal with preferences.
-
-Defaults should go into the model package. See [Comments in this Commit](https://github.com/JabRef/jabref/commit/2f553e6557bddf7753b618b0f4edcaa6e873f719#commitcomment-15779484)
+See [Preferences](preferences.md).
 
 ## UI
 
@@ -151,6 +147,8 @@ You can normalize the authors using `org.jabref.model.entry.AuthorList.fixAuthor
 * [List of examples](https://github.com/melix/jmh-gradle-example/tree/master/src/jmh/java/org/openjdk/jmh/samples)
 
 ## Measure performance
+
+For test-worker heap and allocation investigations, see [Profiling Gradle test memory with JFR](profiling-gradle-tests.md).
 
 Try out the [YourKit Java Profiler](https://www.yourkit.com).
 

@@ -9,11 +9,11 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.prefs.Preferences;
 import java.util.stream.Collectors;
 
 import javafx.scene.control.TableColumn;
@@ -21,7 +21,6 @@ import javafx.scene.control.TableColumn;
 import org.jabref.gui.CoreGuiPreferences;
 import org.jabref.gui.WorkspacePreferences;
 import org.jabref.gui.autocompleter.AutoCompletePreferences;
-import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.duplicationFinder.DuplicateResolverDialog;
 import org.jabref.gui.edit.CopyToPreferences;
 import org.jabref.gui.entryeditor.EntryEditorPreferences;
@@ -63,7 +62,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.CommandLineParser;
 import org.jabref.logic.preferences.AutoCompleteFirstNameMode;
 import org.jabref.logic.preferences.JabRefCliPreferences;
-import org.jabref.logic.preview.CitationStylePreviewLayout;
+import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.PreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.util.strings.StringUtil;
@@ -91,6 +90,10 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
 
     // region Preview - public for pref migrations
     public static final String PREVIEW_STYLE = "previewStyle";
+    public static final String PREVIEW_STYLE_CUSTOMIZED_ID = "previewStyleCustomizedId";
+    public static final String PREVIEW_STYLE_CUSTOMIZED_NAME = "previewStyleCustomizedName";
+    public static final String PREVIEW_STYLE_CUSTOMIZED_TEXT = "previewStyleCustomizedText";
+    public static final String PREVIEW_STYLE_CUSTOMIZED_MIGRATED = "previewStyleCustomizedMigrated";
     public static final String PREVIEW_CYCLE_POS = "cyclePreviewPos";
     public static final String PREVIEW_CYCLE = "cyclePreview";
     public static final String PREVIEW_AS_TAB = "previewAsTab";
@@ -104,6 +107,7 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
     public static final String BIND_NAMES = "bindNames";
     public static final String BINDINGS = "bindings";
     public static final String MACOS_KEY_BINDING_DEFAULTS_MIGRATED = "macOSKeyBindingDefaultsMigrated";
+    public static final String MACOS_TEXT_EDITING_KEY_BINDING_DEFAULTS_MIGRATED = "macOSTextEditingKeyBindingDefaultsMigrated";
     // endregion
 
     // region column names
@@ -133,6 +137,8 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
     private static final String SHOW_ADVANCED_HINTS = "showAdvancedHints";
     private static final String CONFIRM_DELETE = "confirmDelete";
     private static final String CONFIRM_HIDE_TAB_BAR = "confirmHideTabBar";
+    private static final String WRAP_MAIN_TABLE_TEXT = "wrapMainTableText";
+    private static final String SHOW_LIBRARY_TAB_ENTRY_COUNT = "showLibraryTabEntryCount";
     private static final String SELECTED_SLR_CATALOGS = "selectedSlrCatalogs";
     // endregion
 
@@ -308,6 +314,14 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
     private DonationPreferences donationPreferences;
     private MrDlibPreferences mrDlibPreferences;
     private MathSciNetPreferences mathSciNetPreferences;
+
+    public JabRefGuiPreferences() {
+        super();
+    }
+
+    public JabRefGuiPreferences(Preferences preferencesNode) {
+        super(preferencesNode);
+    }
 
     /// @deprecated Never ever add a call to this method. There should be only one caller.
     /// All other usages should get the preferences passed (or injected).
@@ -714,6 +728,8 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
                 getBoolean(SHOW_ADVANCED_HINTS, defaultValues.shouldShowAdvancedHints()),
                 getBoolean(CONFIRM_DELETE, defaultValues.shouldConfirmDelete()),
                 getBoolean(CONFIRM_HIDE_TAB_BAR, defaultValues.shouldHideTabBar()),
+                getBoolean(WRAP_MAIN_TABLE_TEXT, defaultValues.shouldWrapMainTableText()),
+                getBoolean(SHOW_LIBRARY_TAB_ENTRY_COUNT, defaultValues.shouldShowLibraryTabEntryCount()),
                 getStringList(SELECTED_SLR_CATALOGS));
 
         bindCustom(workspacePreferences.languageProperty(), LANGUAGE, defaultValues.getLanguage(),
@@ -739,6 +755,8 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         bindBoolean(workspacePreferences.showAdvancedHintsProperty(), SHOW_ADVANCED_HINTS, defaultValues.shouldShowAdvancedHints());
         bindBoolean(workspacePreferences.confirmDeleteProperty(), CONFIRM_DELETE, defaultValues.shouldConfirmDelete());
         bindBoolean(workspacePreferences.hideTabBarProperty(), CONFIRM_HIDE_TAB_BAR, defaultValues.shouldHideTabBar());
+        bindBoolean(workspacePreferences.wrapMainTableTextProperty(), WRAP_MAIN_TABLE_TEXT, defaultValues.shouldWrapMainTableText());
+        bindBoolean(workspacePreferences.showLibraryTabEntryCountProperty(), SHOW_LIBRARY_TAB_ENTRY_COUNT, defaultValues.shouldShowLibraryTabEntryCount());
         bindCustomList(workspacePreferences.getSelectedSlrCatalogs(), SELECTED_SLR_CATALOGS, defaultValues.getSelectedSlrCatalogs(),
                 boundList -> putStringList(SELECTED_SLR_CATALOGS, boundList),
                 () -> getStringList(SELECTED_SLR_CATALOGS));
@@ -1017,8 +1035,8 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
                 Injector.instantiateModelOrService(BibEntryTypesManager.class));
 
         // Mutable lists required
-        String customPreviewLayout = get(PREVIEW_STYLE, defaultValues.getCustomPreviewLayout());
-        List<PreviewLayout> layouts = getPreviewLayouts(getStringList(PREVIEW_CYCLE), customPreviewLayout);
+        List<CustomizedPreviewStyle> customizedLayouts = getCustomizedPreviewStyle(defaultValues.getCustomizedPreviewStyles());
+        List<PreviewLayout> layouts = getPreviewLayouts(getStringList(PREVIEW_CYCLE), customizedLayouts);
         if (layouts.isEmpty()) {
             layouts = new ArrayList<>(defaultValues.getLayoutCycle());
         }
@@ -1033,7 +1051,7 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         this.previewPreferences = new PreviewPreferences(
                 layouts,
                 getPreviewCyclePosition(layouts, getInt(PREVIEW_CYCLE_POS, defaultValues.getLayoutCyclePosition())),
-                customPreviewLayout,
+                customizedLayouts,
                 getBoolean(PREVIEW_AS_TAB, defaultValues.shouldShowPreviewAsExtraTab()),
                 getBoolean(PREVIEW_IN_ENTRY_TABLE_TOOLTIP, defaultValues.shouldShowPreviewEntryTableTooltip()),
                 Math.clamp(getInt(ENTRY_TABLE_TOOLTIP_DURATION, defaultValues.getTooltipDuration()), 0, 300),
@@ -1045,7 +1063,7 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         bindCustomList(previewPreferences.getLayoutCycle(), PREVIEW_CYCLE, defaultValues.getLayoutCycle(),
                 boundList -> putStringList(PREVIEW_CYCLE, previewLayoutsToStrings(boundList)),
                 () -> {
-                    List<PreviewLayout> stored = getPreviewLayouts(getStringList(PREVIEW_CYCLE), get(PREVIEW_STYLE, defaultValues.getCustomPreviewLayout()));
+                    List<PreviewLayout> stored = getPreviewLayouts(getStringList(PREVIEW_CYCLE), getCustomizedPreviewStyle(defaultValues.getCustomizedPreviewStyles()));
                     return stored.isEmpty() ? defaultValues.getLayoutCycle() : stored;
                 });
         // layoutCyclePosition is clamped to the current cycle on load, so it needs a custom binding.
@@ -1053,15 +1071,10 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
                 (_, _, newValue) -> putInt(PREVIEW_CYCLE_POS, newValue.intValue()),
                 () -> previewPreferences.layoutCyclePositionProperty().set(getPreviewCyclePosition(previewPreferences.getLayoutCycle(), defaultValues.getLayoutCyclePosition())),
                 () -> previewPreferences.layoutCyclePositionProperty().set(defaultValues.getLayoutCyclePosition()));
-        // customPreviewLayout is stored with __NEWLINE__ instead of \n so that our migration correctly triggers; in getText it is replaced back by \n.
-        // FIXME: serializer/deserializer are not inverse: the persist listener encodes \n -> __NEWLINE__, but the load
-        //   does not decode __NEWLINE__ -> \n. The property therefore holds the encoded form after a load but the raw
-        //   \n form once the preview editor sets it, so PreferencesFilter reports a false deviation from the default.
-        //   Followup: pick one canonical in-memory form (decode on load, encode on persist, default in the same form).
-        bindCustom(previewPreferences.customPreviewLayoutProperty(), PREVIEW_STYLE, defaultValues.getCustomPreviewLayout(),
-                (_, _, newValue) -> put(PREVIEW_STYLE, newValue.replace("\n", "__NEWLINE__")),
-                () -> previewPreferences.customPreviewLayoutProperty().set(get(PREVIEW_STYLE, defaultValues.getCustomPreviewLayout())),
-                () -> previewPreferences.customPreviewLayoutProperty().set(defaultValues.getCustomPreviewLayout()));
+
+        bindCustomList(previewPreferences.getCustomizedPreviewStyles(), PREVIEW_STYLE_CUSTOMIZED_ID, defaultValues.getCustomizedPreviewStyles(),
+                this::storeCustomizedPreviewStyle,
+                () -> getCustomizedPreviewStyle(defaultValues.getCustomizedPreviewStyles()));
         bindBoolean(previewPreferences.showPreviewAsExtraTabProperty(), PREVIEW_AS_TAB, defaultValues.shouldShowPreviewAsExtraTab());
         bindBoolean(previewPreferences.showPreviewEntryTableTooltip(), PREVIEW_IN_ENTRY_TABLE_TOOLTIP, defaultValues.shouldShowPreviewEntryTableTooltip());
         bindInt(previewPreferences.tooltipDurationProperty(), ENTRY_TABLE_TOOLTIP_DURATION, defaultValues.getTooltipDuration());
@@ -1079,33 +1092,25 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         putStringList(PREVIEW_BST_LAYOUT_PATHS, bstPaths.stream().map(Path::toAbsolutePath).map(Path::toString).toList());
     }
 
-    private List<PreviewLayout> getPreviewLayouts(List<String> cycle, String customPreviewLayout) {
-        // For backwards compatibility always add at least the default preview to the cycle
-        if (cycle.isEmpty()) {
-            cycle.addAll(List.of(TextBasedPreviewLayout.NAME, CSLStyleLoader.DEFAULT_STYLE));
-        }
+    private List<PreviewLayout> getPreviewLayouts(List<String> storedCycle, List<CustomizedPreviewStyle> customizedLayouts) {
+        // For backwards compatibility always add at least a customized preview to the cycle.
+        // customizedLayouts falls back to the default style, so it is never empty.
+        List<String> cycle = storedCycle.isEmpty()
+                             ? List.of(customizedLayouts.getFirst().id(), CSLStyleLoader.DEFAULT_STYLE)
+                             : storedCycle;
 
         return cycle.stream()
-                    .map(layout -> PreviewLayout.of(
-                            layout,
-                            customPreviewLayout,
+                    .map(layout -> PreviewLayout.of(layout, customizedLayouts,
                             getStringList(PREVIEW_BST_LAYOUT_PATHS).stream().map(Path::of).toList(),
                             getLayoutFormatterPreferences(),
                             Injector.instantiateModelOrService(JournalAbbreviationRepository.class),
-                            Injector.instantiateModelOrService(BibEntryTypesManager.class))
-                    ).filter(Objects::nonNull)
+                            Injector.instantiateModelOrService(BibEntryTypesManager.class)))
+                    .flatMap(Optional::stream)
                     .collect(Collectors.toList());
     }
 
-    private List<String> previewLayoutsToStrings(List<PreviewLayout> previewCycle) {
-        return previewCycle.stream()
-                           .map(layout -> {
-                               if (layout instanceof CitationStylePreviewLayout citationStyleLayout) {
-                                   return citationStyleLayout.getFilePath();
-                               } else {
-                                   return layout.getName();
-                               }
-                           }).toList();
+    private List<String> previewLayoutsToStrings(List<PreviewLayout> previewList) {
+        return previewList.stream().map(PreviewLayout::getPersistenceKey).toList();
     }
 
     private int getPreviewCyclePosition(List<PreviewLayout> layouts, int defaultPosition) {
@@ -1115,6 +1120,29 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         } else {
             return 0; // fallback if stored position is no longer valid
         }
+    }
+
+    public List<CustomizedPreviewStyle> getCustomizedPreviewStyle(List<CustomizedPreviewStyle> defaults) {
+        List<CustomizedPreviewStyle> result = new ArrayList<>();
+        for (int i = 0; hasKey(PREVIEW_STYLE_CUSTOMIZED_ID + i); i++) {
+            result.add(new CustomizedPreviewStyle(
+                    get(PREVIEW_STYLE_CUSTOMIZED_ID + i, ""),
+                    get(PREVIEW_STYLE_CUSTOMIZED_NAME + i, ""),
+                    TextBasedPreviewLayout.decodeNewlines(get(PREVIEW_STYLE_CUSTOMIZED_TEXT + i, ""))));
+        }
+        return result.isEmpty() ? defaults : result;
+    }
+
+    public void storeCustomizedPreviewStyle(List<CustomizedPreviewStyle> layouts) {
+        for (int i = 0; i < layouts.size(); i++) {
+            CustomizedPreviewStyle layout = layouts.get(i);
+            put(PREVIEW_STYLE_CUSTOMIZED_ID + i, layout.id());
+            put(PREVIEW_STYLE_CUSTOMIZED_NAME + i, layout.name());
+            put(PREVIEW_STYLE_CUSTOMIZED_TEXT + i, TextBasedPreviewLayout.encodeNewlines(layout.text()));
+        }
+        purgeSeries(PREVIEW_STYLE_CUSTOMIZED_ID, layouts.size());
+        purgeSeries(PREVIEW_STYLE_CUSTOMIZED_NAME, layouts.size());
+        purgeSeries(PREVIEW_STYLE_CUSTOMIZED_TEXT, layouts.size());
     }
     // endregion
 
@@ -1461,16 +1489,5 @@ public class JabRefGuiPreferences extends JabRefCliPreferences implements GuiPre
         });
 
         return keyBindingRepository;
-    }
-
-    /// In GUI mode, we can look up the directory better
-    @Override
-    protected Path getDefaultPath() {
-        return NativeDesktop.get().getDefaultFileChooserDirectory();
-    }
-
-    @Override
-    protected boolean moveToTrashSupported() {
-        return NativeDesktop.get().moveToTrashSupported();
     }
 }

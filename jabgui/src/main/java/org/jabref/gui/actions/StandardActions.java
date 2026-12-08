@@ -7,8 +7,6 @@ import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.logic.l10n.Localization;
 
-import org.jspecify.annotations.NonNull;
-
 public enum StandardActions implements Action {
 
     COPY_TO(Localization.lang("Copy to")),
@@ -58,9 +56,9 @@ public enum StandardActions implements Action {
     MORE_FILE_OPERATIONS(Localization.lang("More file operations..."), IconTheme.JabRefIcons.FILE),
     PRIORITY(Localization.lang("Priority"), IconTheme.JabRefIcons.PRIORITY),
     CLEAR_PRIORITY(Localization.lang("Clear priority")),
-    PRIORITY_HIGH(Localization.lang("Set priority to high"), IconTheme.JabRefIcons.PRIORITY_HIGH),
-    PRIORITY_MEDIUM(Localization.lang("Set priority to medium"), IconTheme.JabRefIcons.PRIORITY_MEDIUM),
-    PRIORITY_LOW(Localization.lang("Set priority to low"), IconTheme.JabRefIcons.PRIORITY_LOW),
+    PRIORITY_HIGH(Localization.lang("High"), IconTheme.JabRefIcons.PRIORITY_HIGH),
+    PRIORITY_MEDIUM(Localization.lang("Medium"), IconTheme.JabRefIcons.PRIORITY_MEDIUM),
+    PRIORITY_LOW(Localization.lang("Low"), IconTheme.JabRefIcons.PRIORITY_LOW),
     QUALITY(Localization.lang("Quality"), IconTheme.JabRefIcons.QUALITY),
     QUALITY_ASSURED(Localization.lang("Toggle quality assured"), IconTheme.JabRefIcons.QUALITY_ASSURED),
     RANKING(Localization.lang("Rank"), IconTheme.JabRefIcons.RANKING),
@@ -73,9 +71,9 @@ public enum StandardActions implements Action {
     PRINTED(Localization.lang("Printed"), IconTheme.JabRefIcons.PRINTED),
     TOGGLE_PRINTED(Localization.lang("Toggle print status"), IconTheme.JabRefIcons.PRINTED),
     READ_STATUS(Localization.lang("Read status"), IconTheme.JabRefIcons.READ_STATUS),
-    CLEAR_READ_STATUS(Localization.lang("Clear read status"), KeyBinding.CLEAR_READ_STATUS),
-    READ(Localization.lang("Set read status to read"), IconTheme.JabRefIcons.READ_STATUS_READ, KeyBinding.READ),
-    SKIMMED(Localization.lang("Set read status to skimmed"), IconTheme.JabRefIcons.READ_STATUS_SKIMMED, KeyBinding.SKIMMED),
+    CLEAR_READ_STATUS(Localization.lang("Mark as unread"), KeyBinding.CLEAR_READ_STATUS),
+    READ(Localization.lang("Mark as read"), IconTheme.JabRefIcons.READ_STATUS_READ, KeyBinding.READ),
+    SKIMMED(Localization.lang("Mark as skimmed"), IconTheme.JabRefIcons.READ_STATUS_SKIMMED, KeyBinding.SKIMMED),
     RELEVANCE(Localization.lang("Relevance"), IconTheme.JabRefIcons.RELEVANCE),
     TOGGLE_RELEVANCE(Localization.lang("Toggle relevance"), IconTheme.JabRefIcons.RELEVANCE),
     NEW_LIBRARY(Localization.lang("New empty library"), IconTheme.JabRefIcons.NEW),
@@ -138,7 +136,8 @@ public enum StandardActions implements Action {
     SETUP_GENERAL_FIELDS(Localization.lang("Set up general fields")),
     MANAGE_PROTECTED_TERMS(Localization.lang("Manage protected terms")),
     CITATION_KEY_PATTERN(Localization.lang("Citation key patterns")),
-    SHOW_PREFS(Localization.lang("Preferences"), IconTheme.JabRefIcons.PREFERENCES, KeyBinding.SHOW_PREFS),
+    PREFERENCES_SHOW(Localization.lang("Preferences"), IconTheme.JabRefIcons.PREFERENCES, KeyBinding.SHOW_PREFS),
+    PREFERENCES_CONTEXT(Localization.lang("More options..."), IconTheme.JabRefIcons.PREFERENCES),
     CUSTOMIZE_KEYBINDING(Localization.lang("Customize keyboard shortcuts"), IconTheme.JabRefIcons.KEY_BINDINGS),
     EDIT_ENTRY(Localization.lang("Open entry editor"), IconTheme.JabRefIcons.EDIT_ENTRY, KeyBinding.OPEN_CLOSE_ENTRY_EDITOR),
     SHOW_PDF_VIEWER(Localization.lang("Open document viewer"), IconTheme.JabRefIcons.PDF_FILE),
@@ -242,10 +241,11 @@ public enum StandardActions implements Action {
     GIT_SHARE(Localization.lang("Share this library to GitHub")),
 
     CITE_DRIVE(Localization.lang("CiteDrive")),
+    CITE_DRIVE_IMPORT(Localization.lang("Import from CiteDrive")),
     CITE_DRIVE_LOGIN(Localization.lang("Login...")), // "Authorize" would be the more technical term here.
     CITE_DRIVE_PUSH(Localization.lang("Push to CiteDrive"));
 
-    private String text;
+    private final String text;
     private final String description;
     private final Optional<JabRefIcon> icon;
     private final Optional<KeyBinding> keyBinding;
@@ -321,10 +321,5 @@ public enum StandardActions implements Action {
     @Override
     public String getDescription() {
         return description;
-    }
-
-    public Action withText(@NonNull String text) {
-        this.text = text;
-        return this;
     }
 }

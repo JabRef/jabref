@@ -14,6 +14,17 @@ This holds within one library only: switching to a library tab without a selecte
 
 Needs: impl
 
+## Entry table must reveal the selected edited entry after editing finishes
+`req~entry-editor.reveal-edited-entry~1`
+
+When the editor closes or focus returns to the table, reveal the edited entry after its sorted position has settled.
+Scroll only enough to bring the entry into view.
+If the user selected another entry, preserve that selection and its viewport.
+
+See <https://github.com/JabRef/jabref/issues/11673>.
+
+Needs: impl, utest
+
 ## Single-line entry fields must return focus to the editor when <kbd>Enter</kbd> accepts their value
 `req~entry-editor.accept-single-line-value~1`
 
@@ -48,6 +59,57 @@ It uses the same highlighting as the source tab of the entry editor.
 See <https://github.com/JabRef/jabref/issues/17355>.
 
 Needs: impl
+
+## User can review citation entries one by one before adding them
+`feat~entry-editor.citations.review-before-import~1`
+
+Applies to the "Review and add selected entry(s) one by one" button in the "Citations" tab.
+Each selected entry is shown with the entry editor's field editors and a preview, so that its metadata can be corrected before it becomes part of the library.
+Only the entries chosen during the review are imported, once the review is finished.
+See <https://github.com/JabRef/jabref/issues/13598>.
+
+Needs: impl, utest
+
+## Citation relation must be recorded when the reviewer keeps the existing duplicate
+`req~entry-editor.citations.review-links-kept-duplicate~1`
+
+Closing the duplicate dialog links nothing.
+A kept entry without a citation key is reported and left unchanged.
+A kept entry that is no longer in the library when the review ends is not linked.
+An entry does not link to itself.
+See <https://github.com/JabRef/jabref/pull/17690>.
+
+Needs: impl, utest
+
+## Citation link written to an existing library entry after the review must be undoable
+`req~entry-editor.citations.review-link-undoable~1`
+
+Applies to the `cites` field of the inspected entry and of kept entries.
+Recording the write also marks the library as changed, even when the review imported nothing.
+A link on an entry the review imported needs no step of its own, because undoing the import removes the entry.
+See <https://github.com/JabRef/jabref/pull/17690>.
+
+Needs: impl, utest
+
+## Citation relation must not be recorded when the import replaced the inspected entry
+`req~entry-editor.citations.review-inspected-entry-replaced~1`
+
+Applies to a reviewed entry that duplicates the inspected entry and is resolved with "Keep from import" or "Keep merged", which removes the inspected entry from the library.
+Its citation key then resolves to nothing, and the entry that took its place can have inherited that key, so a link would point at the entry itself.
+
+See <https://github.com/JabRef/jabref/pull/17690>.
+
+Needs: impl, utest
+
+## Citation entry review must keep its edits out of the library's undo history
+`req~entry-editor.citations.review-edits-outside-library-undo~1`
+
+Applies to the field editors and to the entry type of the entry under review.
+The entry under review is a copy that is not in the library, so a step on the library's journal would revert a field of an entry the library never held, and would mark the library as changed although nothing in it changed.
+The review keeps an undo of its own for these edits.
+See <https://github.com/JabRef/jabref/pull/17690>.
+
+Needs: impl, utest
 
 ## Main tab must display fields in single scrollable list
 `req~entry-editor.main-tab.single-list~1`
@@ -133,6 +195,25 @@ Special fields (ranking, priority, read status, printed, quality, relevance) are
 
 Needs: impl
 
+## User can open PDF at position of selected annotation
+`feat~entry-editor.file-annotations.open-at-annotation~1`
+
+Triggered from the "File annotations" tab, by the open button or by double-clicking an annotation.
+
+When the application configured for the PDF file type is a reader JabRef knows, that reader is
+launched at the annotation's page. When it is configured but unknown, or on macOS, where no
+command-line route to a page exists, the file opens without a position and the user is notified.
+With no application configured, JabRef cannot tell which reader the operating system would pick, so
+its own document viewer opens, marks the annotation and centers the viewport on it.
+
+External readers are told the page only. They open a document with the page fitted into the window,
+and a viewport that already shows the whole page has nothing left to scroll, so a position within
+the page would only take effect after forcing a zoom level on the user.
+
+<https://github.com/JabRef/jabref/issues/16585>
+
+Needs: impl, utest
+
 ## Source tab must replace content atomically when entry selection changes
 `req~entry-editor.source-tab.atomic-replacement~1`
 
@@ -141,4 +222,39 @@ While a new selection is still settling, saving or leaving the Source tab writes
 
 Needs: impl
 
+## Source tab must preserve BibTeX layout when copying
+`req~entry-editor.source-tab.copy-layout~1`
+
+The HTML and RTF clipboard representations must preserve whitespace and use a monospace font so rich-text applications retain the source's indentation and alignment.
+Originates from <https://github.com/JabRef/jabref/issues/17392>
+
+Needs: impl, utest
+
+## Source tab must preserve BibTeX syntax colors when copying
+`req~entry-editor.source-tab.copy-syntax-colors~1`
+
+The HTML and RTF clipboard representations must preserve the syntax colors of the current theme.
+Originates from <https://github.com/JabRef/jabref/issues/17392>
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
+
+## Integrity checks must report unescaped LaTeX special characters in text fields
+`req~entry-editor.latex-special-characters~6`
+
+Report unescaped percent signs, hashes, misplaced ampersands, text-mode underscores, and
+misplaced or unmatched dollar delimiters in LaTeX field values.
+Expand recognized BibTeX string references before checking, including in multiline fields.
+Report undefined BibTeX string references by name.
+Respect escaped characters, verbatim content, and balanced URL arguments.
+Report percent signs in citation, reference, and label keys even when escaped.
+Report raw percent and hash signs in inline URLs in BibLaTeX text fields, identifying unsafe URL delimiters separately.
+Apply math and alignment rules within their respective environments and command arguments.
+Allow alignment separators in `tabular` and `tabular*` while applying text-mode rules to cell contents.
+Report later LaTeX syntax errors when another check already covers an earlier error in the field.
+Skip JabRef metadata such as owner and group names.
+
+See <https://github.com/JabRef/jabref/issues/8712>.
+
+Needs: impl, utest

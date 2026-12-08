@@ -204,7 +204,7 @@ extraJavaModuleInfo {
         overrideModuleName()
         exportAllPackages()
     }
-    module("com.nimbusds:oauth2-oidc-sdk", "nimbusds.oauth2.oidc.sdk") {
+    module("com.nimbusds:oauth2-oidc-sdk", "oauth2.oidc.sdk") {
         overrideModuleName()
         exportAllPackages()
         requireAllDefinedDependencies()
@@ -271,6 +271,7 @@ extraJavaModuleInfo {
         requires("java.net.http")
         uses("dev.langchain4j.http.client.HttpClientBuilderFactory")
         uses("dev.langchain4j.spi.json.ProviderJsonCodecFactory")
+        uses("dev.langchain4j.spi.observability.ObservabilityListenersProvider")
         // Loaded by MistralAiChatModel.builder() and build(); missing uses crashes JabRef start with Mistral AI selected
         uses("dev.langchain4j.model.mistralai.spi.MistralAiChatModelBuilderFactory")
         uses("dev.langchain4j.model.mistralai.internal.client.MistralAiClientBuilderFactory")
