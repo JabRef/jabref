@@ -21,21 +21,24 @@ val arch = DefaultNativePlatform.getCurrentArchitecture()
 val javafxDefault = "27.0.1.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`,
 // or built from an openjdk/jfx pull request via `javafxPr` (see docs/code-howtos/index.md).
+if (providers.gradleProperty("javafxPr").isPresent && useLibericaJdkFull) {
+    throw GradleException(
+        "Do not combine -PjavafxPr with -PuseLibericaJdkFull; bundled JavaFX would hide the PR build. " +
+            "Pass -PuseLibericaJdkFull=false to test a JavaFX PR."
+    )
+}
 val javafx = providers.gradleProperty("javafxPr").flatMap { pr ->
-    if (useLibericaJdkFull) {
-        throw GradleException(
-            "Do not combine -PjavafxPr with -PuseLibericaJdkFull; bundled JavaFX would hide the PR build. " +
-                "Pass -PuseLibericaJdkFull=false to test a JavaFX PR."
-        )
-    }
     providers.of(JavaFxFromPr::class) {
         parameters.pr = pr
+        parameters.offline.set(gradle.startParameter.isOffline)
         parameters.repository.set(javafxPrRepository)
         parameters.macosArtifactRenameScript = rootProject.layout.projectDirectory.file("gradle/rename-javafx-macos-artifacts.py")
-        parameters.javaHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-            .map { it.metadata.installationPath.asFile.absolutePath }
+        if (!gradle.startParameter.isOffline) {
+            parameters.javaHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+                .map { it.metadata.installationPath.asFile.absolutePath }
+        }
     }
-}.orElse(providers.gradleProperty("javafxVersion")).getOrElse(javafxDefault)
+}.orElse(providers.gradleProperty("javafxVersion")).orElse(javafxDefault)
 
 val lucene = "10.6.0"
 
@@ -61,17 +64,16 @@ dependencies {
     api(platform("tools.jackson:jackson-bom:3.3.0"))
 }
 
-dependencies.constraints {
+configurations.named("api") {
     // With -PuseLibericaJdkFull=true, no org.openjfx:* dependency is requested (see
     // org.jabref.gradle.base.dependency-rules.gradle.kts), so these JavaFX version pins stay inert.
-    api("org.openjfx:javafx-base:$javafx")
-    api("org.openjfx:javafx-controls:$javafx")
-    api("org.openjfx:javafx-fxml:$javafx")
-    api("org.openjfx:javafx-graphics:$javafx")
-    api("org.openjfx:javafx-swing:$javafx")
-    api("org.openjfx:jfx-incubator-input:$javafx")
-    api("org.openjfx:jfx-incubator-richtext:$javafx")
+    dependencyConstraints.addAllLater(javafx.map { version ->
+        listOf("javafx-base", "javafx-controls", "javafx-fxml", "javafx-graphics", "javafx-swing", "jfx-incubator-input", "jfx-incubator-richtext")
+            .map { project.dependencies.constraints.create("org.openjfx:$it:$version") }
+    })
+}
 
+dependencies.constraints {
     api("cc.jilt:jilt:1.9.2")
 
     api("com.dlsc.gemsfx:gemsfx:4.18.1")

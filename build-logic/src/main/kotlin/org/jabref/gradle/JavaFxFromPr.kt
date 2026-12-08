@@ -23,7 +23,7 @@ val Project.javafxPrRepository: File
  * Builds JavaFX from an [openjdk/jfx](https://github.com/openjdk/jfx) pull request, publishes it to a dedicated repository,
  * and returns the published version. Enabled by `-PjavafxPr=<PR link or number>` (see `versions/build.gradle.kts`).
  *
- * The PR head is fetched on every build; JavaFX is only rebuilt when the head commit changed.
+ * Online resolution fetches the PR head; offline resolution reuses the last complete local publication.
  */
 abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
     interface Params : ValueSourceParameters {
@@ -36,6 +36,8 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
         val macosArtifactRenameScript: RegularFileProperty
 
         val repository: DirectoryProperty
+
+        val offline: Property<Boolean>
     }
 
     @get:Inject
@@ -59,6 +61,13 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
     }
 
     private fun buildAndPublish(number: String, dir: File): String {
+        if (parameters.offline.getOrElse(false)) {
+            return File(dir, "build").listFiles { file -> file.name.startsWith("jabref-published-") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.map { it.name.removePrefix("jabref-published-") }
+                ?.firstOrNull { isPublicationComplete(it) }
+                ?: throw GradleException("No complete cached JavaFX publication for PR $number is available offline. Run a task that consumes JavaFX with -PjavafxPr=$number without --offline first.")
+        }
         if (!File(dir, ".git").isDirectory) {
             dir.mkdirs()
             run(dir, "git", "init", "-q")
@@ -72,8 +81,7 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
 
         val marker = File(dir, "build/jabref-published-$version")
         val repository = parameters.repository.get().asFile
-        val published = File(repository, "org/openjfx/javafx-controls/$version")
-        if (!marker.exists() || !published.isDirectory) {
+        if (!marker.exists() || !isPublicationComplete(version)) {
             val gradlew = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", "gradlew.bat") else listOf("sh", "gradlew")
             exec.exec {
                 workingDir = dir
@@ -105,8 +113,25 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
                 commandLine("python3", parameters.macosArtifactRenameScript.get().asFile.absolutePath, version, "--repository", repository.absolutePath)
             }
         }
+        if (!isPublicationComplete(version)) {
+            throw GradleException("JavaFX PR $number did not publish all required POMs and platform jars to $repository.")
+        }
         marker.createNewFile()
+        marker.setLastModified(System.currentTimeMillis())
         return version
+    }
+
+    private fun isPublicationComplete(version: String): Boolean {
+        val arm = System.getProperty("os.arch").lowercase() in listOf("aarch64", "arm64")
+        val classifier = when {
+            System.getProperty("os.name").startsWith("Windows") -> "win"
+            System.getProperty("os.name").startsWith("Mac", ignoreCase = true) -> if (arm) "mac-aarch64" else "mac"
+            else -> if (arm) "linux-aarch64" else "linux"
+        }
+        return listOf("javafx-base", "javafx-controls", "javafx-fxml", "javafx-graphics", "javafx-swing", "jfx-incubator-input", "jfx-incubator-richtext").all { module ->
+            val directory = File(parameters.repository.get().asFile, "org/openjfx/$module/$version")
+            File(directory, "$module-$version.pom").isFile && File(directory, "$module-$version-$classifier.jar").isFile
+        }
     }
 
     private fun run(dir: File, vararg command: String): String {
