@@ -5,7 +5,6 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.util.List;
 
-import javafx.beans.InvalidationListener;
 import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
 import javafx.scene.control.Hyperlink;
@@ -15,9 +14,7 @@ import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.Tooltip;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -39,6 +36,7 @@ import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.URLs;
+import org.jabref.gui.util.component.ResponsiveColumnsPane;
 import org.jabref.gui.welcome.components.DonationProvider;
 import org.jabref.gui.welcome.components.QuickSettings;
 import org.jabref.gui.welcome.components.Walkthroughs;
@@ -59,9 +57,6 @@ import org.slf4j.LoggerFactory;
 
 public class WelcomeTab extends Tab {
     private static final Logger LOGGER = LoggerFactory.getLogger(WelcomeTab.class);
-
-    /// Column counts above one, widest first. Three is left out: it would leave a lone section in the second row.
-    private static final List<Integer> WIDE_COLUMN_COUNTS = List.of(4, 2);
 
     private final VBox recentLibrariesBox;
     private final LibraryTabContainer tabContainer;
@@ -147,7 +142,7 @@ public class WelcomeTab extends Tab {
         return topTitles;
     }
 
-    private GridPane createSections() {
+    private ResponsiveColumnsPane createSections() {
         List<VBox> sections = List.of(
                 createWelcomeStartBox(),
                 createWelcomeRecentBox(),
@@ -155,39 +150,9 @@ public class WelcomeTab extends Tab {
                 new Walkthroughs(stage, tabContainer, stateManager, preferences));
         sections.forEach(section -> section.getStyleClass().add("welcome-section"));
 
-        GridPane grid = new GridPane();
-        grid.getStyleClass().add("welcome-sections");
-        arrangeSections(grid, sections, 0);
-        // Gap and section width are in em, so a font size change can cross a breakpoint without resizing the grid.
-        InvalidationListener rearrange = _ -> arrangeSections(grid, sections, grid.getWidth());
-        grid.widthProperty().addListener(rearrange);
-        grid.hgapProperty().addListener(rearrange);
-        sections.forEach(section -> section.prefWidthProperty().addListener(rearrange));
-        return grid;
-    }
-
-    /// Section width and gap come from CSS, so the breakpoints scale with the font size.
-    private static void arrangeSections(GridPane grid, List<? extends Region> sections, double width) {
-        double sectionWidth = sections.stream().mapToDouble(section -> section.prefWidth(-1)).max().orElse(0);
-        double gap = grid.getHgap();
-        int columns = WIDE_COLUMN_COUNTS.stream()
-                                        .filter(count -> width >= count * sectionWidth + (count - 1) * gap)
-                                        .findFirst()
-                                        .orElse(1);
-        if (grid.getColumnConstraints().size() == columns) {
-            return;
-        }
-
-        grid.getChildren().clear();
-        grid.getColumnConstraints().clear();
-        for (int column = 0; column < columns; column++) {
-            ColumnConstraints constraints = new ColumnConstraints();
-            constraints.setPercentWidth(100.0 / columns);
-            grid.getColumnConstraints().add(constraints);
-        }
-        for (int i = 0; i < sections.size(); i++) {
-            grid.add(sections.get(i), i % columns, i / columns);
-        }
+        ResponsiveColumnsPane columns = new ResponsiveColumnsPane(sections.toArray(VBox[]::new));
+        columns.getStyleClass().add("welcome-sections");
+        return columns;
     }
 
     private VBox createWelcomeStartBox() {
