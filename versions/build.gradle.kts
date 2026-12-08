@@ -16,7 +16,7 @@ val arch = DefaultNativePlatform.getCurrentArchitecture()
 
 // Renovate updates the default JavaFX version from jfx-static-libs releases.
 // Keep the //DEPS JavaFX pins in JournalListMvGenerator.java and LtwaListMvGenerator.java in sync.
-val javafxDefault = "27.0.1"
+val javafxDefault = "27.0.1.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`,
 // or built from an openjdk/jfx pull request via `javafxPr` (see docs/code-howtos/index.md).
 val javafx = providers.gradleProperty("javafxPr").flatMap { pr ->
