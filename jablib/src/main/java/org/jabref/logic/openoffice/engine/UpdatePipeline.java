@@ -26,7 +26,6 @@ import com.sun.star.style.XStyle;
 import com.sun.star.text.XTextDocument;
 import org.jspecify.annotations.NullMarked;
 
-
 /// Shared render-before-write pipeline. There is no incremental insertion or persisted numbering path.
 @NullMarked
 public final class UpdatePipeline {
@@ -67,10 +66,10 @@ public final class UpdatePipeline {
             }
             if (jStyle.isFormatCitations() && !jStyle.getCitationCharacterFormat().isEmpty()) {
                 String charFormat = jStyle.getCitationCharacterFormat();
-                String internalCharName = UnoStyle.getCharacterStyle(document, charFormat)
-                                                .map(XStyle::getName)
-                                                .orElseThrow(() -> MissingWriterStyleException.character(charFormat));
-                jStyle.setCitationCharacterFormat(internalCharName);
+                XStyle resolvedStyle = UnoStyle.getCharacterStyle(document, charFormat)
+                                               .orElseThrow(() -> MissingWriterStyleException.character(charFormat));
+                Optional.ofNullable(resolvedStyle.getName())
+                        .ifPresent(jStyle::setCitationCharacterFormat);
             }
         }
     }
@@ -79,9 +78,9 @@ public final class UpdatePipeline {
         if (name.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(UnoStyle.getParagraphStyle(document, name)
-                                    .map(XStyle::getName)
-                                    .orElseThrow(() -> MissingWriterStyleException.paragraph(name)));
+        XStyle resolvedStyle = UnoStyle.getParagraphStyle(document, name)
+                                       .orElseThrow(() -> MissingWriterStyleException.paragraph(name));
+        return Optional.ofNullable(resolvedStyle.getName());
     }
 
     public void apply(OOStyle style, MarkStore store, List<CitationGroup> groups, RenderResult result, boolean rebuildBibliography)

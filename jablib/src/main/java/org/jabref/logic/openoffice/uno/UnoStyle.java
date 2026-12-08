@@ -2,6 +2,8 @@ package org.jabref.logic.openoffice.uno;
 
 import java.util.Optional;
 
+import org.jabref.logic.util.strings.StringUtil;
+
 import com.sun.star.beans.XPropertySet;
 import com.sun.star.container.NoSuchElementException;
 import com.sun.star.container.XNameAccess;
@@ -21,9 +23,10 @@ public class UnoStyle {
     }
 
     private static Optional<XStyle> getStyleFromFamily(XTextDocument doc, String familyName, String styleName)
-        throws WrappedTargetException {
+            throws
+            WrappedTargetException {
 
-        if (styleName == null || styleName.isBlank()) {
+        if (StringUtil.isBlank(styleName)) {
             return Optional.empty();
         }
 
@@ -44,7 +47,7 @@ public class UnoStyle {
         } catch (NoSuchElementException _) {
             // 2. Fallback: match by UI DisplayName or case-insensitively
             String[] elementNames = xFamily.getElementNames();
-            XStyle caseInsensitiveMatch = null;
+            Optional<XStyle> caseInsensitiveMatch = Optional.empty();
             for (String elementName : elementNames) {
                 try {
                     Object styleObj = xFamily.getByName(elementName);
@@ -53,58 +56,66 @@ public class UnoStyle {
                         continue;
                     }
 
-                    Optional<XPropertySet> propSet = UnoInterfaces.query(XPropertySet.class, styleObj);
-                    Optional<String> displayName = Optional.empty();
-                    if (propSet.isPresent()) {
-                        displayName = UnoProperties.getValueAsObject(propSet.get(), "DisplayName")
-                                                   .filter(String.class::isInstance)
-                                                   .map(String.class::cast);
-                    }
+                    Optional<String> displayName = getDisplayName(styleObj);
 
                     // Exact match on UI DisplayName (e.g. "Hanging Indent", "Hängender Einzug")
-                    if (displayName.isPresent() && styleName.equals(displayName.get())) {
+                    if (displayName.filter(styleName::equals).isPresent()) {
                         return candidateStyle;
                     }
 
                     // Fallback case-insensitive match (e.g. "hanging indent")
-                    if (caseInsensitiveMatch == null) {
-                        if (styleName.equalsIgnoreCase(elementName)
-                            || (displayName.isPresent() && styleName.equalsIgnoreCase(displayName.get()))) {
-                            caseInsensitiveMatch = candidateStyle.get();
-                        }
+                    if (caseInsensitiveMatch.isEmpty()
+                            && (styleName.equalsIgnoreCase(elementName)
+                            || displayName.filter(styleName::equalsIgnoreCase).isPresent())) {
+                        caseInsensitiveMatch = candidateStyle;
                     }
                 } catch (NoSuchElementException _) {
                     // Ignore and continue search
                 }
             }
-            return Optional.ofNullable(caseInsensitiveMatch);
+            return caseInsensitiveMatch;
         }
     }
 
+    private static Optional<String> getDisplayName(Object styleObj) throws WrappedTargetException {
+        Optional<XPropertySet> propSet = UnoInterfaces.query(XPropertySet.class, styleObj);
+        if (propSet.isEmpty()) {
+            return Optional.empty();
+        }
+        return UnoProperties.getValueAsObject(propSet.get(), "DisplayName")
+                            .filter(String.class::isInstance)
+                            .map(String.class::cast);
+    }
+
     public static Optional<XStyle> getParagraphStyle(XTextDocument doc, String styleName)
-        throws WrappedTargetException {
+            throws
+            WrappedTargetException {
         return getStyleFromFamily(doc, PARAGRAPH_STYLES, styleName);
     }
 
     public static Optional<XStyle> getCharacterStyle(XTextDocument doc, String styleName)
-        throws WrappedTargetException {
+            throws
+            WrappedTargetException {
         return getStyleFromFamily(doc, CHARACTER_STYLES, styleName);
     }
 
     public static Optional<String> getInternalNameOfStyle(XTextDocument doc, String familyName,
                                                           String name)
-        throws WrappedTargetException {
+            throws
+            WrappedTargetException {
         return getStyleFromFamily(doc, familyName, name)
-                                                        .map(XStyle::getName);
+                .map(XStyle::getName);
     }
 
     public static Optional<String> getInternalNameOfParagraphStyle(XTextDocument doc, String name)
-        throws WrappedTargetException {
+            throws
+            WrappedTargetException {
         return getInternalNameOfStyle(doc, PARAGRAPH_STYLES, name);
     }
 
     public static Optional<String> getInternalNameOfCharacterStyle(XTextDocument doc, String name)
-        throws WrappedTargetException {
+            throws
+            WrappedTargetException {
         return getInternalNameOfStyle(doc, CHARACTER_STYLES, name);
     }
 }

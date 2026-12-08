@@ -628,7 +628,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     public String getReferenceParagraphFormat() {
         return getStringProperty(JStyle.REFERENCE_PARAGRAPH_FORMAT);
     }
-    
+
     public void setReferenceHeaderParagraphFormat(String format) {
         properties.put(REFERENCE_HEADER_PARAGRAPH_FORMAT, format);
     }
