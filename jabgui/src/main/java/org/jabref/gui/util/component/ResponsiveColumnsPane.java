@@ -59,6 +59,7 @@ public class ResponsiveColumnsPane extends GridPane {
         double gap = getHgap();
         double contentWidth = getWidth() - snappedLeftInset() - snappedRightInset();
         return WIDE_COLUMN_COUNTS.stream()
+                                 .filter(count -> count <= cells.size())
                                  .filter(count -> contentWidth >= count * cellWidth + (count - 1) * gap)
                                  .findFirst()
                                  .orElse(SINGLE_COLUMN);
