@@ -974,7 +974,7 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-padding: 1.5em;
 }
 
-/* WelcomeTab reads these to pick the column count: four columns need 4 * section width + 3 * gap. */
+/* WelcomeTab derives its column breakpoints from the section width and horizontal gap. */
 .welcome-sections {
     -fx-hgap: 2em;
     -fx-vgap: 1.5em;
