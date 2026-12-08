@@ -18,8 +18,6 @@ public class ResponsiveColumnsPane extends GridPane {
 
     /// Column counts above one, widest first. Three is left out: with four cells it would leave a lone cell in the second row.
     private static final List<Integer> WIDE_COLUMN_COUNTS = List.of(4, 2);
-    private static final int SINGLE_COLUMN = 1;
-    private static final double FULL_WIDTH_PERCENT = 100.0;
     private static final double UNCONSTRAINED_HEIGHT = -1;
 
     private final List<Region> cells;
@@ -46,7 +44,7 @@ public class ResponsiveColumnsPane extends GridPane {
         getColumnConstraints().clear();
         for (int column = 0; column < columns; column++) {
             ColumnConstraints constraints = new ColumnConstraints();
-            constraints.setPercentWidth(FULL_WIDTH_PERCENT / columns);
+            constraints.setPercentWidth(100.0 / columns);
             getColumnConstraints().add(constraints);
         }
         for (int i = 0; i < cells.size(); i++) {
@@ -62,6 +60,6 @@ public class ResponsiveColumnsPane extends GridPane {
                                  .filter(count -> count <= cells.size())
                                  .filter(count -> contentWidth >= count * cellWidth + (count - 1) * gap)
                                  .findFirst()
-                                 .orElse(SINGLE_COLUMN);
+                                 .orElse(1);
     }
 }
