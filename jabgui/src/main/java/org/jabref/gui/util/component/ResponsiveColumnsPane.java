@@ -32,6 +32,7 @@ public class ResponsiveColumnsPane extends GridPane {
         InvalidationListener rearrange = _ -> arrangeCells();
         widthProperty().addListener(rearrange);
         hgapProperty().addListener(rearrange);
+        insetsProperty().addListener(rearrange);
         this.cells.forEach(cell -> cell.prefWidthProperty().addListener(rearrange));
     }
 
@@ -56,8 +57,9 @@ public class ResponsiveColumnsPane extends GridPane {
     private int fittingColumnCount() {
         double cellWidth = cells.stream().mapToDouble(cell -> cell.prefWidth(UNCONSTRAINED_HEIGHT)).max().orElse(0);
         double gap = getHgap();
+        double contentWidth = getWidth() - snappedLeftInset() - snappedRightInset();
         return WIDE_COLUMN_COUNTS.stream()
-                                 .filter(count -> getWidth() >= count * cellWidth + (count - 1) * gap)
+                                 .filter(count -> contentWidth >= count * cellWidth + (count - 1) * gap)
                                  .findFirst()
                                  .orElse(SINGLE_COLUMN);
     }
