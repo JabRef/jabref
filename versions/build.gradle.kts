@@ -18,7 +18,7 @@ val javafxDefault = "27.0.1.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`.
 val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
 
-val lucene = "10.6.0"
+val lucene = "10.6.1"
 
 val pdfbox = "3.0.8"
 
