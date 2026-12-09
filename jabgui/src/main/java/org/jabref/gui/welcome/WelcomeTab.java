@@ -139,6 +139,7 @@ public class WelcomeTab extends Tab {
 
         ResponsiveColumnsPane columns = new ResponsiveColumnsPane(sections.toArray(VBox[]::new));
         columns.getStyleClass().add("welcome-sections");
+        VBox.setVgrow(columns, Priority.ALWAYS);
         return columns;
     }
 
