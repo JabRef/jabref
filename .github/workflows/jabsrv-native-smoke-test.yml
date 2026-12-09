@@ -65,7 +65,7 @@ jobs:
       # cannot compile JavaFX's Glass toolkit). AWT native libs still aren't bundled, so CAYW
       # detects headless defensively at runtime.
       - name: Set up Liberica NIK (native-image with AWT + JavaFX support)
-        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           distribution: 'liberica'
           java-package: 'jdk+fx'
