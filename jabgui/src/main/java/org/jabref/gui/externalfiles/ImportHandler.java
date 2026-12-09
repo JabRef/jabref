@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.input.TransferMode;
 
 import org.jabref.gui.DialogService;
@@ -179,13 +180,21 @@ public class ImportHandler {
             return true;
         }
 
-        return dialogService.showConfirmationDialogWithOptOutAndWait(
+        SimpleBooleanProperty optOut = new SimpleBooleanProperty(false);
+
+        boolean confirmed = dialogService.showConfirmationDialogWithOptOutAndWait(
                 Localization.lang("Import BibTeX file"),
                 Localization.lang("Are you sure you want to import entries from the dropped BibTeX file(s) into the current library?"),
                 Localization.lang("Import"),
                 Localization.lang("Do not import"),
                 Localization.lang("Do not ask again"),
-                optOut -> preferences.getImporterPreferences().setWarnAboutBibFileImport(!optOut));
+                optOut::set);
+
+        if (confirmed && optOut.get()) {
+            preferences.getImporterPreferences().setWarnAboutBibFileImport(false);
+        }
+
+        return confirmed;
     }
 
     /// Checks whether the given file should be imported as bibliographic entries rather than attached as a file to an existing entry.

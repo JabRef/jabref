@@ -921,7 +921,7 @@ class ImportHandlerTest {
     }
 
     @Test
-    void confirmBibFileImportUpdatesPreferenceWhenOptOutSelectedAndCancelled() {
+    void confirmBibFileImportRetainsPreferenceWhenOptOutSelectedAndCancelled() {
         ImporterPreferences importerPreferences = preferences.getImporterPreferences();
         when(importerPreferences.shouldWarnAboutBibFileImport()).thenReturn(true);
 
@@ -936,7 +936,45 @@ class ImportHandlerTest {
 
         assertFalse(importHandler.confirmBibFileImportIfNecessary(files));
 
-        verify(importerPreferences).setWarnAboutBibFileImport(false);
+        verify(importerPreferences, never()).setWarnAboutBibFileImport(anyBoolean());
+    }
+
+    @Test
+    void confirmBibFileImportRetainsPreferenceWhenConfirmedWithoutOptOut() {
+        ImporterPreferences importerPreferences = preferences.getImporterPreferences();
+        when(importerPreferences.shouldWarnAboutBibFileImport()).thenReturn(true);
+
+        when(dialogService.showConfirmationDialogWithOptOutAndWait(
+                any(), any(), any(), any(), any(), any()))
+                .thenReturn(true);
+
+        List<Path> files = List.of(Path.of("library.bib"));
+
+        assertTrue(importHandler.confirmBibFileImportIfNecessary(files));
+
+        verify(importerPreferences, never())
+                .setWarnAboutBibFileImport(anyBoolean());
+    }
+
+    @Test
+    void confirmBibFileImportRetainsPreferenceWhenOptOutDeselectedAndConfirmed() {
+        ImporterPreferences importerPreferences = preferences.getImporterPreferences();
+        when(importerPreferences.shouldWarnAboutBibFileImport()).thenReturn(true);
+
+        doAnswer(invocation -> {
+            Consumer<Boolean> optOutConsumer = invocation.getArgument(5);
+            optOutConsumer.accept(true);
+            optOutConsumer.accept(false);
+            return true;
+        }).when(dialogService).showConfirmationDialogWithOptOutAndWait(
+                any(), any(), any(), any(), any(), any());
+
+        List<Path> files = List.of(Path.of("library.bib"));
+
+        assertTrue(importHandler.confirmBibFileImportIfNecessary(files));
+
+        verify(importerPreferences, never())
+                .setWarnAboutBibFileImport(anyBoolean());
     }
 
     @Test
