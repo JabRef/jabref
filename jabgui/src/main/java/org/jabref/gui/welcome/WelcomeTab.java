@@ -8,6 +8,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -91,10 +92,8 @@ public class WelcomeTab extends Tab {
         this.buildInfo = buildInfo;
         this.stage = stage;
 
-        VBox main = new VBox(createTopTitles(), createSections(), createCommunityBox());
-        main.getStyleClass().addAll("welcome-main-container", "align-center", "spacing-24");
-        // Sized to its content, so the StackPane centers it: whitespace above and below on a tall window.
-        main.setMaxHeight(Region.USE_PREF_SIZE);
+        VBox main = new VBox(createTopTitles(), createBlockSpacer(), createSections(), createBlockSpacer(), createCommunityBox());
+        main.getStyleClass().addAll("welcome-main-container", "align-center");
 
         StackPane rootPane = new StackPane(main);
         // Scrolls only when the window is lower than the content.
@@ -109,6 +108,14 @@ public class WelcomeTab extends Tab {
         donationProvider.showIfNeeded();
 
         setOnClosed(_ -> donationProvider.cleanUp());
+    }
+
+    /// Grows on tall windows up to a cap from CSS; height beyond that is split above and below the content.
+    private static Region createBlockSpacer() {
+        Region spacer = new Region();
+        spacer.getStyleClass().add("welcome-block-spacer");
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+        return spacer;
     }
 
     private VBox createTopTitles() {

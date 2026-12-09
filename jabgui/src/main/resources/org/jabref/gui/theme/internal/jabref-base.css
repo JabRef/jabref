@@ -58,7 +58,6 @@
  * 4 -> 0.333em
  * 8 -> 0.667em
  * 12 -> 1em
- * 24 -> 2em
  * ========================================================================== */
 
 /* Type scale */
@@ -117,7 +116,6 @@
 .spacing-4 { -fx-spacing: 0.333em; }
 .spacing-8 { -fx-spacing: 0.667em; }
 .spacing-12 { -fx-spacing: 1em; }
-.spacing-24 { -fx-spacing: 2em; }
 
 /* Alignment */
 .align-center { -fx-alignment: center; }
@@ -989,6 +987,12 @@ We want to have a look that matches our icons in the tool-bar */
 
 .welcome-section {
     -fx-pref-width: 24em;
+}
+
+.welcome-block-spacer {
+    -fx-min-height: 2em;
+    -fx-pref-height: 2em;
+    -fx-max-height: 5em;
 }
 
 /* Welcome Community  */
