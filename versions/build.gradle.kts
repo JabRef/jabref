@@ -14,11 +14,11 @@ val arch = DefaultNativePlatform.getCurrentArchitecture()
 
 // Renovate updates the default JavaFX version from jfx-static-libs releases.
 // Keep the //DEPS JavaFX pins in JournalListMvGenerator.java and LtwaListMvGenerator.java in sync.
-val javafxDefault = "27.0.1"
+val javafxDefault = "27.0.1.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`.
 val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
 
-val lucene = "10.6.0"
+val lucene = "10.6.1"
 
 val pdfbox = "3.0.8"
 
@@ -29,7 +29,7 @@ extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.41.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.11"))
+    api(platform("com.konghq:unirest-java-bom:4.12.14"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -135,7 +135,7 @@ dependencies.constraints {
     api("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
     api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache:7.8.1.202611041320-r")
     api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:7.8.1.202611041320-r")
-    api("org.fxmisc.flowless:flowless:0.7.4")
+    api("org.fxmisc.flowless:flowless:0.7.5")
     api("org.fxmisc.richtext:richtextfx:0.11.7")
     api("org.glassfish.jaxb:jaxb-runtime:4.0.9")
     api("org.graalvm.sdk:nativeimage:25.6.5.1")
