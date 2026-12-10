@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @NullMarked
@@ -158,6 +160,22 @@ class ColumnPreferencesApplierTest {
 
         assertSame(relevanceColumn, modelOf(table.getColumns().get(3)));
         assertSame(relevanceColumn, columnPreferences.getColumns().get(2));
+    }
+
+    /// Icon columns such as [org.jabref.gui.maintable.columns.SpecialFieldColumn] set their width in their constructor,
+    /// i.e., before the applier has added them to the table
+    @Test
+    void addingColumnThatAdjustsItsWidthOnCreationCreatesItOnce() {
+        when(columnFactory.createColumn(relevanceColumn)).thenAnswer(_ -> {
+            MainTableColumn<?> column = new MainTableColumn<>(relevanceColumn);
+            MainTableColumnFactory.setExactWidth(column, relevanceColumn.getWidth() + 10);
+            return column;
+        });
+
+        columnPreferences.setColumns(List.of(titleColumn, relevanceColumn));
+
+        verify(columnFactory, times(1)).createColumn(relevanceColumn);
+        assertEquals(List.of(titleColumn, relevanceColumn), visibleColumns());
     }
 
     @Test
