@@ -523,6 +523,9 @@ jobs:
         with:
           fetch-depth: 0
           show-progress: 'false'
+      - name: Fetch upstream release tags
+        if: needs.conditions.outputs.should-build == 'true' && github.repository == 'JabRef/jabref-black-forest'
+        run: git fetch https://github.com/JabRef/jabref.git 'refs/tags/*:refs/tags/*'
       - name: Install GitVersion
         if: needs.conditions.outputs.should-build == 'true'
         id: pre-gitversion
@@ -625,7 +628,7 @@ jobs:
         id: pigz
         if: needs.conditions.outputs.should-build == 'true' && startsWith(matrix.os, 'ubuntu')
         background: true
-        uses: awalsh128/cache-apt-pkgs-action@bb2fa420ce4bd7a598b0e3bbd1aad278a0af5544 # v2.0.2
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: pigz
           version: 1.0
@@ -1050,7 +1053,7 @@ jobs:
       # jdk+fx maps to the Full Liberica package, used here for the AWT/java.desktop path triggered by PDFBox.
       - name: Set up Liberica NIK (native-image with AWT support)
         if: needs.conditions.outputs.should-build == 'true'
-        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1
         with:
           distribution: 'liberica'
           java-package: ${{ matrix.javaPackage }}

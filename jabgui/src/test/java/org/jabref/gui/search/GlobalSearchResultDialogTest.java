@@ -82,8 +82,8 @@ class GlobalSearchResultDialogTest {
 
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
         org.mockito.Mockito.doReturn(
-                new org.jabref.logic.preview.TextBasedPreviewLayout(
-                        "",
+                org.jabref.logic.preview.TextBasedPreviewLayout.fromStyle(
+                        new org.jabref.logic.preview.CustomizedPreviewStyle("id", "name", ""),
                         mock(org.jabref.logic.layout.LayoutFormatterPreferences.class),
                         mock(org.jabref.logic.journals.JournalAbbreviationRepository.class)
                 )
