@@ -1,12 +1,15 @@
 package org.jabref.logic.formatter;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ScanResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -43,5 +46,11 @@ class FormattersTest {
 
             assertEquals(expected, Formatters.getAll().stream().map(formatter -> formatter.getClass().getName()).collect(Collectors.toSet()));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"camelCase", "notcamel", "camel-1", "camel99999999999", "truncate99999999999"})
+    void getFormatterForModifierReturnsEmptyForMalformedModifier(String modifier) {
+        assertEquals(Optional.empty(), Formatters.getFormatterForModifier(modifier));
     }
 }
