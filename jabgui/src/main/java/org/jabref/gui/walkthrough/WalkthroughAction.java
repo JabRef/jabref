@@ -160,7 +160,7 @@ public class WalkthroughAction extends SimpleCommand {
                         .resolver(NodeResolver.fxId(WalkthroughNodeIds.MAIN_TABLE))
                         .continueButton(Localization.lang("Continue"))
                         .highlight(HighlightEffect.SPOT_LIGHT)
-                        .position(PanelPosition.BOTTOM))
+                        .position(PanelPosition.RIGHT))
                 // Navigate to entry editor
                 .addStep(WalkthroughStep
                         .tooltip(Localization.lang("Double click on the \"Ding_2006\" entry"))
