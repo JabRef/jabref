@@ -35,6 +35,7 @@ public class WorkspacePreferences {
     private final BooleanProperty confirmDelete;
     private final BooleanProperty confirmHideTabBar;
     private final BooleanProperty wrapMainTableText;
+    private final BooleanProperty showLibraryTabEntryCount;
     private final ObservableList<String> selectedSlrCatalogs;
 
     public WorkspacePreferences(Language language,
@@ -48,6 +49,7 @@ public class WorkspacePreferences {
                                 boolean confirmDelete,
                                 boolean confirmHideTabBar,
                                 boolean wrapMainTableText,
+                                boolean showLibraryTabEntryCount,
                                 List<String> selectedSlrCatalogs) {
         this.language = new SimpleObjectProperty<>(language);
         this.shouldOverrideDefaultFontSize = new SimpleBooleanProperty(shouldOverrideDefaultFontSize);
@@ -61,6 +63,7 @@ public class WorkspacePreferences {
         this.confirmDelete = new SimpleBooleanProperty(confirmDelete);
         this.confirmHideTabBar = new SimpleBooleanProperty(confirmHideTabBar);
         this.wrapMainTableText = new SimpleBooleanProperty(wrapMainTableText);
+        this.showLibraryTabEntryCount = new SimpleBooleanProperty(showLibraryTabEntryCount);
         this.selectedSlrCatalogs = FXCollections.observableArrayList(selectedSlrCatalogs);
     }
 
@@ -78,6 +81,7 @@ public class WorkspacePreferences {
                 true,                                                       // Default confirm delete
                 true,                                                       // Default confirm hide tab bar
                 true,                                                       // Default wrap main table text
+                true,                                                       // Default show number of entries in library tabs
                 List.of()                                                   // Default selected SLR catalogs
         );
     }
@@ -97,6 +101,7 @@ public class WorkspacePreferences {
         this.confirmDelete.set(preferences.shouldConfirmDelete());
         this.confirmHideTabBar.set(preferences.shouldHideTabBar());
         this.wrapMainTableText.set(preferences.shouldWrapMainTableText());
+        this.showLibraryTabEntryCount.set(preferences.shouldShowLibraryTabEntryCount());
         this.selectedSlrCatalogs.setAll(preferences.getSelectedSlrCatalogs());
     }
 
@@ -218,6 +223,18 @@ public class WorkspacePreferences {
 
     public void setWrapMainTableText(boolean wrapMainTableText) {
         this.wrapMainTableText.set(wrapMainTableText);
+    }
+
+    public boolean shouldShowLibraryTabEntryCount() {
+        return showLibraryTabEntryCount.get();
+    }
+
+    public BooleanProperty showLibraryTabEntryCountProperty() {
+        return showLibraryTabEntryCount;
+    }
+
+    public void setShowLibraryTabEntryCount(boolean showLibraryTabEntryCount) {
+        this.showLibraryTabEntryCount.set(showLibraryTabEntryCount);
     }
 
     public ObservableList<String> getSelectedSlrCatalogs() {

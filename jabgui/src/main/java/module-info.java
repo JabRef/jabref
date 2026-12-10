@@ -179,7 +179,7 @@ open module org.jabref {
     requires org.jspecify;
 
     // region nimbusds / OAuth2
-    requires nimbusds.oauth2.oidc.sdk;
+    requires oauth2.oidc.sdk;
     // endregion
 
     // region: other libraries (alphabetically)

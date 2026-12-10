@@ -120,6 +120,11 @@ public class BibtexString implements Cloneable {
         return name;
     }
 
+    /// BibTeX and Biber reserve ASCII digits at the start of a string name.
+    public static boolean startsWithAsciiDigit(String name) {
+        return !name.isEmpty() && name.charAt(0) >= '0' && name.charAt(0) <= '9';
+    }
+
     public void setName(String name) {
         this.name = name;
         hasChanged = true;
