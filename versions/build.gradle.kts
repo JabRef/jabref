@@ -134,7 +134,7 @@ dependencies.constraints {
     api("org.controlsfx:controlsfx:11.2.7")
     api("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
     api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache:8.0.0.202612020050-r")
-    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:7.8.1.202611041320-r")
+    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:8.0.0.202612020050-r")
     api("org.fxmisc.flowless:flowless:0.7.5")
     api("org.fxmisc.richtext:richtextfx:0.11.7")
     api("org.glassfish.jaxb:jaxb-runtime:4.0.9")
