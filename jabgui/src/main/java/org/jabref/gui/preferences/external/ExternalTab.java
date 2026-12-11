@@ -3,29 +3,20 @@ package org.jabref.gui.preferences.external;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.StringProperty;
-import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.StandardActions;
-import org.jabref.gui.help.HelpAction;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.push.GuiPushToApplication;
-import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ViewModelListCellFactory;
 import org.jabref.logic.help.HelpFile;
@@ -34,11 +25,6 @@ import org.jabref.logic.l10n.Localization;
 import org.controlsfx.control.SearchableComboBox;
 
 public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel> {
-
-    // Kept as fields so validation can be attached after the grids are assembled.
-    private TextField citeCommand;
-    private TextField customTerminalCommand;
-    private TextField customFileBrowserCommand;
 
     public ExternalTab() {
         this.viewModel = new ExternalTabViewModel(
@@ -63,92 +49,48 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
                         .checkbox(Localization.lang("Automatically open folders of attached files"), viewModel.autoOpenAttachedFoldersProperty()))
 
                 .section(Localization.lang("Push applications"), push -> push
-                        .custom(buildPushGrid(), grid -> grid
-                                .validate(viewModel.citeCommandValidationStatus(), citeCommand)))
+                        .field(Localization.lang("Application to push entries to"), buildPushToApplicationCombo(),
+                                application -> application.attach(ControlHelper.narrowIconButton(IconTheme.JabRefIcons.PREFERENCES,
+                                        Localization.lang("Application settings"), viewModel::pushToApplicationSettings)))
+                        .stringField(Localization.lang("Cite command"), viewModel.citeCommandProperty(),
+                                cite -> cite.validate(viewModel.citeCommandValidationStatus())
+                                            .help(StandardActions.HELP_PUSH_TO_APPLICATION, HelpFile.PUSH_TO_APPLICATION)
+                                            .attach(ControlHelper.narrowIconButton(IconTheme.JabRefIcons.REFRESH,
+                                                    Localization.lang("Reset to default"), viewModel::resetCiteCommandToDefault))))
 
                 .section(Localization.lang("Custom applications"), applications -> applications
-                        .custom(buildCustomApplicationsGrid(), grid -> grid
-                                .validate(viewModel.terminalCommandValidationStatus(), customTerminalCommand)
-                                .validate(viewModel.fileBrowserCommandValidationStatus(), customFileBrowserCommand)))
+                        .checkbox(Localization.lang("Use custom terminal emulator"), viewModel.useCustomTerminalProperty(),
+                                terminal -> terminal.dependents(command -> command
+                                        .field(Localization.lang("Application"), commandField(viewModel.customTerminalCommandProperty()),
+                                                field -> field.validate(viewModel.terminalCommandValidationStatus())
+                                                              .grow()
+                                                              .browse(viewModel::customTerminalBrowse)
+                                                              .attach(argumentsButton(viewModel.customTerminalCommandProperty(), Localization.lang("Terminal arguments"))))))
+                        .checkbox(Localization.lang("Use custom file browser"), viewModel.useCustomFileBrowserProperty(),
+                                fileBrowser -> fileBrowser.dependents(command -> command
+                                        .field(Localization.lang("Application"), commandField(viewModel.customFileBrowserCommandProperty()),
+                                                field -> field.validate(viewModel.fileBrowserCommandValidationStatus())
+                                                              .grow()
+                                                              .browse(viewModel::customFileBrowserBrowse)
+                                                              .attach(argumentsButton(viewModel.customFileBrowserCommandProperty(), Localization.lang("File browser arguments")))))))
 
                 .build());
     }
 
-    private Node buildPushGrid() {
+    private SearchableComboBox<GuiPushToApplication> buildPushToApplicationCombo() {
         SearchableComboBox<GuiPushToApplication> pushToApplicationCombo = new SearchableComboBox<>();
         new ViewModelListCellFactory<GuiPushToApplication>()
                 .withText(GuiPushToApplication::getDisplayName)
                 .withIcon(GuiPushToApplication::getApplicationIcon)
                 .install(pushToApplicationCombo);
-        pushToApplicationCombo.setPrefWidth(200.0);
         pushToApplicationCombo.itemsProperty().bind(viewModel.pushToApplicationsListProperty());
         pushToApplicationCombo.valueProperty().bindBidirectional(viewModel.selectedPushToApplication());
-
-        Button applicationSettings = ControlHelper.narrowIconButton(IconTheme.JabRefIcons.PREFERENCES, Localization.lang("Application settings"), viewModel::pushToApplicationSettings);
-
-        citeCommand = new TextField();
-        citeCommand.setPrefWidth(300.0);
-        citeCommand.textProperty().bindBidirectional(viewModel.citeCommandProperty());
-
-        Button citeHelp = new Button();
-        citeHelp.getStyleClass().addAll(StyleClasses.NARROW_ICON_BUTTON);
-        citeHelp.setPrefSize(20.0, 20.0);
-        new ActionFactory().configureIconButton(
-                StandardActions.HELP_PUSH_TO_APPLICATION,
-                new HelpAction(HelpFile.PUSH_TO_APPLICATION, dialogService, nativeDesktop),
-                citeHelp);
-        Button resetCite = ControlHelper.narrowIconButton(IconTheme.JabRefIcons.REFRESH, Localization.lang("Reset to default"), viewModel::resetCiteCommandToDefault);
-
-        GridPane grid = new GridPane();
-        grid.setHgap(4.0);
-        grid.setVgap(4.0);
-        grid.setAlignment(Pos.CENTER_LEFT);
-        grid.add(new Label(Localization.lang("Application to push entries to")), 0, 0);
-        grid.add(pushToApplicationCombo, 1, 0);
-        grid.add(applicationSettings, 2, 0);
-        grid.add(new Label(Localization.lang("Cite command")), 0, 1);
-        grid.add(citeCommand, 1, 1);
-        grid.add(citeHelp, 2, 1);
-        grid.add(resetCite, 3, 1);
-        return grid;
+        return pushToApplicationCombo;
     }
 
-    private Node buildCustomApplicationsGrid() {
-        CheckBox useCustomTerminal = new CheckBox(Localization.lang("Use custom terminal emulator"));
-        useCustomTerminal.selectedProperty().bindBidirectional(viewModel.useCustomTerminalProperty());
-        customTerminalCommand = commandField(viewModel.customTerminalCommandProperty(), useCustomTerminal);
-        Button terminalBrowse = browseButton(useCustomTerminal, viewModel::customTerminalBrowse);
-        Button terminalArguments = argumentsButton(viewModel.customTerminalCommandProperty(), useCustomTerminal, Localization.lang("Terminal arguments"));
-
-        CheckBox useCustomFileBrowser = new CheckBox(Localization.lang("Use custom file browser"));
-        useCustomFileBrowser.selectedProperty().bindBidirectional(viewModel.useCustomFileBrowserProperty());
-        customFileBrowserCommand = commandField(viewModel.customFileBrowserCommandProperty(), useCustomFileBrowser);
-        Button fileBrowserBrowse = browseButton(useCustomFileBrowser, viewModel::customFileBrowserBrowse);
-        Button fileBrowserArguments = argumentsButton(viewModel.customFileBrowserCommandProperty(), useCustomFileBrowser, Localization.lang("File browser arguments"));
-
-        GridPane grid = new GridPane();
-        grid.setHgap(4.0);
-        grid.setVgap(4.0);
-        grid.setAlignment(Pos.CENTER_LEFT);
-        ColumnConstraints checkColumn = new ColumnConstraints();
-        checkColumn.setMinWidth(50.0);
-        checkColumn.setPrefWidth(200.0);
-        ColumnConstraints commandColumn = new ColumnConstraints();
-        commandColumn.setHgrow(Priority.ALWAYS);
-        commandColumn.setMinWidth(100.0);
-        grid.getColumnConstraints().addAll(checkColumn, commandColumn, new ColumnConstraints(), new ColumnConstraints());
-        grid.add(useCustomTerminal, 0, 0);
-        grid.add(customTerminalCommand, 1, 0);
-        grid.add(terminalBrowse, 2, 0);
-        grid.add(terminalArguments, 3, 0);
-        grid.add(useCustomFileBrowser, 0, 1);
-        grid.add(customFileBrowserCommand, 1, 1);
-        grid.add(fileBrowserBrowse, 2, 1);
-        grid.add(fileBrowserArguments, 3, 1);
-        return grid;
-    }
-
-    static TextField commandField(StringProperty value, CheckBox enabler) {
+    /// The executable of a custom application command; its arguments are edited in a dialog of
+    /// their own (see [#argumentsButton]). Disabled together with the band of its switch.
+    static TextField commandField(StringProperty value) {
         TextField field = new TextField(ExternalTabViewModel.getExecutable(value.get()));
         BooleanProperty updatingField = new SimpleBooleanProperty();
         value.addListener((_, _, command) -> {
@@ -169,8 +111,6 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
             }
         });
         configurePathEditing(field, ExternalTabViewModel.getExecutable(value.get()));
-        field.setAccessibleText(enabler.getText());
-        field.disableProperty().bind(enabler.selectedProperty().not());
         return field;
     }
 
@@ -182,10 +122,9 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
                                      : Localization.lang("Application")));
     }
 
-    private Button argumentsButton(StringProperty command, CheckBox enabler, String label) {
+    private Button argumentsButton(StringProperty command, String label) {
         Button button = new Button(Localization.lang("Arguments"));
         button.setAccessibleText(label);
-        button.disableProperty().bind(enabler.selectedProperty().not());
         button.setOnAction(_ -> {
             TextArea arguments = new TextArea(ExternalTabViewModel.getArguments(command.get()));
             arguments.setPrefRowCount(5);
@@ -203,12 +142,6 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
                              }
                          });
         });
-        return button;
-    }
-
-    private Button browseButton(CheckBox enabler, Runnable action) {
-        Button button = ControlHelper.narrowIconButton(IconTheme.JabRefIcons.OPEN, Localization.lang("Browse"), action);
-        button.disableProperty().bind(enabler.selectedProperty().not());
         return button;
     }
 }

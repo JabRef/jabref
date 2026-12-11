@@ -1,20 +1,18 @@
-package org.jabref.gui.preferences.general;
+package org.jabref.gui.preferences.appearance;
 
 import java.io.IOException;
-import java.net.URI;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.StringBinding;
 import javafx.beans.property.BooleanProperty;
-import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyListProperty;
 import javafx.beans.property.ReadOnlyListWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
@@ -22,33 +20,19 @@ import javafx.collections.FXCollections;
 import javafx.scene.control.SpinnerValueFactory;
 
 import org.jabref.gui.DialogService;
-import org.jabref.gui.StateManager;
 import org.jabref.gui.WorkspacePreferences;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
-import org.jabref.gui.remote.CLIMessageHandler;
 import org.jabref.gui.theme.StyleSheet;
 import org.jabref.gui.theme.ThemeColorScheme;
 import org.jabref.gui.theme.ThemePreset;
-import org.jabref.gui.util.DirectoryDialogConfiguration;
 import org.jabref.gui.util.FileDialogConfiguration;
-import org.jabref.http.server.manager.HttpServerManager;
-import org.jabref.languageserver.controller.LanguageServerController;
-import org.jabref.logic.FilePreferences;
-import org.jabref.logic.LibraryPreferences;
-import org.jabref.logic.UiMessageHandler;
-import org.jabref.logic.citedrive.OAuthSessionRegistry;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.net.ssl.TrustStoreManager;
-import org.jabref.logic.remote.RemotePreferences;
-import org.jabref.logic.remote.RemoteUtil;
-import org.jabref.logic.remote.server.RemoteListenerServerManager;
 import org.jabref.logic.search.SearchPreferences;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.strings.StringUtil;
-import org.jabref.model.database.BibDatabaseMode;
 
 import de.saxsys.mvvmfx.utils.validation.CompositeValidator;
 import de.saxsys.mvvmfx.utils.validation.FunctionBasedValidator;
@@ -56,7 +40,7 @@ import de.saxsys.mvvmfx.utils.validation.ValidationMessage;
 import de.saxsys.mvvmfx.utils.validation.ValidationStatus;
 import de.saxsys.mvvmfx.utils.validation.Validator;
 
-public class GeneralTabViewModel implements PreferenceTabViewModel {
+public class AppearanceTabViewModel implements PreferenceTabViewModel {
 
     protected static SpinnerValueFactory<Integer> fontSizeValueFactory =
             new SpinnerValueFactory.IntegerSpinnerValueFactory(8, 20);
@@ -76,6 +60,16 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty customThemeEnabled = new SimpleBooleanProperty(false);
     private final StringProperty customPathToThemeProperty = new SimpleStringProperty("");
 
+    /// What the collapsed theme setting shows: the selected theme's name, or that a custom theme is
+    /// in use. Themes that pair a dark and a light hue are named after the hue of the color scheme.
+    private final StringBinding themeSummary = Bindings.createStringBinding(
+            () -> customThemeEnabled.get()
+                  ? Localization.lang("Custom theme")
+                  : Optional.ofNullable(selectedThemeProperty.get())
+                            .map(theme -> theme.getLocalizedName(selectedThemeColorSchemeProperty.get()))
+                            .orElse(""),
+            selectedThemeProperty, selectedThemeColorSchemeProperty, customThemeEnabled);
+
     private final BooleanProperty fontOverrideProperty = new SimpleBooleanProperty();
     private final StringProperty fontSizeProperty = new SimpleStringProperty();
 
@@ -87,74 +81,28 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty wrapMainTableTextProperty = new SimpleBooleanProperty();
     private final BooleanProperty showLibraryTabEntryCountProperty = new SimpleBooleanProperty();
 
-    private final ListProperty<BibDatabaseMode> bibliographyModeListProperty = new SimpleListProperty<>();
-    private final ObjectProperty<BibDatabaseMode> selectedBiblatexModeProperty = new SimpleObjectProperty<>();
-
-    private final BooleanProperty alwaysReformatBibProperty = new SimpleBooleanProperty();
-    private final BooleanProperty autosaveLocalLibraries = new SimpleBooleanProperty();
-
-    private final BooleanProperty createBackupProperty = new SimpleBooleanProperty();
-    private final StringProperty backupDirectoryProperty = new SimpleStringProperty("");
-
     private final BooleanProperty usePostgresSearchProperty = new SimpleBooleanProperty();
 
     private final DialogService dialogService;
     private final GuiPreferences preferences;
     private final NativeDesktop nativeDesktop;
     private final WorkspacePreferences workspacePreferences;
-    private final LibraryPreferences libraryPreferences;
-    private final FilePreferences filePreferences;
     private final SearchPreferences searchPreferences;
-    private final RemotePreferences remotePreferences;
-    private final HttpServerManager httpServerManager;
-    private final LanguageServerController languageServerController;
-    private final UiMessageHandler uiMessageHandler;
-    private final OAuthSessionRegistry oAuthSessionRegistry;
-    private final RemoteListenerServerManager remoteListenerServerManager;
-    private final StateManager stateManager;
 
     private final Validator fontSizeValidator;
     private final Validator themeValidator;
     private final Validator themeColorSchemeValidator;
 
     private final List<String> restartWarning = new ArrayList<>();
-    private final BooleanProperty remoteServerProperty = new SimpleBooleanProperty();
-    private final StringProperty remotePortProperty = new SimpleStringProperty("");
-    private final Validator remotePortValidator;
-    private final BooleanProperty enableHttpServerProperty = new SimpleBooleanProperty();
-    private final StringProperty httpPortProperty = new SimpleStringProperty("");
-    private final Validator httpPortValidator;
-    private final Validator languageServerPortValidator;
-    private final BooleanProperty enableLanguageServerProperty = new SimpleBooleanProperty();
-    private final StringProperty languageServerPortProperty = new SimpleStringProperty("");
-    private final TrustStoreManager trustStoreManager;
 
-    public GeneralTabViewModel(DialogService dialogService,
-                               GuiPreferences preferences,
-                               HttpServerManager httpServerManager,
-                               LanguageServerController languageServerController,
-                               UiMessageHandler uiMessageHandler,
-                               OAuthSessionRegistry oAuthSessionRegistry,
-                               RemoteListenerServerManager remoteListenerServerManager,
-                               StateManager stateManager,
-                               NativeDesktop nativeDesktop) {
+    public AppearanceTabViewModel(DialogService dialogService,
+                                  GuiPreferences preferences,
+                                  NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
         this.preferences = preferences;
         this.nativeDesktop = nativeDesktop;
         this.workspacePreferences = preferences.getWorkspacePreferences();
-        this.libraryPreferences = preferences.getLibraryPreferences();
-        this.filePreferences = preferences.getFilePreferences();
         this.searchPreferences = preferences.getSearchPreferences();
-        this.remotePreferences = preferences.getRemotePreferences();
-        this.httpServerManager = httpServerManager;
-        this.languageServerController = languageServerController;
-        this.uiMessageHandler = uiMessageHandler;
-        this.oAuthSessionRegistry = oAuthSessionRegistry;
-        this.remoteListenerServerManager = remoteListenerServerManager;
-        this.stateManager = stateManager;
-
-        // Registered once: setValues() runs again on every import or reset of the preferences.
-        selectedThemeColorSchemeProperty.addListener(_ -> refreshThemeNames());
 
         fontSizeValidator = new FunctionBasedValidator<>(
                 fontSizeProperty,
@@ -168,7 +116,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                     return fontSize >= 8 && fontSize <= 20;
                 },
                 ValidationMessage.error("%s > %s %n %n %s".formatted(
-                        Localization.lang("General"),
+                        Localization.lang("Appearance"),
                         Localization.lang("Font settings"),
                         Localization.lang("You must enter an integer value higher than 8."))));
 
@@ -176,7 +124,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                 selectedThemeProperty,
                 Objects::nonNull,
                 ValidationMessage.error("%s > %s %n %n %s".formatted(
-                        Localization.lang("General"),
+                        Localization.lang("Appearance"),
                         Localization.lang("Appearance"),
                         Localization.lang("Please set a theme."))));
 
@@ -184,41 +132,9 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                 selectedThemeColorSchemeProperty,
                 Objects::nonNull,
                 ValidationMessage.error("%s > %s %n %n %s".formatted(
-                        Localization.lang("General"),
+                        Localization.lang("Appearance"),
                         Localization.lang("Appearance"),
                         Localization.lang("Please set a color scheme."))));
-
-        remotePortValidator = new FunctionBasedValidator<>(
-                remotePortProperty,
-                RemoteUtil::isStringUserPort,
-                ValidationMessage.error("%s > %s %n %n %s".formatted(
-                        Localization.lang("Network"),
-                        Localization.lang("Remote operation"),
-                        Localization.lang("You must enter an integer value in the interval 1025-65535"))));
-
-        httpPortValidator = new FunctionBasedValidator<>(
-                httpPortProperty,
-                RemoteUtil::isStringUserPort,
-                ValidationMessage.error("%s".formatted(Localization.lang("You must enter an integer value in the interval 1025-65535"))));
-
-        languageServerPortValidator = new FunctionBasedValidator<>(
-                languageServerPortProperty,
-                RemoteUtil::isStringUserPort,
-                ValidationMessage.error(Localization.lang("You must enter an integer value in the interval 1025-65535")));
-
-        this.trustStoreManager = new TrustStoreManager(preferences.getSSLPreferences().getTruststorePath());
-    }
-
-    public ValidationStatus remotePortValidationStatus() {
-        return remotePortValidator.getValidationStatus();
-    }
-
-    public ValidationStatus httpPortValidationStatus() {
-        return httpPortValidator.getValidationStatus();
-    }
-
-    public ValidationStatus languageServerPortValidationStatus() {
-        return languageServerPortValidator.getValidationStatus();
     }
 
     @Override
@@ -242,25 +158,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         wrapMainTableTextProperty.setValue(workspacePreferences.shouldWrapMainTableText());
         showLibraryTabEntryCountProperty.setValue(workspacePreferences.shouldShowLibraryTabEntryCount());
 
-        bibliographyModeListProperty.setValue(FXCollections.observableArrayList(BibDatabaseMode.values()));
-        selectedBiblatexModeProperty.setValue(libraryPreferences.getDefaultBibDatabaseMode());
-
-        alwaysReformatBibProperty.setValue(libraryPreferences.shouldAlwaysReformatOnSave());
-        autosaveLocalLibraries.setValue(libraryPreferences.shouldAutoSave());
-
-        createBackupProperty.setValue(filePreferences.shouldCreateBackup());
-        backupDirectoryProperty.setValue(filePreferences.getBackupDirectory().toString());
-
         usePostgresSearchProperty.setValue(searchPreferences.shouldUsePostgresSearch());
-
-        remoteServerProperty.setValue(remotePreferences.shouldEnableRemoteServer());
-        remotePortProperty.setValue(String.valueOf(remotePreferences.getRemoteServerPort()));
-
-        enableHttpServerProperty.setValue(remotePreferences.shouldEnableHttpServer());
-        httpPortProperty.setValue(String.valueOf(remotePreferences.getHttpServerPort()));
-
-        enableLanguageServerProperty.setValue(remotePreferences.shouldEnableLanguageServer());
-        languageServerPortProperty.setValue(String.valueOf(remotePreferences.getLanguageServerPort()));
     }
 
     @Override
@@ -294,76 +192,11 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         workspacePreferences.setWrapMainTableText(wrapMainTableTextProperty.getValue());
         workspacePreferences.setShowLibraryTabEntryCount(showLibraryTabEntryCountProperty.getValue());
 
-        libraryPreferences.setDefaultBibDatabaseMode(selectedBiblatexModeProperty.getValue());
-
-        libraryPreferences.setAlwaysReformatOnSave(alwaysReformatBibProperty.getValue());
-        libraryPreferences.setAutoSave(autosaveLocalLibraries.getValue());
-
-        filePreferences.setCreateBackup(createBackupProperty.getValue());
-        filePreferences.setBackupDirectory(Path.of(backupDirectoryProperty.getValue()));
-
         searchPreferences.setUsePostgresSearch(usePostgresSearchProperty.getValue());
-
-        getPortAsInt(remotePortProperty.getValue()).ifPresent(newPort -> {
-            if (remotePreferences.isDifferentRemoteServerPort(newPort)) {
-                remotePreferences.setRemoteServerPort(newPort);
-            }
-        });
-
-        CLIMessageHandler messageHandler = new CLIMessageHandler(uiMessageHandler, preferences);
-        // stop in all cases, because the port might have changed
-        remoteListenerServerManager.stop();
-        if (remoteServerProperty.getValue()) {
-            remotePreferences.setEnableRemoteServer(true);
-            remoteListenerServerManager.openAndStart(messageHandler, remotePreferences.getRemoteServerPort());
-        } else {
-            remotePreferences.setEnableRemoteServer(false);
-            remoteListenerServerManager.stop();
-        }
-
-        getPortAsInt(httpPortProperty.getValue()).ifPresent(newPort -> {
-            if (remotePreferences.isDifferentHttpServerPort(newPort)) {
-                remotePreferences.setHttpServerPort(newPort);
-            }
-        });
-
-        getPortAsInt(languageServerPortProperty.getValue()).ifPresent(newPort -> {
-            if (remotePreferences.isDifferentLanguageServerPort(newPort)) {
-                remotePreferences.setLanguageServerPort(newPort);
-            }
-        });
-
-        // stop in all cases, because the port might have changed
-        httpServerManager.stop();
-        if (enableHttpServerProperty.getValue()) {
-            remotePreferences.setEnableHttpServer(true);
-            URI uri = remotePreferences.getHttpServerUri();
-
-            httpServerManager.start(preferences, stateManager, uiMessageHandler, oAuthSessionRegistry, uri);
-        } else {
-            remotePreferences.setEnableHttpServer(false);
-            httpServerManager.stop();
-        }
-
-        // stop in all cases, because the port might have changed (or other settings that can't be easily tracked https://github.com/JabRef/jabref/pull/13697#discussion_r2285997003)
-        languageServerController.stop();
-        if (enableLanguageServerProperty.getValue()) {
-            remotePreferences.setEnableLanguageServer(true);
-            languageServerController.start(messageHandler, remotePreferences.getLanguageServerPort());
-        } else {
-            remotePreferences.setEnableLanguageServer(false);
-            languageServerController.stop();
-        }
-
-        trustStoreManager.flush();
     }
 
     public ValidationStatus fontSizeValidationStatus() {
         return fontSizeValidator.getValidationStatus();
-    }
-
-    public ValidationStatus themeValidationStatus() {
-        return themeValidator.getValidationStatus();
     }
 
     public ValidationStatus themeColorSchemeValidationStatus() {
@@ -374,18 +207,6 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     public boolean validateSettings() {
         CompositeValidator validator = new CompositeValidator();
         validator.addValidators(themeValidator, themeColorSchemeValidator);
-
-        if (remoteServerProperty.getValue()) {
-            validator.addValidators(remotePortValidator);
-        }
-
-        if (enableHttpServerProperty.getValue()) {
-            validator.addValidators(httpPortValidator);
-        }
-
-        if (enableLanguageServerProperty.getValue()) {
-            validator.addValidators(languageServerPortValidator);
-        }
 
         if (fontOverrideProperty.getValue()) {
             validator.addValidators(fontSizeValidator);
@@ -413,11 +234,8 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.selectedLanguageProperty;
     }
 
-    /// Paired themes are named after the hue of the current color scheme, and the combo box re-reads the
-    /// names of its entries when the item list changes. The selection is left alone: its own cell is
-    /// refreshed by the view, so that the theme never passes through an invalid null in between.
-    private void refreshThemeNames() {
-        themesListProperty.setAll(ThemePreset.values());
+    public StringBinding themeSummaryProperty() {
+        return themeSummary;
     }
 
     public ReadOnlyListProperty<ThemePreset> themesListProperty() {
@@ -493,67 +311,8 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.showLibraryTabEntryCountProperty;
     }
 
-    public ListProperty<BibDatabaseMode> biblatexModeListProperty() {
-        return this.bibliographyModeListProperty;
-    }
-
-    public ObjectProperty<BibDatabaseMode> selectedBiblatexModeProperty() {
-        return this.selectedBiblatexModeProperty;
-    }
-
-    public BooleanProperty alwaysReformatBibProperty() {
-        return alwaysReformatBibProperty;
-    }
-
-    public BooleanProperty autosaveLocalLibrariesProperty() {
-        return autosaveLocalLibraries;
-    }
-
-    public BooleanProperty createBackupProperty() {
-        return this.createBackupProperty;
-    }
-
-    public StringProperty backupDirectoryProperty() {
-        return this.backupDirectoryProperty;
-    }
-
     public BooleanProperty usePostgresSearchProperty() {
         return this.usePostgresSearchProperty;
-    }
-
-    public void backupFileDirBrowse() {
-        DirectoryDialogConfiguration dirDialogConfiguration =
-                new DirectoryDialogConfiguration.Builder().withInitialDirectory(Path.of(backupDirectoryProperty().getValue())).build();
-        dialogService.showDirectorySelectionDialog(dirDialogConfiguration)
-                     .ifPresent(dir -> backupDirectoryProperty.setValue(dir.toString()));
-    }
-
-    public BooleanProperty remoteServerProperty() {
-        return remoteServerProperty;
-    }
-
-    public StringProperty remotePortProperty() {
-        return remotePortProperty;
-    }
-
-    public BooleanProperty enableHttpServerProperty() {
-        return enableHttpServerProperty;
-    }
-
-    public StringProperty httpPortProperty() {
-        return httpPortProperty;
-    }
-
-    public BooleanProperty directHttpImportProperty() {
-        return remotePreferences.directHttpImportProperty();
-    }
-
-    public BooleanProperty enableLanguageServerProperty() {
-        return enableLanguageServerProperty;
-    }
-
-    public StringProperty languageServerPortProperty() {
-        return languageServerPortProperty;
     }
 
     public void openBrowser() {
@@ -562,14 +321,6 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
             nativeDesktop.openBrowser(url);
         } catch (IOException e) {
             dialogService.showErrorDialogAndWait(Localization.lang("Could not open website."), e);
-        }
-    }
-
-    private Optional<Integer> getPortAsInt(String value) {
-        try {
-            return Optional.of(Integer.parseInt(value));
-        } catch (NumberFormatException _) {
-            return Optional.empty();
         }
     }
 }
