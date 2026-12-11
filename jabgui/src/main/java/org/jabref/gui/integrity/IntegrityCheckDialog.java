@@ -1,15 +1,19 @@
 package org.jabref.gui.integrity;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuButton;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.input.MouseButton;
@@ -43,6 +47,7 @@ public class IntegrityCheckDialog extends BaseDialog<Void> {
     @FXML private TableColumn<IntegrityMessage, String> keyColumn;
     @FXML private TableColumn<IntegrityMessage, String> fieldColumn;
     @FXML private TableColumn<IntegrityMessage, String> messageColumn;
+    @FXML private TableColumn<IntegrityMessage, Void> actionsColumn;
     @FXML private MenuButton keyFilterButton;
     @FXML private MenuButton fieldFilterButton;
     @FXML private MenuButton messageFilterButton;
@@ -105,6 +110,43 @@ public class IntegrityCheckDialog extends BaseDialog<Void> {
                 .withText(Function.identity())
                 .withTooltip(Function.identity())
                 .install(messageColumn);
+
+        Set<IntegrityMessage> fixedMessages = new HashSet<>();
+        actionsColumn.setSortable(false);
+        actionsColumn.setCellFactory(_ -> new TableCell<>() {
+            private final Button fixButton = new Button();
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                IntegrityMessage message = getTableRow() == null ? null : getTableRow().getItem();
+                if (empty || message == null || message.fixer() == null) {
+                    setGraphic(null);
+                    return;
+                }
+
+                if (fixedMessages.contains(message)) {
+                    fixButton.setText(Localization.lang("Fixed"));
+                    fixButton.setDisable(true);
+                } else {
+                    fixButton.setText(Localization.lang("Fix"));
+                    fixButton.setDisable(false);
+                    fixButton.setOnAction(_ -> {
+                        var fixer = message.fixer();
+                        if (fixer != null) {
+                            message.entry().getField(message.field()).ifPresent(oldValue -> {
+                                String newValue = fixer.format(oldValue);
+                                message.entry().setField(message.field(), newValue);
+                            });
+                            fixedMessages.add(message);
+                            fixButton.setText(Localization.lang("Fixed"));
+                            fixButton.setDisable(true);
+                        }
+                    });
+                }
+                setGraphic(fixButton);
+            }
+        });
 
         tableFilter = TableFilter.forTableView(messagesTable)
                                  .apply();

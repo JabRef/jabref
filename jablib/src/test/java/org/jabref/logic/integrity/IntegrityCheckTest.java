@@ -10,6 +10,8 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyGeneratorTestUtils;
+import org.jabref.logic.formatter.bibtexfields.EscapeDollarSignFormatter;
+import org.jabref.logic.formatter.bibtexfields.EscapePercentSignFormatter;
 import org.jabref.logic.journals.JournalAbbreviationLoader;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -74,7 +76,8 @@ class IntegrityCheckTest {
         BibEntry entry = context.getDatabase().getEntries().getFirst();
 
         assertEquals(messages.stream()
-                             .map(message -> new IntegrityMessage(message, entry, StandardField.TITLE))
+                             .map(message -> new IntegrityMessage(message, entry, StandardField.TITLE,
+                                     message.contains("'$'") ? new EscapeDollarSignFormatter() : null))
                              .toList(), createChecker(context).check());
     }
 
@@ -100,7 +103,7 @@ class IntegrityCheckTest {
 
         assertEquals(List.of(
                         new IntegrityMessage("contains a URL", entry, StandardField.TITLE),
-                        new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
+                        new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE, new EscapePercentSignFormatter())),
                 createChecker(context).check());
     }
 

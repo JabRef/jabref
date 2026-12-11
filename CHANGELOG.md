@@ -11,6 +11,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- Added quick-fix actions in the integrity check dialog for unescaped `%` and `$` LaTeX characters. [#8736](https://github.com/JabRef/jabref/issues/8736)
+
 - We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
 
 ### Changed
