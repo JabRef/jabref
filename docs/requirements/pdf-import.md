@@ -68,4 +68,14 @@ Rationale: The first page can contain postal codes, ISSNs, and page ranges that 
 
 Needs: impl, utest
 
+## XMP import must read the URL from the rdf:resource of a dc:relation item
+`req~import.pdf.xmp-url-from-rdf-resource~1`
+
+RDF serializes a URL as a resource (`<rdf:li rdf:resource="https://..."/>`) and not as a literal, see the [RDF/XML syntax for list elements](https://www.w3.org/TR/rdf-syntax-grammar/#section-Syntax-list-elements).
+The resource takes precedence over the `bibtex/url/...` literal written by older JabRef versions, which is still read.
+
+Origin: <https://github.com/JabRef/jabref/issues/12270>
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
