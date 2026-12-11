@@ -86,4 +86,10 @@ class RuleBasedPlainCitationParserTest {
         BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
         assertEquals(Optional.of("Kopp, O. and Armbruster, A. and Zimmermann, O."), entry.getField(StandardField.AUTHOR));
     }
+
+    @Test
+    void numberFollowedByLettersIsNotParsedAsPages() {
+        BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
+        assertEquals(Optional.empty(), entry.getField(StandardField.PAGES));
+    }
 }

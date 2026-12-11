@@ -72,7 +72,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static final Pattern PAGE_RANGE_PATTERN = Pattern.compile("\\b(\\d+)\\s?[-‐‑–—]+\\s?(\\d+)\\b");
 
     private static final Pattern PAGES_PATTERN = Pattern.compile(
-            "(p.)?\\s?\\d+(-\\d+)?",
+            "\\b(p.)?\\s?\\d+(-\\d+)?\\b",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL);
 
     private static final Pattern STARTS_WITH_INITIALS_PATTERN = Pattern.compile(
