@@ -665,6 +665,7 @@ class BracketedPatternTest {
             "camelCase",
             "notcamel",
             "camel-1",
+            "camelcamel",
             "camel99999999999",
             "truncate99999999999"
     })

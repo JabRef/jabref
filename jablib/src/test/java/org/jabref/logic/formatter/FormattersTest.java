@@ -49,7 +49,7 @@ class FormattersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"camelCase", "notcamel", "camel-1", "camel99999999999", "truncate99999999999"})
+    @ValueSource(strings = {"camelCase", "notcamel", "camel-1", "camelcamel", "camel99999999999", "truncate99999999999"})
     void getFormatterForModifierReturnsEmptyForMalformedModifier(String modifier) {
         assertEquals(Optional.empty(), Formatters.getFormatterForModifier(modifier));
     }
