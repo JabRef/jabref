@@ -487,6 +487,24 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         scrollTo(getItems().size() - 1);
     }
 
+    public void centerSelectedEntry() {
+        int selectedIndex = getSelectionModel().getSelectedIndex();
+        if (selectedIndex < 0 || !(getSkin() instanceof MainTableSkin skin)) {
+            return;
+        }
+
+        VirtualFlow<?> flow = skin.getFlow();
+        countFullyVisibleRows(flow).ifPresent(fullyVisibleRows -> {
+            int firstRow = selectedIndex - fullyVisibleRows / 2;
+            int lastPossibleFirstRow = Math.max(0, getItems().size() - fullyVisibleRows);
+            flow.scrollToTop(Math.max(0, Math.min(firstRow, lastPossibleFirstRow)));
+        });
+    }
+
+    private Optional<Integer> countFullyVisibleRows(VirtualFlow<?> flow) {
+        return Optional.ofNullable(flow.getFirstVisibleCell()).map(IndexedCell::getHeight).filter(height -> height > 0).map(height -> Math.max(1, (int) (flow.getHeight() / height)));
+    }
+
     private void handleOnDragOver(TableRow<BibEntryTableViewModel> row, BibEntryTableViewModel item, DragEvent event) {
         if (event.getDragboard().hasFiles()) {
             event.acceptTransferModes(TransferMode.ANY);
