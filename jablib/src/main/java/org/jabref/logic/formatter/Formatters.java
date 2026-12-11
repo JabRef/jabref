@@ -179,7 +179,7 @@ public class Formatters {
     private static Optional<Integer> parseLength(String digits) {
         try {
             return Optional.of(Integer.parseInt(digits));
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return Optional.empty();
         }
     }
