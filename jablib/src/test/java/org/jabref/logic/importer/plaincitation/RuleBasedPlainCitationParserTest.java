@@ -74,4 +74,16 @@ class RuleBasedPlainCitationParserTest {
         BibEntry entry = parser.parsePlainCitation("Doe J (2017) Studying GitHub. Empirical Software Engineering 22(3):1537–1577.").orElseThrow();
         assertEquals(Optional.of("Doe, J."), entry.getField(StandardField.AUTHOR));
     }
+
+    @Test
+    void mixedAuthorStylesAreAllFound() {
+        BibEntry entry = parser.parsePlainCitation("Smith, J. and A. Doe (2020). A study. Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("Smith, J. and Doe, A."), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void authorsWithLeadingInitialsAreParsed() {
+        BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
+        assertEquals(Optional.of("Kopp, O. and Armbruster, A. and Zimmermann, O."), entry.getField(StandardField.AUTHOR));
+    }
 }

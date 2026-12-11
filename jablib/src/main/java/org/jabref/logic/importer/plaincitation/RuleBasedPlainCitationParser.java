@@ -38,11 +38,13 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
             "\\d{4}",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL);
 
+    /// e.g, Smith, J.
     private static final Pattern AUTHOR_PATTERN = Pattern.compile(
             "(?<" + LASTNAME_GROUP + ">\\p{Lu}\\w+),?\\s(?<" + INITIALS_GROUP + ">(\\p{Lu}\\.\\s){1,2})" +
                     "\\s*(and|,|\\.)*",
             Pattern.MULTILINE | Pattern.DOTALL);
 
+    /// e.g, J., Smith
     private static final Pattern AUTHOR_PATTERN_2 = Pattern.compile(
             "(?<" + INITIALS_GROUP + ">(\\p{Lu}\\.\\s){1,2})(?<" + LASTNAME_GROUP + ">\\p{Lu}\\w+)" +
                     "\\s*(and|,|\\.)*",
@@ -72,6 +74,9 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static final Pattern PAGES_PATTERN = Pattern.compile(
             "(p.)?\\s?\\d+(-\\d+)?",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL);
+
+    private static final Pattern STARTS_WITH_INITIALS_PATTERN = Pattern.compile(
+            "^\\p{Lu}\\.");
 
     private List<String> urls;
     private List<String> authors;
@@ -184,8 +189,14 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     }
 
     private String findAuthors(String input) {
-        String currentInput = findAuthorsByPattern(input, AUTHOR_PATTERN);
-        currentInput = findAuthorsByPattern(currentInput, AUTHOR_PATTERN_2);
+        Matcher startsWithInitials = STARTS_WITH_INITIALS_PATTERN.matcher(input);
+        String currentInput;
+        if (startsWithInitials.find()) {
+            currentInput = findAuthorsByPattern(input, AUTHOR_PATTERN_2);
+        } else {
+            currentInput = findAuthorsByPattern(input, AUTHOR_PATTERN);
+            currentInput = findAuthorsByPattern(currentInput, AUTHOR_PATTERN_2);
+        }
         if (!authors.isEmpty()) {
             return currentInput;
         }
