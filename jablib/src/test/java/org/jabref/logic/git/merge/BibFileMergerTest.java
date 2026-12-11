@@ -231,6 +231,26 @@ class BibFileMergerTest {
         assertEquals(BASE, Files.readString(current));
     }
 
+    /// The merge keeps the metadata of `current`, so a formatting configuration only `other` states
+    /// would be lost.
+    @Test
+    void refusesJsonMetaDataAddedInOther() throws IOException {
+        Path current = version("current", BASE);
+        Path other = version("other", BASE + """
+
+                @Comment{jabref-meta-0.1.0
+                {
+                  "formatting": {"mode": "whitespace"}
+                }
+                }
+                """);
+
+        MergeOutcome outcome = merger.merge(version("base", BASE), current, other);
+
+        assertEquals(new Refused(List.of(new Refusal(other, Reason.NON_ENTRY_CONTENT_CHANGED_IN_OTHER))), outcome);
+        assertEquals(BASE, Files.readString(current));
+    }
+
     @Test
     void refusesSharedDatabaseIdAddedInOther() throws IOException {
         Path current = version("current", BASE);
