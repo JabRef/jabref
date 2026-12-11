@@ -22,7 +22,6 @@ import com.sun.star.beans.IllegalTypeException;
 import com.sun.star.beans.NotRemoveableException;
 import com.sun.star.beans.PropertyVetoException;
 import com.sun.star.lang.WrappedTargetException;
-import com.sun.star.style.XStyle;
 import com.sun.star.text.XTextDocument;
 import org.jspecify.annotations.NullMarked;
 
@@ -66,10 +65,9 @@ public final class UpdatePipeline {
             }
             if (jStyle.isFormatCitations() && !jStyle.getCitationCharacterFormat().isEmpty()) {
                 String charFormat = jStyle.getCitationCharacterFormat();
-                XStyle resolvedStyle = UnoStyle.getCharacterStyle(document, charFormat)
-                                               .orElseThrow(() -> MissingWriterStyleException.character(charFormat));
-                Optional.ofNullable(resolvedStyle.getName())
-                        .ifPresent(jStyle::setCitationCharacterFormat);
+                String internalName = UnoStyle.getInternalNameOfCharacterStyle(document, charFormat)
+                                              .orElseThrow(() -> MissingWriterStyleException.character(charFormat));
+                jStyle.setCitationCharacterFormat(internalName);
             }
         }
     }
@@ -78,9 +76,8 @@ public final class UpdatePipeline {
         if (name.isEmpty()) {
             return Optional.empty();
         }
-        XStyle resolvedStyle = UnoStyle.getParagraphStyle(document, name)
-                                       .orElseThrow(() -> MissingWriterStyleException.paragraph(name));
-        return Optional.ofNullable(resolvedStyle.getName());
+        return Optional.of(UnoStyle.getInternalNameOfParagraphStyle(document, name)
+                                   .orElseThrow(() -> MissingWriterStyleException.paragraph(name)));
     }
 
     public void apply(OOStyle style, MarkStore store, List<CitationGroup> groups, RenderResult result, boolean rebuildBibliography)

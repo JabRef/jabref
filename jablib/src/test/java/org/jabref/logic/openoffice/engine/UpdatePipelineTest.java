@@ -10,7 +10,6 @@ import org.jabref.logic.openoffice.engine.storage.CitationMarkerWriter;
 import org.jabref.logic.openoffice.jstyle.JStyle;
 import org.jabref.logic.openoffice.uno.UnoStyle;
 
-import com.sun.star.style.XStyle;
 import com.sun.star.text.XTextDocument;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
@@ -48,16 +47,15 @@ class UpdatePipelineTest {
         CitationMarkerWriter writer = mock(CitationMarkerWriter.class);
         OpenOfficePreferences preferences = OpenOfficePreferences.getDefault();
         UpdatePipeline pipeline = new UpdatePipeline(document, preferences, writer, renderers);
-        XStyle existing = mock(XStyle.class);
         try (MockedStatic<UnoStyle> styles = mockStatic(UnoStyle.class)) {
-            styles.when(() -> UnoStyle.getCharacterStyle(document, "Citation")).thenReturn(Optional.of(existing));
+            styles.when(() -> UnoStyle.getInternalNameOfCharacterStyle(document, "Citation")).thenReturn(Optional.of("Citation"));
 
             assertEquals(expected, pipeline.render(style, List.of(), List.of(), false));
 
             verify(renderer).render(new RenderRequest(List.of(), List.of(),
                     new RenderOptions(preferences.getBstCitationFormat(), false, "", preferences.getCslBibliographyHeaderFormat(),
                             preferences.getCslBibliographyBodyFormat(), preferences.getAlwaysAddCitedOnPages())));
-            styles.verify(() -> UnoStyle.getCharacterStyle(document, "Citation"));
+            styles.verify(() -> UnoStyle.getInternalNameOfCharacterStyle(document, "Citation"));
             styles.verifyNoMoreInteractions();
             verifyNoInteractions(writer);
         }
@@ -83,7 +81,7 @@ class UpdatePipelineTest {
 
             assertEquals(Optional.of(Localization.lang("You must create the following character style in LibreOffice: %0",
                     "Missing citation character style")), error.localizedMessage());
-            styles.verify(() -> UnoStyle.getCharacterStyle(document, "Missing citation character style"));
+            styles.verify(() -> UnoStyle.getInternalNameOfCharacterStyle(document, "Missing citation character style"));
             verifyNoInteractions(renderer, writer);
         }
     }
@@ -103,10 +101,9 @@ class UpdatePipelineTest {
         when(renderers.create(style)).thenReturn(renderer);
         CitationMarkerWriter writer = mock(CitationMarkerWriter.class);
         UpdatePipeline pipeline = new UpdatePipeline(document, mock(OpenOfficePreferences.class), writer, renderers);
-        XStyle existing = mock(XStyle.class);
         try (MockedStatic<UnoStyle> styles = mockStatic(UnoStyle.class)) {
-            styles.when(() -> UnoStyle.getParagraphStyle(document, "Standard")).thenReturn(Optional.of(existing));
-            styles.when(() -> UnoStyle.getParagraphStyle(document, "Heading 2")).thenReturn(Optional.of(existing));
+            styles.when(() -> UnoStyle.getInternalNameOfParagraphStyle(document, "Standard")).thenReturn(Optional.of("Standard"));
+            styles.when(() -> UnoStyle.getInternalNameOfParagraphStyle(document, "Heading 2")).thenReturn(Optional.of("Heading 2"));
 
             MissingWriterStyleException error = assertThrows(MissingWriterStyleException.class,
                     () -> pipeline.render(style, List.of(), List.of(), true));
