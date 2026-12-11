@@ -17,6 +17,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 - We changed LaTeX integrity checks to flag unescaped characters, mismatched math delimiters, unsafe inline URLs, and percent signs in keys. [#8712](https://github.com/JabRef/jabref/issues/8712)
 - We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
+- We changed the Welcome tab to show its sections in four, two, or one equal-width columns depending on the window width. [#17015](https://github.com/JabRef/jabref/issues/17015)
 
 ### Fixed
 

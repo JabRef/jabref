@@ -154,7 +154,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           show-progress: 'false'
-      - uses: awalsh128/cache-apt-pkgs-action@bb2fa420ce4bd7a598b0e3bbd1aad278a0af5544 # v2.0.2
+      - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: jq
           version: 1.0
