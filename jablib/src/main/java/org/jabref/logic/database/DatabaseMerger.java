@@ -1,8 +1,13 @@
 package org.jabref.logic.database;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -11,6 +16,7 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.KeywordList;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.AllEntriesGroup;
 import org.jabref.model.groups.ExplicitGroup;
@@ -25,6 +31,8 @@ import org.slf4j.LoggerFactory;
 public class DatabaseMerger {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DatabaseMerger.class);
+    // Matches a string reference such as "#venue#" in a field value
+    private static final Pattern STRING_REFERENCE = Pattern.compile("#([^#]+)#");
     private final char keywordDelimiter;
 
     public DatabaseMerger(char keywordDelimiter) {
@@ -83,6 +91,9 @@ public class DatabaseMerger {
     }
 
     public void mergeStrings(BibDatabase target, BibDatabase other) {
+        // BibTeX string names are case-insensitive, so the keys are stored in lower case
+        Map<String, String> renamedStrings = new HashMap<>();
+        List<BibtexString> addedStrings = new ArrayList<>();
         for (BibtexString bibtexString : other.getStringValues()) {
             String bibtexStringName = bibtexString.getName();
             if (target.hasStringByName(bibtexStringName)) {
@@ -99,13 +110,50 @@ public class DatabaseMerger {
                     BibtexString newBibtexString = new BibtexString(newName, importedContent);
                     // TODO undo/redo
                     target.addString(newBibtexString);
+                    addedStrings.add(newBibtexString);
+                    renamedStrings.put(bibtexStringName.toLowerCase(Locale.ROOT), newName);
                     LOGGER.info("New string added: {} = {}", newBibtexString.getName(), newBibtexString.getContent());
                 }
             } else {
                 // TODO undo/redo
                 target.addString(bibtexString);
+                addedStrings.add(bibtexString);
             }
         }
+        updateStringReferences(other.getEntries(), addedStrings, renamedStrings);
+    }
+
+    /// Updates string references such as `#venue#` to renamed strings (e.g., `#venue_1#`) in the given entries
+    /// and in the content of the given strings, so that imported data keeps referring to the string definitions
+    /// from its own library.
+    private static void updateStringReferences(List<BibEntry> entries, List<BibtexString> strings, Map<String, String> renamedStrings) {
+        if (renamedStrings.isEmpty()) {
+            return;
+        }
+        for (BibEntry entry : entries) {
+            for (Field field : new ArrayList<>(entry.getFields())) {
+                String value = entry.getField(field).orElse("");
+                String updatedValue = replaceStringReferences(value, renamedStrings);
+                if (!updatedValue.equals(value)) {
+                    entry.setField(field, updatedValue);
+                }
+            }
+        }
+        for (BibtexString bibtexString : strings) {
+            String content = bibtexString.getContent();
+            String updatedContent = replaceStringReferences(content, renamedStrings);
+            if (!updatedContent.equals(content)) {
+                bibtexString.setContent(updatedContent);
+            }
+        }
+    }
+
+    private static String replaceStringReferences(String text, Map<String, String> renamedStrings) {
+        return STRING_REFERENCE.matcher(text).replaceAll(match -> {
+            String name = match.group(1);
+            String newName = renamedStrings.getOrDefault(name.toLowerCase(Locale.ROOT), name);
+            return Matcher.quoteReplacement("#" + newName + "#");
+        });
     }
 
     /// @param target        the metaData that is  the merge target
