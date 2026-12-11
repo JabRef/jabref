@@ -168,6 +168,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.1.0")
-    api("us.hebi.graalvm:jfx-static-feature:1.2")
+    api("us.hebi.graalvm:jfx-static-feature:1.4")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
