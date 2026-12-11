@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -53,7 +54,8 @@ import org.jabref.logic.layout.format.ReplaceUnicodeLigaturesFormatter;
 import org.jspecify.annotations.NonNull;
 
 public class Formatters {
-    private static final Pattern TRUNCATE_PATTERN = Pattern.compile("\\Atruncate\\d+\\z");
+    private static final Pattern CAMEL_PATTERN = Pattern.compile("\\Acamel(\\d*)\\z");
+    private static final Pattern TRUNCATE_PATTERN = Pattern.compile("\\Atruncate(\\d+)\\z");
 
     private static Map<String, Formatter> keyToFormatterMap;
 
@@ -153,22 +155,32 @@ public class Formatters {
                 return Optional.of(new ShortTitleFormatter());
         }
 
-        if (modifier.contains("camel")) {
-            modifier = modifier.replace("camel", "");
-            if (modifier.isEmpty()) {
+        Matcher camelMatcher = CAMEL_PATTERN.matcher(modifier);
+        if (camelMatcher.matches()) {
+            String digits = camelMatcher.group(1);
+            if (digits.isEmpty()) {
                 return Optional.of(new CamelFormatter());
-            } else {
-                int length = Integer.parseInt(modifier);
-                return Optional.of(new CamelNFormatter(length));
             }
-        } else if (modifier.startsWith(RegexFormatter.KEY)) {
+            return parseLength(digits).<Formatter>map(CamelNFormatter::new);
+        }
+        if (modifier.startsWith(RegexFormatter.KEY)) {
             String regex = modifier.substring(RegexFormatter.KEY.length());
             return Optional.of(new RegexFormatter(regex));
-        } else if (TRUNCATE_PATTERN.matcher(modifier).matches()) {
-            int truncateAfter = Integer.parseInt(modifier.substring(8));
-            return Optional.of(new TruncateFormatter(truncateAfter));
-        } else {
-            return getFormatterForKey(modifier);
+        }
+        Matcher truncateMatcher = TRUNCATE_PATTERN.matcher(modifier);
+        if (truncateMatcher.matches()) {
+            String digits = truncateMatcher.group(1);
+            return parseLength(digits).<Formatter>map(TruncateFormatter::new);
+        }
+        return getFormatterForKey(modifier);
+    }
+
+    // HELPER METHOD
+    private static Optional<Integer> parseLength(String digits) {
+        try {
+            return Optional.of(Integer.parseInt(digits));
+        } catch (NumberFormatException _) {
+            return Optional.empty();
         }
     }
 }
