@@ -537,6 +537,10 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
         return getStringCitProperty(CITATION_CHARACTER_FORMAT);
     }
 
+    public void setCitationCharacterFormat(String format) {
+        citProperties.put(CITATION_CHARACTER_FORMAT, format);
+    }
+
     /// Get a style property.
     ///
     /// @param propName The property name.
@@ -623,6 +627,14 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     /// the entries in the bibliography.
     public String getReferenceParagraphFormat() {
         return getStringProperty(JStyle.REFERENCE_PARAGRAPH_FORMAT);
+    }
+
+    public void setReferenceHeaderParagraphFormat(String format) {
+        properties.put(REFERENCE_HEADER_PARAGRAPH_FORMAT, format);
+    }
+
+    public void setReferenceParagraphFormat(String format) {
+        properties.put(REFERENCE_PARAGRAPH_FORMAT, format);
     }
 
     protected LayoutFormatter getFieldFormatter() {

@@ -1,6 +1,7 @@
 package org.jabref.logic.openoffice.engine;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.openoffice.OpenOfficePreferences;
@@ -57,20 +58,26 @@ public final class UpdatePipeline {
     private void checkPreconditions(OOStyle style, boolean includeBibliography) throws WrappedTargetException, RenderException {
         if (style instanceof JStyle jStyle) {
             if (includeBibliography) {
-                checkParagraphStyle(jStyle.getReferenceParagraphFormat());
-                checkParagraphStyle(jStyle.getReferenceHeaderParagraphFormat());
+                resolveParagraphStyle(jStyle.getReferenceParagraphFormat())
+                        .ifPresent(jStyle::setReferenceParagraphFormat);
+                resolveParagraphStyle(jStyle.getReferenceHeaderParagraphFormat())
+                        .ifPresent(jStyle::setReferenceHeaderParagraphFormat);
             }
-            if (jStyle.isFormatCitations() && !jStyle.getCitationCharacterFormat().isEmpty()
-                    && UnoStyle.getCharacterStyle(document, jStyle.getCitationCharacterFormat()).isEmpty()) {
-                throw MissingWriterStyleException.character(jStyle.getCitationCharacterFormat());
+            if (jStyle.isFormatCitations() && !jStyle.getCitationCharacterFormat().isEmpty()) {
+                String charFormat = jStyle.getCitationCharacterFormat();
+                String internalName = UnoStyle.getInternalNameOfCharacterStyle(document, charFormat)
+                                              .orElseThrow(() -> MissingWriterStyleException.character(charFormat));
+                jStyle.setCitationCharacterFormat(internalName);
             }
         }
     }
 
-    private void checkParagraphStyle(String name) throws WrappedTargetException, RenderException {
-        if (!name.isEmpty() && UnoStyle.getParagraphStyle(document, name).isEmpty()) {
-            throw MissingWriterStyleException.paragraph(name);
+    private Optional<String> resolveParagraphStyle(String name) throws WrappedTargetException, RenderException {
+        if (name.isEmpty()) {
+            return Optional.empty();
         }
+        return Optional.of(UnoStyle.getInternalNameOfParagraphStyle(document, name)
+                                   .orElseThrow(() -> MissingWriterStyleException.paragraph(name)));
     }
 
     public void apply(OOStyle style, MarkStore store, List<CitationGroup> groups, RenderResult result, boolean rebuildBibliography)
