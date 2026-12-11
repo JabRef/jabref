@@ -183,6 +183,14 @@ Fields changed only in the file are taken over even when other fields of the sam
 
 Needs: impl
 
+## Conflicted copies left by sync clients are merged
+`req~ux.external-library-changes.conflicted-copies~1`
+
+When a file synchronization client (Dropbox, Nextcloud, ownCloud, OneDrive, Syncthing) leaves a conflicted copy next to a library that is set to automatically merge external changes and to have such copies merged (a per-library setting with a global default, off unless enabled), JabRef must merge that copy into the library with the same rules as for the library file itself, and offer to delete the copy once nothing of it is left to review.
+Deleting is the user's decision; JabRef must not remove the copy on its own.
+
+Needs: impl, utest
+
 ## Library comparison must use customized entry types to match modified entries
 `req~ux.external-library-changes.custom-entry-types~1`
 
