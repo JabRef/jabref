@@ -25,8 +25,10 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
@@ -76,5 +78,28 @@ class LinkedFileEditDialogViewModelTest {
 
         verify(dialogService).showFileOpenDialog(any(FileDialogConfiguration.class), same(owner));
         verify(dialogService, never()).showFileOpenDialog(any(FileDialogConfiguration.class));
+    }
+
+    @Test
+    void openBrowseDialogWithOnlineLinkUsesWorkingDirectoryWithoutInitialFileName(@TempDir Path tempDir) {
+        Window owner = mock(Window.class);
+        when(filePreferences.getWorkingDirectory()).thenReturn(tempDir);
+        when(dialogService.showFileOpenDialog(any(FileDialogConfiguration.class), same(owner))).thenReturn(Optional.empty());
+
+        LinkedFileEditDialogViewModel viewModel = new LinkedFileEditDialogViewModel(
+                new LinkedFile("", "https://arxiv.org/pdf/2304.04088.pdf", "PDF"),
+                bibDatabaseContext,
+                dialogService,
+                externalApplicationsPreferences,
+                filePreferences);
+
+        viewModel.openBrowseDialog(owner);
+
+        ArgumentCaptor<FileDialogConfiguration> configCaptor = ArgumentCaptor.forClass(FileDialogConfiguration.class);
+        verify(dialogService).showFileOpenDialog(configCaptor.capture(), same(owner));
+
+        FileDialogConfiguration capturedConfig = configCaptor.getValue();
+        assertEquals(Optional.of(tempDir), capturedConfig.getInitialDirectory());
+        assertNull(capturedConfig.getInitialFileName());
     }
 }
