@@ -1,18 +1,37 @@
 package org.jabref.logic.importer.util;
 
 import java.io.Reader;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.transform.TransformerConfigurationException;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.TransformerFactoryConfigurationError;
 
+import org.jabref.logic.util.io.XmlParserFactory;
+
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 class MathMLParserTest {
     private static XMLInputFactory xmlInputFactory;
@@ -23,11 +42,77 @@ class MathMLParserTest {
         xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
     }
 
+    // [utest->req~import.xml-input-resources~1]
     @ParameterizedTest
     @MethodSource("tests")
     void parserConvertsMathMLIntoLatex(String expected, String input) throws XMLStreamException {
         XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(Reader.of(input));
         assertEquals(expected, MathMLParser.parse(reader));
+    }
+
+    @Test
+    void unavailableTransformerProviderDisablesConversion() {
+        assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/mmltex.xsl", () -> {
+            throw new TransformerFactoryConfigurationError("Unavailable provider");
+        }));
+    }
+
+    @Test
+    void missingRootStylesheetDisablesConversionWithoutFailingInitialization() {
+        assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/missing-root.xsl"));
+        assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/missing-root.xsl"));
+    }
+
+    @Test
+    void missingIncludedStylesheetReportsTransformerFailure() {
+        TransformerException exception = assertThrows(TransformerException.class, () ->
+                MathMLParser.readStylesheet("/xslt/mathml_latex/missing-include.xsl"));
+        assertEquals("Bundled MathML stylesheet is missing: /xslt/mathml_latex/missing-include.xsl", exception.getMessage());
+    }
+
+    @Test
+    void unsupportedSecureProcessingDisablesTransformation() throws TransformerConfigurationException {
+        TransformerFactory factory = mock(TestTransformerFactory.class);
+        doThrow(new TransformerConfigurationException("Unsupported secure processing"))
+                .when(factory).setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+
+        assertEquals(Optional.empty(), MathMLParser.createTransformerFactory(factory));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {XMLConstants.ACCESS_EXTERNAL_DTD, XMLConstants.ACCESS_EXTERNAL_STYLESHEET})
+    void unsupportedExternalAccessRestrictionDisablesTransformation(String attribute) {
+        TransformerFactory factory = mock(TestTransformerFactory.class);
+        doThrow(new IllegalArgumentException("Unsupported external access restriction"))
+                .when(factory).setAttribute(attribute, "");
+
+        assertEquals(Optional.empty(), MathMLParser.createTransformerFactory(factory));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file:///etc/passwd", "https://example.com/stylesheet.xsl", "../other.xsl"})
+    void transformationRejectsUnbundledStylesheets(String href) {
+        TransformerFactory factory = MathMLParser.createTransformerFactory(TransformerFactory.newInstance()).orElseThrow();
+
+        assertThrows(TransformerException.class, () -> factory.getURIResolver().resolve(href, ""));
+    }
+
+    @Test
+    void compiledStylesheetsSupportConcurrentConversions() throws InterruptedException, ExecutionException {
+        Callable<String> conversion = () -> {
+            XMLStreamReader reader = XmlParserFactory.createInputFactory().createXMLStreamReader(Reader.of(
+                    "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>x</mi></math>"));
+            try {
+                return MathMLParser.parse(reader);
+            } finally {
+                reader.close();
+            }
+        };
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var result : executor.invokeAll(List.of(conversion, conversion, conversion, conversion))) {
+                assertEquals("$x$", result.get());
+            }
+        }
     }
 
     private static Stream<Arguments> tests() {
@@ -116,5 +201,9 @@ class MathMLParserTest {
                                 </math>
                                 """)
         );
+    }
+
+    @NullMarked
+    abstract static class TestTransformerFactory extends TransformerFactory {
     }
 }

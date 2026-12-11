@@ -240,4 +240,31 @@ see: [JabRef issue #17549](https://github.com/JabRef/jabref/issues/17549)
 
 Needs: impl, utest
 
+## BibDesk and MSBib imports must disable external XML resources
+`req~import.xml-external-entities~1`
+
+BibDesk group imports must preserve standard plist DOCTYPE declarations without loading external DTDs or expanding entities.
+This compatibility requirement supersedes the issue's suggestion to reject every BibDesk DOCTYPE declaration.
+MSBib imports must reject DOCTYPE declarations, including when format recognition is bypassed.
+Rejected MSBib input must produce an invalid import result with a diagnostic; valid empty bibliographies remain valid.
+Desktop imports must report rejected files without discarding successful files or opening an empty library when every file is rejected.
+MSBib export must build its DOM independently of import settings before opening the destination, preserving existing contents on failure.
+Parser configuration failures must prevent parsing with an unhardened factory.
+
+Origin: <https://github.com/JabRef/jabref/issues/17967>
+
+Needs: impl, utest
+
+## XML input parsers must disable external resource resolution
+`req~import.xml-input-resources~1`
+
+This applies to CSL metadata, Citavi, EndNote, Medline and MODS imports, PubMed search responses, and Zotero document preferences.
+DTD processing and external entity resolution must be disabled before parsing input.
+Resolvers must reject unapproved external resources.
+MathML transformations may resolve only their bundled stylesheet includes.
+Shared XML configuration must keep the declaration-allowing BibDesk policy separate from the DOCTYPE-rejecting MSBib policy.
+Unsupported security settings or unavailable transformer providers must disable transformation without preventing class initialization.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
