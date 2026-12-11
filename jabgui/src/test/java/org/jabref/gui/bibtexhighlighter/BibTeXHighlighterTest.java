@@ -1,6 +1,7 @@
 package org.jabref.gui.bibtexhighlighter;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.jabref.gui.StateManager;
@@ -8,6 +9,9 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.search.SearchType;
 import org.jabref.logic.search.SearchPreferences;
 import org.jabref.logic.util.OptionalObjectProperty;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.util.Range;
 
 import com.airhacks.afterburner.injection.Injector;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
@@ -125,5 +129,43 @@ class BibTeXHighlighterTest {
         highlighter.handleChange(model, null, null, 0, 0, 0);
 
         assertDoesNotThrow(() -> highlighter.createRichParagraph(model, 4));
+    }
+
+    @Test
+    void fieldSearchDoesNotHighlightDelimitersOrTrailingComma() {
+        String doiLine = "  doi = {10.1000/xyz},";
+        List<Range> matches = searchMatchesInDoiLine(doiLine, "doi =~ .,");
+
+        assertEquals(List.of(), matches);
+    }
+
+    @Test
+    void fieldSearchHighlightsOnlyFieldContent() {
+        String doiLine = "  doi = {10.1000/xyz},";
+        List<Range> matches = searchMatchesInDoiLine(doiLine, "doi =~ .");
+
+        // 1-based, end inclusive: "10.1000/xyz" starts at index 9 (0-based) and has 11 characters
+        assertEquals(11, matches.size());
+        assertEquals(new Range(10, 10), matches.getFirst());
+        assertEquals(new Range(20, 20), matches.getLast());
+    }
+
+    private List<Range> searchMatchesInDoiLine(String doiLine, String query) {
+        String firstLine = "@Article{key,";
+        when(model.size()).thenReturn(2);
+        when(model.getPlainText(0)).thenReturn(firstLine);
+        when(model.getPlainText(1)).thenReturn(doiLine);
+        when(stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH))
+                .thenReturn(OptionalObjectProperty.ofNullable(new SearchQuery(query)));
+
+        int lineStart = firstLine.length() + 1;
+        int valueStart = lineStart + doiLine.indexOf('{');
+        int valueEnd = lineStart + doiLine.lastIndexOf('}') + 1;
+
+        highlighter = new BibTeXHighlighter(stateManager, new BibTeXSyntaxHighlighter());
+        highlighter.setFieldPositionsProvider(() -> Map.of(StandardField.DOI, new Range(valueStart, valueEnd)));
+        highlighter.createRichParagraph(model, 1);
+
+        return highlighter.getSearchMatches(doiLine, lineStart);
     }
 }

@@ -1,6 +1,7 @@
 package org.jabref.gui.bibtexhighlighter;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.util.Range;
 
+import com.google.common.annotations.VisibleForTesting;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter.BibTeXHighlightRegion;
 import jfx.incubator.scene.control.richtext.SyntaxDecorator;
@@ -230,7 +232,8 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     }
 
     /// Finds search matches in the current line.
-    private List<Range> getSearchMatches(String text, int lineStart) {
+    @VisibleForTesting
+    List<Range> getSearchMatches(String text, int lineStart) {
         Optional<SearchQuery> searchQuery = stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH).get();
         if (searchQuery.isEmpty()) {
             return List.of();
@@ -242,23 +245,51 @@ public class BibTeXHighlighter implements SyntaxDecorator {
         List<Range> matches = new ArrayList<>();
         termsMap.forEach((fieldOpt, terms) ->
                 Highlighter.buildSearchPattern(terms).ifPresent(pattern -> {
-                    List<Range> localMatches = Highlighter.findMatchPositions(text, pattern);
-                    for (Range localMatch : localMatches) {
-                        int globalStart = lineStart + localMatch.start() - 1;
-                        int globalEnd = lineStart + localMatch.end() - 1;
-
-                        if (fieldOpt.isEmpty()) {
-                            matches.add(localMatch);
-                        } else {
-                            Field field = fieldOpt.get();
-                            Range fieldRange = fieldPositions.get(field);
-                            if (fieldRange != null && globalStart >= fieldRange.start() && globalEnd <= fieldRange.end()) {
-                                matches.add(localMatch);
-                            }
-                        }
+                    if (fieldOpt.isEmpty()) {
+                        matches.addAll(Highlighter.findMatchPositions(text, pattern));
+                        return;
+                    }
+                    Range fieldRange = fieldPositions.get(fieldOpt.get());
+                    if (fieldRange != null) {
+                        matches.addAll(findMatchesInFieldContent(text, lineStart, fieldRange, pattern));
                     }
                 }));
+        matches.sort(Comparator.comparingInt(Range::start));
         return matches;
+    }
+
+    /// Finds matches of the pattern only inside the content of a field, so that a field-specific search
+    /// (e.g., `doi =~ .,`) does not highlight the delimiters `{`, `}`, `"` or the trailing comma.
+    ///
+    /// @param text       the plain text of the current line
+    /// @param lineStart  the offset of this line's first character within the full cached text
+    /// @param fieldRange the global range of the field value (start inclusive, end exclusive), including its delimiters
+    /// @param pattern    the search pattern
+    /// @return the matches in line-local, 1-based coordinates (as returned by [Highlighter#findMatchPositions])
+    private List<Range> findMatchesInFieldContent(String text, int lineStart, Range fieldRange, String pattern) {
+        int contentStart = fieldRange.start();
+        int contentEnd = fieldRange.end();
+        if (contentEnd - contentStart >= 2 && contentEnd <= cachedFullText.length()) {
+            char first = cachedFullText.charAt(contentStart);
+            char last = cachedFullText.charAt(contentEnd - 1);
+            if ((first == '{' && last == '}') || (first == '"' && last == '"')) {
+                contentStart++;
+                contentEnd--;
+            }
+        }
+
+        // Restrict the field content to the part lying on this line
+        int localStart = Math.max(contentStart - lineStart, 0);
+        int localEnd = Math.min(contentEnd - lineStart, text.length());
+        if (localStart >= localEnd) {
+            return List.of();
+        }
+
+        List<Range> result = new ArrayList<>();
+        for (Range match : Highlighter.findMatchPositions(text.substring(localStart, localEnd), pattern)) {
+            result.add(new Range(match.start() + localStart, match.end() + localStart));
+        }
+        return result;
     }
 
     /// Adds background highlight rectangles for matches in the current line.
