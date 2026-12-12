@@ -33,7 +33,7 @@ sequenceDiagram
 
 The two block diagrams (FMC notation) show who talks to jabsrv.
 Each line is labelled with the headers jabsrv receives.
-The measurements are in [Request headers of clients](../code-howtos/http-server.md).
+The measurements are in the description of [#18093](https://github.com/JabRef/jabref/pull/18093).
 
 Browser to JabRef:
 
