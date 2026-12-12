@@ -8,13 +8,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
+
+import org.jspecify.annotations.Nullable;
 
 public class FieldFormatterCleanupMapper {
     private static final String CLEANUP_FOR_PARSING = ",(?![^\\[]*])";
@@ -80,10 +84,22 @@ public class FieldFormatterCleanupMapper {
         return result.toString();
     }
 
-    public static void applyFormatters(String fieldFormatters, List<BibEntry> entries) {
-        if (fieldFormatters != null && !fieldFormatters.isBlank()) {
+    public static void applyFormatters(@Nullable String fieldFormatters, List<BibEntry> entries) {
+        applyFormatters(fieldFormatters, entries, null);
+    }
+
+    public static void applyFormatters(@Nullable String fieldFormatters,
+                                       List<BibEntry> entries,
+                                       @Nullable Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier) {
+        if (!StringUtil.isBlank(fieldFormatters)) {
             String parseableString = fieldFormatters.replaceAll(CLEANUP_FOR_PARSING, "\n");
-            List<FieldFormatterCleanup> cleanups = parseActions(parseableString);
+            FieldFormatterCleanupActions actions = new FieldFormatterCleanupActions(true, parseActions(parseableString));
+            ProtectedTermsLoader protectedTermsLoader = protectedTermsLoaderSupplier != null
+                    && actions.getConfiguredActions().stream()
+                              .anyMatch(action -> action.getFormatter() instanceof ProtectedTermsLoaderAware)
+                    ? protectedTermsLoaderSupplier.get()
+                    : null;
+            List<FieldFormatterCleanup> cleanups = actions.getConfiguredActions(null, protectedTermsLoader);
             for (BibEntry entry : entries) {
                 for (FieldFormatterCleanup cleanup : cleanups) {
                     cleanup.cleanup(entry);
