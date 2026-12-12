@@ -253,10 +253,10 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
                     .replaceAll("\\p{Lt}", " $0")
                     .replaceAll("\\s+", " ").trim();
     }
-
+//[author_tag] [author_tag] und [author_tag] "Markdown Architectural Decision Records: Format and Tool Support", in [pages_tag]th ZEUS Workshop, [year_tag].
     private String findParts(String input) {
         ArrayList<String> lastParts = new ArrayList<>();
-        int afterAuthorsIndex = input.lastIndexOf(AUTHOR_TAG);
+        int afterAuthorsIndex = input.lastIndexOf(AUTHOR_TAG);//42
         if (afterAuthorsIndex == -1) {
             return input;
         } else {
@@ -271,8 +271,13 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         } else {
             lastParts.addAll(Arrays.asList(input.substring(afterAuthorsIndex).split(",|\\.")));
         }
+        //[ "Markdown Architectural Decision Records: Format and Tool Support",  in 10th ZEUS Workshop,  [year_tag]]
+
         lastParts.replaceAll(part -> stripTags(part).replaceAll("^[\\s:;,]+|[\\s:;,]+$", ""));
+        //[ "Markdown Architectural Decision Records: Format and Tool Support", in 10th ZEUS Workshop,  ""]
+
         lastParts.removeIf(String::isEmpty);
+        //[ "Markdown Architectural Decision Records: Format and Tool Support", in 10th ZEUS Workshop]
         int nonDigitParts = 0;
         for (String part : lastParts) {
             if (containsDigit(part)) {
@@ -281,7 +286,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
             nonDigitParts++;
         }
         if (nonDigitParts > 0) {
-            title = lastParts.getFirst();
+            title = stripSurroundingQuotes(lastParts.getFirst());
         }
         if (nonDigitParts > 1) {
             journalOrPublisher = lastParts.get(1);
@@ -299,6 +304,17 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static String stripTags(String input) {
         return TAG_PATTERN.matcher(input).replaceAll("").replaceAll("\\s+", " ").trim();
     }
+
+    private static String stripSurroundingQuotes(String input) {
+        boolean quoted = input.length() >= 2
+                && ((input.startsWith("\"") && input.endsWith("\""))
+                || (input.startsWith("“") && input.endsWith("”")));
+        if (quoted) {
+            return input.substring(1, input.length() - 1).trim();
+        }
+        return input;
+    }
+
 
     /// Checks whether `input` contains at least one digit. Used instead of a
     /// `".*\\d.*"` regex on user-provided text: a direct scan is linear time and

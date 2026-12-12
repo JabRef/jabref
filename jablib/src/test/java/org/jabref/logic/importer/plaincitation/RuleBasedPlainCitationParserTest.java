@@ -92,4 +92,16 @@ class RuleBasedPlainCitationParserTest {
         BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
         assertEquals(Optional.empty(), entry.getField(StandardField.PAGES));
     }
+
+    @Test
+    void quotesAroundTitleAreRemoved() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). \"Big Data\". Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("Big Data"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void quotesInsideTitleAreKept() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). The \"Big\" Data Problem. Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("The \"Big\" Data Problem"), entry.getField(StandardField.TITLE));
+    }
 }
