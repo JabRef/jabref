@@ -64,9 +64,9 @@ class UnoStyleTest {
 
     @ParameterizedTest
     @CsvSource({
-                "Hanging Indent, Hanging indent",
-                "Body Text, Text body",
-                "Default Paragraph Style, Standard"
+            "Hanging Indent, Hanging indent",
+            "Body Text, Text body",
+            "Default Paragraph Style, Standard"
     })
     void getParagraphStyleResolvesDisplayNameToInternalName(String displayName, String internalName) throws Exception {
         XStyle targetStyle = createMockStyle(internalName, displayName);
