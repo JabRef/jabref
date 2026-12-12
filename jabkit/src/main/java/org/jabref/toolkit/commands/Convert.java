@@ -3,6 +3,7 @@ package org.jabref.toolkit.commands;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 
 import org.jabref.logic.cleanup.FieldFormatterCleanupMapper;
 import org.jabref.logic.importer.ParserResult;
@@ -51,11 +52,12 @@ class Convert implements Callable<Integer> {
         boolean writeToStdOut = outputFile == null;
         ParserResult parserResult = ImportService.importFile(inputFile, inputFormat, jabKit.cliPreferences, sharedOptions.porcelain || writeToStdOut);
 
-        ProtectedTermsLoader protectedTermsLoader = Optional
-                .ofNullable(jabKit.cliPreferences.getProtectedTermsPreferences())
-                .map(ProtectedTermsLoader::new)
-                .orElse(null);
-        FieldFormatterCleanupMapper.applyFormatters(fieldFormatters, parserResult.getDatabase().getEntries(), protectedTermsLoader);
+        FieldFormatterCleanupMapper.applyFormatters(
+                fieldFormatters,
+                parserResult.getDatabase().getEntries(),
+                Optional.ofNullable(jabKit.cliPreferences.getProtectedTermsPreferences())
+                        .<Supplier<ProtectedTermsLoader>>map(terms -> () -> new ProtectedTermsLoader(terms))
+                        .orElse(null));
 
         ExportService exportService = ExportService.create(jabKit.cliPreferences, sharedOptions.porcelain || writeToStdOut);
 

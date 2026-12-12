@@ -89,7 +89,7 @@ class ProtectedTermsMenuTest extends JavaFxTest {
         assertEquals(Localization.lang("No list enabled"), noListItem.getText());
         assertTrue(noListItem.isDisable());
         assertEquals(
-                Optional.of(Localization.lang("Please create a user-defined list (Preferences > Protected Terms Files)")),
+                Optional.of(Localization.lang("Please create a user-defined list (Preferences > Protected terms files)")),
                 tooltipTextRef.get());
     }
 

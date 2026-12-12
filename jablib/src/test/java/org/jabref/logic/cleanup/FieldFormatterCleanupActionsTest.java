@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.jabref.logic.formatter.Formatter;
@@ -391,6 +392,37 @@ public class FieldFormatterCleanupActionsTest {
         actions.applySaveActions(customEntry, null, loader, Runnable::run);
 
         assertEquals(Optional.of("In {LiveTerm}"), customEntry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void applyFormattersOnlyInvokesProtectedTermsLoaderSupplierWhenNeeded(@TempDir Path tempDir) {
+        AtomicInteger supplierCalls = new AtomicInteger();
+
+        BibEntry withoutProtectTerms = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.TITLE, "Mixed Case");
+        FieldFormatterCleanupMapper.applyFormatters(null, List.of(withoutProtectTerms), () -> {
+            supplierCalls.incrementAndGet();
+            return new ProtectedTermsLoader(ProtectedTermsPreferences.getDefault());
+        });
+        FieldFormatterCleanupMapper.applyFormatters("title[lower_case]", List.of(withoutProtectTerms), () -> {
+            supplierCalls.incrementAndGet();
+            return new ProtectedTermsLoader(ProtectedTermsPreferences.getDefault());
+        });
+        assertEquals(0, supplierCalls.get());
+
+        BibEntry withProtectTerms = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.TITLE, "In LiveTerm");
+        FieldFormatterCleanupMapper.applyFormatters("title[protect_terms]", List.of(withProtectTerms), () -> {
+            supplierCalls.incrementAndGet();
+            ProtectedTermsLoader loader = new ProtectedTermsLoader(
+                    new ProtectedTermsPreferences(List.of(), List.of(), ProtectedTermsLoader.getInternalLists(), List.of()));
+            loader.addNewProtectedTermsList("Custom", tempDir.resolve("custom.terms").toString(), true)
+                  .addProtectedTerm("LiveTerm");
+            return loader;
+        });
+
+        assertEquals(1, supplierCalls.get());
+        assertEquals(Optional.of("In {LiveTerm}"), withProtectTerms.getField(StandardField.TITLE));
     }
 
     @ParameterizedTest

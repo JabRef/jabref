@@ -173,7 +173,7 @@ class ProtectedTermsMenu extends Menu {
 
                 @Override
                 public String getDescription() {
-                    return Localization.lang("Please create a user-defined list (Preferences > Protected Terms Files)");
+                    return Localization.lang("Please create a user-defined list (Preferences > Protected terms files)");
                 }
             };
             protectedTermsMenu.getItems().add(factory.createMenuItem(noListEnabledAction, new DisabledCommand()));

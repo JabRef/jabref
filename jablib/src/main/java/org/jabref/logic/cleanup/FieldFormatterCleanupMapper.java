@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -89,11 +90,16 @@ public class FieldFormatterCleanupMapper {
 
     public static void applyFormatters(@Nullable String fieldFormatters,
                                        List<BibEntry> entries,
-                                       @Nullable ProtectedTermsLoader protectedTermsLoader) {
+                                       @Nullable Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier) {
         if (!StringUtil.isBlank(fieldFormatters)) {
             String parseableString = fieldFormatters.replaceAll(CLEANUP_FOR_PARSING, "\n");
-            List<FieldFormatterCleanup> cleanups = new FieldFormatterCleanupActions(true, parseActions(parseableString))
-                    .getConfiguredActions(null, protectedTermsLoader);
+            FieldFormatterCleanupActions actions = new FieldFormatterCleanupActions(true, parseActions(parseableString));
+            ProtectedTermsLoader protectedTermsLoader = protectedTermsLoaderSupplier != null
+                    && actions.getConfiguredActions().stream()
+                              .anyMatch(action -> action.getFormatter() instanceof ProtectedTermsLoaderAware)
+                    ? protectedTermsLoaderSupplier.get()
+                    : null;
+            List<FieldFormatterCleanup> cleanups = actions.getConfiguredActions(null, protectedTermsLoader);
             for (BibEntry entry : entries) {
                 for (FieldFormatterCleanup cleanup : cleanups) {
                     cleanup.cleanup(entry);
