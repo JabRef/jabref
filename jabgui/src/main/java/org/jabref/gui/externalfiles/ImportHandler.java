@@ -10,18 +10,26 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import javafx.application.Platform;
 import javafx.scene.input.TransferMode;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.duplicationFinder.DuplicateResolverDialog;
 import org.jabref.gui.fieldeditors.LinkedFileViewModel;
 import org.jabref.gui.importer.actions.AddGroupImportEntriesAction;
@@ -63,6 +71,7 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupEntryChanger;
@@ -99,6 +108,10 @@ public class ImportHandler {
     private static final String FILENAME_FALLBACK = "downloaded.pdf";
     private static final Set<String> EXCLUDED_CENTER_DROP_EXTENSIONS = Set.of("pdf", "txt", "xml", "yml", "yaml");
 
+    @NullMarked
+    private record PendingPdfTransfer(Path source, String entryId, String originalLink, int resultIndex) {
+    }
+
     private final BibDatabaseContext targetBibDatabaseContext;
     private final GuiPreferences preferences;
     private final FileUpdateMonitor fileUpdateMonitor;
@@ -109,6 +122,7 @@ public class ImportHandler {
     private final StateManager stateManager;
     private final DialogService dialogService;
     private final TaskExecutor taskExecutor;
+    private final NativeDesktop nativeDesktop;
     private final FilePreferences filePreferences;
     private Optional<Boolean> downloadLinkedFilesOverride = Optional.empty();
     private final Deque<DuplicateDecisionRequest> duplicateDecisionRequests = new ArrayDeque<>();
@@ -132,13 +146,15 @@ public class ImportHandler {
                          UndoManager undoManager,
                          StateManager stateManager,
                          DialogService dialogService,
-                         TaskExecutor taskExecutor) {
+                         TaskExecutor taskExecutor,
+                         NativeDesktop nativeDesktop) {
         this.targetBibDatabaseContext = targetBibDatabaseContext;
         this.preferences = preferences;
         this.fileUpdateMonitor = fileupdateMonitor;
         this.stateManager = stateManager;
         this.dialogService = dialogService;
         this.taskExecutor = taskExecutor;
+        this.nativeDesktop = nativeDesktop;
 
         this.filePreferences = preferences.getFilePreferences();
 
@@ -168,42 +184,44 @@ public class ImportHandler {
 
     public BackgroundTask<List<ImportFilesResultItemViewModel>> importFilesInBackground(final List<Path> files, TransferMode transferMode) {
         // TODO: Make a utility class out of this. Package: org.jabref.logic.externalfiles.
+        List<GroupTreeNode> selectedGroups = List.copyOf(stateManager.getSelectedGroups(targetBibDatabaseContext));
         return new BackgroundTask<>() {
-            private int counter;
             private final List<ImportFilesResultItemViewModel> results = new ArrayList<>();
-            private final List<BibEntry> allEntriesToAdd = new ArrayList<>();
 
             @Override
-            public List<ImportFilesResultItemViewModel> call() {
-                counter = 1;
+            public List<ImportFilesResultItemViewModel> call() throws ExecutionException {
                 String name = Localization.lang("Import entries");
-                // Released on the JavaFX thread once the entries are actually in the database,
-                // which happens after this method returns - and by the catch below if anything
-                // fails before that runnable is dispatched.
-                UndoSuspension suspended = undoManager.suspendUndo(name);
-                try {
-                    return importFiles(files, transferMode, suspended);
-                } catch (RuntimeException | Error e) {
-                    suspended.close();
-                    throw e;
+                List<PendingPdfTransfer> pendingPdfTransfers = new ArrayList<>();
+                try (UndoSuspension suspended = undoManager.suspendUndo(name)) {
+                    return importFiles(files, transferMode, undoManager.groupEdits(name), pendingPdfTransfers);
+                } finally {
+                    pendingPdfTransfers.forEach(transfer -> AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId()));
                 }
             }
 
-            private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, UndoSuspension suspended) {
+            // [impl->req~import.progressive-file-entries~1]
+            private List<ImportFilesResultItemViewModel> importFiles(List<Path> files, TransferMode transferMode, Consumer<Runnable> recordEdits,
+                                                                     List<PendingPdfTransfer> pendingPdfTransfers) throws ExecutionException {
+                List<BibEntry> entriesToDownload = new ArrayList<>();
+                Map<String, BibEntry> generatedKeys = new HashMap<>();
+                int counter = 0;
                 for (final Path file : files) {
                     final List<BibEntry> entriesToAdd = new ArrayList<>();
+                    Set<String> entriesWithGeneratedKeys = new HashSet<>();
 
                     if (isCancelled()) {
                         break;
                     }
 
+                    int currentFile = ++counter;
+                    int resultIndex = results.size();
                     UiTaskExecutor.runInJavaFXThread(() -> {
                         setTitle(Localization.lang("Importing files into %1 | %2 of %0 file(s) processed.",
                                 files.size(),
                                 targetBibDatabaseContext.getDatabasePath().map(path -> path.getFileName().toString()).orElse(Localization.lang("untitled")),
-                                counter));
+                                currentFile));
                         updateMessage(Localization.lang("Processing \"%0\"...", FileUtil.shortenFileName(file.getFileName().toString(), 68)));
-                        updateProgress(counter, files.size());
+                        updateProgress(currentFile, files.size());
                         showToUser(true);
                     });
 
@@ -234,6 +252,7 @@ public class ImportHandler {
                                 String message = Localization.lang("No BibTeX data was found. An empty entry was created with a file link.");
                                 addResultToList(file, false, pdfWarning.map(warning -> Localization.lang("%0: %1", message, warning)).orElse(message));
                             } else {
+                                rememberEntriesNeedingKeys(pdfEntriesInFile, entriesWithGeneratedKeys);
                                 generateKeys(pdfEntriesInFile, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE);
                                 pdfEntriesInFile.forEach(entry -> {
                                     if (entry.getFiles().size() > 1) {
@@ -241,11 +260,20 @@ public class ImportHandler {
                                         LOGGER.warn("Entry's files: {}", entry.getFiles());
                                     }
                                     entry.clearField(StandardField.FILE);
-                                    // Modifiers do not work on macOS: https://bugs.openjdk.org/browse/JDK-8264172
-                                    // Similar code as org.jabref.gui.preview.PreviewPanel.PreviewPanel
-                                    DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
+                                    boolean hasTargetFileDirectory = targetBibDatabaseContext.getFirstExistingFileDir(filePreferences).isPresent();
+                                    // A later file can claim a generated key. Use the final key for the file path.
+                                    if (hasTargetFileDirectory && (transferMode != TransferMode.LINK) && (currentFile < files.size())
+                                            && entriesWithGeneratedKeys.contains(entry.getId())) {
+                                        LinkedFile sourceLink = new LinkedFile("", file.toAbsolutePath(), StandardFileType.PDF.getName());
+                                        AutoRenameFileOnEntryChange.suspendForPendingTransfer(entry.getId());
+                                        pendingPdfTransfers.add(new PendingPdfTransfer(file, entry.getId(), sourceLink.getLink(), resultIndex));
+                                        entry.addFile(sourceLink);
+                                    } else if (!hasTargetFileDirectory) {
+                                        fileLinker.linkFilesToEntry(entry, List.of(file));
+                                    } else {
+                                        DragDrop.handleDropOfFiles(List.of(file), transferMode, fileLinker, entry);
+                                    }
                                 });
-                                addToImportEntriesGroup(pdfEntriesInFile);
                                 entriesToAdd.addAll(pdfEntriesInFile);
                                 pdfWarning.ifPresentOrElse(
                                         warning -> addResultToList(file, WARNING, Localization.lang("File was imported as %0, but warnings were reported: %1", "PDF", warning)),
@@ -286,19 +314,46 @@ public class ImportHandler {
 
                         UiTaskExecutor.runInJavaFXThread(() -> updateMessage(Localization.lang("Error")));
                     }
-                    allEntriesToAdd.addAll(entriesToAdd);
-
-                    counter++;
+                    if (!entriesToAdd.isEmpty()) {
+                        try {
+                            UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                                    () -> recordEdits.accept(() -> insertDroppedEntries(entriesToAdd, entriesWithGeneratedKeys, generatedKeys, selectedGroups)));
+                            entriesToDownload.addAll(entriesToAdd);
+                        } catch (ExecutionException e) {
+                            if (e.getCause() instanceof Error) {
+                                throw e;
+                            }
+                            LOGGER.error("Could not insert entries from {}", file, e);
+                            results.removeLast();
+                            addResultToList(file, FAILURE, Localization.lang("Error from import: %0", e.getCause().getLocalizedMessage()));
+                        }
+                    }
                 }
-
-                // We need to run the actual import on the FX Thread, otherwise we will get some deadlocks with the UIThreadList
-                // That method does a clone() on each entry
-                UiTaskExecutor.runInJavaFXThread(() -> insertImported(allEntriesToAdd, suspended));
+                if (!pendingPdfTransfers.isEmpty()) {
+                    completePdfTransfers(pendingPdfTransfers, transferMode, this::warnAboutFailedPdfTransfer);
+                    pendingPdfTransfers.clear();
+                }
+                // A download can record an edit as soon as it finishes, splitting the import's undo step.
+                if (!entriesToDownload.isEmpty()) {
+                    UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                            () -> entriesToDownload.stream()
+                                                   .map(BibEntry::getId)
+                                                   .flatMap(id -> targetBibDatabaseContext.getDatabase().getEntryById(id).stream())
+                                                   .forEach(ImportHandler.this::downloadLinkedFiles));
+                }
                 return results;
             }
 
             private void addResultToList(Path newFile, boolean success, String logMessage) {
                 addResultToList(newFile, success ? SUCCESS : FAILURE, logMessage);
+            }
+
+            private void warnAboutFailedPdfTransfer(PendingPdfTransfer transfer) {
+                ImportFilesResultItemViewModel result = results.get(transfer.resultIndex());
+                String warning = Localization.lang("Could not complete the PDF transfer. Check the file link.");
+                String message = result.status() == SUCCESS ? warning : Localization.lang("%0: %1", result.message().get(), warning);
+                ImportFilesResultItemViewModel.Status status = result.status() == FAILURE ? FAILURE : WARNING;
+                results.set(transfer.resultIndex(), new ImportFilesResultItemViewModel(transfer.source(), status, message));
             }
 
             private void addResultToList(Path file, ImportFilesResultItemViewModel.Status status, String message) {
@@ -308,6 +363,89 @@ public class ImportHandler {
                 results.add(new ImportFilesResultItemViewModel(file, status, message));
             }
         };
+    }
+
+    /// Completes PDF transfers deferred while importing entries with generated citation keys.
+    /// Uses the target database context so transferred files are linked relative to the library receiving the entries.
+    ///
+    /// @param transfers    deferred PDF transfers to complete
+    /// @param transferMode determines how each source file is transferred
+    /// @param onFailure    records a warning for a source file whose transfer failed
+    /// @throws ExecutionException if the JavaFX callback fails with an [Error]
+    private void completePdfTransfers(List<PendingPdfTransfer> transfers, TransferMode transferMode,
+                                      Consumer<PendingPdfTransfer> onFailure) throws ExecutionException {
+        BibDatabase database = targetBibDatabaseContext.getDatabase();
+        ExternalFilesEntryLinker targetLinker = new ExternalFilesEntryLinker(
+                preferences.getExternalApplicationsPreferences(), filePreferences, dialogService, () -> targetBibDatabaseContext);
+        Set<Integer> reportedFailures = new HashSet<>();
+        for (PendingPdfTransfer transfer : transfers) {
+            boolean completed;
+            try {
+                completed = completePdfTransfer(database, transfer, transferMode, targetLinker);
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof Error) {
+                    throw e;
+                }
+                LOGGER.error("Could not complete PDF transfer for {}", transfer.source(), e);
+                completed = false;
+            } finally {
+                AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId());
+            }
+            if (!completed && reportedFailures.add(transfer.resultIndex())) {
+                onFailure.accept(transfer);
+            }
+        }
+    }
+
+    private boolean completePdfTransfer(BibDatabase database, PendingPdfTransfer transfer, TransferMode transferMode,
+                                        ExternalFilesEntryLinker targetLinker) throws ExecutionException {
+        List<BibEntry> fileMetadata = new ArrayList<>(1);
+        UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(
+                () -> database.getEntryById(transfer.entryId())
+                              .filter(entry -> entry.getFiles().stream().anyMatch(file -> file.getLink().equals(transfer.originalLink())))
+                              .ifPresent(entry -> {
+                                  AutoRenameFileOnEntryChange.markTransferSnapshotTaken(transfer.entryId());
+                                  fileMetadata.add(new BibEntry(entry));
+                              }));
+        if (fileMetadata.isEmpty()) {
+            return true;
+        }
+
+        BibEntry detachedEntry = fileMetadata.getFirst();
+        detachedEntry.clearField(StandardField.FILE);
+        LinkedFile transferredFile = new LinkedFile("", transfer.originalLink(), StandardFileType.PDF.getName());
+        if (!targetLinker.copyOrMoveFile(detachedEntry, transferredFile, transferMode == TransferMode.MOVE)) {
+            return false;
+        }
+
+        UiTaskExecutor.runAndWaitInJavaFXThreadWithFailurePropagation(() -> {
+            try {
+                database.getEntryById(transfer.entryId())
+                        .ifPresent(entry -> updateTransferredPdfLink(entry, transfer.originalLink(), transferredFile.getLink()));
+            } finally {
+                AutoRenameFileOnEntryChange.resumeAfterPendingTransfer(transfer.entryId());
+            }
+        });
+        return true;
+    }
+
+    private void updateTransferredPdfLink(BibEntry entry, String originalLink, String destinationLink) {
+        if (originalLink.equals(destinationLink)) {
+            return;
+        }
+        List<LinkedFile> files = entry.getFiles();
+        for (LinkedFile file : files) {
+            if (file.getLink().equals(originalLink)) {
+                file.setLink(destinationLink);
+                // The insertion already retains this entry for redo. A separate edit would
+                // restore the source link on undo even though a MOVE has removed the source.
+                entry.setFiles(files);
+                if (AutoRenameFileOnEntryChange.reconcileTransferredFile(entry, file, targetBibDatabaseContext, filePreferences)) {
+                    entry.setFiles(files);
+                }
+                return;
+            }
+        }
     }
 
     Optional<BibEntry> showPdfMergeDialog(Path file) {
@@ -358,17 +496,6 @@ public class ImportHandler {
         dialogService.showErrorDialogAndWait(Localization.lang("Import error"), exception);
     }
 
-    /// Inserts the imported entries and releases the library the import held.
-    ///
-    /// [#importCleanedEntries] records the insert as one step, so the files imported together are
-    /// one Ctrl+Z, and what the insert sets off — group assignment, and the tab's automatic
-    /// assignment to the selected groups — is recorded inside that step rather than after it.
-    private void insertImported(List<BibEntry> entriesToAdd, UndoSuspension suspended) {
-        try (suspended) {
-            importEntries(entriesToAdd);
-        }
-    }
-
     private BibEntry createEmptyEntryWithLink(Path file) {
         BibEntry entry = new BibEntry();
         entry.setField(StandardField.TITLE, file.getFileName().toString());
@@ -412,9 +539,56 @@ public class ImportHandler {
     ///
     /// Actions include generating a citation key if configured
     public void importEntries(List<BibEntry> entries) {
+        cleanAndInsertEntries(entries, Optional.empty());
+        entries.forEach(this::downloadLinkedFiles);
+    }
+
+    private void cleanAndInsertEntries(List<BibEntry> entries, Optional<List<GroupTreeNode>> capturedGroups) {
         ImportCleanup cleanup = ImportCleanup.targeting(targetBibDatabaseContext.getMode(), preferences.getFieldPreferences());
         cleanup.doPostCleanup(entries);
-        importCleanedEntries(null, entries);
+        insertCleanedEntries(entries, KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE, Set.of(), capturedGroups);
+    }
+
+    private void rememberEntriesNeedingKeys(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys) {
+        boolean regenerateKeys = preferences.getImporterPreferences().shouldGenerateNewKeyOnImport();
+        for (BibEntry entry : entries) {
+            if (regenerateKeys || entry.getCitationKey().isEmpty()) {
+                entriesWithGeneratedKeys.add(entry.getId());
+            }
+        }
+    }
+
+    private void insertDroppedEntries(List<BibEntry> entries, Set<String> entriesWithGeneratedKeys, Map<String, BibEntry> generatedKeys, List<GroupTreeNode> selectedGroups) {
+        rememberEntriesNeedingKeys(entries, entriesWithGeneratedKeys);
+        cleanAndInsertEntries(entries, Optional.of(selectedGroups));
+
+        for (BibEntry entry : entries) {
+            if (entriesWithGeneratedKeys.contains(entry.getId())) {
+                rememberGeneratedKey(entry, generatedKeys);
+            } else {
+                entry.getCitationKey().ifPresent(key -> resolveGeneratedKeyCollision(key, generatedKeys));
+            }
+        }
+    }
+
+    private void rememberGeneratedKey(BibEntry entry, Map<String, BibEntry> generatedKeys) {
+        entry.getCitationKey().ifPresent(key -> generatedKeys.put(key, entry));
+    }
+
+    private void resolveGeneratedKeyCollision(String explicitKey, Map<String, BibEntry> generatedKeys) {
+        Optional.ofNullable(generatedKeys.remove(explicitKey))
+                .filter(entry -> stillOwnsGeneratedKey(entry, explicitKey))
+                .ifPresent(entry -> undoManager.addEdit(Localization.lang("Import entries"), edit -> {
+                    edit.addEdit(createCitationKeyGenerator().generateAndSetKey(entry));
+                    rememberGeneratedKey(entry, generatedKeys);
+                }));
+    }
+
+    private boolean stillOwnsGeneratedKey(BibEntry entry, String key) {
+        return entry.getCitationKey().equals(Optional.of(key))
+                && targetBibDatabaseContext.getDatabase().getEntryById(entry.getId())
+                                           .filter(current -> current == entry)
+                                           .isPresent();
     }
 
     /// Adds already cleaned entries to the library, as one undo step.
@@ -429,22 +603,32 @@ public class ImportHandler {
     }
 
     private void importCleanedEntries(@Nullable TransferInformation transferInformation, List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy) {
+        importCleanedEntries(transferInformation, entries, keyGenerationPolicy, Set.of());
+    }
+
+    private void importCleanedEntries(@Nullable TransferInformation transferInformation, List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
+        insertCleanedEntries(entries, keyGenerationPolicy, reservedCitationKeys, Optional.empty());
+
+        // TODO: Should only be done if NOT copied from other library
+        entries.forEach(this::downloadLinkedFiles);
+    }
+
+    private void insertCleanedEntries(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys, Optional<List<GroupTreeNode>> capturedGroups) {
         if (entries.isEmpty()) {
             // An import that collected nothing - cancelled, or every file failed - is not a step,
             // and must not report the library as changed.
             return;
         }
         undoManager.addEdit(Localization.lang("Import entries"), edit -> {
-            targetBibDatabaseContext.getDatabase().insertEntries(entries);
-            edit.addEdit(new UndoableInsertEntries(targetBibDatabaseContext.getDatabase(), entries));
-            generateKeys(entries, keyGenerationPolicy);
+            BibDatabase database = targetBibDatabaseContext.getDatabase();
+            EntriesEventSource source = capturedGroups.isPresent() ? EntriesEventSource.LOCAL_FILE_IMPORT : EntriesEventSource.LOCAL;
+            database.insertEntries(entries, source);
+            edit.addEdit(new UndoableInsertEntries(database, entries, source));
+            generateKeys(entries, keyGenerationPolicy, reservedCitationKeys);
             setAutomaticFields(entries);
-            addToGroups(entries, stateManager.getSelectedGroups(targetBibDatabaseContext));
+            addToGroups(entries, capturedGroups.orElseGet(() -> stateManager.getSelectedGroups(targetBibDatabaseContext)));
             addToImportEntriesGroup(entries);
         });
-
-        // TODO: Should only be done if NOT copied from other library
-        entries.forEach(this::downloadLinkedFiles);
     }
 
     public void importEntryWithDuplicateCheck(@Nullable TransferInformation transferInformation, BibEntry entry) {
@@ -458,37 +642,97 @@ public class ImportHandler {
     /// @param entry    the entry to import (original will not be modified)
     /// @param decision the duplicate resolution strategy to apply
     /// @param tracker  tracks the import status of the entry
-    private void importEntryWithDuplicateCheck(@Nullable TransferInformation transferInformation, BibEntry entry, DuplicateResolverDialog.DuplicateResolverResult decision, EntryImportHandlerTracker tracker, KeyGenerationPolicy keyGenerationPolicy) {
-        // The original entry should not be modified
-        BibEntry entryCopy = new BibEntry(entry);
-        BibEntry entryToInsert = cleanUpEntry(entryCopy);
+    private CompletableFuture<Void> importEntryWithDuplicateCheck(@Nullable TransferInformation transferInformation, BibEntry entry, DuplicateResolverDialog.DuplicateResolverResult decision, EntryImportHandlerTracker tracker, KeyGenerationPolicy keyGenerationPolicy) {
+        return importEntryWithDuplicateCheck(transferInformation, entry, decision, tracker, keyGenerationPolicy, Set.of());
+    }
 
-        BackgroundTask.wrap(() -> findDuplicate(entryToInsert))
-                      .onFailure(e -> {
-                          tracker.markSkipped();
-                          LOGGER.error("Error in duplicate search", e);
-                      })
-                      .onSuccess(existingDuplicateInLibrary -> {
-                          if (existingDuplicateInLibrary.isPresent()) {
-                              BibEntry duplicateInLibrary = existingDuplicateInLibrary.get();
-                              getDuplicateDecision(entryToInsert, duplicateInLibrary, decision)
-                                      .thenAccept(decisionResult -> {
-                                          Optional<BibEntry> duplicateHandledEntry = handleDecisionResult(entryToInsert, duplicateInLibrary, decisionResult);
-                                          if (duplicateHandledEntry.isEmpty()) {
-                                              markNotImported(duplicateInLibrary, decisionResult.decision(), tracker);
-                                              return;
-                                          }
-                                          continueImportAfterDuplicateHandling(transferInformation, duplicateHandledEntry.get(), tracker, keyGenerationPolicy);
-                                      })
-                                      .exceptionally(exception -> {
-                                          tracker.markSkipped();
-                                          LOGGER.error("Error while handling duplicates", exception);
-                                          return null;
-                                      });
-                              return;
-                          }
-                          continueImportAfterDuplicateHandling(transferInformation, entryToInsert, tracker, keyGenerationPolicy);
-                      }).executeWith(taskExecutor);
+    private CompletableFuture<Void> importEntryWithDuplicateCheck(@Nullable TransferInformation transferInformation, BibEntry entry, DuplicateResolverDialog.DuplicateResolverResult decision, EntryImportHandlerTracker tracker, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
+        Optional<String> documentKey = keyGenerationPolicy == KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS ? entry.getCitationKey() : Optional.empty();
+        return CompletableFuture.completedFuture(entry)
+                                .thenApply(source -> cleanUpEntry(new BibEntry(source)))
+                                .thenCompose(entryToInsert -> executeImportTask(BackgroundTask.wrap(() -> findDuplicate(entryToInsert)))
+                                        .thenCompose(existingDuplicateInLibrary -> {
+                                            if (existingDuplicateInLibrary.isEmpty()) {
+                                                return continueImportAfterDuplicateHandling(transferInformation, entryToInsert, tracker, keyGenerationPolicy, reservedCitationKeys, documentKey);
+                                            }
+                                            BibEntry duplicateInLibrary = existingDuplicateInLibrary.orElseThrow();
+                                            return getDuplicateDecision(entryToInsert, duplicateInLibrary, decision)
+                                                    .thenCompose(decisionResult -> {
+                                                        if (!canPreserveCitationKeyAfterDecision(documentKey, entryToInsert, duplicateInLibrary, decisionResult, reservedCitationKeys)) {
+                                                            tracker.markSkipped();
+                                                            return CompletableFuture.completedFuture(null);
+                                                        }
+                                                        Optional<BibEntry> duplicateHandledEntry = handleDecisionResult(entryToInsert, duplicateInLibrary, decisionResult);
+                                                        if (duplicateHandledEntry.isEmpty()) {
+                                                            markNotImported(duplicateInLibrary, decisionResult.decision(), tracker);
+                                                            return CompletableFuture.completedFuture(null);
+                                                        }
+                                                        return continueImportAfterDuplicateHandling(transferInformation, duplicateHandledEntry.orElseThrow(), tracker, keyGenerationPolicy, reservedCitationKeys, documentKey);
+                                                    });
+                                        }))
+                                .exceptionally(exception -> {
+                                    tracker.markSkipped();
+                                    if (isImportCancelled(exception)) {
+                                        LOGGER.debug("Entry import cancelled", exception);
+                                    } else {
+                                        LOGGER.error("Error importing entry", exception);
+                                    }
+                                    return null;
+                                });
+    }
+
+    private boolean canPreserveCitationKeyAfterDecision(Optional<String> documentKey, BibEntry importedEntry, BibEntry existingEntry, DuplicateDecisionResult result, Set<String> reservedCitationKeys) {
+        Optional<String> displacedDocumentKey = existingEntry.getCitationKey().filter(reservedCitationKeys::contains);
+        return switch (result.decision()) {
+            case KEEP_LEFT,
+                 AUTOREMOVE_EXACT ->
+                    canPreserveCitationKey(documentKey, existingEntry, Optional.of(existingEntry));
+            case KEEP_RIGHT ->
+                    canPreserveCitationKey(displacedDocumentKey, importedEntry, Optional.of(existingEntry))
+                            && canPreserveCitationKey(documentKey, importedEntry, Optional.of(existingEntry));
+            case KEEP_MERGE ->
+                    canPreserveCitationKey(displacedDocumentKey, result.mergedEntry(), Optional.of(existingEntry))
+                            && canPreserveCitationKey(documentKey, result.mergedEntry(), Optional.of(existingEntry));
+            case KEEP_BOTH ->
+                    canPreserveCitationKey(documentKey, importedEntry, Optional.empty());
+            case BREAK ->
+                    true;
+        };
+    }
+
+    // [impl->req~import.libreoffice.unambiguous-keys~1]
+    private boolean canPreserveCitationKey(Optional<String> documentKey, BibEntry resultingEntry, Optional<BibEntry> replacedOrKeptEntry) {
+        if (documentKey.isEmpty()) {
+            return true;
+        }
+        String key = documentKey.orElseThrow();
+        boolean keyIsAvailable = targetBibDatabaseContext.getDatabase().getEntriesByCitationKey(key).stream()
+                                                         .allMatch(owner -> replacedOrKeptEntry.filter(existing -> existing == owner).isPresent());
+        if (resultingEntry.getCitationKey().filter(key::equals).isPresent() && keyIsAvailable) {
+            return true;
+        }
+        dialogService.showWarningDialogAndWait(
+                Localization.lang("Unable to import cited entries"),
+                Localization.lang("The cited entry with citation key %0 was not imported because the key could not be preserved. Import into an empty library or resolve the citation key conflict before trying again. The document was not changed.", key));
+        return false;
+    }
+
+    /// A task's executor future can finish before its JavaFX callback inserts the entry.
+    /// Cancellation must also settle the operation, since JavaFX does not invoke the success or failure callback for it.
+    private <T> CompletableFuture<T> executeImportTask(BackgroundTask<T> task) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        task.onSuccess(result::complete).onFailure(result::completeExceptionally);
+        task.isCancelledProperty().subscribe(cancelled -> {
+            if (cancelled) {
+                UiTaskExecutor.runNowOrInJavaFXThread(() -> result.completeExceptionally(new CancellationException("Entry import cancelled")));
+            }
+        });
+        task.executeWith(taskExecutor);
+        return result;
+    }
+
+    private boolean isImportCancelled(Throwable exception) {
+        return exception instanceof CancellationException || exception.getCause() instanceof CancellationException;
     }
 
     /// Reports an entry that is not imported because of its duplicate. Only some decisions keep the library's entry
@@ -505,32 +749,39 @@ public class ImportHandler {
         }
     }
 
-    private void continueImportAfterDuplicateHandling(@Nullable TransferInformation transferInformation, BibEntry entryForImport, EntryImportHandlerTracker tracker, KeyGenerationPolicy keyGenerationPolicy) {
-        BackgroundTask.wrap(() -> adjustLinkedFilesForTargetIfRequired(transferInformation, entryForImport))
-                      .onFailure(e -> {
-                          LOGGER.error("Error adjusting linked files for target", e);
-                          dialogService.notify(Localization.lang("Could not adjust linked files. The entry was imported without linked-file adjustments."));
-                          importCleanedEntries(transferInformation, List.of(entryForImport), keyGenerationPolicy);
-                          tracker.markImported(entryForImport);
-                      })
-                      .onSuccess(adjustedEntry -> {
-                          importCleanedEntries(transferInformation, List.of(adjustedEntry), keyGenerationPolicy);
-                          tracker.markImported(adjustedEntry);
-                          // Remove source entries only once the whole move has succeeded, so a failure partway through doesn't leave already-removed entries unrecoverable
-                          if (transferInformation != null && transferInformation.transferMode() == org.jabref.model.TransferMode.MOVE && tracker.getImportedCount() == transferInformation.sourceEntries().size()) {
-                              BibDatabaseContext sourceContext = transferInformation.bibDatabaseContext();
-                              BibDatabase sourceDatabase = sourceContext.getDatabase();
-                              List<BibEntry> sourceEntries = transferInformation.sourceEntries();
-                              sourceDatabase.removeEntries(sourceEntries);
-                              // Recorded in the *source* library's journal, because that is the
-                              // library it happened to: a move is two halves, and each undo stack
-                              // describes its own. Without this the copy in the target could be
-                              // undone while the original stayed gone.
-                              stateManager.getUndoManager(sourceContext)
-                                          .addEdit(new UndoableRemoveEntries(sourceDatabase, sourceEntries));
-                          }
-                      })
-                      .executeWith(taskExecutor);
+    private CompletableFuture<Void> continueImportAfterDuplicateHandling(@Nullable TransferInformation transferInformation, BibEntry entryForImport, EntryImportHandlerTracker tracker, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys, Optional<String> documentKey) {
+        return executeImportTask(BackgroundTask.wrap(() -> adjustLinkedFilesForTargetIfRequired(transferInformation, entryForImport)))
+                .thenApply(Optional::of)
+                .exceptionallyCompose(exception -> {
+                    if (isImportCancelled(exception)) {
+                        return CompletableFuture.failedFuture(exception);
+                    }
+                    LOGGER.error("Error adjusting linked files for target", exception);
+                    dialogService.notify(Localization.lang("Could not adjust linked files. The entry was imported without linked-file adjustments."));
+                    return CompletableFuture.completedFuture(Optional.empty());
+                })
+                .thenAccept(adjustedEntry -> {
+                    BibEntry entryToInsert = adjustedEntry.orElse(entryForImport);
+                    if (!canPreserveCitationKey(documentKey, entryToInsert, Optional.empty())) {
+                        tracker.markSkipped();
+                        return;
+                    }
+                    importCleanedEntries(transferInformation, List.of(entryToInsert), keyGenerationPolicy, reservedCitationKeys);
+                    tracker.markImported(entryToInsert);
+                    // Remove source entries only once the whole move has succeeded, so a failure partway through doesn't leave already-removed entries unrecoverable
+                    if (adjustedEntry.isPresent() && transferInformation != null && transferInformation.transferMode() == org.jabref.model.TransferMode.MOVE && tracker.getImportedCount() == transferInformation.sourceEntries().size()) {
+                        BibDatabaseContext sourceContext = transferInformation.bibDatabaseContext();
+                        BibDatabase sourceDatabase = sourceContext.getDatabase();
+                        List<BibEntry> sourceEntries = transferInformation.sourceEntries();
+                        sourceDatabase.removeEntries(sourceEntries);
+                        // Recorded in the *source* library's journal, because that is the
+                        // library it happened to: a move is two halves, and each undo stack
+                        // describes its own. Without this the copy in the target could be
+                        // undone while the original stayed gone.
+                        stateManager.getUndoManager(sourceContext)
+                                    .addEdit(new UndoableRemoveEntries(sourceDatabase, sourceEntries));
+                    }
+                });
     }
 
     /// Removes the entry that the import replaces or merges into, recording it.
@@ -560,7 +811,7 @@ public class ImportHandler {
     public Optional<BibEntry> findDuplicate(BibEntry entryToCheck) {
         // FIXME: BibEntryTypesManager needs to be passed via constructor
         return new DuplicateCheck(Injector.instantiateModelOrService(BibEntryTypesManager.class))
-                .containsDuplicate(targetBibDatabaseContext.getDatabase(), entryToCheck, targetBibDatabaseContext.getMode());
+                .containsDuplicate(targetBibDatabaseContext.getDatabase().getEntriesSnapshot(), entryToCheck, targetBibDatabaseContext.getMode());
     }
 
     @VisibleForTesting
@@ -628,7 +879,8 @@ public class ImportHandler {
                 DuplicateResolverDialog.DuplicateResolverType.IMPORT_CHECK,
                 stateManager,
                 dialogService,
-                preferences
+                preferences,
+                nativeDesktop
         );
         DuplicateResolverDialog.DuplicateResolverResult effectiveDecision = decision;
         if (effectiveDecision == BREAK && rememberedBatchDuplicateDecision != BREAK) {
@@ -672,7 +924,8 @@ public class ImportHandler {
                                  targetBibDatabaseContext,
                                  taskExecutor,
                                  dialogService,
-                                 preferences
+                                 preferences,
+                                 nativeDesktop
                          ).download(false, undoManager)
                  );
         }
@@ -692,15 +945,24 @@ public class ImportHandler {
     ///
     /// @param entries entries to generate keys for
     private void generateKeys(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy) {
-        CitationKeyGenerator keyGenerator = new CitationKeyGenerator(
-                targetBibDatabaseContext.getMetaData().getCiteKeyPatterns(preferences.getCitationKeyPatternPreferences()
-                                                                                     .getKeyPatterns()),
-                targetBibDatabaseContext.getDatabase(),
-                preferences.getCitationKeyPatternPreferences());
+        generateKeys(entries, keyGenerationPolicy, Set.of());
+    }
+
+    private void generateKeys(List<BibEntry> entries, KeyGenerationPolicy keyGenerationPolicy, Set<String> reservedCitationKeys) {
+        CitationKeyGenerator keyGenerator = keyGenerationPolicy == KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS
+                                            ? new CitationKeyGenerator(targetBibDatabaseContext, preferences.getCitationKeyPatternPreferences(), reservedCitationKeys)
+                                            : createCitationKeyGenerator();
         entries.stream()
                .filter(entry -> entry.getCitationKey().isEmpty() ||
                        (keyGenerationPolicy == KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE && preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()))
                .forEach(keyGenerator::generateAndSetKey);
+    }
+
+    private CitationKeyGenerator createCitationKeyGenerator() {
+        return new CitationKeyGenerator(
+                targetBibDatabaseContext.getMetaData().getCiteKeyPatterns(preferences.getCitationKeyPatternPreferences().getKeyPatterns()),
+                targetBibDatabaseContext.getDatabase(),
+                preferences.getCitationKeyPatternPreferences());
     }
 
     public @NonNull List<@NonNull BibEntry> handleBibTeXData(@NonNull String entries) {
@@ -793,12 +1055,29 @@ public class ImportHandler {
     }
 
     /// Imports document citations while preserving explicit keys and generating keys for entries without one.
+    // [impl->req~import.libreoffice.unambiguous-keys~1]
+    // [impl->req~import.libreoffice.batch-duplicates~1]
     public void importEntriesWithDuplicateCheckPreservingCitationKeys(List<BibEntry> entriesToAdd) {
-        importEntriesWithDuplicateCheck(
-                null,
-                entriesToAdd,
-                new EntryImportHandlerTracker(stateManager, targetBibDatabaseContext, entriesToAdd.size()),
-                KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS);
+        importEntriesWithDuplicateCheckPreservingCitationKeys(entriesToAdd, new EntryImportHandlerTracker(stateManager, targetBibDatabaseContext, entriesToAdd.size()));
+    }
+
+    @VisibleForTesting
+    CompletableFuture<Void> importEntriesWithDuplicateCheckPreservingCitationKeys(List<BibEntry> entriesToAdd, EntryImportHandlerTracker tracker) {
+        Set<String> reservedCitationKeys = entriesToAdd.stream().flatMap(entry -> entry.getCitationKey().stream()).collect(Collectors.toUnmodifiableSet());
+        resetBatchDuplicateDecisionState();
+        CompletableFuture<Void> completed = CompletableFuture.completedFuture(null);
+        boolean firstEntry = true;
+        for (BibEntry entry : entriesToAdd) {
+            boolean first = firstEntry;
+            completed = completed.thenCompose(_ -> {
+                DuplicateResolverDialog.DuplicateResolverResult decision = first || !preferences.getMergeDialogPreferences().shouldMergeApplyToAllEntries()
+                                                                           ? BREAK
+                                                                           : preferences.getMergeDialogPreferences().getAllEntriesDuplicateResolverDecision();
+                return importEntryWithDuplicateCheck(null, entry, decision, tracker, KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS, reservedCitationKeys);
+            });
+            firstEntry = false;
+        }
+        return completed;
     }
 
     public void importEntriesWithDuplicateCheck(@Nullable TransferInformation transferInformation, List<BibEntry> entriesToAdd, EntryImportHandlerTracker tracker) {

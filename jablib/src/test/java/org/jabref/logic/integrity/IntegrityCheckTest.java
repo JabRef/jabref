@@ -15,6 +15,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
@@ -27,8 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
+import uk.ac.ed.ph.snuggletex.definitions.CoreErrorCode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -60,6 +64,97 @@ class IntegrityCheckTest {
     @Test
     void bibLaTexAcceptsStandardEntryType() {
         assertCorrect(withMode(createContext(StandardField.TITLE, "sometitle", StandardEntryType.Article), BibDatabaseMode.BIBLATEX));
+    }
+
+    // [utest->req~entry-editor.latex-special-characters~6]
+    @ParameterizedTest
+    @MethodSource("provideLatexDiagnostics")
+    void reportsExpectedLatexDiagnostics(String title, List<String> messages) {
+        BibDatabaseContext context = createContext(StandardField.TITLE, title);
+        BibEntry entry = context.getDatabase().getEntries().getFirst();
+
+        assertEquals(messages.stream()
+                             .map(message -> new IntegrityMessage(message, entry, StandardField.TITLE))
+                             .toList(), createChecker(context).check());
+    }
+
+    @Test
+    void reportsUnderscoreOnceInResolvedBibTeXString() {
+        BibDatabaseContext context = createContext(StandardField.TITLE, "#example#");
+        context.getDatabase().addString(new BibtexString("example", "$\\mbox{file_name}$"));
+        BibEntry entry = context.getDatabase().getEntries().getFirst();
+
+        assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '_'", entry, StandardField.TITLE)), createChecker(context).check());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\\href{https://example.org/file%20name}{Link}",
+            "\\href[page=1]{https://example.org/file%20name}{Link}"
+    })
+    void reportsUnsafeInlineUrlInBiblatexTitle(String title) {
+        BibDatabaseContext context = withMode(
+                createContext(StandardField.TITLE, title),
+                BibDatabaseMode.BIBLATEX);
+        BibEntry entry = context.getDatabase().getEntries().getFirst();
+
+        assertEquals(List.of(
+                        new IntegrityMessage("contains a URL", entry, StandardField.TITLE),
+                        new IntegrityMessage("Found 1 unescaped '%' in inline URLs", entry, StandardField.TITLE)),
+                createChecker(context).check());
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideNonLatexMetadata")
+    void skipsLatexChecksForMetadataAndLegacyPaths(Field field, String value) {
+        assertEquals(List.of(), createChecker(createContext(field, value)).check());
+    }
+
+    private static Stream<Arguments> provideNonLatexMetadata() {
+        return Stream.of(
+                Arguments.of(StandardField.GROUPS, "machine_learning"),
+                Arguments.of(StandardField.OWNER, "john_doe"),
+                Arguments.of(StandardField.PDF, "paper_v2.pdf"),
+                Arguments.of(StandardField.PS, "paper_v2.ps"));
+    }
+
+    @Test
+    void acceptsTableCellSeparatorsInBibliographyNote() {
+        BibDatabaseContext context = createContext(StandardField.NOTE, "\\begin{tabular}{cc} A & B \\\\ C & D \\end{tabular}");
+
+        assertEquals(List.of(), createChecker(context).check());
+    }
+
+    private static IntegrityCheck createChecker(BibDatabaseContext context) {
+        return new IntegrityCheck(context,
+                mock(FilePreferences.class),
+                CitationKeyGeneratorTestUtils.getInstanceForTesting(),
+                JournalAbbreviationLoader.loadBuiltInRepository(),
+                false);
+    }
+
+    private static Stream<Arguments> provideLatexDiagnostics() {
+        String textScriptError = LatexIntegrityChecker.errorMessageFormatHelper(CoreErrorCode.TTEM03);
+        return Stream.of(
+                Arguments.of("file_name", List.of("Found 1 unescaped '_'")),
+                Arguments.of("Price $5", List.of("Found 1 unescaped '$'")),
+                Arguments.of("Formula $$x_1", List.of("Found 1 unescaped '$'")),
+                Arguments.of("$1+1=2$$", List.of("Found 1 unescaped '$'")),
+                Arguments.of("\\(x$y\\)", List.of("Found 1 unescaped '$'")),
+                Arguments.of("$a$$b$ and x^2", List.of(textScriptError)),
+                Arguments.of("file_name and x^2", List.of("Found 1 unescaped '_'", textScriptError)),
+                Arguments.of("$\\mbox{file_name}$", List.of("Found 1 unescaped '_'")),
+                Arguments.of("$\\textrm{file_name}$", List.of("Found 1 unescaped '_'")),
+                Arguments.of("$\\textbf{file_name}$", List.of("Found 1 unescaped '_'")),
+                Arguments.of("$\\textup{file\\_name}$", List.of()),
+                Arguments.of("$\\fbox{file_name}$", List.of(textScriptError)),
+                Arguments.of("file_name and $\\fbox{other_name}$", List.of("Found 1 unescaped '_'", textScriptError)),
+                Arguments.of("\\begin{verbatim}\nx_y # 50%\n\\end{verbatim}", List.of()),
+                Arguments.of("See \\cite{Smith_2020} and \\ref{sec_intro}\\label{sec_intro}", List.of()),
+                Arguments.of("See \\cite[note_text]{Smith_2020}", List.of("Found 1 unescaped '_'")),
+                Arguments.of("\\begin{equation}a&b\\end{equation}", List.of("Found 1 unescaped '&'")),
+                Arguments.of("$\\begin{smallmatrix}a&b\\end{smallmatrix}$", List.of()),
+                Arguments.of("\\ensuremath{x_1} bounds", List.of()));
     }
 
     @ParameterizedTest

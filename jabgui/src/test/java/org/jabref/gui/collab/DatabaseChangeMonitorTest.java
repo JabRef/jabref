@@ -12,6 +12,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.autosaveandbackup.BackupManager;
 import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
@@ -21,6 +22,7 @@ import org.jabref.logic.util.io.BackupFileUtil;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
@@ -60,9 +62,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
 
         ArgumentCaptor<FileUpdateListener> listenerCaptor = ArgumentCaptor.forClass(FileUpdateListener.class);
         verify(fileUpdateMonitor).addListenerForFile(eq(originalPath), listenerCaptor.capture());
@@ -81,9 +85,11 @@ class DatabaseChangeMonitorTest {
                 taskExecutor,
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
     }
 
     @Test
@@ -204,9 +210,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(mergedChange), false);
 
@@ -236,9 +244,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(deniedChange), false);
 
@@ -267,9 +277,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 undoManager,
                 mock(StateManager.class),
-                libraryTab);
+                libraryTab,
+                mock(NativeDesktop.class));
 
         monitor.applyResolvedChanges(List.of(diskChange), true);
 
@@ -302,9 +314,11 @@ class DatabaseChangeMonitorTest {
                 mock(TaskExecutor.class),
                 dialogService,
                 mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
                 mock(StateManager.class),
-                mock(LibraryTab.class));
+                mock(LibraryTab.class),
+                mock(NativeDesktop.class));
 
         DatabaseChange firstChange = new EntryAdd(new BibEntry().withCitationKey("first"), new BibDatabaseContext(), null);
         DatabaseChange secondChange = new EntryAdd(new BibEntry().withCitationKey("second"), new BibDatabaseContext(), null);

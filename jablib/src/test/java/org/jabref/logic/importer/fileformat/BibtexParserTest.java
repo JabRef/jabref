@@ -455,6 +455,62 @@ class BibtexParserTest {
         assertEquals(List.of(), result.warnings());
     }
 
+    // [utest->req~import.bibtex.key-missing-comma~1]
+    @ParameterizedTest
+    @MethodSource
+    void parseRecognizesCitationKeyWhenCommaIsMissing(String entry, int keyLine) throws IOException {
+        ParserResult result = parser.parse(Reader.of(entry));
+
+        BibEntry expected = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("key")
+                .withField(StandardField.TITLE, "x");
+        assertEquals(List.of(expected), result.getDatabase().getEntries());
+        assertEquals(entry, result.getDatabase().getEntries().getFirst().getParsedSerialization());
+        assertEquals(List.of("Line " + keyLine + ": Found corrupted citation key key (comma missing)."), result.warnings());
+    }
+
+    private static Stream<Arguments> parseRecognizesCitationKeyWhenCommaIsMissing() {
+        return Stream.of(
+                Arguments.of("@article{key title = {x}}", 1),
+                Arguments.of("@article{key title={x}}", 1),
+                Arguments.of("@article{key\n title = {x}}", 1),
+                Arguments.of("@article{key\ntitle={x}}", 1),
+                Arguments.of("@article{key\r\n  title = {x}}", 1),
+                Arguments.of("@article{key \t title\n = {x}}", 1),
+                Arguments.of("@article{\nkey title = {x}}", 2),
+                Arguments.of("@article(key title = {x})", 1));
+    }
+
+    // [utest->req~import.bibtex.key-missing-comma~1]
+    @Test
+    void parseKeepsFollowingEntryIntactAfterMissingComma() throws IOException {
+        String entry = "@article{key title = {x}}\n";
+        String followingEntry = "@article{next, title = {y}}";
+
+        ParserResult result = parser.parse(Reader.of(entry + followingEntry));
+
+        assertEquals(entry, result.getDatabase().getEntries().getFirst().getParsedSerialization());
+        assertEquals(followingEntry, result.getDatabase().getEntries().get(1).getParsedSerialization());
+        assertEquals(List.of("Line 1: Found corrupted citation key key (comma missing)."), result.warnings());
+    }
+
+    // [utest->req~import.bibtex.key-missing-comma~1]
+    @ParameterizedTest
+    @MethodSource
+    void parseEndsCitationKeyRangeBeforeSeparatorWhenCommaIsMissing(String entry) throws IOException {
+        ParserResult result = parser.parse(Reader.of(entry));
+
+        BibEntry parsedEntry = result.getDatabase().getEntries().getFirst();
+        assertEquals(new ParserResult.Range(1, 10, 1, 13), result.getFieldRange(parsedEntry, InternalField.KEY_FIELD));
+    }
+
+    private static Stream<Arguments> parseEndsCitationKeyRangeBeforeSeparatorWhenCommaIsMissing() {
+        return Stream.of(
+                Arguments.of("@article{key title = {x}}"),
+                Arguments.of("@article{key\n title = {x}}"),
+                Arguments.of("@article{key\r\n title = {x}}"));
+    }
+
     @Test
     void parseRecognizesEntryWithBigNumbers() throws IOException {
         ParserResult result = parser.parse(Reader.of("""
@@ -737,6 +793,38 @@ class BibtexParserTest {
                         Encoding: Cp1252
                         """));
         assertEquals(List.of(), result.getDatabase().getEntries());
+    }
+
+    // [utest->req~import.bibtex.digit-leading-string-names~1]
+    @Test
+    void warnsAboutDigitLeadingStringNamesWhilePreservingLibraryContents() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @string{2024edition = "Invalid name"}
+                @misc{sample, title = 2024edition, note = {Issue #2024edition#}, year = 2024}
+                """));
+
+        assertEquals(List.of("BibTeX string name '2024edition' cannot start with a digit", "Undefined BibTeX string '2024edition'"),
+                result.warnings().stream().sorted().toList());
+        BibDatabase database = result.getDatabase();
+        assertEquals("Invalid name", database.getStringByName("2024edition").orElseThrow().getContent());
+        BibEntry entry = database.getEntries().getFirst();
+        assertEquals(Optional.of("2024edition"), entry.getField(StandardField.TITLE));
+        assertEquals(Optional.of("Issue #2024edition#"), entry.getField(StandardField.NOTE));
+        assertEquals(Optional.of("2024"), entry.getField(StandardField.YEAR));
+    }
+
+    @Test
+    void acceptsNumericStringValuesAndNonAsciiDigitPrefixes() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @string{edition2024 = "2024"}
+                @string{２０２４edition = "Unicode macro"}
+                @misc{sample, title = edition2024 # { } # ２０２４edition}
+                """));
+
+        assertEquals(List.of(), result.warnings());
+        BibDatabase database = result.getDatabase();
+        String title = database.getEntries().getFirst().getField(StandardField.TITLE).orElseThrow();
+        assertEquals("2024 Unicode macro", database.resolveForStrings(title));
     }
 
     @Test
