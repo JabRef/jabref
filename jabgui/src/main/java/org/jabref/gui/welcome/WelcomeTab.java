@@ -1,21 +1,13 @@
 package org.jabref.gui.welcome;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.Reader;
+import java.util.List;
 
-import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuItem;
-import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
-import javafx.scene.control.Tooltip;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -23,46 +15,32 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import org.jabref.gui.DialogService;
-import org.jabref.gui.LibraryTab;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
-import org.jabref.gui.WorkspacePreferences;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.edit.OpenBrowserAction;
 import org.jabref.gui.frame.FileHistoryMenu;
 import org.jabref.gui.icon.IconTheme;
-import org.jabref.gui.importer.NewDatabaseAction;
-import org.jabref.gui.importer.actions.ImportCommand;
-import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.URLs;
-import org.jabref.gui.walkthrough.utils.WalkthroughUtils;
+import org.jabref.gui.util.component.ResponsiveColumnsPane;
 import org.jabref.gui.welcome.components.DonationProvider;
 import org.jabref.gui.welcome.components.QuickSettings;
+import org.jabref.gui.welcome.components.RecentSection;
+import org.jabref.gui.welcome.components.StartSection;
 import org.jabref.gui.welcome.components.Walkthroughs;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.git.util.GitHandlerRegistry;
-import org.jabref.logic.importer.Importer;
-import org.jabref.logic.importer.ParserResult;
-import org.jabref.logic.importer.fileformat.BibtexParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.BuildInfo;
 import org.jabref.logic.util.TaskExecutor;
-import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.FileUpdateMonitor;
 
-import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 public class WelcomeTab extends Tab {
-    private static final Logger LOGGER = LoggerFactory.getLogger(WelcomeTab.class);
-
-    private final VBox recentLibrariesBox;
     private final LibraryTabContainer tabContainer;
     private final GuiPreferences preferences;
     private final NativeDesktop nativeDesktop;
@@ -77,11 +55,7 @@ public class WelcomeTab extends Tab {
     private final FileHistoryMenu fileHistoryMenu;
     private final BuildInfo buildInfo;
     private final Stage stage;
-    private final WorkspacePreferences workspacePreferences;
 
-    private final VBox main;
-    private Walkthroughs walkthroughs;
-    private QuickSettings quickSettings;
     private final DonationProvider donationProvider;
 
     public WelcomeTab(Stage stage,
@@ -97,7 +71,6 @@ public class WelcomeTab extends Tab {
                       GitHandlerRegistry gitHandlerRegistry,
                       FileHistoryMenu fileHistoryMenu,
                       BuildInfo buildInfo,
-                      WorkspacePreferences workspacePreferences,
                       NativeDesktop nativeDesktop) {
         super(Localization.lang("Welcome"));
         setClosable(true);
@@ -118,15 +91,9 @@ public class WelcomeTab extends Tab {
         this.fileHistoryMenu = fileHistoryMenu;
         this.buildInfo = buildInfo;
         this.stage = stage;
-        this.workspacePreferences = workspacePreferences;
-        this.recentLibrariesBox = new VBox(8);
-        recentLibrariesBox.getStyleClass().add("welcome-recent-libraries");
 
-        main = new VBox(24, createTopTitles(), new VBox(), createCommunityBox());
+        VBox main = new VBox(createTopTitles(), createBlockSpacer(), createSections(), createBlockSpacer(), createCommunityBox());
         main.getStyleClass().addAll("welcome-main-container", "align-center");
-        // Sized to its content, so the StackPane centers it: whitespace above and below on a tall window.
-        main.setMaxHeight(Region.USE_PREF_SIZE);
-        initializeColumns();
 
         StackPane rootPane = new StackPane(main);
         // Scrolls only when the window is lower than the content.
@@ -143,205 +110,37 @@ public class WelcomeTab extends Tab {
         setOnClosed(_ -> donationProvider.cleanUp());
     }
 
+    /// Grows on tall windows up to a cap from CSS; height beyond that is split above and below the content.
+    private static Region createBlockSpacer() {
+        Region spacer = new Region();
+        spacer.getStyleClass().add("welcome-block-spacer");
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+        return spacer;
+    }
+
     private VBox createTopTitles() {
         Label welcomeLabel = new Label(Localization.lang("Welcome to JabRef"));
         welcomeLabel.getStyleClass().addAll("h1", "text-accent");
         Label descriptionLabel = new Label(Localization.lang("Stay on top of your literature"));
-        descriptionLabel.getStyleClass().add("h2");
-        VBox topTitles = new VBox(12, welcomeLabel, descriptionLabel);
-        topTitles.getStyleClass().add("align-top-left");
+        descriptionLabel.getStyleClass().addAll("h2", "text-muted");
+        VBox topTitles = new VBox(welcomeLabel, descriptionLabel);
+        topTitles.getStyleClass().addAll("align-top-left", "spacing-12");
         return topTitles;
     }
 
-    private void initializeColumns() {
-        GridPane grid = new GridPane(24, 24);
-        grid.getStyleClass().add("align-top-center");
+    private ResponsiveColumnsPane createSections() {
+        List<VBox> sections = List.of(
+                new StartSection(tabContainer, preferences, aiService, dialogService, stateManager, fileUpdateMonitor,
+                        entryTypesManager, clipBoardManager, taskExecutor, gitHandlerRegistry, nativeDesktop),
+                new RecentSection(fileHistoryMenu),
+                new QuickSettings(preferences, dialogService, taskExecutor),
+                new Walkthroughs(stage, tabContainer, stateManager, preferences));
+        sections.forEach(section -> section.getStyleClass().add("welcome-section"));
 
-        VBox leftColumn = createLeftColumn();
-        GridPane.setHgrow(leftColumn, Priority.ALWAYS);
-
-        VBox rightColumn = createRightColumn();
-        GridPane.setHgrow(rightColumn, Priority.ALWAYS);
-
-        WalkthroughUtils.DebouncedRunnable updater = WalkthroughUtils.debounced(() -> updateColumnsLayout(grid, leftColumn, rightColumn, grid.getWidth()));
-
-        grid.localToSceneTransformProperty().addListener(_ -> updater.run());
-        grid.layoutBoundsProperty().addListener(_ -> updater.run());
-        contentProperty().addListener((_, _, newContent) -> {
-            if (newContent == null) {
-                return;
-            }
-            newContent.boundsInParentProperty().addListener(_ -> updater.run());
-            newContent.parentProperty().addListener((_, _, newParent) -> {
-                if (newParent == null) {
-                    return;
-                }
-                newParent.boundsInParentProperty().addListener(_ -> updater.run());
-            });
-        });
-        VBox.setVgrow(grid, Priority.ALWAYS);
-        updater.run();
-    }
-
-    private VBox createLeftColumn() {
-        VBox leftColumn = new VBox(24,
-                createWelcomeStartBox(),
-                createWelcomeRecentBox()
-        );
-        leftColumn.getStyleClass().addAll("align-top-left");
-        return leftColumn;
-    }
-
-    private VBox createRightColumn() {
-        this.quickSettings = new QuickSettings(preferences, dialogService, taskExecutor);
-        this.walkthroughs = new Walkthroughs(stage, tabContainer, stateManager, preferences);
-        VBox rightColumn = new VBox(24, quickSettings, walkthroughs);
-        rightColumn.getStyleClass().addAll("align-top-left");
-        return rightColumn;
-    }
-
-    private void updateColumnsLayout(@NonNull GridPane grid,
-                                     @NonNull VBox leftColumn,
-                                     @NonNull VBox rightColumn,
-                                     double availableWidth) {
-        grid.getChildren().clear();
-        grid.getColumnConstraints().clear();
-
-        boolean scrollNeeded = false;
-        double threshold = 48 * workspacePreferences.getMainFontSize();
-        if (availableWidth < threshold) {
-            grid.getStyleClass().add("compact");
-            ColumnConstraints single = new ColumnConstraints();
-            single.setPercentWidth(100);
-            grid.getColumnConstraints().add(single);
-            grid.add(leftColumn, 0, 0);
-            grid.add(rightColumn, 0, 1);
-            scrollNeeded = true;
-        } else {
-            grid.getStyleClass().remove("compact");
-            ColumnConstraints half = new ColumnConstraints();
-            half.setPercentWidth(50);
-            grid.getColumnConstraints().addAll(half, half);
-            grid.add(leftColumn, 0, 0);
-            grid.add(rightColumn, 1, 0);
-        }
-
-        if (!scrollNeeded) {
-            if (!(main.getChildren().get(1) instanceof GridPane)) {
-                main.getChildren().set(1, grid);
-            }
-            quickSettings.enableScroll();
-            walkthroughs.enableScroll();
-            return;
-        }
-
-        ScrollPane scrollPane = new ScrollPane(grid);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.getStyleClass().add("bg-transparent");
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
-        if (!(main.getChildren().get(1) instanceof ScrollPane)) {
-            main.getChildren().set(1, scrollPane);
-        }
-        quickSettings.disableScroll();
-        walkthroughs.disableScroll();
-    }
-
-    private VBox createWelcomeStartBox() {
-        Label header = new Label(Localization.lang("Start"));
-        header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
-
-        Hyperlink newLibraryLink = createActionLink(Localization.lang("New empty library"),
-                () -> new NewDatabaseAction(tabContainer, preferences).execute());
-
-        Hyperlink openLibraryLink = createActionLink(Localization.lang("Open library..."),
-                () -> new OpenDatabaseAction(tabContainer, preferences, aiService, dialogService,
-                        stateManager, fileUpdateMonitor, entryTypesManager, clipBoardManager,
-                        taskExecutor, gitHandlerRegistry, nativeDesktop).execute());
-
-        Hyperlink openExampleLibraryLink = createActionLink(Localization.lang("New example library"),
-                this::openExampleLibrary);
-        Hyperlink importIntoNewLibraryLink = createActionLink(Localization.lang("Import into new library..."),
-                this::importIntoNewLibrary
-        );
-
-        VBox container = new VBox(8);
-        container.getStyleClass().addAll("align-top-left");
-        container.getChildren().addAll(newLibraryLink, openExampleLibraryLink, openLibraryLink, importIntoNewLibraryLink);
-
-        return createVBoxContainer(header, container);
-    }
-
-    private void importIntoNewLibrary() {
-        new ImportCommand(tabContainer, ImportCommand.ImportMethod.AS_NEW, preferences, stateManager, fileUpdateMonitor, taskExecutor, dialogService).execute();
-    }
-
-    private VBox createWelcomeRecentBox() {
-        Label header = new Label(Localization.lang("Recent"));
-        header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
-
-        updateWelcomeRecentLibraries();
-        fileHistoryMenu.getItems().addListener((ListChangeListener<MenuItem>) _ -> updateWelcomeRecentLibraries());
-
-        return createVBoxContainer(header, recentLibrariesBox);
-    }
-
-    private Hyperlink createActionLink(String text, Runnable action) {
-        Hyperlink link = new Hyperlink(text);
-        link.getStyleClass().addAll("welcome-hyperlink", "h4");
-        link.setOnAction(_ -> action.run());
-        return link;
-    }
-
-    private void openExampleLibrary() {
-        try (InputStream in = WelcomeTab.class.getClassLoader().getResourceAsStream("Chocolate.bib")) {
-            if (in == null) {
-                LOGGER.warn("Example library file not found.");
-                return;
-            }
-            Reader reader = Importer.getReader(in);
-            BibtexParser bibtexParser = new BibtexParser(preferences.getImportFormatPreferences(), fileUpdateMonitor);
-            ParserResult result = bibtexParser.parse(reader);
-            BibDatabaseContext databaseContext = result.getDatabaseContext();
-            LibraryTab libraryTab = LibraryTab.createLibraryTab(databaseContext, tabContainer, dialogService, aiService,
-                    preferences, stateManager, fileUpdateMonitor, entryTypesManager, clipBoardManager, taskExecutor,
-                    gitHandlerRegistry);
-            tabContainer.addTab(libraryTab, true);
-        } catch (IOException e) {
-            LOGGER.error("Failed to load example library", e);
-        }
-    }
-
-    private void updateWelcomeRecentLibraries() {
-        if (fileHistoryMenu.getItems().isEmpty()) {
-            displayNoRecentLibrariesMessage();
-            return;
-        }
-        recentLibrariesBox.getChildren().clear();
-        recentLibrariesBox.getStyleClass().addAll("align-top-left");
-        fileHistoryMenu.disableProperty().unbind();
-        fileHistoryMenu.setDisable(false);
-        for (MenuItem item : fileHistoryMenu.getItems()) {
-            Hyperlink recentLibraryLink = new Hyperlink(item.getText());
-            // Shortened to whatever the column offers. Character-wise, not word-wise: a path has
-            // hardly any word boundaries, so the word variant drops whole segments and leaves half
-            // of the column empty.
-            recentLibraryLink.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
-            recentLibraryLink.setTooltip(new Tooltip(item.getText()));
-            recentLibraryLink.getStyleClass().addAll("welcome-hyperlink", "h4");
-            recentLibraryLink.setOnAction(item.getOnAction());
-            recentLibrariesBox.getChildren().add(recentLibraryLink);
-        }
-    }
-
-    private void displayNoRecentLibrariesMessage() {
-        recentLibrariesBox.getChildren().clear();
-        Label noRecentLibrariesLabel = new Label(Localization.lang("No recent libraries"));
-        noRecentLibrariesLabel.getStyleClass().addAll("h4", "text-accent");
-        recentLibrariesBox.getChildren().add(noRecentLibrariesLabel);
-        fileHistoryMenu.disableProperty().unbind();
-        fileHistoryMenu.setDisable(true);
+        ResponsiveColumnsPane columns = new ResponsiveColumnsPane(sections.toArray(VBox[]::new));
+        columns.getStyleClass().add("welcome-sections");
+        VBox.setVgrow(columns, Priority.ALWAYS);
+        return columns;
     }
 
     private VBox createCommunityBox() {
@@ -349,8 +148,8 @@ public class WelcomeTab extends Tab {
         header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
         FlowPane iconLinksContainer = createIconLinksContainer();
         FlowPane textLinksContainer = createTextLinksContainer();
-        VBox container = new VBox(12);
-        container.getStyleClass().add("align-top-left");
+        VBox container = new VBox();
+        container.getStyleClass().addAll("align-top-left", "spacing-12");
         container.getChildren().addAll(iconLinksContainer, textLinksContainer);
         return createVBoxContainer(header, container);
     }
@@ -417,8 +216,8 @@ public class WelcomeTab extends Tab {
     }
 
     private VBox createVBoxContainer(Node... nodes) {
-        VBox box = new VBox(12);
-        box.getStyleClass().add("align-top-left");
+        VBox box = new VBox();
+        box.getStyleClass().addAll("align-top-left", "spacing-12");
         box.getChildren().addAll(nodes);
         return box;
     }

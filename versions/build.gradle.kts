@@ -14,22 +14,22 @@ val arch = DefaultNativePlatform.getCurrentArchitecture()
 
 // Renovate updates the default JavaFX version from jfx-static-libs releases.
 // Keep the //DEPS JavaFX pins in JournalListMvGenerator.java and LtwaListMvGenerator.java in sync.
-val javafxDefault = "27.0.1"
+val javafxDefault = "27.0.1.1"
 // The JavaFX version can be overridden via the gradle property `javafxVersion`.
 val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
 
-val lucene = "10.6.0"
+val lucene = "10.6.1"
 
 val pdfbox = "3.0.8"
 
 // Pinned instead of the dev.jbang plugin default "latest": a PATH miss would otherwise fetch
 // https://www.jbang.dev/releases/latest/download/version.txt (10 s timeout, no retries).
-val jbang = "0.144.0"
+val jbang = "0.145.0"
 extra["jbangVersion"] = jbang
 
 dependencies {
-    api(platform("ai.djl:bom:0.40.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.10"))
+    api(platform("ai.djl:bom:0.41.0"))
+    api(platform("com.konghq:unirest-java-bom:4.12.14"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
     api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
@@ -55,7 +55,7 @@ dependencies.constraints {
 
     api("cc.jilt:jilt:1.9.2")
 
-    api("com.dlsc.gemsfx:gemsfx:4.17.0")
+    api("com.dlsc.gemsfx:gemsfx:4.18.1")
     api("com.dlsc.unitfx:unitfx:1.0.10")
     api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
@@ -69,11 +69,11 @@ dependencies.constraints {
     api("com.github.sialcasa.mvvmFX:mvvmfx-validation:f195849ca9") //jitpack
     api("com.google.errorprone:error_prone_core:2.53.0")
     api("com.google.guava:guava:33.8.0-jre")
-    api("com.googlecode.plist:dd-plist:1.31")
+    api("com.googlecode.plist:dd-plist:1.32.0")
     api("com.h2database:h2-mvstore:2.5.252")
     api("com.knuddels:jtokkit:1.1.0")
     api("com.nimbusds:oauth2-oidc-sdk:11.39.1")
-    api("com.nimbusds:nimbus-jose-jwt:10.11")
+    api("com.nimbusds:nimbus-jose-jwt:10.11.1")
     api("com.squareup.okio:okio-jvm:3.18.2")
     api("com.squareup.retrofit2:retrofit:3.0.0")
     api("com.tngtech.archunit:archunit:1.5.1")
@@ -94,7 +94,7 @@ dependencies.constraints {
     api("info.picocli:picocli-codegen:4.7.7")
     api("info.picocli:picocli:4.7.7")
     api("io.github.darvil82:terminal-text-formatter:2.3.0c")
-    api("io.github.classgraph:classgraph:6.0.2")
+    api("io.github.classgraph:classgraph:6.0.3")
     api("io.github.java-diff-utils:java-diff-utils:4.18")
     api("io.github.kusoroadeolu:veneer:1.3.3")
     api("io.github.stefanbratanov:jvm-openai:0.11.0")
@@ -118,8 +118,8 @@ dependencies.constraints {
     api("org.apache.commons:commons-csv:1.14.1")
     api("org.apache.commons:commons-lang3:3.22.0")
     api("org.apache.commons:commons-text:1.15.0")
-    api("org.apache.httpcomponents.core5:httpcore5:5.5")
-    api("org.apache.httpcomponents.client5:httpclient5:5.6.5")
+    api("org.apache.httpcomponents.core5:httpcore5:5.5.1")
+    api("org.apache.httpcomponents.client5:httpclient5:5.6.6")
     api("org.apache.logging.log4j:log4j-to-slf4j:2.26.1")
     api("org.apache.lucene:lucene-analysis-common:$lucene")
     api("org.apache.lucene:lucene-core:$lucene")
@@ -129,13 +129,13 @@ dependencies.constraints {
     api("org.apache.pdfbox:fontbox:$pdfbox")
     api("org.apache.pdfbox:pdfbox:$pdfbox")
     api("org.apache.pdfbox:xmpbox:$pdfbox")
-    api("org.apache.velocity:velocity-engine-core:2.4.1")
+    api("org.apache.velocity:velocity-engine-core:2.5")
     api("org.bouncycastle:bcprov-jdk18on:1.87")
     api("org.controlsfx:controlsfx:11.2.7")
-    api("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
-    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache:7.8.1.202611041320-r")
-    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:7.8.1.202611041320-r")
-    api("org.fxmisc.flowless:flowless:0.7.4")
+    api("org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r")
+    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache:8.0.0.202612020050-r")
+    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:8.0.0.202612020050-r")
+    api("org.fxmisc.flowless:flowless:0.7.5")
     api("org.fxmisc.richtext:richtextfx:0.11.7")
     api("org.glassfish.jaxb:jaxb-runtime:4.0.9")
     api("org.graalvm.sdk:nativeimage:25.6.5.1")
@@ -149,7 +149,7 @@ dependencies.constraints {
     api("org.jabref:latex-conv:0.1.0")
     api("org.jabref:mslinks:1.2")
     api("org.jetbrains:annotations:26.1.0")
-    api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.21")
+    api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0")
     api("org.jooq:jool:0.9.16")
     api("org.jsoup:jsoup:1.24.1")
     api("org.jspecify:jspecify:1.0.1")
@@ -167,7 +167,7 @@ dependencies.constraints {
     api("tech.units:indriya:2.2.4")
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
-    api("tools.maran:svgnode:2.0.1")
+    api("tools.maran:svgnode:2.1.0")
     api("us.hebi.graalvm:jfx-static-feature:1.2")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
