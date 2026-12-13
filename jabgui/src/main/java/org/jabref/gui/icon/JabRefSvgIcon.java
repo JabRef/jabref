@@ -26,15 +26,6 @@ import tools.maran.svgnode.SvgNode;
 public class JabRefSvgIcon extends SvgNode {
 
     private static final double FONT_SIZE_SCALE = 0.84;
-    private final StyleableDoubleProperty fontSize =
-            new SimpleStyleableDoubleProperty(FONT_SIZE, this, "fontSize") {
-                @Override
-                protected void invalidated() {
-                    if (!sizeProperty().isBound()) {
-                        setSize(get() * FONT_SIZE_SCALE);
-                    }
-                }
-            };
 
     private static final CssMetaData<JabRefSvgIcon, Paint> ICON_COLOR =
             new CssMetaData<>("-fx-icon-color", PaintConverter.getInstance()) {
@@ -75,6 +66,16 @@ public class JabRefSvgIcon extends SvgNode {
         CSS_META_DATA = Collections.unmodifiableList(metaData);
     }
 
+    private final StyleableDoubleProperty fontSize =
+            new SimpleStyleableDoubleProperty(FONT_SIZE, this, "fontSize") {
+                @Override
+                protected void invalidated() {
+                    if (!sizeProperty().isBound()) {
+                        setSize(get() * FONT_SIZE_SCALE);
+                    }
+                }
+            };
+    
     public JabRefSvgIcon(String path, double size) {
         super(path, size);
         getStyleClass().addAll("glyph-icon");
