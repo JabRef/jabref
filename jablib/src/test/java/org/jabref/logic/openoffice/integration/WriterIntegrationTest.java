@@ -474,8 +474,8 @@ class WriterIntegrationTest {
                     CitationType.AUTHORYEAR_PAR, "", document.getText().createTextCursor(), true)));
         }
 
-        assertEquals("Hanging indent", style.getReferenceParagraphFormat());
-        assertEquals("Standard", style.getReferenceHeaderParagraphFormat());
+        assertEquals("Hanging Indent", style.getReferenceParagraphFormat());
+        assertEquals("Default Paragraph Style", style.getReferenceHeaderParagraphFormat());
         assertEquals("Emphasis", style.getCitationCharacterFormat());
 
         XTextRange bibliography = UnoTextSection.getAnchor(document, "JR_bib").orElseThrow();
