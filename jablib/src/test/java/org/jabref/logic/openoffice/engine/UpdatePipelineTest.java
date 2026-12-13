@@ -50,7 +50,9 @@ class UpdatePipelineTest {
         when(style.getCitationCharacterFormat()).thenReturn("Citation");
         RendererFactory renderers = mock(RendererFactory.class);
         CitationRenderer renderer = mock(CitationRenderer.class);
-        when(renderers.create(style)).thenReturn(renderer);
+        JStyle resolvedStyle = mock(JStyle.class);
+        when(style.withWriterStyleNames("Missing bibliography body", "Missing bibliography heading", "Citation")).thenReturn(resolvedStyle);
+        when(renderers.create(resolvedStyle)).thenReturn(renderer);
         RenderResult expected = new RenderResult(Map.of(), List.of(), List.of());
         when(renderer.render(any())).thenReturn(expected);
         CitationMarkerWriter writer = mock(CitationMarkerWriter.class);
@@ -145,7 +147,7 @@ class UpdatePipelineTest {
         JStyle style = new JStyle(path, LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository());
         XTextDocument document = mock(XTextDocument.class);
         RendererFactory renderers = mock(RendererFactory.class);
-        when(renderers.create(style)).thenReturn(new JStyleRenderer(style));
+        when(renderers.create(any(JStyle.class))).thenAnswer(invocation -> new JStyleRenderer(invocation.getArgument(0)));
         UpdatePipeline pipeline = new UpdatePipeline(document, OpenOfficePreferences.getDefault(), mock(CitationMarkerWriter.class), renderers);
         CitationGroup group = RendererTestData.group("g1", CitationType.AUTHORYEAR_PAR, "alpha");
         BibDatabase database = new BibDatabase(List.of(RendererTestData.entry("alpha", "Alpha title")));
