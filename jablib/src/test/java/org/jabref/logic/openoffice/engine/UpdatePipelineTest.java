@@ -1,18 +1,27 @@
 package org.jabref.logic.openoffice.engine;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.openoffice.OpenOfficePreferences;
 import org.jabref.logic.openoffice.engine.storage.CitationMarkerWriter;
 import org.jabref.logic.openoffice.jstyle.JStyle;
 import org.jabref.logic.openoffice.uno.UnoStyle;
+import org.jabref.model.database.BibDatabase;
+import org.jabref.model.openoffice.ootext.OOText;
+import org.jabref.model.openoffice.style.CitationGroup;
+import org.jabref.model.openoffice.style.CitationType;
 
 import com.sun.star.text.XTextDocument;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -113,6 +122,47 @@ class UpdatePipelineTest {
                               : Localization.lang("You must create the following paragraph style in LibreOffice: %0", missingStyle);
             assertEquals(Optional.of(expected), error.localizedMessage());
             verifyNoInteractions(renderer, writer);
+        }
+    }
+
+    @Test
+    void resolvedInternalStyleNamesReachGeneratedFormatting(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("display-name-propagation.jstyle");
+        Files.writeString(path, """
+                NAME
+                Display name propagation
+                PROPERTIES
+                Title="References"
+                ReferenceParagraphFormat="Hanging Indent"
+                ReferenceHeaderParagraphFormat="Default Paragraph Style"
+                CITATION
+                BibTeXKeyCitations=true
+                FormatCitations=true
+                CitationCharacterFormat="Bullet Symbols"
+                LAYOUT
+                default=\\title
+                """);
+        JStyle style = new JStyle(path, LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository());
+        XTextDocument document = mock(XTextDocument.class);
+        RendererFactory renderers = mock(RendererFactory.class);
+        when(renderers.create(style)).thenReturn(new JStyleRenderer(style));
+        UpdatePipeline pipeline = new UpdatePipeline(document, OpenOfficePreferences.getDefault(), mock(CitationMarkerWriter.class), renderers);
+        CitationGroup group = RendererTestData.group("g1", CitationType.AUTHORYEAR_PAR, "alpha");
+        BibDatabase database = new BibDatabase(List.of(RendererTestData.entry("alpha", "Alpha title")));
+
+        try (MockedStatic<UnoStyle> styles = mockStatic(UnoStyle.class)) {
+            styles.when(() -> UnoStyle.getInternalNameOfParagraphStyle(document, "Hanging Indent")).thenReturn(Optional.of("Hanging indent"));
+            styles.when(() -> UnoStyle.getInternalNameOfParagraphStyle(document, "Default Paragraph Style")).thenReturn(Optional.of("Standard"));
+            styles.when(() -> UnoStyle.getInternalNameOfCharacterStyle(document, "Bullet Symbols")).thenReturn(Optional.of("Bullets"));
+
+            RenderResult result = pipeline.render(style, List.of(group), List.of(database), true);
+
+            assertEquals(OOText.fromString("<span oo:CharStyleName=\"Bullets\"><span lang=\"zxx\">alpha</span></span>"),
+                    result.markers().get(group.groupId));
+            assertEquals(List.of(
+                            "<p oo:ParaStyleName=\"Standard\">References</p>",
+                            "<p oo:ParaStyleName=\"Hanging indent\">Alpha title</p>"),
+                    result.bibliography().stream().map(text -> text.toString()).toList());
         }
     }
 }

@@ -25,6 +25,7 @@ import static org.mockito.Mockito.withSettings;
 @NullMarked
 class UnoStyleTest {
 
+    private XNameContainer characterStyles;
     private XTextDocument doc;
     private XNameContainer paragraphStyles;
 
@@ -34,9 +35,11 @@ class UnoStyleTest {
         XStyleFamiliesSupplier fss = (XStyleFamiliesSupplier) doc;
 
         XNameAccess styleFamilies = mock(XNameAccess.class);
+        characterStyles = mock(XNameContainer.class);
         paragraphStyles = mock(XNameContainer.class);
 
         when(fss.getStyleFamilies()).thenReturn(styleFamilies);
+        when(styleFamilies.getByName(UnoStyle.CHARACTER_STYLES)).thenReturn(characterStyles);
         when(styleFamilies.getByName(UnoStyle.PARAGRAPH_STYLES)).thenReturn(paragraphStyles);
     }
 
@@ -109,5 +112,18 @@ class UnoStyleTest {
 
         Optional<XStyle> result = UnoStyle.getParagraphStyle(doc, "Unknown Style");
         assertEquals(Optional.empty(), result);
+    }
+
+    @Test
+    void getCharacterStyleResolvesDisplayNameToInternalName() throws Exception {
+        XStyle bulletStyle = createMockStyle("Bullets", "Bullet Symbols");
+        when(characterStyles.getByName("Bullet Symbols")).thenThrow(new NoSuchElementException());
+        when(characterStyles.getElementNames()).thenReturn(new String[] {"Standard", "Bullets"});
+        when(characterStyles.getByName("Standard")).thenThrow(new NoSuchElementException());
+        when(characterStyles.getByName("Bullets")).thenReturn(bulletStyle);
+
+        Optional<XStyle> result = UnoStyle.getCharacterStyle(doc, "Bullet Symbols");
+        assertEquals(Optional.of("Bullets"), result.map(XStyle::getName));
+        assertEquals(Optional.of("Bullets"), UnoStyle.getInternalNameOfCharacterStyle(doc, "Bullet Symbols"));
     }
 }
