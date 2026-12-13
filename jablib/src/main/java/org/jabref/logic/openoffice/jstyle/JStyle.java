@@ -189,6 +189,32 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
         path = resourcePath;
     }
 
+    private JStyle(JStyle source) {
+        path = source.path;
+        layoutPreferences = source.layoutPreferences;
+        abbreviationRepository = source.abbreviationRepository;
+        styleFile = source.styleFile;
+        fromResource = source.fromResource;
+        name = source.name;
+        defaultBibLayout = source.defaultBibLayout;
+        valid = source.valid;
+        styleFileModificationTime = source.styleFileModificationTime;
+        localCopy = source.localCopy;
+        isDefaultLayoutPresent = source.isDefaultLayoutPresent;
+        journals.addAll(source.journals);
+        bibLayout.putAll(source.bibLayout);
+        properties.putAll(source.properties);
+        citProperties.putAll(source.citProperties);
+    }
+
+    public JStyle withWriterStyleNames(String paragraphFormat, String headerFormat, String characterFormat) {
+        JStyle copy = new JStyle(this);
+        copy.properties.put(REFERENCE_PARAGRAPH_FORMAT, paragraphFormat);
+        copy.properties.put(REFERENCE_HEADER_PARAGRAPH_FORMAT, headerFormat);
+        copy.citProperties.put(CITATION_CHARACTER_FORMAT, characterFormat);
+        return copy;
+    }
+
     public Layout getDefaultBibLayout() {
         return defaultBibLayout;
     }
