@@ -83,7 +83,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 .field(Localization.lang("Preview"), buildThemePreview())
                                 .checkWithField(Localization.lang("Custom theme"), viewModel.customThemeEnabledProperty(), viewModel.customPathToThemeProperty(),
                                         path -> path
-                                                .browse(viewModel::importCSSFile)
+                                                .browse(() -> viewModel.importCSSFile(this.getContent().getScene().getWindow()))
                                                 .disableWhen(viewModel.customThemeEnabledProperty().not())
                                                 .grow())
                                 .hyperlink(Localization.lang("Get more themes..."), viewModel::openBrowser)
@@ -131,7 +131,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 viewModel.backupDirectoryProperty(),
                                 directory -> directory
                                         .grow()
-                                        .browse(viewModel::backupFileDirBrowse)))
+                                        .browse(() -> viewModel.backupFileDirBrowse(this.getContent().getScene().getWindow()))))
 
                 .build());
     }
