@@ -57,6 +57,6 @@ public class MainFileDirectoryDialog extends FXDialog {
 
     @FXML
     private void browseDirectory() {
-        viewModel.browseForDirectory();
+        viewModel.browseForDirectory(getDialogPane().getScene().getWindow());
     }
 }
