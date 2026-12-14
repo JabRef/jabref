@@ -1,8 +1,6 @@
 package org.jabref.logic.citation;
 
 import java.net.URI;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -12,6 +10,7 @@ import javafx.beans.property.ObjectProperty;
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.bibtex.FieldPreferences;
+import org.jabref.logic.bibtex.comparator.BibEntryByPublicationDateComparator;
 import org.jabref.logic.citation.repository.BibEntryCitationsAndReferencesRepository;
 import org.jabref.logic.citation.repository.BibEntryCitationsAndReferencesRepositoryShell;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
@@ -27,10 +26,8 @@ import org.jabref.logic.util.Directories;
 import org.jabref.logic.util.NotificationService;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
-import org.jabref.model.entry.Month;
 
 import com.google.common.annotations.VisibleForTesting;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -175,30 +172,12 @@ public class SearchCitationsRelationsService {
         return citationFetcher.getCitationsApiUri(entry);
     }
 
-    /// Returns a new list, newest first. Entries without a usable date go last.
-    /// `List.sort` is stable, so equal dates keep their input order.
-    /// The input list is never modified (the repository may hand out immutable lists).
+    /// Returns a new unmodifiable list, newest first. Entries without a usable date go last.
+    /// `Stream.sorted` is stable for ordered streams, so equal dates keep their input order.
     // [impl->req~entry-editor.citations.publication-date-sorting~1]
     private static List<BibEntry> sortNewestFirst(List<BibEntry> entries) {
-        List<BibEntry> sorted = new ArrayList<>(entries);
-        sorted.sort(Comparator.comparing(
-                SearchCitationsRelationsService::chronologicalKey,
-                Comparator.nullsLast(Comparator.<Long>reverseOrder())));
-        return sorted;
-    }
-
-    /// Key = yyyymmdd, missing month/day = 0, so "2020" sorts below "2020-05" and "2020-05-01" when descending.
-    /// A day without a month is ignored.
-    /// Season identifiers (e.g. "2020-21") are supported by the date parser, but they are not calendar months.
-    /// They are currently sorted at year precision only.
-    /// Returns null if the entry has no usable publication date, so the entry is placed last.
-    private static @Nullable Long chronologicalKey(BibEntry entry) {
-        return entry.getPublicationDate()
-                    .flatMap(date -> date.getYear().map(year -> {
-                        long month = date.getMonth().map(Month::getNumber).orElse(0);
-                        long day = month == 0 ? 0 : date.getDay().orElse(0);
-                        return year * 10_000L + month * 100L + day;
-                    }))
-                    .orElse(null);
+        return entries.stream()
+                      .sorted(BibEntryByPublicationDateComparator.newestFirst())
+                      .toList();
     }
 }
