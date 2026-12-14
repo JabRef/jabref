@@ -83,7 +83,7 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
         val marker = File(dir, "build/jabref-published-$version")
         val repository = parameters.repository.get().asFile
         if (!marker.exists() || !isPublicationComplete(version)) {
-            val gradlew = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", "gradlew.bat") else listOf("sh", "gradlew")
+            val gradlew = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", File(dir, "gradlew.bat").absolutePath) else listOf("sh", "gradlew")
             exec.exec {
                 workingDir = dir
                 isolateGitRepository()
