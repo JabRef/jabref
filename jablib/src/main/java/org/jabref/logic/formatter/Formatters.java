@@ -175,7 +175,6 @@ public class Formatters {
         return getFormatterForKey(modifier);
     }
 
-    // HELPER METHOD
     private static Optional<Integer> parseLength(String digits) {
         try {
             return Optional.of(Integer.parseInt(digits));
