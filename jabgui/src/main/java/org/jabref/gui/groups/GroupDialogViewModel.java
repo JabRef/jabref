@@ -22,6 +22,7 @@ import javafx.collections.FXCollections;
 import javafx.event.Event;
 import javafx.scene.control.ButtonType;
 import javafx.scene.paint.Color;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -528,7 +529,7 @@ public class GroupDialogViewModel {
         return color;
     }
 
-    public void texGroupBrowse() {
+    public void texGroupBrowse(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.AUX)
                 .withDefaultExtension(StandardFileType.AUX)
@@ -536,7 +537,7 @@ public class GroupDialogViewModel {
                                       currentDatabase.getMetaData()
                                                      .getLatexFileDirectory(preferences.getFilePreferences().getUserAndHost())
                                                      .orElse(FileUtil.getInitialDirectory(currentDatabase, preferences.getFilePreferences().getWorkingDirectory())).toString() : texGroupFilePathProperty.get()).build();
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> texGroupFilePathProperty.setValue(
                              FileUtil.relativize(file.toAbsolutePath(), getFileDirectoriesAsPaths()).toString()
                      ));
