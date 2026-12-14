@@ -18,6 +18,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed LaTeX integrity checks to flag unescaped characters, mismatched math delimiters, unsafe inline URLs, and percent signs in keys. [#8712](https://github.com/JabRef/jabref/issues/8712)
 - We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
 - We changed the Welcome tab to show its sections in four, two, or one equal-width columns depending on the window width. [#17015](https://github.com/JabRef/jabref/issues/17015)
+- We changed the Citations tab to sort entries by publication date, newest first. [#17959](https://github.com/JabRef/jabref/issues/17959)
 
 ### Fixed
 
@@ -42,6 +43,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed RIS handling of patent assignees, dates without years, and entries with multiple PDF attachments. [#17992](https://github.com/JabRef/jabref/pull/17992)
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
 - We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
+- We fixed an issue where the ISO 690 author formatter corrupted author names and organization names. [#17782](https://github.com/JabRef/jabref/issues/17782)
 - We fixed an issue where a field-specific search (e.g., `doi =~ .,`) highlighted braces and commas in the source tab. [#18050](https://github.com/JabRef/jabref/issues/18050)
 
 ### Removed

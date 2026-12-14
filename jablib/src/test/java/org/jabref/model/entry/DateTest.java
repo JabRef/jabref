@@ -137,4 +137,24 @@ class DateTest {
     void normalizedDateRangeKeepsBothDates() {
         assertEquals("2020/2021", Date.parse("2020/2021").orElseThrow().getNormalized());
     }
+
+    @Test
+    void parseSeparateFieldsWithFullDate() {
+        assertEquals(Optional.of(new Date(2025, 2, 28)), Date.parse(Optional.of("2025"), Optional.of("2"), Optional.of("28")));
+    }
+
+    @Test
+    void parseSeparateFieldsDropsImpossibleDay() {
+        assertEquals(Optional.of(new Date(2025, 2)), Date.parse(Optional.of("2025"), Optional.of("2"), Optional.of("30")));
+    }
+
+    @Test
+    void parseSeparateFieldsIgnoresDayWithoutMonth() {
+        assertEquals(Optional.of(new Date(2025)), Date.parse(Optional.of("2025"), Optional.empty(), Optional.of("15")));
+    }
+
+    @Test
+    void parseSeparateFieldsWithoutYearIsEmpty() {
+        assertEquals(Optional.empty(), Date.parse(Optional.empty(), Optional.of("2"), Optional.of("15")));
+    }
 }
