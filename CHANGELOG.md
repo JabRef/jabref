@@ -11,6 +11,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added an integrity check that flags non-comment text placed before an entry. [#9582](https://github.com/JabRef/jabref/issues/9582)
 - We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
 
 ### Changed
