@@ -19,9 +19,11 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed LaTeX integrity checks to flag unescaped characters, mismatched math delimiters, unsafe inline URLs, and percent signs in keys. [#8712](https://github.com/JabRef/jabref/issues/8712)
 - We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
 - We changed the Welcome tab to show its sections in four, two, or one equal-width columns depending on the window width. [#17015](https://github.com/JabRef/jabref/issues/17015)
+- We changed the Citations tab to sort entries by publication date, newest first. [#17959](https://github.com/JabRef/jabref/issues/17959)
 
 ### Fixed
 
+- We fixed an issue where clicking "Browse" while editing an online linked file caused an exception on Windows. [#11020](https://github.com/JabRef/jabref/issues/11020)
 - We fixed an issue where star-rating icons overlapped in the group icon picker. [#17949](https://github.com/JabRef/jabref/issues/17949)
 - We fixed slow Git merges when many entries are deleted from large libraries. [#18035](https://github.com/JabRef/jabref/pull/18035)
 - We fixed missing warnings for BibTeX string names starting with a digit. [#17894](https://github.com/JabRef/jabref/pull/17894)
@@ -35,6 +37,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed dropped PDF imports so entries appear as each file is processed. [#17998](https://github.com/JabRef/jabref/issues/17998)
 - We fixed dropped PDF imports so files remain linked when no file directory is configured. [#18012](https://github.com/JabRef/jabref/pull/18012)
 - We fixed an issue with wrong text shown for preferences menu item and the preferences dialog shortcut opening directly LibreOffice panel in preferences. [#17966](https://github.com/JabRef/jabref/issues/17966)
+- We fixed an issue where file and folder pickers could hide their calling dialog on macOS. [#17968](https://github.com/JabRef/jabref/issues/17968)
 - We fixed MODS contributor name and role handling, including names containing “and”, organizations, suffixes, and patent assignees. [#17898](https://github.com/JabRef/jabref/issues/17898)
 - We fixed the RIS export writing wrong start and end pages when the pages field started with whitespace. [#17774](https://github.com/JabRef/jabref/issues/17774)
 - We fixed RIS handling of editors, ISBNs, ISSNs, PDF attachments, record boundaries, and publication dates. [#17866](https://github.com/JabRef/jabref/pull/17866)
@@ -42,6 +45,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed RIS handling of patent assignees, dates without years, and entries with multiple PDF attachments. [#17992](https://github.com/JabRef/jabref/pull/17992)
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
 - We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
+- We fixed an issue where the ISO 690 author formatter corrupted author names and organization names. [#17782](https://github.com/JabRef/jabref/issues/17782)
 - We fixed an issue where messages garbled file names and URLs containing a percent sign followed by a digit. [#17948](https://github.com/JabRef/jabref/pull/17948)
 
 ### Removed

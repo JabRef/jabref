@@ -47,7 +47,7 @@ public class ProtectedTermsTab extends AbstractPreferenceTabView<ProtectedTermsT
                 // These captions are full sentences, so unlike the other button rows these two are
                 // left to size themselves rather than being forced to a uniform width.
                 .buttonRow(
-                        ControlHelper.labelledIconButton(IconTheme.JabRefIcons.OPEN_LIST, Localization.lang("Add protected terms file"), viewModel::addFile),
+                        ControlHelper.labelledIconButton(IconTheme.JabRefIcons.OPEN_LIST, Localization.lang("Add protected terms file"), () -> viewModel.addFile(this.getContent().getScene().getWindow())),
                         ControlHelper.labelledIconButton(IconTheme.JabRefIcons.ADD_NOBOX, Localization.lang("New protected terms file"), viewModel::createNewFile))
                 .build());
     }
