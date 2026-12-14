@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -210,6 +211,47 @@ class GroupNodeViewModelTest {
 
         assertEquals(databaseContext.getEntries(), model.getGroupNode().getEntriesInGroup(databaseContext.getEntries()));
         assertEquals(groupName, entry.getField(StandardField.GROUPS).get());
+    }
+
+    @Test
+    void addingSelectedEntriesToGroupMarksThemAsMatched() {
+        BibEntry entry = new BibEntry();
+        databaseContext.getDatabase().insertEntry(entry);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entry));
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+        assertFalse(model.allSelectedEntriesMatchedProperty().get());
+
+        JavaFxExtension.invokeAndWait(() -> model.addEntriesToGroup(List.of(entry)));
+
+        assertTrue(model.anySelectedEntriesMatchedProperty().get());
+        assertTrue(model.allSelectedEntriesMatchedProperty().get());
+    }
+
+    @Test
+    void editingGroupsFieldOfSelectedEntryUpdatesMatchStatus() {
+        BibEntry entry = new BibEntry();
+        databaseContext.getDatabase().insertEntry(entry);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entry));
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+        assertFalse(model.anySelectedEntriesMatchedProperty().get());
+
+        JavaFxExtension.invokeAndWait(() -> entry.setField(StandardField.GROUPS, "group"));
+
+        assertTrue(model.anySelectedEntriesMatchedProperty().get());
+        assertTrue(model.allSelectedEntriesMatchedProperty().get());
+    }
+
+    @Test
+    void groupContainingOnlySomeSelectedEntriesIsMatchedByAnyButNotAll() {
+        BibEntry entryInGroup = new BibEntry().withField(StandardField.GROUPS, "group");
+        BibEntry entryOutsideGroup = new BibEntry();
+        databaseContext.getDatabase().insertEntries(entryInGroup, entryOutsideGroup);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entryInGroup, entryOutsideGroup));
+
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+
+        assertTrue(model.anySelectedEntriesMatchedProperty().get());
+        assertFalse(model.allSelectedEntriesMatchedProperty().get());
     }
 
     @Test

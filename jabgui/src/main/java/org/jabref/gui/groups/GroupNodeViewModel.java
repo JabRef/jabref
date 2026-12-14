@@ -67,7 +67,6 @@ import org.jabref.model.search.event.IndexStartedEvent;
 
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.EasyBind;
-import com.tobiasdiez.easybind.EasyObservableList;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -159,10 +158,16 @@ public class GroupNodeViewModel {
         entriesList = databaseContext.getDatabase().getEntries();
         entriesList.addListener(databaseChangeListener);
 
-        EasyObservableList<Boolean> selectedEntriesMatchStatus = EasyBind.map(stateManager.getSelectedEntries(), groupNode::matches);
-        anySelectedEntriesMatched = selectedEntriesMatchStatus.anyMatch(matched -> matched);
-        // 'all' returns 'true' for empty streams, so this has to be checked explicitly
-        allSelectedEntriesMatched = selectedEntriesMatchStatus.isEmptyBinding().not().and(selectedEntriesMatchStatus.allMatch(matched -> matched));
+        // Both bindings depend on the selection only; [#refreshSelectedEntriesMatchStatus] covers
+        // changes to the selected entries themselves, such as a new group assignment.
+        ObservableList<BibEntry> selectedEntries = stateManager.getSelectedEntries();
+        anySelectedEntriesMatched = Bindings.createBooleanBinding(
+                () -> selectedEntries.stream().anyMatch(groupNode::matches),
+                selectedEntries);
+        // 'allMatch' returns 'true' for empty streams, so this has to be checked explicitly
+        allSelectedEntriesMatched = Bindings.createBooleanBinding(
+                () -> !selectedEntries.isEmpty() && selectedEntries.stream().allMatch(groupNode::matches),
+                selectedEntries);
 
         this.databaseContext.getDatabase().registerListener(searchIndexListener);
 
@@ -200,12 +205,22 @@ public class GroupNodeViewModel {
     ///  `keywords`, since that edits the entries in a way the user may not expect.
     public List<FieldChange> addEntriesToGroup(List<BibEntry> entries) {
         List<FieldChange> changes = groupNode.addEntriesToGroup(entries);
-
-        // Update appearance of group
-        anySelectedEntriesMatched.invalidate();
-        allSelectedEntriesMatched.invalidate();
-
+        refreshSelectedEntriesMatchStatus();
         return changes;
+    }
+
+    /// Re-evaluates whether the selected entries belong to this group.
+    /// The group panel colors the hit count by this status.
+    private void refreshSelectedEntriesMatchStatus() {
+        UiTaskExecutor.runNowOrInJavaFXThread(() -> {
+            anySelectedEntriesMatched.invalidate();
+            allSelectedEntriesMatched.invalidate();
+        });
+    }
+
+    private boolean isAnySelected(List<? extends BibEntry> entries) {
+        List<BibEntry> selectedEntries = stateManager.getSelectedEntries();
+        return entries.stream().anyMatch(entry -> selectedEntries.stream().anyMatch(selected -> selected == entry));
     }
 
     public SimpleBooleanProperty expandedProperty() {
@@ -360,7 +375,11 @@ public class GroupNodeViewModel {
             } else if (change.wasPermutated()) {
                 // Nothing to do, as permutation doesn't change matched entries
             } else if (change.wasUpdated()) {
-                for (BibEntry changedEntry : change.getList().subList(change.getFrom(), change.getTo())) {
+                List<? extends BibEntry> changedEntries = change.getList().subList(change.getFrom(), change.getTo());
+                if (isAnySelected(changedEntries)) {
+                    refreshSelectedEntriesMatchStatus();
+                }
+                for (BibEntry changedEntry : changedEntries) {
                     if (isMatchEffective(this, changedEntry)) {
                         // ADR-0038
                         addMatchedEntry(changedEntry.getId());
@@ -885,6 +904,9 @@ public class GroupNodeViewModel {
                         } else {
                             removeMatchedEntry(entry.getId());
                         }
+                    }
+                    if (isAnySelected(event.entries())) {
+                        refreshSelectedEntriesMatchStatus();
                     }
                     databaseContext.getMetaData().groupsBinding().invalidate();
                 });
