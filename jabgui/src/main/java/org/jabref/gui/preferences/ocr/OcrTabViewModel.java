@@ -16,6 +16,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
@@ -129,11 +130,12 @@ public class OcrTabViewModel implements PreferenceTabViewModel {
         return selectedOcrLanguages;
     }
 
-    public void browseEnginePath() {
+    public void browseEnginePath(Window owner) {
         Optional<Path> selectedPath = dialogService.showFileOpenDialog(
                 new FileDialogConfiguration.Builder()
                         .withInitialDirectory(filePreferences.getWorkingDirectory())
-                        .build());
+                        .build(),
+                owner);
         selectedPath.ifPresent(path -> ocrEnginePathProperty().set(path.toString()));
     }
 
