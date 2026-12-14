@@ -14,6 +14,7 @@ import javafx.beans.property.ReadOnlyListWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
@@ -132,13 +133,13 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
         return new ReadOnlyListWrapper<>(preferenceTabs);
     }
 
-    public boolean importPreferences() {
+    public boolean importPreferences(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.XML)
                 .withDefaultExtension(StandardFileType.XML)
                 .withInitialDirectory(preferences.getInternalPreferences().getLastPreferencesExportPath()).build();
 
-        Optional<Path> importFileOpt = dialogService.showFileOpenDialog(fileDialogConfiguration);
+        Optional<Path> importFileOpt = dialogService.showFileOpenDialog(fileDialogConfiguration, owner);
         if (importFileOpt.isPresent()) {
             try {
                 preferences.importPreferences(importFileOpt.get());
@@ -154,7 +155,7 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
         return false;
     }
 
-    public void exportPreferences() {
+    public void exportPreferences(Window owner) {
         if (checkingKeyring.get()) {
             return;
         }
@@ -164,7 +165,7 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
                 .withInitialDirectory(preferences.getInternalPreferences().getLastPreferencesExportPath())
                 .build();
 
-        dialogService.showFileSaveDialog(fileDialogConfiguration)
+        dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
                      .ifPresent(exportFile -> storeAllSettings(() -> {
                          try {
                              preferences.exportPreferences(exportFile);
