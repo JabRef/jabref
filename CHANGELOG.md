@@ -23,6 +23,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed an issue where clicking "Browse" while editing an online linked file caused an exception on Windows. [#11020](https://github.com/JabRef/jabref/issues/11020)
 - We fixed an issue where star-rating icons overlapped in the group icon picker. [#17949](https://github.com/JabRef/jabref/issues/17949)
 - We fixed slow Git merges when many entries are deleted from large libraries. [#18035](https://github.com/JabRef/jabref/pull/18035)
 - We fixed missing warnings for BibTeX string names starting with a digit. [#17894](https://github.com/JabRef/jabref/pull/17894)
@@ -31,6 +32,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where BST styles with hyphens in field names, such as [achemso.bst](https://ctan.org/pkg/achemso), could not be used. [#16357](https://github.com/JabRef/jabref/issues/16357)
 - We fixed an issue where the customized entry preview ignored small caps and showed LaTeX commands inside emphasized text. [#17902](https://github.com/JabRef/jabref/pull/17902)
 - We fixed nested LaTeX formatting, spacing, and ampersand escaping in HTML output and JStyle bibliographies. [#17921](https://github.com/JabRef/jabref/pull/17921)
+- We fixed an issue where LibreOffice style display names were not recognized in JStyle files. [#17883](https://github.com/JabRef/jabref/issues/17883)
 - We fixed an issue where RIS import stored a book's ISBN in the ISSN field. [#17889](https://github.com/JabRef/jabref/issues/17889)
 - We fixed dropped PDF imports so entries appear as each file is processed. [#17998](https://github.com/JabRef/jabref/issues/17998)
 - We fixed dropped PDF imports so files remain linked when no file directory is configured. [#18012](https://github.com/JabRef/jabref/pull/18012)
@@ -41,6 +43,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where the citations tab did not refresh when an entry's DOI was updated. [#14769](https://github.com/JabRef/jabref/issues/14769)
 - We fixed RIS handling of patent assignees, dates without years, and entries with multiple PDF attachments. [#17992](https://github.com/JabRef/jabref/pull/17992)
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
+- We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
 
 ### Removed
 
