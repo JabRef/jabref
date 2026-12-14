@@ -293,8 +293,8 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
                 jStyleBookPreviewViewer = initializePreviewViewer(TestEntry.getTestEntryBook());
                 jStylePreviewBox.getChildren().addAll(jStyleArticlePreviewViewer, jStyleBookPreviewViewer);
             }
-            jStyleArticlePreviewViewer.setLayout(new TextBasedPreviewLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Article)));
-            jStyleBookPreviewViewer.setLayout(new TextBasedPreviewLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Book)));
+            jStyleArticlePreviewViewer.setLayout(TextBasedPreviewLayout.fromLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Article)));
+            jStyleBookPreviewViewer.setLayout(TextBasedPreviewLayout.fromLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Book)));
         });
     }
 
