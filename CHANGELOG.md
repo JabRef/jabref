@@ -17,6 +17,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 - We changed LaTeX integrity checks to flag unescaped characters, mismatched math delimiters, unsafe inline URLs, and percent signs in keys. [#8712](https://github.com/JabRef/jabref/issues/8712)
 - We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
+- We changed the Welcome tab to show its sections in four, two, or one equal-width columns depending on the window width. [#17015](https://github.com/JabRef/jabref/issues/17015)
 
 ### Fixed
 
@@ -28,6 +29,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where BST styles with hyphens in field names, such as [achemso.bst](https://ctan.org/pkg/achemso), could not be used. [#16357](https://github.com/JabRef/jabref/issues/16357)
 - We fixed an issue where the customized entry preview ignored small caps and showed LaTeX commands inside emphasized text. [#17902](https://github.com/JabRef/jabref/pull/17902)
 - We fixed nested LaTeX formatting, spacing, and ampersand escaping in HTML output and JStyle bibliographies. [#17921](https://github.com/JabRef/jabref/pull/17921)
+- We fixed an issue where LibreOffice style display names were not recognized in JStyle files. [#17883](https://github.com/JabRef/jabref/issues/17883)
 - We fixed an issue where RIS import stored a book's ISBN in the ISSN field. [#17889](https://github.com/JabRef/jabref/issues/17889)
 - We fixed dropped PDF imports so entries appear as each file is processed. [#17998](https://github.com/JabRef/jabref/issues/17998)
 - We fixed dropped PDF imports so files remain linked when no file directory is configured. [#18012](https://github.com/JabRef/jabref/pull/18012)
@@ -38,6 +40,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where the citations tab did not refresh when an entry's DOI was updated. [#14769](https://github.com/JabRef/jabref/issues/14769)
 - We fixed RIS handling of patent assignees, dates without years, and entries with multiple PDF attachments. [#17992](https://github.com/JabRef/jabref/pull/17992)
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
+- We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
 - We fixed an issue where the duplicate check flagged entries with different DOIs as duplicates. [#13762](https://github.com/JabRef/jabref/issues/13762)
 
 ### Removed
@@ -78,6 +81,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added support for displaying and sorting BibLaTeX extended names. [#4558](https://github.com/JabRef/jabref/issues/4558)
 - We added a hint showing the effective file directory to empty directory fields in the library properties. [#17572](https://github.com/JabRef/jabref/issues/17572)
 - We added Markdown publication exports with recent papers, grouped sections, and DOI, URL, and PDF links. [#12729](https://github.com/JabRef/jabref/issues/12729)
+- We added support for multiple customized preview styles in the entry preview preferences. [#16075](https://github.com/JabRef/jabref/issues/16075)
 - We added checkboxes to enable or disable individual journal abbreviation lists without removing them. [#12468](https://github.com/JabRef/jabref/issues/12468)
 - We added support for resolving BibLaTeX `xdata` field references in entry previews. [#10865](https://github.com/JabRef/jabref/issues/10865)
 - Added a "Get more JStyles" link in the OpenOffice style selection dialog. [#17882](https://github.com/JabRef/jabref/issues/17882)
@@ -214,6 +218,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where icons kept a large size after lowering the font size until JabRef was restarted. [#17556](https://github.com/JabRef/jabref/issues/17556)
 - We fixed an issue where the "Backup found" dialog appeared while another library's tab was selected. [#16919](https://github.com/JabRef/jabref/pull/16919)
 - We fixed custom terminal and file browser commands failing when library directories contain spaces. [#12531](https://github.com/JabRef/jabref/issues/12531)
+- We fixed multiline custom application fields by moving arguments to a separate editor. [#17888](https://github.com/JabRef/jabref/issues/17888)
 - We fixed line navigation and deletion shortcuts in multiline entry fields and the source editor. [#17256](https://github.com/JabRef/jabref/issues/17256)
 - We improved the rule-based citation parser mistaking some words for authors and the volume for pages in author-year references. [#12893](https://github.com/JabRef/jabref/issues/12893)
 - We fixed an issue where the "Get fulltext" button showed no progress during "Search full text documents online". [#17224](https://github.com/JabRef/jabref/pull/17224)
