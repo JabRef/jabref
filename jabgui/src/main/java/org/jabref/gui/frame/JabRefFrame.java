@@ -636,7 +636,6 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 gitHandlerRegistry,
                 fileHistory,
                 Injector.instantiateModelOrService(BuildInfo.class),
-                preferences.getWorkspacePreferences(),
                 nativeDesktop);
         tabbedPane.getTabs().add(welcomeTab);
         tabbedPane.getSelectionModel().select(welcomeTab);
