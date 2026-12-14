@@ -13,6 +13,7 @@ import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
@@ -214,13 +215,13 @@ public class ExternalTabViewModel implements PreferenceTabViewModel {
                      );
     }
 
-    public void customTerminalBrowse() {
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+    public void customTerminalBrowse(Window owner) {
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> customTerminalCommandProperty.setValue(replaceExecutable(customTerminalCommandProperty.getValue(), file.toAbsolutePath().toString())));
     }
 
-    public void customFileBrowserBrowse() {
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+    public void customFileBrowserBrowse(Window owner) {
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> customFileBrowserCommandProperty.setValue(replaceExecutable(customFileBrowserCommandProperty.getValue(), file.toAbsolutePath().toString())));
     }
 
