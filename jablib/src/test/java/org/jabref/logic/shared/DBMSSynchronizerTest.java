@@ -56,6 +56,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -114,12 +116,13 @@ class DBMSSynchronizerTest {
         connectorTest.close();
     }
 
-    @Test
-    void entryAddedEventListener() throws SQLException {
+    @ParameterizedTest
+    @EnumSource(value = EntriesEventSource.class, names = {"LOCAL", "LOCAL_FILE_IMPORT"})
+    void entryAddedEventListener(EntriesEventSource source) throws SQLException {
         BibEntry expectedEntry = createExampleBibEntry(1);
         BibEntry furtherEntry = createExampleBibEntry(1);
 
-        bibDatabase.insertEntry(expectedEntry);
+        bibDatabase.insertEntry(expectedEntry, source);
         // should not add into shared database.
         bibDatabase.insertEntry(furtherEntry, EntriesEventSource.SHARED);
 

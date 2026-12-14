@@ -174,6 +174,47 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## Library comparison must use customized entry types to match modified entries
+`req~ux.external-library-changes.custom-entry-types~1`
+
+When JabRef compares a library with another version of it (the file on disk, a backup, a library to merge, or a Git revision), it must judge whether two entries are the same publication by the required fields of the entry types configured by the user.
+Otherwise, a modified entry of a custom or modified entry type is reported as removed and added instead of as changed.
+
+When the snapshots use different modes, matching must consider the entry types of both modes.
+A candidate matching a configured entry type must be considered even when another candidate shares more fields.
+Each entry in the other snapshot may be matched only once.
+
+See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
+## Library comparison must run outside the JavaFX application thread
+`req~ux.library-comparison.background~1`
+
+Saved-file previews, Git previews, and backup reviews must compute their differences in the background.
+Dialogs must be created and shown on the JavaFX application thread.
+Saved-file previews must compare a detached snapshot of the in-memory library.
+Progress must start before live-state capture; constructing entries and installing the detached library's indexes must run on a worker.
+
+Needs: impl, utest
+
+## Diff preview buttons must indicate progress while rejecting repeated requests
+`req~ux.library-comparison.progress~1`
+
+While a saved-file or Git preview is being calculated, its initiating button must show an indeterminate progress indicator and a calculation message.
+The button must be disabled until success or failure, then regain its original label and graphic.
+
+Needs: impl, utest
+
+## Library comparison must use entry types customized after the library was opened
+`req~ux.external-library-changes.updated-entry-types~1`
+
+Saving the entry types in the preferences must take effect for libraries that are already open, without restarting JabRef.
+
+See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
 ## Bulk entry deletion must keep main table responsive
 `req~ux.large-library.bulk-entry-removal~1`
 
@@ -246,6 +287,13 @@ Needs: impl, utest
 `req~ux.walkthrough.preferences-direct~1`
 
 Walkthroughs that require preferences must open the preferences dialog directly, so they can start regardless of the platform menu presentation.
+
+Needs: impl
+
+## Library tabs must display number of entries in library
+`req~ux.tabs.library-entry-count~1`
+
+Every library tab shows the number of entries in its library after the library's title. The number follows additions and removals of entries. It always counts the whole library; it does not change with the selection or the search. The user can switch the number off in the preferences ([JabRef issue #15246](https://github.com/JabRef/jabref/issues/15246)).
 
 Needs: impl
 

@@ -442,6 +442,8 @@ graalvmNative {
             buildArgs.add("--features=org.jabref.nativeimage.JabRefViewsFeature")
             // The substitution annotations live in a package the native-image builder does not export
             buildArgs.add("--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.annotate=ALL-UNNAMED")
+            // Lucene closes its memory-mapped index files with Arena.ofShared, which native image disables by default
+            buildArgs.add("-H:+SharedArenaSupport")
             imageName.set("jabref")
             mainClass.set("org.jabref.Launcher")
             resources {

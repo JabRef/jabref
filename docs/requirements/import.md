@@ -3,6 +3,15 @@ parent: Requirements
 ---
 # Import
 
+## JabRef must add entries as each dropped file is processed
+`req~import.progressive-file-entries~1`
+
+JabRef adds the entries for each completed file to the library while the remaining files are still being processed.
+
+Origin: <https://github.com/JabRef/jabref/issues/17998>
+
+Needs: impl, utest
+
 ## JabRef must report warnings when dropped files cannot be imported
 `req~import.dropped-file-diagnostics~1`
 
@@ -54,6 +63,15 @@ somebody2023,
 ```
 
 Origin: <https://github.com/JabRef/jabref/issues/9622>
+
+Needs: impl, utest
+
+## BibTeX importer must report string declarations whose names start with an ASCII digit
+`req~import.bibtex.digit-leading-string-names~1`
+
+Keep the declaration available for correction in JabRef.
+Treat a bare non-integer token starting with an ASCII digit as an undefined string and preserve its text.
+An integer literal such as `2024` is valid.
 
 Needs: impl, utest
 

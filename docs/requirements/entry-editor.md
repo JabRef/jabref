@@ -14,6 +14,17 @@ This holds within one library only: switching to a library tab without a selecte
 
 Needs: impl
 
+## Entry table must reveal the selected edited entry after editing finishes
+`req~entry-editor.reveal-edited-entry~1`
+
+When the editor closes or focus returns to the table, reveal the edited entry after its sorted position has settled.
+Scroll only enough to bring the entry into view.
+If the user selected another entry, preserve that selection and its viewport.
+
+See <https://github.com/JabRef/jabref/issues/11673>.
+
+Needs: impl, utest
+
 ## Single-line entry fields must return focus to the editor when <kbd>Enter</kbd> accepts their value
 `req~entry-editor.accept-single-line-value~1`
 
@@ -228,3 +239,22 @@ Originates from <https://github.com/JabRef/jabref/issues/17392>
 Needs: impl, utest
 
 <!-- markdownlint-disable-file MD022 -->
+
+## Integrity checks must report unescaped LaTeX special characters in text fields
+`req~entry-editor.latex-special-characters~6`
+
+Report unescaped percent signs, hashes, misplaced ampersands, text-mode underscores, and
+misplaced or unmatched dollar delimiters in LaTeX field values.
+Expand recognized BibTeX string references before checking, including in multiline fields.
+Report undefined BibTeX string references by name.
+Respect escaped characters, verbatim content, and balanced URL arguments.
+Report percent signs in citation, reference, and label keys even when escaped.
+Report raw percent and hash signs in inline URLs in BibLaTeX text fields, identifying unsafe URL delimiters separately.
+Apply math and alignment rules within their respective environments and command arguments.
+Allow alignment separators in `tabular` and `tabular*` while applying text-mode rules to cell contents.
+Report later LaTeX syntax errors when another check already covers an earlier error in the field.
+Skip JabRef metadata such as owner and group names.
+
+See <https://github.com/JabRef/jabref/issues/8712>.
+
+Needs: impl, utest
