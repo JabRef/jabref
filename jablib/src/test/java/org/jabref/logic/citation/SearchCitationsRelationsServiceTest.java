@@ -432,7 +432,7 @@ class SearchCitationsRelationsServiceTest {
         }
 
         @Test
-        void impossibleSeparateDayFallsBackToYear() throws FetcherException {
+        void impossibleSeparateDayFallsBackToMonth() throws FetcherException {
             BibEntry february30 = entryWithYear("FEB30", "2025")
                     .withField(StandardField.MONTH, "#feb#")
                     .withField(StandardField.DAY, "30");
@@ -442,8 +442,8 @@ class SearchCitationsRelationsServiceTest {
                     entryWithDate("JAN", "2025-01-15"),
                     entryWithYear("Y2026", "2026"));
 
-            // FEB30 has year-only precision, so a real January 2025 date comes first
-            assertEquals(List.of("Y2026", "JAN", "FEB30", "Y2024"), sortedKeys(input));
+            // FEB30 keeps its month, so it comes before a real January 2025 date
+            assertEquals(List.of("Y2026", "FEB30", "JAN", "Y2024"), sortedKeys(input));
         }
 
         @Test

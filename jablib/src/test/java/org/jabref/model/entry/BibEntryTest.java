@@ -27,6 +27,7 @@ import com.google.common.collect.Sets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -864,5 +865,40 @@ class BibEntryTest {
     @MethodSource
     void isNotEmpty(BibEntry entry) {
         assertFalse(entry.isEmpty());
+    }
+
+    static Stream<Arguments> getPublicationDate() {
+        return Stream.of(
+                Arguments.of(Optional.of(new Date(2020, 5, 1)), new BibEntry().withField(StandardField.DATE, "2020-05-01")),
+                Arguments.of(Optional.of(new Date(2020, 5, 1)), new BibEntry()
+                        .withField(StandardField.YEAR, "2020")
+                        .withField(StandardField.MONTH, "#may#")
+                        .withField(StandardField.DAY, "1")),
+                Arguments.of(Optional.of(new Date(2020, 5)), new BibEntry()
+                        .withField(StandardField.DATE, "2020-05")
+                        .withField(StandardField.YEAR, "1999")),
+                Arguments.of(Optional.of(new Date(2023)), new BibEntry()
+                        .withField(StandardField.DATE, "2023-99-99")
+                        .withField(StandardField.YEAR, "2023")),
+                Arguments.of(Optional.of(new Date(2025, 2)), new BibEntry()
+                        .withField(StandardField.DATE, "garbage")
+                        .withField(StandardField.YEAR, "2025")
+                        .withField(StandardField.MONTH, "#feb#")),
+                Arguments.of(Optional.of(new Date(2025, 2)), new BibEntry()
+                        .withField(StandardField.YEAR, "2025")
+                        .withField(StandardField.MONTH, "#feb#")
+                        .withField(StandardField.DAY, "30")),
+                Arguments.of(Optional.of(new Date(2023)), new BibEntry().withField(StandardField.DATE, "2023-99-99")),
+                Arguments.of(Optional.of(new Date(2024)), new BibEntry()
+                        .withField(StandardField.DATE, "2023-99-99")
+                        .withField(StandardField.YEAR, "2024")),
+                Arguments.of(Optional.empty(), new BibEntry().withField(StandardField.DATE, "garbage")),
+                Arguments.of(Optional.empty(), new BibEntry()));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void getPublicationDate(Optional<Date> expected, BibEntry entry) {
+        assertEquals(expected, entry.getPublicationDate());
     }
 }
