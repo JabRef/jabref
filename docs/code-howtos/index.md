@@ -78,6 +78,14 @@ Building JavaFX needs its native build prerequisites (C compiler, GTK developmen
 
 The override applies only to the non-web JavaFX modules; `javafx-web` always stays on the default version defined in `versions/build.gradle.kts`.
 
+#### Reclaiming JavaFX PR cache space
+
+PR checkouts, publication markers, and native artifacts have no automatic expiry, so testing successive commits can increase disk usage.
+Wait until all builds using `javafxPr` have finished, then delete the entire `<Gradle user home>/caches/jabref/javafx-pr` directory using your file manager.
+With the default Gradle user home, this directory is `~/.gradle/caches/jabref/javafx-pr`; use your configured Gradle user home if you set `GRADLE_USER_HOME` or `--gradle-user-home`.
+This removes all cached JavaFX PR versions, including those available for offline use.
+The next task that consumes JavaFX with `javafxPr` must run online, without `--offline`, to fetch, build, and publish JavaFX again. Commands such as `help` and `clean` do not recreate the cache.
+
 ## Selecting the JDK vendor and version
 
 The Gradle [toolchain](https://docs.gradle.org/current/userguide/toolchains.html) vendor and Java language version are defined in `build-logic/src/main/kotlin/org/jabref/gradle/Toolchains.kt` (consumed by `org.jabref.gradle.feature.compile`).
