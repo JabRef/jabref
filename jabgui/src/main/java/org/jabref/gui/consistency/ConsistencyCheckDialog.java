@@ -188,22 +188,22 @@ public class ConsistencyCheckDialog extends BaseDialog<Void> {
 
     @FXML
     private void browseBstFile() {
-        viewModel.browseBstFile();
+        viewModel.browseBstFile(getDialogPane().getScene().getWindow());
     }
 
     @FXML
     private void browseAuxFile() {
-        viewModel.browseAuxFile();
+        viewModel.browseAuxFile(getDialogPane().getScene().getWindow());
     }
 
     @FXML
     private void exportAsCsv() {
-        viewModel.startExportAsCsv();
+        viewModel.startExportAsCsv(getDialogPane().getScene().getWindow());
     }
 
     @FXML
     private void exportAsTxt() {
-        viewModel.startExportAsTxt();
+        viewModel.startExportAsTxt(getDialogPane().getScene().getWindow());
     }
 
     @FXML
