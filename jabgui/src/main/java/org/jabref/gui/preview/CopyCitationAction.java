@@ -48,7 +48,7 @@ public class CopyCitationAction extends SimpleCommand {
         this.selectedEntries = stateManager.getSelectedEntries();
         this.clipBoardManager = clipBoardManager;
         this.taskExecutor = taskExecutor;
-        this.clipboardContentGenerator = new ClipboardContentGenerator(preferences.getPreviewPreferences(), preferences.getLayoutFormatterPreferences(), abbreviationRepository);
+        this.clipboardContentGenerator = new ClipboardContentGenerator(preferences.getPreviewPreferences());
 
         this.executable.bind(ActionHelper.needsEntriesSelected(stateManager));
     }
