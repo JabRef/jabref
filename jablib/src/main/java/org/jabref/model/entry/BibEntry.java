@@ -549,6 +549,8 @@ public class BibEntry {
 
     /// Internal method used to get the content of a field (or its alias)
     ///
+    /// Does some "intelligent" reading of date fields: DATE is treated as alias for YEAR, MONTH, DAY and vice versa.
+    ///
     /// Used by [#getFieldOrAlias(Field)] and [#getFieldOrAliasLatexFree(Field)]
     ///
     /// @param field         the field
