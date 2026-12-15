@@ -137,7 +137,7 @@ dependencies.constraints {
     api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:8.0.0.202612020050-r")
     api("org.fxmisc.flowless:flowless:0.7.5")
     api("org.fxmisc.richtext:richtextfx:0.11.7")
-    api("org.glassfish.jaxb:jaxb-runtime:4.0.9")
+    api("org.glassfish.jaxb:jaxb-runtime:4.0.10")
     api("org.graalvm.sdk:nativeimage:25.6.5.1")
     api("org.graalvm.nativeimage:svm:25.0.5.1")
     api("org.hamcrest:hamcrest:3.0")
