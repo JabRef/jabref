@@ -29,9 +29,9 @@ extra["jbangVersion"] = jbang
 
 dependencies {
     api(platform("ai.djl:bom:0.41.0"))
-    api(platform("com.konghq:unirest-java-bom:4.12.14"))
+    api(platform("com.konghq:unirest-java-bom:4.13.1"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
-    api(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
+    api(platform("dev.langchain4j:langchain4j-bom:1.25.0"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
     api(platform("org.junit:junit-bom:6.1.3"))
     api(platform("org.glassfish.grizzly:grizzly-bom:5.0.3"))
@@ -39,7 +39,7 @@ dependencies {
     api(platform("org.glassfish.jersey:jersey-bom:4.0.3"))
     api(platform("org.kordamp.ikonli:ikonli-bom:12.4.0"))
     api(platform("org.slf4j:slf4j-bom:2.0.20"))
-    api(platform("tools.jackson:jackson-bom:3.3.0"))
+    api(platform("tools.jackson:jackson-bom:3.3.1"))
 }
 
 dependencies.constraints {
@@ -137,7 +137,7 @@ dependencies.constraints {
     api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache.agent:8.0.0.202612020050-r")
     api("org.fxmisc.flowless:flowless:0.7.5")
     api("org.fxmisc.richtext:richtextfx:0.11.7")
-    api("org.glassfish.jaxb:jaxb-runtime:4.0.9")
+    api("org.glassfish.jaxb:jaxb-runtime:4.0.10")
     api("org.graalvm.sdk:nativeimage:25.6.5.1")
     api("org.graalvm.nativeimage:svm:25.0.5.1")
     api("org.hamcrest:hamcrest:3.0")
