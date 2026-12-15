@@ -301,7 +301,7 @@ final class PreviewStyleSelector extends HBox {
                 .withInitialDirectory(filePreferences.getWorkingDirectory())
                 .build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(viewModel::addBstStyle);
+        dialogService.showFileOpenDialog(fileDialogConfiguration, getScene().getWindow()).ifPresent(viewModel::addBstStyle);
     }
 
     private void mouseClickedAvailable(MouseEvent event) {

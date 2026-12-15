@@ -64,14 +64,14 @@ public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel>
                                         .field(Localization.lang("Application"), commandField(viewModel.customTerminalCommandProperty()),
                                                 field -> field.validate(viewModel.terminalCommandValidationStatus())
                                                               .grow()
-                                                              .browse(viewModel::customTerminalBrowse)
+                                                              .browse(() -> viewModel.customTerminalBrowse(this.getContent().getScene().getWindow()))
                                                               .attach(argumentsButton(viewModel.customTerminalCommandProperty(), Localization.lang("Terminal arguments"))))))
                         .checkbox(Localization.lang("Use custom file browser"), viewModel.useCustomFileBrowserProperty(),
                                 fileBrowser -> fileBrowser.dependents(command -> command
                                         .field(Localization.lang("Application"), commandField(viewModel.customFileBrowserCommandProperty()),
                                                 field -> field.validate(viewModel.fileBrowserCommandValidationStatus())
                                                               .grow()
-                                                              .browse(viewModel::customFileBrowserBrowse)
+                                                              .browse(() -> viewModel.customFileBrowserBrowse(this.getContent().getScene().getWindow()))
                                                               .attach(argumentsButton(viewModel.customFileBrowserCommandProperty(), Localization.lang("File browser arguments")))))))
 
                 .build());

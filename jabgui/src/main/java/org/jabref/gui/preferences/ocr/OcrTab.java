@@ -36,7 +36,7 @@ public class OcrTab extends AbstractPreferenceTabView<OcrTabViewModel> {
                                 path -> path.grow()
                                             .configure(field -> field.setPromptText(Localization.lang("Type the engine's path")))
                                             .attach(ControlHelper.narrowIconButton(
-                                                    IconTheme.JabRefIcons.FOLDER, Localization.lang("Browse engine path"), viewModel::browseEnginePath))
+                                                    IconTheme.JabRefIcons.FOLDER, Localization.lang("Browse engine path"), () -> viewModel.browseEnginePath(this.getContent().getScene().getWindow())))
                                             .attach(ControlHelper.narrowIconButton(
                                                     IconTheme.JabRefIcons.SEARCH, Localization.lang("Auto-detect the engine's path"), viewModel::autoDetectEnginePath))))
 

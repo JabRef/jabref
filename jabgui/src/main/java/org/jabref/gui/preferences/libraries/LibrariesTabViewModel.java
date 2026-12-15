@@ -11,6 +11,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
@@ -91,10 +92,10 @@ public class LibrariesTabViewModel implements PreferenceTabViewModel {
         return backupDirectoryProperty;
     }
 
-    public void backupFileDirBrowse() {
+    public void backupFileDirBrowse(Window owner) {
         DirectoryDialogConfiguration dirDialogConfiguration =
                 new DirectoryDialogConfiguration.Builder().withInitialDirectory(Path.of(backupDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(dirDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(dirDialogConfiguration, owner)
                      .ifPresent(dir -> backupDirectoryProperty.setValue(dir.toString()));
     }
 }

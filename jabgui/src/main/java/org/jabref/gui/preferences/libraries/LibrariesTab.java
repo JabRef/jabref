@@ -35,7 +35,7 @@ public class LibrariesTab extends AbstractPreferenceTabView<LibrariesTabViewMode
                                 viewModel.backupDirectoryProperty(),
                                 directory -> directory
                                         .grow()
-                                        .browse(viewModel::backupFileDirBrowse)))
+                                        .browse(() -> viewModel.backupFileDirBrowse(this.getContent().getScene().getWindow()))))
 
                 .build());
     }

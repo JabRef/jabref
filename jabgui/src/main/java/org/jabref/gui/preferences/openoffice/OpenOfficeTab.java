@@ -43,7 +43,7 @@ public class OpenOfficeTab extends AbstractPreferenceTabView<OpenOfficeTabViewMo
                                 .attach(ControlHelper.narrowIconButton(
                                         IconTheme.JabRefIcons.FOLDER,
                                         Localization.lang("Browse pandoc path"),
-                                        viewModel::browsePandocPath))
+                                        () -> viewModel.browsePandocPath(this.getContent().getScene().getWindow())))
                                 .attach(ControlHelper.narrowIconButton(
                                         IconTheme.JabRefIcons.SEARCH,
                                         Localization.lang("Auto-detect pandoc path"),

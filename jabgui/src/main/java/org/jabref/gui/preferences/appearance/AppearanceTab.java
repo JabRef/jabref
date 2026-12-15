@@ -54,7 +54,7 @@ public class AppearanceTab extends AbstractPreferenceTabView<AppearanceTabViewMo
                                         .custom(buildThemeGallery())
                                         .stringField(Localization.lang("Custom theme"), viewModel.customPathToThemeProperty(),
                                                 path -> path.grow()
-                                                            .browse(viewModel::importCSSFile)
+                                                            .browse(() -> viewModel.importCSSFile(this.getContent().getScene().getWindow()))
                                                             .disableWhen(viewModel.customThemeEnabledProperty().not()))
                                         .hyperlink(Localization.lang("Get more themes..."), viewModel::openBrowser))
                                 .checkbox(Localization.lang("Override default font settings"), viewModel.fontOverrideProperty(),

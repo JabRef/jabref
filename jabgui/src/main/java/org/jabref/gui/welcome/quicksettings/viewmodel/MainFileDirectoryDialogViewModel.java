@@ -6,6 +6,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
+import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
@@ -39,12 +40,12 @@ public class MainFileDirectoryDialogViewModel extends AbstractViewModel {
         return pathValid;
     }
 
-    public void browseForDirectory() {
+    public void browseForDirectory(Window owner) {
         DirectoryDialogConfiguration dirConfig = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(filePreferences.getWorkingDirectory())
                 .build();
 
-        dialogService.showDirectorySelectionDialog(dirConfig)
+        dialogService.showDirectorySelectionDialog(dirConfig, owner)
                      .ifPresent(selectedDir -> pathProperty.set(selectedDir.toString()));
     }
 

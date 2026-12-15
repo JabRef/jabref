@@ -18,6 +18,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.SpinnerValueFactory;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.WorkspacePreferences;
@@ -262,7 +263,7 @@ public class AppearanceTabViewModel implements PreferenceTabViewModel {
         return customThemeEnabled;
     }
 
-    public void importCSSFile() {
+    public void importCSSFile(Window owner) {
         String fileDir = customPathToThemeProperty.getValue().isEmpty() ? preferences.getInternalPreferences().getLastPreferencesExportPath().toString()
                                                                         : customPathToThemeProperty.getValue();
 
@@ -271,7 +272,7 @@ public class AppearanceTabViewModel implements PreferenceTabViewModel {
                 .withDefaultExtension(StandardFileType.CSS)
                 .withInitialDirectory(fileDir).build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(file ->
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(file ->
                 customPathToThemeProperty.setValue(file.toAbsolutePath().toString()));
     }
 
