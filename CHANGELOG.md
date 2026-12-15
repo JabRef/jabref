@@ -15,6 +15,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed opening files with their default application on Linux. [#12356](https://github.com/JabRef/jabref/issues/12356)
+
 ### Removed
 
 ## [6.0] - 2026-12-14
