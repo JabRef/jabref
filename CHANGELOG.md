@@ -57,8 +57,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
 - We fixed an issue where the ISO 690 author formatter corrupted author names and organization names. [#17782](https://github.com/JabRef/jabref/issues/17782)
 
-### Removed
-
 ## [6.0-beta.2] - 2026-11-24
 
 ### Added
