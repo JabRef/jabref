@@ -27,6 +27,7 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.TransferMode;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -226,7 +227,7 @@ public class UnlinkedFilesDialogViewModel {
     }
 
     /// This starts the export of all files of all selected nodes in the file tree view.
-    public void startExport() {
+    public void startExport(Window owner) {
         List<Path> fileList = checkedFileListProperty
                 .stream()
                 .map(item -> item.getValue().getPath())
@@ -242,7 +243,7 @@ public class UnlinkedFilesDialogViewModel {
                 .addExtensionFilter(StandardFileType.TXT)
                 .withDefaultExtension(StandardFileType.TXT)
                 .build();
-        Optional<Path> exportPath = dialogService.showFileSaveDialog(fileDialogConfiguration);
+        Optional<Path> exportPath = dialogService.showFileSaveDialog(fileDialogConfiguration, owner);
 
         if (exportPath.isEmpty()) {
             return;
@@ -279,11 +280,11 @@ public class UnlinkedFilesDialogViewModel {
         }
     }
 
-    public void browseFileDirectory() {
+    public void browseFileDirectory(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(preferences.getFilePreferences().getWorkingDirectory()).build();
 
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(selectedDirectory -> {
                          directoryPath.setValue(selectedDirectory.toAbsolutePath().toString());
                          preferences.getFilePreferences().setWorkingDirectory(selectedDirectory.toAbsolutePath());
