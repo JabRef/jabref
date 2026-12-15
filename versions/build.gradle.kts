@@ -39,7 +39,7 @@ dependencies {
     api(platform("org.glassfish.jersey:jersey-bom:4.0.3"))
     api(platform("org.kordamp.ikonli:ikonli-bom:12.4.0"))
     api(platform("org.slf4j:slf4j-bom:2.0.20"))
-    api(platform("tools.jackson:jackson-bom:3.3.0"))
+    api(platform("tools.jackson:jackson-bom:3.3.1"))
 }
 
 dependencies.constraints {
