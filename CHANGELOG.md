@@ -15,7 +15,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
-- We fixed Git SSH authentication with Ed25519 keys from agents and key files. [#18134](https://github.com/JabRef/jabref/issues/18134)
+- We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134), [upstream](https://github.com/apache/mina-sshd/issues/928)
 
 ### Removed
 
