@@ -15,6 +15,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed Git SSH authentication with Ed25519 keys from agents and key files. [#18134](https://github.com/JabRef/jabref/issues/18134)
+
 ### Removed
 
 ## [6.0] - 2026-12-14
