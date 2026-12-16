@@ -105,7 +105,7 @@ class RuleBasedPlainCitationParserTest {
         assertEquals(Optional.of("The \"Big\" Data Problem"), entry.getField(StandardField.TITLE));
     }
 
-    //StandardField.JOURNAL is just  placeholder for now
+    // StandardField.JOURNAL is just  placeholder for now
     @Test
     void venueContainingOrdinalNumberIsNotLost() {
         BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
