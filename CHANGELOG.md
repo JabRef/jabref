@@ -15,6 +15,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed silent failures and partial updates when leaving the Source tab with invalid or empty Bib(La)TeX. [#14806](https://github.com/JabRef/jabref/issues/14806)
+
 ### Removed
 
 ## [6.0] - 2026-12-14
