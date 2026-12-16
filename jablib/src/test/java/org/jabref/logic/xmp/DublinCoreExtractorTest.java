@@ -13,12 +13,10 @@ import org.jabref.model.schema.DublinCoreSchemaCustom;
 import org.apache.xmpbox.XMPMetadata;
 import org.apache.xmpbox.schema.DublinCoreSchema;
 import org.jspecify.annotations.NullMarked;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @NullMarked
 class DublinCoreExtractorTest {
@@ -26,14 +24,7 @@ class DublinCoreExtractorTest {
     private static final String URL = "https://adr.github.io/madr/";
 
     private final XmpUtilShared xmpUtilShared = new XmpUtilShared();
-    private XmpPreferences xmpPreferences;
-
-    @BeforeEach
-    void setUp() {
-        xmpPreferences = mock(XmpPreferences.class);
-        when(xmpPreferences.shouldUseXmpPrivacyFilter()).thenReturn(false);
-        when(xmpPreferences.getKeywordSeparator()).thenReturn(',');
-    }
+    private final XmpPreferences xmpPreferences = mock(XmpPreferences.class);
 
     // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
     @Test
