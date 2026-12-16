@@ -13,6 +13,7 @@ import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
@@ -214,14 +215,31 @@ public class ExternalTabViewModel implements PreferenceTabViewModel {
                      );
     }
 
-    public void customTerminalBrowse() {
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+    public void customTerminalBrowse(Window owner) {
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> customTerminalCommandProperty.setValue(replaceExecutable(customTerminalCommandProperty.getValue(), file.toAbsolutePath().toString())));
     }
 
-    public void customFileBrowserBrowse() {
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+    public void customFileBrowserBrowse(Window owner) {
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> customFileBrowserCommandProperty.setValue(replaceExecutable(customFileBrowserCommandProperty.getValue(), file.toAbsolutePath().toString())));
+    }
+
+    static String getExecutable(String command) {
+        int endOfExecutable = command.indexOf('\n');
+        return endOfExecutable < 0 ? command : command.substring(0, endOfExecutable);
+    }
+
+    static String getArguments(String command) {
+        int endOfExecutable = command.indexOf('\n');
+        return endOfExecutable < 0 ? "" : command.substring(endOfExecutable + 1);
+    }
+
+    static String replaceArguments(String command, String arguments) {
+        if (arguments.equals(getArguments(command))) {
+            return command;
+        }
+        return getExecutable(command) + (arguments.isEmpty() ? "" : "\n" + arguments);
     }
 
     static String replaceExecutable(String command, String executable) {
