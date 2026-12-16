@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class RuleBasedPlainCitationParserTest {
 
+    private static final String KOPP_CITATION = "O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.";
+
     private final RuleBasedPlainCitationParser parser = new RuleBasedPlainCitationParser();
 
     static Stream<Arguments> parsePlainCitation() {
@@ -83,13 +85,13 @@ class RuleBasedPlainCitationParserTest {
 
     @Test
     void authorsWithLeadingInitialsAreParsed() {
-        BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
+        BibEntry entry = parser.parsePlainCitation(KOPP_CITATION).orElseThrow();
         assertEquals(Optional.of("Kopp, O. and Armbruster, A. and Zimmermann, O."), entry.getField(StandardField.AUTHOR));
     }
 
     @Test
     void numberFollowedByLettersIsNotParsedAsPages() {
-        BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
+        BibEntry entry = parser.parsePlainCitation(KOPP_CITATION).orElseThrow();
         assertEquals(Optional.empty(), entry.getField(StandardField.PAGES));
     }
 
@@ -107,8 +109,14 @@ class RuleBasedPlainCitationParserTest {
 
     // StandardField.JOURNAL is just  placeholder for now
     @Test
-    void venueContainingOrdinalNumberIsNotLost() {
-        BibEntry entry = parser.parsePlainCitation("O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.").orElseThrow();
-        assertEquals(Optional.of("in 10th ZEUS Workshop"), entry.getField(StandardField.JOURNAL));
+    void leadingInIsRemovedFromVenue() {
+        BibEntry entry = parser.parsePlainCitation(KOPP_CITATION).orElseThrow();
+        assertEquals(Optional.of("10th ZEUS Workshop"), entry.getField(StandardField.JOURNAL));
+    }
+
+    @Test
+    void venueStartingWithInLettersIsKept() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). A study. Informatics Journal, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("Informatics Journal"), entry.getField(StandardField.JOURNAL));
     }
 }

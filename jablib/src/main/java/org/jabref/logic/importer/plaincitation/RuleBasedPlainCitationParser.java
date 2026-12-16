@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -287,7 +288,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
             title = stripSurroundingQuotes(lastParts.getFirst());
         }
         if (nonDigitParts > 1) {
-            journalOrPublisher = lastParts.get(1);
+            journalOrPublisher = stripLeadingIn(lastParts.get(1));
         }
         if (nonDigitParts > 2) {
             isArticle = false;
@@ -309,6 +310,13 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
                 || (input.startsWith("“") && input.endsWith("”")));
         if (quoted) {
             return input.substring(1, input.length() - 1).trim();
+        }
+        return input;
+    }
+
+    private static String stripLeadingIn(String input) {
+        if (input.toLowerCase(Locale.ROOT).startsWith("in ")) {
+            return input.substring(3).trim();
         }
         return input;
     }
