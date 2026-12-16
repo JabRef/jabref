@@ -175,11 +175,13 @@ public class DublinCoreExtractor {
     /// URL in BibTeX - `rdf:resource` of a `dc:relation` item in DublinCore
     ///
     /// Older JabRef versions wrote the URL as `bibtex/url/...` literal, which is still read by [#extractBibTexFields()].
+    /// JabRef writes at most one resource. Other tools may add several related resources, which cannot be told apart from the URL.
+    /// In that case, no resource is used, so that a legacy URL is kept.
     // [impl->req~import.pdf.xmp-url-from-rdf-resource~1]
     private void extractUrl() {
-        relationResources.stream()
-                         .findFirst()
-                         .ifPresent(url -> bibEntry.setField(StandardField.URL, url));
+        if (relationResources.size() == 1) {
+            bibEntry.setField(StandardField.URL, relationResources.getFirst());
+        }
     }
 
     /// Rights are equivalent in both formats (BibTeX and DublinCore)

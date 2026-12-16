@@ -59,6 +59,28 @@ class DublinCoreExtractorTest {
         assertEquals(Optional.of(URL), entry.getField(StandardField.URL));
     }
 
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
+    @Test
+    void multipleRelationResourcesKeepLegacyBibtexUrl() throws IOException {
+        BibEntry entry = extractEntry(List.of("https://example.org/related", URL), """
+                <rdf:li>bibtex/url/https://example.org/</rdf:li>
+                """);
+
+        assertEquals(Optional.of("https://example.org/"), entry.getField(StandardField.URL));
+    }
+
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
+    @Test
+    void multipleRelationResourcesWithoutLegacyBibtexUrlSetNoUrl() throws IOException {
+        BibEntry entry = extractEntry(List.of("https://example.org/related", URL), """
+                <rdf:li>bibtex/journal/Journal of Testing</rdf:li>
+                """);
+
+        assertEquals(new BibEntry()
+                        .withField(StandardField.JOURNAL, "Journal of Testing"),
+                entry);
+    }
+
     /// Parses an XMP packet whose `dc:relation` bag contains the given `rdf:li` items
     /// in the same way as [XmpUtilReader] does it for a PDF file.
     private BibEntry extractEntry(List<String> relationResources, String relationItems) throws IOException {

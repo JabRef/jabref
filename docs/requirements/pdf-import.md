@@ -73,6 +73,7 @@ Needs: impl, utest
 
 RDF serializes a URL as a resource (`<rdf:li rdf:resource="https://..."/>`) and not as a literal, see the [RDF/XML syntax for list elements](https://www.w3.org/TR/rdf-syntax-grammar/#section-Syntax-list-elements).
 The resource takes precedence over the `bibtex/url/...` literal written by older JabRef versions, which is still read.
+If the PDF contains more than one resource, no resource is used as URL, because the URL cannot be told apart from other related resources.
 
 Origin: <https://github.com/JabRef/jabref/issues/12270>
 
