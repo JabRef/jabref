@@ -601,4 +601,42 @@ class SourceTabTest {
         assertEquals(Optional.of("fixedKey"), entry.getCitationKey());
         assertEquals(Optional.of("Fixed title"), entry.getField(StandardField.TITLE));
     }
+
+    @Test
+    void leavingSourceTabTwiceWithUnchangedInvalidSourceShowsErrorOnlyOnce() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("invalid bibtex");
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> pane.getSelectionModel().select(sourceTab));
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(anyString(), anyString());
+        verifyNoMoreInteractions(dialogService);
+        assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+    }
 }
