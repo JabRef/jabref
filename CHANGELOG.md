@@ -15,6 +15,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
 - We fixed an issue where manually added non-wrappable fields were removed from the entry preferences after saving. [#10154](https://github.com/JabRef/jabref/issues/10154)
 
 ### Removed
