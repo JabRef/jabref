@@ -324,6 +324,7 @@ extraJavaModuleInfo {
     module("org.apache.pdfbox:pdfbox-io", "org.apache.pdfbox.io")
     module("org.apache.sshd:sshd-osgi", "org.apache.sshd.osgi") {
         exportAllPackages()
+        requires("org.bouncycastle.provider")
         requires("java.logging")
         requires("java.management") // Reason: ExceptionUtils unwraps javax.management exceptions
         requires("java.rmi") // Reason: ExceptionUtils unwraps java.rmi exceptions
