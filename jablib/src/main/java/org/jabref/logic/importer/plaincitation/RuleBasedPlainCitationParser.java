@@ -78,6 +78,9 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static final Pattern STARTS_WITH_INITIALS_PATTERN = Pattern.compile(
             "^\\p{Lu}\\.");
 
+    private static final Pattern STANDALONE_NUMBER_PATTERN = Pattern.compile(
+            "\\b\\d+\\b");
+
     private List<String> urls;
     private List<String> authors;
     private String year;
@@ -253,10 +256,10 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
                     .replaceAll("\\p{Lt}", " $0")
                     .replaceAll("\\s+", " ").trim();
     }
-//[author_tag] [author_tag] und [author_tag] "Markdown Architectural Decision Records: Format and Tool Support", in [pages_tag]th ZEUS Workshop, [year_tag].
+
     private String findParts(String input) {
         ArrayList<String> lastParts = new ArrayList<>();
-        int afterAuthorsIndex = input.lastIndexOf(AUTHOR_TAG);//42
+        int afterAuthorsIndex = input.lastIndexOf(AUTHOR_TAG);
         if (afterAuthorsIndex == -1) {
             return input;
         } else {
@@ -271,16 +274,11 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         } else {
             lastParts.addAll(Arrays.asList(input.substring(afterAuthorsIndex).split(",|\\.")));
         }
-        //[ "Markdown Architectural Decision Records: Format and Tool Support",  in 10th ZEUS Workshop,  [year_tag]]
-
         lastParts.replaceAll(part -> stripTags(part).replaceAll("^[\\s:;,]+|[\\s:;,]+$", ""));
-        //[ "Markdown Architectural Decision Records: Format and Tool Support", in 10th ZEUS Workshop,  ""]
-
         lastParts.removeIf(String::isEmpty);
-        //[ "Markdown Architectural Decision Records: Format and Tool Support", in 10th ZEUS Workshop]
         int nonDigitParts = 0;
         for (String part : lastParts) {
-            if (containsDigit(part)) {
+            if (STANDALONE_NUMBER_PATTERN.matcher(part).find()) {
                 break;
             }
             nonDigitParts++;
@@ -313,13 +311,5 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
             return input.substring(1, input.length() - 1).trim();
         }
         return input;
-    }
-
-
-    /// Checks whether `input` contains at least one digit. Used instead of a
-    /// `".*\\d.*"` regex on user-provided text: a direct scan is linear time and
-    /// not susceptible to regex backtracking on adversarial input.
-    private static boolean containsDigit(String input) {
-        return input.codePoints().anyMatch(Character::isDigit);
     }
 }
