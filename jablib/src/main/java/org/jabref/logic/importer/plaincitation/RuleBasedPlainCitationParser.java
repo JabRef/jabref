@@ -82,6 +82,10 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static final Pattern STANDALONE_NUMBER_PATTERN = Pattern.compile(
             "\\b\\d+\\b");
 
+    private static final Pattern PROCEEDINGS_PATTERN = Pattern.compile(
+            "\\b(?:Conference|Proceedings|Symposium|Workshop)\\b",
+            Pattern.CASE_INSENSITIVE);
+
     private List<String> urls;
     private List<String> authors;
     private String year;
@@ -91,6 +95,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private String title;
     private String doi;
     private boolean isArticle;
+    private boolean isProceedings;
     private String journalOrPublisher;
 
     @Override
@@ -104,6 +109,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         title = "";
         doi = "";
         isArticle = true;
+        isProceedings = false;
         journalOrPublisher = "";
 
         // DOI is extracted first so a "doi.org" link is recorded as a DOI
@@ -119,7 +125,12 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     }
 
     private Optional<BibEntry> generateEntity(String input) {
-        EntryType type = isArticle ? StandardEntryType.Article : StandardEntryType.Book;
+        EntryType type;
+        if (isProceedings) {
+            type = StandardEntryType.InProceedings;
+        } else {
+            type = isArticle ? StandardEntryType.Article : StandardEntryType.Book;
+        }
         BibEntry extractedEntity = new BibEntry(type);
         extractedEntity.setField(StandardField.AUTHOR, String.join(" and ", authors));
         extractedEntity.setField(StandardField.URL, String.join(", ", urls));
@@ -131,7 +142,9 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         if (!doi.isEmpty()) {
             extractedEntity.setField(StandardField.DOI, doi);
         }
-        if (isArticle) {
+        if (isProceedings) {
+            extractedEntity.setField(StandardField.BOOKTITLE, journalOrPublisher);
+        } else if (isArticle) {
             extractedEntity.setField(StandardField.JOURNAL, journalOrPublisher);
         } else {
             extractedEntity.setField(StandardField.PUBLISHER, journalOrPublisher);
@@ -150,7 +163,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
 
     /// Extracts the first DOI found in `input`, stores its canonical form in [#doi],
     /// and returns `input` with the matched DOI (including any leading `doi:` or
-    /// `https://doi.org/` prefix) removed so the remaining rules do not re-parse it as a
+    /// `https://doi.org/` prefix) removed so the remaining rules do not reparse it as a
     /// URL or title.
     ///
     /// The DOI is replaced with an empty string rather than a placeholder token: [#findParts]
@@ -289,6 +302,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         }
         if (nonDigitParts > 1) {
             journalOrPublisher = stripLeadingIn(lastParts.get(1));
+            isProceedings = PROCEEDINGS_PATTERN.matcher(journalOrPublisher).find();
         }
         if (nonDigitParts > 2) {
             isArticle = false;

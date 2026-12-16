@@ -107,16 +107,29 @@ class RuleBasedPlainCitationParserTest {
         assertEquals(Optional.of("The \"Big\" Data Problem"), entry.getField(StandardField.TITLE));
     }
 
-    // StandardField.JOURNAL is just  placeholder for now
+    @Test
+    void workshopVenueGivesInProceedingsWithBooktitle() {
+        BibEntry entry = parser.parsePlainCitation(KOPP_CITATION).orElseThrow();
+        assertEquals(StandardEntryType.InProceedings, entry.getType());
+        assertEquals(Optional.empty(), entry.getField(StandardField.JOURNAL));
+    }
+
     @Test
     void leadingInIsRemovedFromVenue() {
         BibEntry entry = parser.parsePlainCitation(KOPP_CITATION).orElseThrow();
-        assertEquals(Optional.of("10th ZEUS Workshop"), entry.getField(StandardField.JOURNAL));
+        assertEquals(Optional.of("10th ZEUS Workshop"), entry.getField(StandardField.BOOKTITLE));
     }
 
     @Test
     void venueStartingWithInLettersIsKept() {
         BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). A study. Informatics Journal, 5(2), 10-20.").orElseThrow();
         assertEquals(Optional.of("Informatics Journal"), entry.getField(StandardField.JOURNAL));
+    }
+
+    @Test
+    void journalVenueStillGivesArticle() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). A study. Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(StandardEntryType.Article, entry.getType());
+        assertEquals(Optional.empty(), entry.getField(StandardField.BOOKTITLE));
     }
 }
