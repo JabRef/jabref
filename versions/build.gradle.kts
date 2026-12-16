@@ -65,7 +65,7 @@ dependencies.constraints {
     api("com.github.ben-manes.caffeine:caffeine:3.3.1")
     api("com.github.javakeyring:java-keyring:1.0.4")
     api("com.github.javaparser:javaparser-core:3.29.0")
-    api("com.github.javaparser:javaparser-symbol-solver-core:3.28.2")
+    api("com.github.javaparser:javaparser-symbol-solver-core:3.29.0")
     api("com.github.sialcasa.mvvmFX:mvvmfx-validation:f195849ca9") //jitpack
     api("com.google.errorprone:error_prone_core:2.54.0")
     api("com.google.guava:guava:33.8.0-jre")
