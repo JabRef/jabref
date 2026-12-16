@@ -108,9 +108,7 @@ public class SourceTab extends EntryEditorTab {
         }));
         searchQuerySubscription = EasyBind.subscribe(stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH), _ -> Platform.runLater(this::refreshCodeAreaDecorator));
         selectedSubscription = EasyBind.listen(selectedProperty(), (_, wasSelected, isSelected) -> {
-            if (isSelected) {
-                lastRejectedSource = Optional.empty();
-            } else if (wasSelected) {
+            if (wasSelected && !isSelected) {
                 storeVisibleSource();
             }
         });
