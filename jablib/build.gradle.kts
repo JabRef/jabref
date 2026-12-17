@@ -45,6 +45,8 @@ testModuleInfo {
     requires("javafx.fxml")
     requires("javafx.graphics")
 
+    requires("org.apache.sshd.osgi")
+
     requires("io.github.classgraph")
 
     requires("java.compiler")

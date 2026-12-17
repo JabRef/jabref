@@ -17,6 +17,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
+
 ### Removed
 
 ## [6.0] - 2026-12-14
@@ -57,8 +59,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
 - We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
 - We fixed an issue where the ISO 690 author formatter corrupted author names and organization names. [#17782](https://github.com/JabRef/jabref/issues/17782)
-
-### Removed
 
 ## [6.0-beta.2] - 2026-11-24
 
