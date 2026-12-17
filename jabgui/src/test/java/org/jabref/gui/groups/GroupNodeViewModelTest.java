@@ -504,4 +504,88 @@ class GroupNodeViewModelTest {
 
         assertEquals(0, searchVm.getHits().getValue().intValue());
     }
+
+    @Test
+    void parentHitCountUpdatesWhenSubgroupMoves() {
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "read"));
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "skimmed"));
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode parentNode = rootNode.addSubgroup(
+                new ExplicitGroup("Parent", GroupHierarchyType.INCLUDING, ','));
+
+        GroupTreeNode readNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Read", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "read", true, ',', false));
+
+        parentNode.addSubgroup(
+                new WordKeywordGroup("Skimmed", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "skimmed", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+
+        GroupNodeViewModel parentVm =
+                rootVm.findGroupNodeViewModel(parentNode).orElseThrow();
+
+        parentVm.ensureMatchedEntriesLoaded();
+
+        assertEquals(2, parentVm.getHits().getValue().intValue());
+
+        GroupNodeViewModel readVm =
+                rootVm.findGroupNodeViewModel(readNode).orElseThrow();
+
+        readVm.moveTo(rootVm);
+
+        assertEquals(1, parentVm.getHits().getValue().intValue());
+
+        readVm = rootVm.findGroupNodeViewModel(readNode).orElseThrow();
+        readVm.moveTo(parentVm);
+
+        assertEquals(2, parentVm.getHits().getValue().intValue());
+    }
+
+    @Test
+    void ancestorHitCountUpdatesWhenNestedSubgroupMoves() {
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "read"));
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode ancestorNode = rootNode.addSubgroup(
+                new ExplicitGroup("Research", GroupHierarchyType.INCLUDING, ','));
+
+        GroupTreeNode parentNode = ancestorNode.addSubgroup(
+                new ExplicitGroup("Reading Status", GroupHierarchyType.INCLUDING, ','));
+
+        GroupTreeNode readNode = rootNode.addSubgroup(
+                new WordKeywordGroup("Read", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "read", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel ancestorVm = rootVm.findGroupNodeViewModel(ancestorNode).orElseThrow();
+        GroupNodeViewModel parentVm = rootVm.findGroupNodeViewModel(parentNode).orElseThrow();
+
+        ancestorVm.ensureMatchedEntriesLoaded();
+        parentVm.ensureMatchedEntriesLoaded();
+
+        assertEquals(0, ancestorVm.getHits().getValue().intValue());
+        assertEquals(0, parentVm.getHits().getValue().intValue());
+
+        GroupNodeViewModel readVm = rootVm.findGroupNodeViewModel(readNode).orElseThrow();
+        readVm.moveTo(parentVm);
+
+        assertEquals(1, parentVm.getHits().getValue().intValue());
+        assertEquals(1, ancestorVm.getHits().getValue().intValue());
+
+        readVm = rootVm.findGroupNodeViewModel(readNode).orElseThrow();
+        readVm.moveTo(rootVm);
+
+        assertEquals(0, parentVm.getHits().getValue().intValue());
+        assertEquals(0, ancestorVm.getHits().getValue().intValue());
+    }
 }
