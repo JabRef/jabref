@@ -52,9 +52,9 @@
 //DEPS org.glassfish.jersey.inject:jersey-hk2:4.0.3
 //DEPS org.hibernate.validator:hibernate-validator:9.2.0.Final
 //DEPS org.jabref:afterburner.fx:2.0.0
-//DEPS tools.jackson.core:jackson-core:3.3.0
-//DEPS tools.jackson.core:jackson-databind:3.3.0
-//DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.3.0
+//DEPS tools.jackson.core:jackson-core:3.3.1
+//DEPS tools.jackson.core:jackson-databind:3.3.1
+//DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.3.1
 //DEPS com.nimbusds:oauth2-oidc-sdk:11.39.1
 //DEPS net.minidev:json-smart:2.6.1
 
