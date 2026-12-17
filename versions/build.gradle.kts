@@ -55,7 +55,7 @@ dependencies.constraints {
 
     api("cc.jilt:jilt:1.9.2")
 
-    api("com.dlsc.gemsfx:gemsfx:4.18.1")
+    api("com.dlsc.gemsfx:gemsfx:4.19.0")
     api("com.dlsc.unitfx:unitfx:1.0.10")
     api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
@@ -119,7 +119,7 @@ dependencies.constraints {
     api("org.apache.commons:commons-lang3:3.22.0")
     api("org.apache.commons:commons-text:1.15.0")
     api("org.apache.httpcomponents.core5:httpcore5:5.5.1")
-    api("org.apache.httpcomponents.client5:httpclient5:5.6.6")
+    api("org.apache.httpcomponents.client5:httpclient5:5.7")
     api("org.apache.logging.log4j:log4j-to-slf4j:2.26.1")
     api("org.apache.lucene:lucene-analysis-common:$lucene")
     api("org.apache.lucene:lucene-core:$lucene")
@@ -147,7 +147,7 @@ dependencies.constraints {
     api("org.jabref:easybind:2.3.0")
     api("org.jabref:html-to-node:0.3.0")
     api("org.jabref:latex-conv:0.1.0")
-    api("org.jabref:mslinks:1.2")
+    api("org.jabref:mslinks:1.2.1")
     api("org.jetbrains:annotations:26.1.0")
     api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0")
     api("org.jooq:jool:0.9.16")
