@@ -3,6 +3,7 @@ package org.jabref.logic.util.io;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.FactoryConfigurationError;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -31,8 +32,8 @@ public final class XmlParserFactory {
 
     // [impl->req~import.xml-external-entities~1,req~import.xml-input-resources~1]
     public static @Nullable DocumentBuilderFactory createDocumentBuilderFactory(DoctypePolicy policy) {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", policy == DoctypePolicy.REJECT);
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
@@ -43,7 +44,7 @@ public final class XmlParserFactory {
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             return factory;
-        } catch (ParserConfigurationException | IllegalArgumentException e) {
+        } catch (ParserConfigurationException | IllegalArgumentException | UnsupportedOperationException | FactoryConfigurationError e) {
             LOGGER.error("Could not configure XML parser with DOCTYPE policy {}", policy, e);
             return null;
         }

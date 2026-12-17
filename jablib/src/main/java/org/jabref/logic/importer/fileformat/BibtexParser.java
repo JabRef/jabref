@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Deque;
@@ -490,21 +491,32 @@ public class BibtexParser implements Parser {
             // Since each static group has their own dict element, we iterate through them
             for (int i = 0; i < dictList.getLength(); i++) {
                 Element dictElement = (Element) dictList.item(i);
-                NodeList keyList = dictElement.getElementsByTagName("key");
-                NodeList stringList = dictElement.getElementsByTagName("string");
-
-                String groupName = null;
-                String citationKeys = null;
-
-                // Retrieves group name and group entries and adds these to the metadata
-                for (int j = 0; j < keyList.getLength(); j++) {
-                    if (keyList.item(j).getTextContent().matches("group name")) {
-                        groupName = stringList.item(j).getTextContent();
-                    } else if (keyList.item(j).getTextContent().matches("keys")) {
-                        citationKeys = stringList.item(j).getTextContent(); // adds group entries
+                NodeList children = dictElement.getChildNodes();
+                List<Element> fields = new ArrayList<>();
+                for (int j = 0; j < children.getLength(); j++) {
+                    if (children.item(j) instanceof Element element) {
+                        fields.add(element);
                     }
                 }
-                // Adds the group name and citation keys to the field so all the entries can be added in the groups once parsed
+                @Nullable String groupName = null;
+                @Nullable String citationKeys = null;
+                for (int j = 0; j + 1 < fields.size(); j++) {
+                    Element key = fields.get(j);
+                    Element value = fields.get(j + 1);
+                    if (!"key".equals(key.getTagName()) || !"string".equals(value.getTagName())) {
+                        continue;
+                    }
+                    switch (key.getTextContent()) {
+                        case "group name" ->
+                                groupName = value.getTextContent();
+                        case "keys" ->
+                                citationKeys = value.getTextContent();
+                    }
+                }
+                if (groupName == null || citationKeys == null) {
+                    parserResult.addWarning(Localization.lang("Skipped incomplete BibDesk group"));
+                    continue;
+                }
                 parsedBibDeskGroups.putIfAbsent(groupName, citationKeys);
             }
         } catch (ParserConfigurationException | IOException | SAXException e) {

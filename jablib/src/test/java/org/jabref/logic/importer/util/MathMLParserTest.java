@@ -30,8 +30,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 class MathMLParserTest {
     private static XMLInputFactory xmlInputFactory;
@@ -64,10 +66,14 @@ class MathMLParserTest {
     }
 
     @Test
-    void missingIncludedStylesheetReportsTransformerFailure() {
-        TransformerException exception = assertThrows(TransformerException.class, () ->
-                MathMLParser.readStylesheet("/xslt/mathml_latex/missing-include.xsl"));
-        assertEquals("Bundled MathML stylesheet is missing: /xslt/mathml_latex/missing-include.xsl", exception.getMessage());
+    void missingIncludedStylesheetDisablesConversion() {
+        try (var parser = mockStatic(MathMLParser.class, CALLS_REAL_METHODS)) {
+            parser.when(() -> MathMLParser.readStylesheet("/xslt/mathml_latex/tokens.xsl"))
+                  .thenThrow(new TransformerException("Bundled MathML stylesheet is missing"));
+
+            assertNull(MathMLParser.createTemplates("/xslt/mathml_latex/mmltex.xsl"));
+            parser.verify(() -> MathMLParser.readStylesheet("/xslt/mathml_latex/tokens.xsl"));
+        }
     }
 
     @Test

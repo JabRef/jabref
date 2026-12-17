@@ -2,6 +2,10 @@ package org.jabref.logic.importer.fetcher;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 
 import javafx.collections.FXCollections;
 
@@ -216,6 +220,27 @@ class MedlineFetcherTest {
     void performRawSearchQueryFindsEntries() throws FetcherException {
         List<BibEntry> entryList = fetcher.performRawSearchQuery("vigmond[au] AND 2021[dp]");
         assertEquals(18, entryList.size());
+    }
+
+    // [utest->req~import.xml-input-resources~1]
+    @Test
+    void concurrentSearchesCanReuseTheSameFetcher() throws InterruptedException, ExecutionException {
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<List<BibEntry>> search = () -> {
+            ready.countDown();
+            start.await();
+            return fetcher.performRawSearchQuery("jabref-concurrency-regression-no-match[Title]");
+        };
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(search);
+            var second = executor.submit(search);
+            ready.await();
+            start.countDown();
+
+            assertEquals(List.of(), first.get());
+            assertEquals(List.of(), second.get());
+        }
     }
 
     @Test

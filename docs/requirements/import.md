@@ -250,6 +250,7 @@ Rejected MSBib input must produce an invalid import result with a diagnostic; va
 Desktop imports must report rejected files without discarding successful files or opening an empty library when every file is rejected.
 MSBib export must build its DOM independently of import settings before opening the destination, preserving existing contents on failure.
 Parser configuration failures must prevent parsing with an unhardened factory.
+Incomplete BibDesk groups are skipped with a warning while valid groups and entries are retained.
 
 Origin: <https://github.com/JabRef/jabref/issues/17967>
 
@@ -264,6 +265,9 @@ Resolvers must reject unapproved external resources.
 MathML transformations may resolve only their bundled stylesheet includes.
 Shared XML configuration must keep the declaration-allowing BibDesk policy separate from the DOCTYPE-rejecting MSBib policy.
 Unsupported security settings or unavailable transformer providers must disable transformation without preventing class initialization.
+Unavailable DOM providers must yield a checked parsing failure rather than prevent class initialization.
+Zotero insertion and refresh must reject unreadable preferences before editing citation marks, citation text, or the bibliography.
+Concurrent PubMed searches must not hold a shared XML factory lock while reading a response.
 
 Needs: impl, utest
 

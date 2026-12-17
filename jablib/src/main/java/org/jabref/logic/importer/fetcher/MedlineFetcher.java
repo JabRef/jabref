@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import javax.xml.stream.FactoryConfigurationError;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -59,14 +60,10 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     private static final String ID_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi";
     private static final String SEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi";
 
-    private final XMLInputFactory xmlInputFactory;
     private final ImporterPreferences importerPreferences;
-    private int numberOfResultsFound;
 
-    // [impl->req~import.xml-input-resources~1]
     public MedlineFetcher(ImporterPreferences importerPreferences) {
         this.importerPreferences = importerPreferences;
-        xmlInputFactory = XmlParserFactory.createInputFactory();
     }
 
     /// When using 'esearch.fcgi?db=&lt;database>&term=&lt;query>' we will get a list of IDs matching the query.
@@ -74,18 +71,18 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     /// Output: List of UIDs matching the query
     ///
     /// @see <a href="https://www.ncbi.nlm.nih.gov/books/NBK25500/">www.ncbi.nlm.nih.gov/books/NBK25500/</a>
+    // [impl->req~import.xml-input-resources~1]
     private List<String> getPubMedIdsFromQuery(String query) throws FetcherException {
+        int numberOfResultsFound = 0;
         boolean fetchIDs = false;
         boolean firstOccurrenceOfCount = false;
         List<String> idList = new ArrayList<>();
         try {
+            XMLInputFactory xmlInputFactory = XmlParserFactory.createInputFactory();
             URL ncbi = createSearchUrl(query);
 
             try (InputStream response = ncbi.openStream()) {
-                XMLStreamReader streamReader;
-                synchronized (xmlInputFactory) {
-                    streamReader = xmlInputFactory.createXMLStreamReader(response);
-                }
+                XMLStreamReader streamReader = xmlInputFactory.createXMLStreamReader(response);
 
                 try {
                     fetchLoop:
@@ -122,6 +119,9 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
                         }
                         streamReader.next();
                     }
+                    if (numberOfResultsFound > NUMBER_TO_FETCH) {
+                        LOGGER.info("{} results found. Only 50 relevant results will be fetched by default.", numberOfResultsFound);
+                    }
                     return idList;
                 } finally {
                     streamReader.close();
@@ -129,7 +129,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
             }
         } catch (IOException | URISyntaxException e) {
             throw new FetcherException("Unable to get PubMed IDs", Localization.lang("Unable to get PubMed IDs"), e);
-        } catch (XMLStreamException e) {
+        } catch (XMLStreamException | IllegalArgumentException | FactoryConfigurationError e) {
             throw new FetcherException("Error while parsing ID list", Localization.lang("Error while parsing ID list"),
                     e);
         }
@@ -238,9 +238,6 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
         if (idList.isEmpty()) {
             LOGGER.info("No results found.");
             return List.of();
-        }
-        if (numberOfResultsFound > NUMBER_TO_FETCH) {
-            LOGGER.info("{} results found. Only 50 relevant results will be fetched by default.", numberOfResultsFound);
         }
 
         // pass the list of ids to fetchMedline to download them, like an id fetcher for multiple ids

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.FactoryConfigurationError;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
@@ -23,10 +24,23 @@ import org.xml.sax.SAXException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mockStatic;
 
 @NullMarked
 class XmlParserFactoryTest {
+    @Test
+    void unavailableDomProviderBecomesCheckedBuilderFailure() {
+        try (var factories = mockStatic(DocumentBuilderFactory.class)) {
+            factories.when(DocumentBuilderFactory::newInstance).thenThrow(new FactoryConfigurationError("Unavailable provider"));
+
+            DocumentBuilderFactory factory = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
+            assertNull(factory);
+            assertThrows(ParserConfigurationException.class, () -> XmlParserFactory.createDocumentBuilder(factory));
+        }
+    }
+
     // [utest->req~import.xml-external-entities~1]
     @Test
     void rejectingPolicyRejectsInternalDoctype() throws ParserConfigurationException {

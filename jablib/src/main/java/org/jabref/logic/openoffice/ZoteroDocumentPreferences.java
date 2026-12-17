@@ -85,18 +85,23 @@ public final class ZoteroDocumentPreferences {
             PropertyVetoException,
             WrappedTargetException {
         try {
-            for (Map.Entry<String, Optional<String>> property : prepareCitationStyle(document, citationStyle).entrySet()) {
-                if (property.getValue().isPresent()) {
-                    UnoUserDefinedProperty.setStringProperty(document, property.getKey(), property.getValue().orElseThrow());
-                } else {
-                    UnoUserDefinedProperty.removeIfExists(document, property.getKey());
-                }
-            }
+            writePreparedCitationStyle(document, prepareCitationStyle(document, citationStyle));
         } catch (IOException e) {
             LOGGER.warn("Could not serialize Zotero document preferences", e);
             return false;
         }
         return true;
+    }
+
+    public static void writePreparedCitationStyle(XTextDocument document, Map<String, Optional<String>> properties)
+            throws IllegalTypeException, NotRemoveableException, PropertyVetoException, WrappedTargetException {
+        for (Map.Entry<String, Optional<String>> property : properties.entrySet()) {
+            if (property.getValue().isPresent()) {
+                UnoUserDefinedProperty.setStringProperty(document, property.getKey(), property.getValue().orElseThrow());
+            } else {
+                UnoUserDefinedProperty.removeIfExists(document, property.getKey());
+            }
+        }
     }
 
     static Optional<String> findStyleId(String serializedData) {

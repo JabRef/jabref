@@ -11,6 +11,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
@@ -76,7 +77,7 @@ public class MSBibDatabase {
             inputDocument = documentBuilder.parse(new InputSource(reader));
         } catch (ParserConfigurationException | SAXException e) {
             LOGGER.debug("Could not parse document", e);
-            throw new IOException("Could not parse MSBib document", e);
+            throw new IOException(Localization.lang("Could not parse MSBib document"), e);
         }
         NodeList rootList = inputDocument.getElementsByTagNameNS("*", "Sources");
         if (rootList.getLength() == 0) {

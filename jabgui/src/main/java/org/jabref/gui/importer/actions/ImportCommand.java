@@ -146,7 +146,7 @@ public class ImportCommand extends SimpleCommand {
                 })
                 .onFailure(ex -> {
                     LOGGER.error("Error importing", ex);
-                    dialogService.notify(Localization.lang("Error importing. See the error log for details."));
+                    dialogService.showErrorDialogAndWait(Localization.lang("Import error"), ex);
                 })
                 .executeWith(taskExecutor);
         } else {
