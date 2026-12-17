@@ -151,9 +151,11 @@ fieldName = fieldName.trim().toLowerCase(); // Trim and convert to lower case
 
 Both comments must not be added.
 
-### Favor Optionals over nulls
+### Use Optional for method return values
 
-- Use the methods of java.util.Optional. `ifPresent`.
+- Use `Optional<T>` as the return type of methods where a value may be absent.
+- Do not use `Optional` for fields, method parameters, or wrapping local state. Use ordinary variables, annotated with `@Nullable` when absence is possible, and validate them before use. Local variables holding an `Optional` returned by a method are fine.
+- Consume returned Optionals with the methods of `java.util.Optional`, such as `ifPresent`.
 
    NOT
 
@@ -170,7 +172,7 @@ Both comments must not be added.
            .ifPresent(value -> doSomething(value));
    ```
 
-- If the `java.util.Optional` is really present, use one of the following:`get()`
+- Consume a present `Optional` with one of the following methods:
 
     ```java
     opt.ifPresent(...)
@@ -185,7 +187,7 @@ Both comments must not be added.
 ### Dealing with `null`
 
 - New public methods should not return `null`. They should make use of `java.util.Optional`. In case `null` really needs to be used, the [JSpecify](https://jspecify.dev/) annotations must be used.
-- Use JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) instead of `null` checks
+- Use JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) to express nullability. Check nullable values before dereferencing them.
 - Annotate every new class with `@NullMarked` (`org.jspecify.annotations.NullMarked`) so members default to non-null.
 - `null` should never be passed to a method (except it has the same name).
 - DO NOT use `Objects.requireNonNull`, use JSpecify's `@NullMarked` and `@NonNull` annotations.
