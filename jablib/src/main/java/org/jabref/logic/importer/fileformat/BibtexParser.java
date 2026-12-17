@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Deque;
@@ -492,25 +491,25 @@ public class BibtexParser implements Parser {
             for (int i = 0; i < dictList.getLength(); i++) {
                 Element dictElement = (Element) dictList.item(i);
                 NodeList children = dictElement.getChildNodes();
-                List<Element> fields = new ArrayList<>();
-                for (int j = 0; j < children.getLength(); j++) {
-                    if (children.item(j) instanceof Element element) {
-                        fields.add(element);
-                    }
-                }
                 @Nullable String groupName = null;
                 @Nullable String citationKeys = null;
-                for (int j = 0; j + 1 < fields.size(); j++) {
-                    Element key = fields.get(j);
-                    Element value = fields.get(j + 1);
-                    if (!"key".equals(key.getTagName()) || !"string".equals(value.getTagName())) {
+                @Nullable String key = null;
+                for (int j = 0; j < children.getLength(); j++) {
+                    if (!(children.item(j) instanceof Element element)) {
                         continue;
                     }
-                    switch (key.getTextContent()) {
-                        case "group name" ->
-                                groupName = value.getTextContent();
-                        case "keys" ->
-                                citationKeys = value.getTextContent();
+                    if ("key".equals(element.getTagName())) {
+                        key = element.getTextContent();
+                    } else {
+                        if ("string".equals(element.getTagName()) && key != null) {
+                            switch (key) {
+                                case "group name" ->
+                                        groupName = element.getTextContent();
+                                case "keys" ->
+                                        citationKeys = element.getTextContent();
+                            }
+                        }
+                        key = null;
                     }
                 }
                 if (groupName == null || citationKeys == null) {

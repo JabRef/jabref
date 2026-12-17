@@ -1900,7 +1900,8 @@ class BibtexParserTest {
     @ValueSource(strings = {
             "<key>&label;</key><string>test</string>",
             "<key>keys</key>",
-            "<key>keys</key><integer>1</integer>"
+            "<key>keys</key><integer>1</integer>",
+            "<key>keys</key><integer>1</integer><string>test</string>"
     })
     void incompleteBibDeskGroupsDoNotDiscardEntriesOrValidGroups(String keys) throws IOException {
         ParserResult result = parser.parse(Reader.of("""
