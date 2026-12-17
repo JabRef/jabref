@@ -42,6 +42,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.autocompleter.SuggestionProvider;
 import org.jabref.gui.copyfiles.CopyLinkedFilesAction;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.fieldeditors.contextmenu.ContextAction;
 import org.jabref.gui.fieldeditors.contextmenu.ContextMenuFactory;
 import org.jabref.gui.icon.IconTheme;
@@ -109,6 +110,8 @@ public class LinkedFilesEditor extends VBox implements FieldEditorFX {
     private FileUpdateMonitor fileUpdateMonitor;
     @Inject
     private StateManager stateManager;
+    @Inject
+    private NativeDesktop nativeDesktop;
 
     private LinkedFilesEditorViewModel viewModel;
 
@@ -149,7 +152,8 @@ public class LinkedFilesEditor extends VBox implements FieldEditorFX {
                 taskExecutor,
                 fieldCheckers,
                 preferences,
-                undoManager
+                undoManager,
+                nativeDesktop
         );
 
         this.contextMenuFactory = new ContextMenuFactory(
@@ -161,7 +165,8 @@ public class LinkedFilesEditor extends VBox implements FieldEditorFX {
                 taskExecutor,
                 fileUpdateMonitor,
                 undoManager,
-                stateManager
+                stateManager,
+                nativeDesktop
         );
 
         new ViewModelListCellFactory<LinkedFileViewModel>()
@@ -349,7 +354,8 @@ public class LinkedFilesEditor extends VBox implements FieldEditorFX {
                                 taskExecutor,
                                 fileUpdateMonitor,
                                 undoManager,
-                                stateManager
+                                stateManager,
+                                nativeDesktop
                         ).execute()))
                 .onConditionally(KeyBinding.OPEN_FOLDER, () -> executeOnSelectedFile(selectedFile ->
                         new ContextAction(StandardActions.OPEN_FOLDER, selectedFile, databaseContext, bibEntry, preferences, viewModel).execute()))
@@ -375,7 +381,7 @@ public class LinkedFilesEditor extends VBox implements FieldEditorFX {
 
     private void deleteAttachedFilesWithConfirmation() {
         new DeleteFileAction(dialogService, preferences.getFilePreferences(), databaseContext,
-                viewModel, listView.getSelectionModel().getSelectedItems()).execute();
+                viewModel, listView.getSelectionModel().getSelectedItems(), nativeDesktop).execute();
     }
 
     public LinkedFilesEditorViewModel getViewModel() {

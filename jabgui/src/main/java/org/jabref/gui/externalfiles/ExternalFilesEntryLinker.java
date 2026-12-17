@@ -32,11 +32,29 @@ public class ExternalFilesEntryLinker {
     private final NotificationService notificationService;
     private final Supplier<BibDatabaseContext> bibDatabaseContextSupplier;
 
-    /// @param stateManager required for currently active BibDatabaseContext
+    /// Creates a linker that resolves file paths against the currently active database when files are linked.
+    /// If no database is active, it uses an empty [BibDatabaseContext].
+    ///
+    /// @param externalApplicationsPreferences preferences for external file applications
+    /// @param filePreferences                 preferences for linked files
+    /// @param notificationService             displays notifications about linked files
+    /// @param stateManager                    provides the currently active database
     public ExternalFilesEntryLinker(ExternalApplicationsPreferences externalApplicationsPreferences, FilePreferences filePreferences, NotificationService notificationService, StateManager stateManager) {
+        this(externalApplicationsPreferences, filePreferences, notificationService,
+                () -> stateManager.getActiveDatabase().orElse(new BibDatabaseContext()));
+    }
+
+    /// Creates a linker that obtains its database context from the supplied source when resolving file paths.
+    /// The source can provide the currently active database or a fixed target database.
+    ///
+    /// @param externalApplicationsPreferences preferences for external file applications
+    /// @param filePreferences                 preferences for linked files
+    /// @param notificationService             displays notifications about linked files
+    /// @param bibDatabaseContextSupplier      supplies the database context used to resolve file paths
+    ExternalFilesEntryLinker(ExternalApplicationsPreferences externalApplicationsPreferences, FilePreferences filePreferences, NotificationService notificationService, Supplier<BibDatabaseContext> bibDatabaseContextSupplier) {
         this.externalApplicationsPreferences = externalApplicationsPreferences;
         this.filePreferences = filePreferences;
-        this.bibDatabaseContextSupplier = () -> stateManager.getActiveDatabase().orElse(new BibDatabaseContext());
+        this.bibDatabaseContextSupplier = bibDatabaseContextSupplier;
         this.notificationService = notificationService;
     }
 
@@ -81,6 +99,7 @@ public class ExternalFilesEntryLinker {
                 linkedFileHandler.copyOrMoveToDefaultDirectory(shouldMove, true);
             } catch (IOException exception) {
                 LOGGER.error("Error while copying/moving file {}", file, exception);
+                notificationService.notify(exception.getLocalizedMessage());
             }
 
             String link = linkedFile.getLink();
@@ -92,5 +111,15 @@ public class ExternalFilesEntryLinker {
             }
         }
         entry.addFiles(linkedFiles);
+    }
+
+    boolean copyOrMoveFile(BibEntry entry, LinkedFile linkedFile, boolean shouldMove) {
+        LinkedFileHandler linkedFileHandler = new LinkedFileHandler(linkedFile, entry, bibDatabaseContextSupplier.get(), filePreferences);
+        try {
+            return linkedFileHandler.copyOrMoveToDefaultDirectory(shouldMove, true);
+        } catch (IOException exception) {
+            LOGGER.error("Error while copying/moving file {}", linkedFile.getLink(), exception);
+            return false;
+        }
     }
 }

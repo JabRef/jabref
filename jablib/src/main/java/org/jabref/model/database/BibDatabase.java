@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory;
 public class BibDatabase {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibDatabase.class);
-    private static final Pattern RESOLVE_CONTENT_PATTERN = Pattern.compile(".*#[^#]+#.*");
+    private static final Pattern STRING_REFERENCE_LABEL = Pattern.compile("[\\p{L}\\p{Nd}:_*+./'-]+");
     private static final Comparator<BibEntry> ENTRY_ID_COMPARATOR = Comparator.comparing(BibEntry::getId);
     private static final int BATCH_REPLACEMENT_THRESHOLD = 10;
 
@@ -521,6 +521,9 @@ public class BibDatabase {
     /// If the string is undefined, returns null.
     @NonNull
     private Optional<String> resolveString(@NonNull String label, @NonNull Set<String> usedIds, @NonNull Set<String> allUsedIds) {
+        if (BibtexString.startsWithAsciiDigit(label)) {
+            return Optional.empty();
+        }
         for (BibtexString string : stringToBibtexString.values()) {
             if (string.getName().equalsIgnoreCase(label)) {
                 // First, check if this string label has been resolved
@@ -554,50 +557,37 @@ public class BibDatabase {
         return month.map(Month::getFullName);
     }
 
-    private String resolveContent(String result, Set<String> usedIds, Set<String> allUsedIds) {
-        String res = result;
-        if (RESOLVE_CONTENT_PATTERN.matcher(res).matches()) {
-            StringBuilder newRes = new StringBuilder();
-            int piv = 0;
-            int next;
-            while ((next = res.indexOf(FieldWriter.BIBTEX_STRING_START_END_SYMBOL, piv)) >= 0) {
-                // We found the next string ref. Append the text
-                // up to it.
-                if (next > 0) {
-                    newRes.append(res, piv, next);
-                }
-                int stringEnd = res.indexOf(FieldWriter.BIBTEX_STRING_START_END_SYMBOL, next + 1);
-                if (stringEnd >= 0) {
-                    // We found the boundaries of the string ref,
-                    // now resolve that one.
-                    String refLabel = res.substring(next + 1, stringEnd);
-                    Optional<String> resolved = resolveString(refLabel, usedIds, allUsedIds);
-
-                    if (resolved.isEmpty()) {
-                        // Could not resolve string. Display the #
-                        // characters rather than removing them:
-                        newRes.append(res, next, stringEnd + 1);
-                    } else {
-                        // The string was resolved, so we display its meaning only,
-                        // stripping the # characters signifying the string label:
-                        newRes.append(resolved.get());
-                    }
-                    piv = stringEnd + 1;
-                } else {
-                    // We did not find the boundaries of the string ref. This
-                    // makes it impossible to interpret it as a string label.
-                    // So we should just append the rest of the text and finish.
-                    newRes.append(res.substring(next));
-                    piv = res.length();
-                    break;
-                }
-            }
-            if (piv < (res.length() - 1)) {
-                newRes.append(res.substring(piv));
-            }
-            res = newRes.toString();
+    private String resolveContent(String content, Set<String> usedIds, Set<String> allUsedIds) {
+        char delimiter = FieldWriter.BIBTEX_STRING_START_END_SYMBOL;
+        int start = content.indexOf(delimiter);
+        if (start < 0) {
+            return content;
         }
-        return res;
+
+        StringBuilder expanded = new StringBuilder();
+        int copiedThrough = 0;
+        while (start >= 0) {
+            int end = content.indexOf(delimiter, start + 1);
+            if (end < 0) {
+                break;
+            }
+            if (end > start + 1 && !FieldWriter.isEscaped(content, start) && !FieldWriter.isEscaped(content, end)) {
+                String label = content.substring(start + 1, end);
+                Optional<String> resolved = resolveString(label, usedIds, allUsedIds);
+                if (resolved.isPresent()) {
+                    expanded.append(content, copiedThrough, start).append(resolved.orElseThrow());
+                    copiedThrough = end + 1;
+                }
+                if (resolved.isPresent() || STRING_REFERENCE_LABEL.matcher(label).matches()) {
+                    // Preserve undefined references as a pair so their closing hash cannot start another reference.
+                    start = content.indexOf(delimiter, end + 1);
+                    continue;
+                }
+            }
+            // A literal hash must not hide a reference that starts at the next hash.
+            start = end;
+        }
+        return expanded.append(content, copiedThrough, content.length()).toString();
     }
 
     public String getEpilog() {

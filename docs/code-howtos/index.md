@@ -81,7 +81,7 @@ Example: [NormalizePagesFormatter](https://github.com/JabRef/jabref/blob/main/ja
 
 ## Drag and Drop
 
-Drag and Drop makes usage of the Dragboard. For JavaFX the following [tutorial](https://docs.oracle.com/javafx/2/drag_drop/jfxpub-drag_drop.htm) is helpful. Note that the data has to be serializable which is put on the dragboard. For drag and drop of Bib-entries between the maintable and the groups panel, a custom Dragboard is used, `CustomLocalDragboard` which is a generic alternative to the system one.
+Drag and Drop makes usage of the Dragboard. For JavaFX the following [tutorial](https://docs.oracle.com/javafx/2/drag_drop/jfxpub-drag_drop.htm) is helpful. Note that the data has to be serializable which is put on the dragboard. For moving groups and for drag and drop of Bib-entries between the maintable and the groups panel, a custom Dragboard is used, `CustomLocalDragboard` which is a generic alternative to the system one.
 
 For accessing or putting data into the Clipboard use the `ClipboardManager`.
 
@@ -147,6 +147,8 @@ You can normalize the authors using `org.jabref.model.entry.AuthorList.fixAuthor
 * [List of examples](https://github.com/melix/jmh-gradle-example/tree/master/src/jmh/java/org/openjdk/jmh/samples)
 
 ## Measure performance
+
+For test-worker heap and allocation investigations, see [Profiling Gradle test memory with JFR](profiling-gradle-tests.md).
 
 Try out the [YourKit Java Profiler](https://www.yourkit.com).
 

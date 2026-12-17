@@ -14,10 +14,11 @@ import org.jabref.logic.bst.BstVM;
 import org.jabref.logic.cleanup.ConvertToBibtexCleanup;
 import org.jabref.logic.formatter.bibtexfields.RemoveNewlinesFormatter;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.layout.format.HTMLChars;
 import org.jabref.logic.layout.format.LatexToUnicodeFormatter;
 import org.jabref.logic.layout.format.RemoveLatexCommandsFormatter;
-import org.jabref.logic.layout.format.RemoveTilde;
-import org.jabref.logic.openoffice.style.BstStyle;
+import org.jabref.logic.openoffice.bst.BSTFormatUtils;
+import org.jabref.logic.openoffice.bst.BstStyle;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -36,18 +37,10 @@ public final class BstPreviewLayout implements PreviewLayout {
     private static final Logger LOGGER = LoggerFactory.getLogger(BstPreviewLayout.class);
 
     private static final Pattern COMMENT_PATTERN = Pattern.compile("%.*");
-    private static final Pattern BIBITEM_PATTERN = Pattern.compile("\\\\bibitem[{].*[}]");
+    private static final Pattern BIBITEM_PATTERN = Pattern.compile("\\\\bibitem[{][^}]*[}]");
+    private static final Pattern BIBITEM_START_PATTERN = Pattern.compile("(\\\\bibitem)(?![a-zA-Z])");
     private static final Pattern LATEX_COMMAND_PATTERN = Pattern.compile("(?m)^\\\\.*$");
     private static final Pattern MULTIPLE_SPACES_PATTERN = Pattern.compile("  +");
-
-    // LaTeX inline formatting → HTML. Italic and bold survive `LatexToUnicodeFormatter`, while
-    // `\textsc{...}` has to be converted earlier because it would otherwise be reduced to plain text.
-    private static final Pattern EMPH_PATTERN = Pattern.compile("\\\\emph\\{([^}]*?)}");
-    private static final Pattern TEXTIT_PATTERN = Pattern.compile("\\\\textit\\{([^}]*?)}");
-    private static final Pattern TEXTBF_PATTERN = Pattern.compile("\\\\textbf\\{([^}]*?)}");
-    private static final Pattern GROUP_EM_PATTERN = Pattern.compile("\\{\\\\em\\s+([^}]*?)}");
-    private static final Pattern GROUP_IT_PATTERN = Pattern.compile("\\{\\\\it\\s+([^}]*?)}");
-    private static final Pattern GROUP_BF_PATTERN = Pattern.compile("\\{\\\\bf\\s+([^}]*?)}");
 
     /// Matches a single LaTeX math command wrapped in the `{{$...$}}` form written by some
     /// exporters, e.g. `{{$\Sigma$}}`. Group 1 is the command without its leading backslash
@@ -137,158 +130,36 @@ public final class BstPreviewLayout implements PreviewLayout {
         BibEntry entry = new BibEntry(originalEntry);
         new ConvertToBibtexCleanup().cleanup(entry);
         convertBracedMathToUnicode(entry);
-        String result = bstVM.render(List.of(entry));
-        // Remove all comments
+        String result = bstVM.renderWithoutPreamble(List.of(entry), databaseContext.getDatabase());
+        // Only one entry is rendered, so anything before its \bibitem is preamble (e.g., \providecommand in amsalpha.bst)
         result = COMMENT_PATTERN.matcher(result).replaceAll("");
-        // Remove all LaTeX comments
+        Matcher bibitemStart = BIBITEM_START_PATTERN.matcher(result);
+        if (!bibitemStart.find()) {
+            // The style wrote no entry (e.g., it does not know the entry type), so there is nothing to show
+            return "";
+        }
+        result = result.substring(bibitemStart.start(1));
         // The RemoveLatexCommandsFormatter keeps the words inside latex environments. Therefore, we remove them manually
-        result = result.replace("\\begin{thebibliography}{1}", "");
-        result = result.replace("\\end{thebibliography}", "");
+        result = BSTFormatUtils.stripBibliographyStructure(result);
         // The RemoveLatexCommandsFormatter keeps the word inside the latex command, but we want to remove that completely
         result = BIBITEM_PATTERN.matcher(result).replaceAll("");
         // We want to replace \\newblock by a space instead of completely removing it
         result = result.replace("\\newblock", " ");
         // Remove all latex commands statements - assumption: command in a separate line
         result = LATEX_COMMAND_PATTERN.matcher(result).replaceAll("");
-        // Remove some IEEEtran.bst output (resulting from a multiline \\providecommand)
-        result = result.replace("#2}}", "");
-        result = convertInlineSmallCapsToHtml(result);
+        // HTMLChars would turn line breaks into <br>
+        result = new RemoveNewlinesFormatter().format(result);
+        // Before LatexToUnicodeFormatter, which would turn italic and bold into Unicode mathematical letters
+        // (not searchable, read out letter by letter by screen readers)
+        result = new HTMLChars().format(result);
         // Have quotes right - and more
         result = new LatexToUnicodeFormatter().format(result);
         result = result.replace("``", "\"");
         result = result.replace("''", "\"");
-        // Convert LaTeX inline formatting to HTML before RemoveLatexCommandsFormatter strips them.
-        // \\emph{X} and {\\em X} forms (IEEEtran uses \\emph, abbrv uses {\\em})
-        result = EMPH_PATTERN.matcher(result).replaceAll("<i>$1</i>");
-        result = TEXTIT_PATTERN.matcher(result).replaceAll("<i>$1</i>");
-        result = GROUP_EM_PATTERN.matcher(result).replaceAll("<i>$1</i>");
-        result = GROUP_IT_PATTERN.matcher(result).replaceAll("<i>$1</i>");
-        result = TEXTBF_PATTERN.matcher(result).replaceAll("<b>$1</b>");
-        result = GROUP_BF_PATTERN.matcher(result).replaceAll("<b>$1</b>");
         // Final cleanup
-        result = new RemoveNewlinesFormatter().format(result);
         result = new RemoveLatexCommandsFormatter().format(result);
-        result = new RemoveTilde().format(result);
         result = MULTIPLE_SPACES_PATTERN.matcher(result.trim()).replaceAll(" ");
         return result;
-    }
-
-    private static String convertInlineSmallCapsToHtml(String latex) {
-        String html = replaceCommandWithBalancedArgument(latex, "textsc");
-        return replaceLegacySwitchWithBalancedArgument(html, "sc");
-    }
-
-    private static String replaceCommandWithBalancedArgument(String input, String command) {
-        String commandPrefix = "\\" + command;
-        StringBuilder output = new StringBuilder(input.length());
-        int index = 0;
-        while (index < input.length()) {
-            if (!input.startsWith(commandPrefix, index) || isEscaped(input, index)) {
-                output.append(input.charAt(index));
-                index++;
-                continue;
-            }
-
-            int commandEnd = index + commandPrefix.length();
-            if ((commandEnd < input.length()) && Character.isLetter(input.charAt(commandEnd))) {
-                output.append(input.charAt(index));
-                index++;
-                continue;
-            }
-
-            int openingBrace = skipWhitespace(input, commandEnd);
-            if ((openingBrace >= input.length()) || (input.charAt(openingBrace) != '{')) {
-                output.append(input.charAt(index));
-                index++;
-                continue;
-            }
-
-            int contentStart = openingBrace + 1;
-            int groupEnd = findBalancedGroupEnd(input, contentStart);
-            if (groupEnd < 0) {
-                output.append(input, index, input.length());
-                break;
-            }
-
-            output.append("<span style=\"font-variant: small-caps\">")
-                  .append(input, contentStart, groupEnd)
-                  .append("</span>");
-            index = groupEnd + 1;
-        }
-        return output.toString();
-    }
-
-    private static String replaceLegacySwitchWithBalancedArgument(String input, String command) {
-        String legacyCommandPrefix = "{\\" + command;
-        StringBuilder output = new StringBuilder(input.length());
-        int index = 0;
-        while (index < input.length()) {
-            if (!input.startsWith(legacyCommandPrefix, index)) {
-                output.append(input.charAt(index));
-                index++;
-                continue;
-            }
-
-            int commandEnd = index + legacyCommandPrefix.length();
-            if ((commandEnd < input.length()) && Character.isLetter(input.charAt(commandEnd))) {
-                output.append(input.charAt(index));
-                index++;
-                continue;
-            }
-            if ((commandEnd >= input.length()) || (!Character.isWhitespace(input.charAt(commandEnd)) && (input.charAt(commandEnd) != '}'))) {
-                output.append(input.charAt(index));
-                index++;
-                continue;
-            }
-
-            int contentStart = skipWhitespace(input, commandEnd);
-            int groupEnd = findBalancedGroupEnd(input, contentStart);
-            if (groupEnd < 0) {
-                output.append(input, index, input.length());
-                break;
-            }
-
-            output.append("<span style=\"font-variant: small-caps\">")
-                  .append(input, contentStart, groupEnd)
-                  .append("</span>");
-            index = groupEnd + 1;
-        }
-        return output.toString();
-    }
-
-    private static int skipWhitespace(String input, int startIndex) {
-        int index = startIndex;
-        while ((index < input.length()) && Character.isWhitespace(input.charAt(index))) {
-            index++;
-        }
-        return index;
-    }
-
-    private static int findBalancedGroupEnd(String input, int contentStart) {
-        int depth = 0;
-        for (int index = contentStart; index < input.length(); index++) {
-            char currentCharacter = input.charAt(index);
-            if (isEscaped(input, index)) {
-                continue;
-            }
-            if (currentCharacter == '{') {
-                depth++;
-            } else if (currentCharacter == '}') {
-                if (depth == 0) {
-                    return index;
-                }
-                depth--;
-            }
-        }
-        return -1;
-    }
-
-    private static boolean isEscaped(String input, int index) {
-        int backslashCount = 0;
-        for (int pos = index - 1; pos >= 0 && input.charAt(pos) == '\\'; pos--) {
-            backslashCount++;
-        }
-        return (backslashCount % 2) == 1;
     }
 
     /// Replaces `{{$\Cmd$}}` math expressions in all fields of the given entry by the corresponding
@@ -342,6 +213,11 @@ public final class BstPreviewLayout implements PreviewLayout {
     @Override
     public String getText() {
         return source;
+    }
+
+    @Override
+    public String getPersistenceKey() {
+        return name;
     }
 
     /// Checks if the given style file is a BST file by checking the extension

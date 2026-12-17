@@ -9,12 +9,14 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ButtonType;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.maintable.BibEntryTableViewModel;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.gui.undo.HeadlessGuiUndoManager;
@@ -136,6 +138,24 @@ class GroupTreeViewModelTest {
     }
 
     @Test
+    void addSubgroupFromPreviousRootPersistsInCurrentTree() {
+        JavaFxExtension.invokeAndWait(() -> {
+            GroupNodeViewModel previousRoot = groupTree.rootGroupProperty().get();
+            databaseContext.getDatabase().insertEntry(new BibEntry());
+            activeDatabase.setValue(Optional.empty());
+            activeDatabase.setValue(Optional.of(databaseContext));
+
+            try (var ignored = mockConstruction(GroupDialogView.class)) {
+                when(dialogService.showCustomDialogAndWait(any(GroupDialogView.class)))
+                        .thenReturn(Optional.of(new ExplicitGroup("a", GroupHierarchyType.INDEPENDENT, ',')));
+                groupTree.addNewSubgroup(previousRoot, GroupDialogHeader.SUBGROUP);
+            }
+        });
+
+        assertEquals(List.of("a"), childNames());
+    }
+
+    @Test
     void rootGroupIsAllEntriesByDefault() {
         AllEntriesGroup allEntriesGroup = new AllEntriesGroup("All entries");
         assertEquals(new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, allEntriesGroup, new CustomLocalDragboard(), preferences), groupTree.rootGroupProperty().getValue());
@@ -251,6 +271,32 @@ class GroupTreeViewModelTest {
         JavaFxExtension.invokeAndWait(journal::redo);
         assertEquals(Optional.of("2"), entry.getField(StandardField.GROUPS));
         assertEquals(replacement, databaseContext.getMetaData().getGroups().orElseThrow().getChildren().getFirst().getGroup());
+    }
+
+    @Test
+    void editingGroupColorRefreshesExistingTableBinding() {
+        BibEntry entry = new BibEntry().withField(StandardField.KEYWORDS, "Books");
+        WordKeywordGroup original = new WordKeywordGroup("Books", GroupHierarchyType.INDEPENDENT, StandardField.KEYWORDS, "Books", true, ',', true);
+        original.setColor("#112233");
+        AbstractGroup replacement = original.deepCopy();
+        replacement.setColor("#445566");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            databaseContext.getDatabase().insertEntry(entry);
+            GroupTreeNode root = groupTree.rootGroupProperty().getValue().getGroupNode();
+            GroupTreeNode node = root.addSubgroup(original);
+            groupTree.writeGroupChangesToMetaData();
+
+            var matchedGroups = new BibEntryTableViewModel(entry, databaseContext, new SimpleObjectProperty<>()).getMatchedGroups();
+            assertEquals(Optional.of("#112233"), matchedGroups.getValue().getFirst().getColor());
+            when(dialogService.showCustomDialogAndWait(any(GroupDialogView.class))).thenReturn(Optional.of(replacement));
+
+            try (MockedConstruction<GroupDialogView> _ = mockConstruction(GroupDialogView.class)) {
+                groupTree.editGroup(groupTree.rootGroupProperty().getValue().findGroupNodeViewModel(node).orElseThrow());
+            }
+
+            assertEquals(Optional.of("#445566"), matchedGroups.getValue().getFirst().getColor());
+        });
     }
 
     private void editGroup(AbstractGroup original, AbstractGroup replacement, ButtonType assignmentChoice) {
