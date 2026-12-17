@@ -64,7 +64,7 @@ public final class MathMLParser {
 
     static @Nullable Templates createTemplates(String resourcePath, Supplier<TransformerFactory> factorySupplier) {
         try {
-            @Nullable TransformerFactory factory = createTransformerFactory(factorySupplier.get()).orElse(null);
+            TransformerFactory factory = createTransformerFactory(factorySupplier.get()).orElse(null);
             if (factory == null) {
                 return null;
             }
@@ -76,7 +76,7 @@ public final class MathMLParser {
     }
 
     static Source readStylesheet(String resourcePath) throws TransformerException {
-        @Nullable URL resourceUrl = MathMLParser.class.getResource(resourcePath);
+        URL resourceUrl = MathMLParser.class.getResource(resourcePath);
         if (resourceUrl == null) {
             throw new TransformerException("Bundled MathML stylesheet is missing: " + resourcePath);
         }
@@ -103,7 +103,7 @@ public final class MathMLParser {
             // convert to LaTeX using XSLT file
             Source xmlSource = new StreamSource(Reader.of(xmlContent));
 
-            @Nullable Templates templates = TEMPLATES;
+            Templates templates = TEMPLATES;
             if (templates == null) {
                 throw new TransformerConfigurationException("MathML templates could not be configured");
             }

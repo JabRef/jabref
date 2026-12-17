@@ -11,7 +11,7 @@ Read your own diff once, top to bottom, and confirm each point.
 
 ### Nullability and control flow
 
-- [ ] Nullability expressed with JSpecify annotations (`@NullMarked`, `@Nullable`, `@NonNull`); nullable values checked before dereferencing.
+- [ ] Nullability expressed with JSpecify annotations where applicable; local-variable root types are not annotated with `@Nullable` or `@NonNull`, and nullable values are checked before dereferencing.
 - [ ] No `Objects.requireNonNull(...)` — nullability expressed via JSpecify annotations.
 - [ ] New classes annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
 - [ ] New packages annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).

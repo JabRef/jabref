@@ -154,7 +154,7 @@ Both comments must not be added.
 ### Use Optional for method return values
 
 - Use `Optional<T>` as the return type of methods where a value may be absent.
-- Do not use `Optional` for fields, method parameters, or wrapping local state. Use ordinary variables, annotated with `@Nullable` when absence is possible, and validate them before use. Local variables holding an `Optional` returned by a method are fine.
+- Do not use `Optional` for fields, method parameters, or wrapping local state. Use ordinary local variables and check for `null` before use when necessary. Local variables holding an `Optional` returned by a method are fine.
 - Consume returned Optionals with the methods of `java.util.Optional`, such as `ifPresent`.
 
    NOT
@@ -188,6 +188,7 @@ Both comments must not be added.
 
 - New public methods should not return `null`. They should make use of `java.util.Optional`. In case `null` really needs to be used, the [JSpecify](https://jspecify.dev/) annotations must be used.
 - Use JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) to express nullability. Check nullable values before dereferencing them.
+- Do not annotate local-variable root types with `@Nullable` or `@NonNull`; their nullness is inferred from assignments. Type arguments and array components of local variables may still need annotations. See the [JSpecify local-variable guidance](https://jspecify.dev/docs/user-guide/#local-variables).
 - Annotate every new class with `@NullMarked` (`org.jspecify.annotations.NullMarked`) so members default to non-null.
 - `null` should never be passed to a method (except it has the same name).
 - DO NOT use `Objects.requireNonNull`, use JSpecify's `@NullMarked` and `@NonNull` annotations.

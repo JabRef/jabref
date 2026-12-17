@@ -491,9 +491,9 @@ public class BibtexParser implements Parser {
             for (int i = 0; i < dictList.getLength(); i++) {
                 Element dictElement = (Element) dictList.item(i);
                 NodeList children = dictElement.getChildNodes();
-                @Nullable String groupName = null;
-                @Nullable String citationKeys = null;
-                @Nullable String key = null;
+                String groupName = null;
+                String citationKeys = null;
+                String key = null;
                 for (int j = 0; j < children.getLength(); j++) {
                     if (!(children.item(j) instanceof Element element)) {
                         continue;
