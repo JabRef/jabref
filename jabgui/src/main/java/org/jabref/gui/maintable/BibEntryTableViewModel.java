@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -69,6 +71,7 @@ public class BibEntryTableViewModel {
     private boolean isMatchedByGroup = true;
     private boolean isVisibleByGroup = true;
     private final ObjectProperty<MatchCategory> matchCategory = new SimpleObjectProperty<>(MatchCategory.MATCHING_SEARCH_AND_GROUPS);
+    private final List<Consumer<BibEntryTableViewModel>> valuesListeners = new CopyOnWriteArrayList<>();
     private EasyBinding<List<LinkedFile>> linkedFiles;
     private EasyBinding<Map<Field, String>> linkedIdentifiers;
     private Binding<List<AbstractGroup>> matchedGroups;
@@ -160,15 +163,28 @@ public class BibEntryTableViewModel {
         return value;
     }
 
+    void addValuesListener(Consumer<BibEntryTableViewModel> listener) {
+        valuesListeners.add(listener);
+    }
+
+    void removeValuesListener(Consumer<BibEntryTableViewModel> listener) {
+        valuesListeners.remove(listener);
+    }
+
+    private <T extends Observable> T reportChanges(T value) {
+        value.addListener(_ -> valuesListeners.forEach(listener -> listener.accept(this)));
+        return value;
+    }
+
     public ObservableValue<String> getFields(OrFields fields) {
         ObservableValue<String> value = getFieldValues().get(fields);
         if (value != null) {
             return value;
         }
 
-        value = Bindings.createStringBinding(() ->
+        value = reportChanges(Bindings.createStringBinding(() ->
                         fieldValueFormatter.getValue().formatFieldsValues(fields, entry),
-                getFieldValueDependencies());
+                getFieldValueDependencies()));
         getFieldValues().put(fields, value);
         return value;
     }
@@ -178,8 +194,8 @@ public class BibEntryTableViewModel {
         if (nameValues == null) {
             nameValues = new HashMap<>();
         }
-        ObjectBinding<NameValue> binding = nameValues.computeIfAbsent(fields, key -> Bindings.createObjectBinding(
-                () -> createNameValue(key), getFieldValueDependencies()));
+        ObjectBinding<NameValue> binding = nameValues.computeIfAbsent(fields, key -> reportChanges(Bindings.createObjectBinding(
+                () -> createNameValue(key), getFieldValueDependencies())));
         // An inherited value or macro may have changed without invalidating the row.
         // Refresh the display and sort value together when the table requests the cell.
         if (binding.isValid()) {

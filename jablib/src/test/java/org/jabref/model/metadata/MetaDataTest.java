@@ -2,6 +2,7 @@ package org.jabref.model.metadata;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -68,6 +69,50 @@ class MetaDataTest {
         root.addSubgroup(new ExplicitGroup("Books", GroupHierarchyType.INDEPENDENT, ','));
 
         assertEquals(1, events.size(), "one edit posted an event per write-back");
+    }
+
+    @Test
+    void editorPathColorChangeEmitsExactlyOneGroupUpdatedEvent() {
+        List<GroupUpdatedEvent> events = new ArrayList<>();
+        metaData.registerListener(new Object() {
+            @Subscribe
+            public void listen(GroupUpdatedEvent event) {
+                events.add(event);
+            }
+        });
+        GroupTreeNode root = GroupTreeNode.fromGroup(new ExplicitGroup("All", GroupHierarchyType.INDEPENDENT, ','));
+        ExplicitGroup original = new ExplicitGroup("Books", GroupHierarchyType.INDEPENDENT, ',');
+        GroupTreeNode child = root.addSubgroup(original);
+        metaData.setGroups(root);
+        events.clear();
+
+        ExplicitGroup coloured = new ExplicitGroup("Books", GroupHierarchyType.INDEPENDENT, ',');
+        coloured.setColor("#ff0000");
+        child.setGroup(coloured, true, true, List.of());
+        metaData.setGroups(root, MetaDataChangeSource.JOURNAL);
+
+        assertEquals(1, events.size(), "colour-only edit via the editor path posted more than one event");
+    }
+
+    @Test
+    void writingBackSortedGroupsEmitsGroupUpdatedEvent() {
+        GroupTreeNode root = GroupTreeNode.fromGroup(new ExplicitGroup("All", GroupHierarchyType.INDEPENDENT, ','));
+        root.addSubgroup(new ExplicitGroup("Books", GroupHierarchyType.INDEPENDENT, ','));
+        root.addSubgroup(new ExplicitGroup("Articles", GroupHierarchyType.INDEPENDENT, ','));
+        metaData.setGroups(root);
+        root.sortChildren(Comparator.comparing(GroupTreeNode::getName), false);
+
+        List<GroupUpdatedEvent> events = new ArrayList<>();
+        metaData.registerListener(new Object() {
+            @Subscribe
+            public void listen(GroupUpdatedEvent event) {
+                events.add(event);
+            }
+        });
+
+        metaData.setGroups(root, MetaDataChangeSource.JOURNAL);
+
+        assertEquals(1, events.size());
     }
 
     /// Group operations mutate nodes in place, so a shared tree would let a later edit rewrite what
