@@ -13,6 +13,7 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 import org.jabref.search.SearchBaseVisitor;
 import org.jabref.search.SearchParser;
 
@@ -189,6 +190,11 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     /// @param matchKind one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
     private static boolean matchValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
+        return matchRawValue(value, term, matchKind, caseSensitive)
+                || matchRawValue(LatexToUnicodeAdapter.format(value), term, matchKind, caseSensitive);
+    }
+
+    private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
         return switch (matchKind) {
             case INEXACT_MATCH ->
                     caseSensitive

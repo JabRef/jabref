@@ -45,6 +45,14 @@ public final class LibrarySearcherTestCases {
             .withCitationKey("doi-entry")
             .withField(StandardField.DOI, "10.1000/182");
 
+    public static final BibEntry LATEX_DUESSELDORF = new BibEntry(StandardEntryType.Misc)
+            .withCitationKey("latex-duesseldorf")
+            .withField(StandardField.ADDRESS, "D{\\\"{u}}sseldorf");
+
+    public static final BibEntry BRACED_DUESSELDORF = new BibEntry(StandardEntryType.Misc)
+            .withCitationKey("braced-duesseldorf")
+            .withField(StandardField.ADDRESS, "{D}üsseldorf");
+
     private LibrarySearcherTestCases() {
     }
 
@@ -59,6 +67,16 @@ public final class LibrarySearcherTestCases {
 
                 // invalid search syntax → no matches
                 Arguments.of(List.of(), new SearchQuery("author="), List.of(ARTICLE_HARRER)),
+
+                // LaTeX-encoded characters and brace-protected letters
+                Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("Düsseldorf"), List.of(LATEX_DUESSELDORF)),
+                Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("address=Düsseldorf"), List.of(LATEX_DUESSELDORF)),
+                Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("sseldorf"), List.of(LATEX_DUESSELDORF)),
+                Arguments.of(List.of(BRACED_DUESSELDORF), new SearchQuery("Düsseldorf"), List.of(BRACED_DUESSELDORF)),
+                Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("address==\"Düsseldorf\""), List.of(LATEX_DUESSELDORF)),
+                Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("Düsseldorf", EnumSet.of(SearchFlags.CASE_SENSITIVE)), List.of(LATEX_DUESSELDORF)),
+                Arguments.of(List.of(), new SearchQuery("düsseldorf", EnumSet.of(SearchFlags.CASE_SENSITIVE)), List.of(LATEX_DUESSELDORF)),
+                Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("D.sseldorf", EnumSet.of(SearchFlags.REGULAR_EXPRESSION)), List.of(LATEX_DUESSELDORF)),
 
                 // unfielded bareword (case-insensitive substring on any field)
                 Arguments.of(List.of(ARTICLE_HARRER), new SearchQuery("harrer"), List.of(ARTICLE_HARRER)),
