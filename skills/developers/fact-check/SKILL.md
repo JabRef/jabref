@@ -7,13 +7,6 @@ license: MIT
 
 # Fact-check changelog entries and blog posts
 
-> [!IMPORTANT]
-> This project does not accept fully AI-generated pull requests. AI tools may only be used for assistance. You must understand and take responsibility for every change you submit.
->
-> Read and follow:
-> • [AGENTS.md](https://github.com/JabRef/jabref/blob/main/AGENTS.md)
-> • [CONTRIBUTING.md](https://github.com/JabRef/jabref/blob/main/CONTRIBUTING.md)
-
 Users read these texts as a promise about what JabRef does. Check the claims, not the style.
 
 ## Procedure
