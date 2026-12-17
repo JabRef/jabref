@@ -141,10 +141,10 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
             case SearchFieldConstants.KEY,
                  SearchFieldConstants.CITATION_KEY ->
                     entry.getCitationKey()
-                         .map(v -> matchValue(v, term, matchKind, caseSensitive))
+                         .map(v -> matchRawValue(v, term, matchKind, caseSensitive))
                          .orElse(false);
             case SearchFieldConstants.ENTRY_TYPE ->
-                    matchValue(entry.getType().getName(), term, matchKind, caseSensitive);
+                    matchRawValue(entry.getType().getName(), term, matchKind, caseSensitive);
             case SearchFieldConstants.ANY_FIELD,
                  SearchFieldConstants.ANY_FIELD_ALIAS ->
                     matchAnyField(term, matchKind, caseSensitive);
