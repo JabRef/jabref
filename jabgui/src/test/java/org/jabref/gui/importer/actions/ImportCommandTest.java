@@ -12,6 +12,7 @@ import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.importer.ImportFormatReader;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.fileformat.MsBibImporter;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.preferences.OwnerPreferences;
 import org.jabref.logic.preferences.TimestampPreferences;
@@ -60,7 +61,8 @@ class ImportCommandTest {
     void rejectedExplicitWordImportReportsDiagnosticAndFailsTask() throws IOException {
         Path file = writeXml("rejected.xml", "<!DOCTYPE Sources><Sources/>");
 
-        assertThrows(IOException.class, () -> importFiles(List.of(file)));
+        IOException exception = assertThrows(IOException.class, () -> importFiles(List.of(file)));
+        assertEquals(Localization.lang("No entries found. Please make sure you are using the correct import filter."), exception.getLocalizedMessage());
         verify(dialogService).showWarningDialogAndWait(anyString(), contains("DOCTYPE"));
     }
 
