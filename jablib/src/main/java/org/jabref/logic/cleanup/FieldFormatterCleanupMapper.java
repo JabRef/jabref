@@ -95,10 +95,10 @@ public class FieldFormatterCleanupMapper {
             String parseableString = fieldFormatters.replaceAll(CLEANUP_FOR_PARSING, "\n");
             FieldFormatterCleanupActions actions = new FieldFormatterCleanupActions(true, parseActions(parseableString));
             ProtectedTermsLoader protectedTermsLoader = protectedTermsLoaderSupplier != null
-                    && actions.getConfiguredActions().stream()
-                              .anyMatch(action -> action.getFormatter() instanceof ProtectedTermsLoaderAware)
-                    ? protectedTermsLoaderSupplier.get()
-                    : null;
+                                                                && actions.getConfiguredActions().stream()
+                                                                          .anyMatch(action -> action.getFormatter() instanceof ProtectedTermsLoaderAware)
+                                                        ? protectedTermsLoaderSupplier.get()
+                                                        : null;
             List<FieldFormatterCleanup> cleanups = actions.getConfiguredActions(null, protectedTermsLoader);
             for (BibEntry entry : entries) {
                 for (FieldFormatterCleanup cleanup : cleanups) {
