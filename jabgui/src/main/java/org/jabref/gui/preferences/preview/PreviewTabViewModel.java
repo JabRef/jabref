@@ -4,10 +4,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -88,9 +88,11 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
     private final ObjectProperty<PreviewLayout> lastRoutedLayoutProperty = new SimpleObjectProperty<>();
     private final ListProperty<PreviewLayout> cslListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final ListProperty<PreviewLayout> customizedListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
+    private final ListProperty<PreviewLayout> bstListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final ObjectProperty<MultipleSelectionModel<PreviewLayout>> availableSelectionModelProperty = new SimpleObjectProperty<>(new NoSelectionModel<>());
     private final FilteredList<PreviewLayout> filteredCslLayouts = new FilteredList<>(this.cslListProperty());
     private final FilteredList<PreviewLayout> filteredCustomizedLayouts = new FilteredList<>(this.customizedListProperty());
+    private final FilteredList<PreviewLayout> filteredBstLayouts = new FilteredList<>(this.bstListProperty);
     private final ListProperty<PreviewLayout> chosenListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final ObjectProperty<MultipleSelectionModel<PreviewLayout>> chosenSelectionModelProperty = new SimpleObjectProperty<>(new NoSelectionModel<>());
 
@@ -154,16 +156,16 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
 
         cslListProperty.clear();
         customizedListProperty.clear();
-        for (CustomizedPreviewStyle stored : previewPreferences.getCustomizedPreviewStyles()) {
-            TextBasedPreviewLayout textBasedPreviewLayout = new TextBasedPreviewLayout(stored.id(), stored.name(), stored.text(), layoutFormatterPreferences, abbreviationRepository);
-            if (chosenListProperty.stream().noneMatch(currLayout -> currLayout instanceof TextBasedPreviewLayout textLayout && textLayout.getId().equals(stored.id()))) {
-                customizedListProperty.getValue().add(textBasedPreviewLayout);
-            }
-        }
+        bstListProperty.clear();
+        Set<String> chosenCustomizedIds = chosenOfType(TextBasedPreviewLayout.class, TextBasedPreviewLayout::getId);
+        previewPreferences.getCustomizedPreviewStyles().stream()
+                          .filter(stored -> !chosenCustomizedIds.contains(stored.id()))
+                          .map(stored -> TextBasedPreviewLayout.fromStyle(stored, layoutFormatterPreferences, abbreviationRepository))
+                          .forEach(customizedListProperty::add);
 
         BibEntryTypesManager entryTypesManager = Injector.instantiateModelOrService(BibEntryTypesManager.class);
 
-        Set<String> chosenCslNames = getChosenCslNames();
+        Set<String> chosenCslNames = chosenOfType(CitationStylePreviewLayout.class, CitationStylePreviewLayout::getName);
         BackgroundTask.wrap(CSLStyleLoader::getStyles)
                       .onSuccess(styles -> styles.stream()
                                                  .map(style -> new CitationStylePreviewLayout(style, entryTypesManager))
@@ -176,22 +178,15 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                       })
                       .executeWith(taskExecutor);
 
-        // checks what BST styles exist in chosen and doesn't add to CSL on startup
-        // Prevent the case of adding duplicate bst layouts into csl list
+        // BST styles already in the chosen list are not listed as available again
         bstStylesPaths.clear();
         bstStylesPaths.addAll(previewPreferences.getBstPreviewLayoutPaths());
-        Set<Path> chosenBstStylesPaths = chosenListProperty.stream()
-                                                           .filter(BstPreviewLayout.class::isInstance)
-                                                           .map(BstPreviewLayout.class::cast)
-                                                           .map(BstPreviewLayout::getFilePath)
-                                                           .collect(Collectors.toSet());
-
+        Set<Path> chosenBstStylesPaths = chosenOfType(BstPreviewLayout.class, BstPreviewLayout::getFilePath);
         bstStylesPaths.stream()
                       .filter(path -> !chosenBstStylesPaths.contains(path))
-                      .forEach(path -> {
-                          BstPreviewLayout layout = new BstPreviewLayout(path);
-                          cslListProperty.add(layout);
-                      });
+                      .map(BstPreviewLayout::new)
+                      .forEach(bstListProperty::add);
+        bstListProperty.sort(BY_DISPLAY_NAME);
 
         shouldDownloadCovers.setValue(previewPreferences.shouldDownloadCovers());
     }
@@ -237,21 +232,18 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
             PreviewLayout defaultLayout = customizedListProperty.stream()
                                                                 .filter(TextBasedPreviewLayout.class::isInstance)
                                                                 .findFirst()
-                                                                .orElseGet(() -> TextBasedPreviewLayout.of(
-                                                                        PreviewPreferences.DEFAULT_STYLE.id(),
-                                                                        PreviewPreferences.DEFAULT_STYLE.name(),
-                                                                        PreviewPreferences.DEFAULT_STYLE.text(),
+                                                                .orElseGet(() -> TextBasedPreviewLayout.fromStyle(
+                                                                        CustomizedPreviewStyle.createDefault(),
                                                                         layoutFormatterPreferences,
                                                                         abbreviationRepository));
             chosenListProperty.add(defaultLayout);
         }
 
-        List<CustomizedPreviewStyle> toStore = Stream.concat(
-                                                             customizedListProperty.stream(),
-                                                             chosenListProperty.stream().filter(TextBasedPreviewLayout.class::isInstance))
+        List<CustomizedPreviewStyle> toStore = Stream.concat(customizedListProperty.stream(), chosenListProperty.stream())
+                                                     .filter(TextBasedPreviewLayout.class::isInstance)
                                                      .map(TextBasedPreviewLayout.class::cast)
                                                      .distinct()
-                                                     .map(layout -> new CustomizedPreviewStyle(layout.getId(), layout.getDisplayName(), layout.getText()))
+                                                     .map(TextBasedPreviewLayout::toStyle)
                                                      .toList();
         previewPreferences.getCustomizedPreviewStyles().setAll(toStore);
 
@@ -304,9 +296,14 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         List<PreviewLayout> selected = new ArrayList<>(chosenSelectionModelProperty.getValue().getSelectedItems());
         chosenSelectionModelProperty.getValue().clearSelection();
         chosenListProperty.removeAll(selected);
-        for (PreviewLayout layout : selected) {
+        returnToAvailable(selected);
+    }
+
+    /// Puts layouts leaving 'Selected' back into the available list matching their type and sorts it.
+    private void returnToAvailable(List<PreviewLayout> layouts) {
+        for (PreviewLayout layout : layouts) {
             ListProperty<PreviewLayout> destination = destinationFor(layout);
-            if (!destination.getValue().contains(layout)) {
+            if (!destination.contains(layout)) {
                 destination.add(layout);
             }
             lastRoutedLayoutProperty.setValue(layout);
@@ -424,10 +421,20 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return spansBuilder.create();
     }
 
-    public void dragOver(DragEvent event) {
-        if (event.getDragboard().hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS)) {
+    public void dragOver(ListProperty<PreviewLayout> targetList, DragEvent event) {
+        if (event.getDragboard().hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS) && acceptsDrop(targetList, localDragboard.getPreviewLayouts())) {
             event.acceptTransferModes(TransferMode.MOVE);
         }
+    }
+
+    /// 'Selected' accepts layouts from anywhere (adding or reordering). An available list only accepts layouts
+    /// coming back from 'Selected' that belong to it: each layout type has exactly one available list.
+    private boolean acceptsDrop(ListProperty<PreviewLayout> targetList, List<PreviewLayout> draggedLayouts) {
+        if (targetList == chosenListProperty) {
+            return true;
+        }
+        return (dragSourceList == chosenListProperty)
+                && draggedLayouts.stream().allMatch(layout -> destinationFor(layout) == targetList);
     }
 
     public void dragDetected(ListProperty<PreviewLayout> sourceList, ObjectProperty<MultipleSelectionModel<PreviewLayout>> sourceSelectionModel, List<PreviewLayout> selectedLayouts, Dragboard dragboard) {
@@ -441,14 +448,15 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
 
     /// This is called, when the user drops some PreviewLayouts either in the availableListView or in the empty space of chosenListView
     ///
-    /// @param targetList either availableListView or chosenListView
+    /// @param targetList one of the available lists or the chosen list
     public boolean dragDropped(ListProperty<PreviewLayout> targetList, Dragboard dragboard) {
         boolean success = false;
 
         if (dragboard.hasContent(DragAndDropDataFormats.PREVIEWLAYOUTS)) {
             List<PreviewLayout> draggedLayouts = localDragboard.getPreviewLayouts();
             if (!draggedLayouts.isEmpty()) {
-                if (dragSourceList == targetList) { // ignore if dropping into the same list
+                // dropping into the empty space of the source list is no move
+                if ((dragSourceList == targetList) || !acceptsDrop(targetList, draggedLayouts)) {
                     return false;
                 }
 
@@ -456,28 +464,16 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                 dragSourceList.getValue().removeAll(draggedLayouts);
 
                 if (dragSourceList == chosenListProperty) {     // drag from 'Selected' list
-                    // Allows for citations to drop into the list that they belong in from 'Selected', regardless of which available ListView physically received the drop.
-                    for (PreviewLayout layout : draggedLayouts) {
-                        ListProperty<PreviewLayout> destination = destinationFor(layout);   // get list based on type
-                        if (!destination.getValue().contains(layout)) { // check for duplicate
-                            destination.add(layout);
-                        }
-                        lastRoutedLayoutProperty.setValue(layout);
-                    }
-                    success = true;
-                    sortAvailableLists();
-                } else {                                        // drag from 'Available' lists
+                    returnToAvailable(draggedLayouts);
+                } else {                                        // drag from an 'Available' list into 'Selected'
                     // prevents adding duplicate names
-                    List<PreviewLayout> filteredLayouts = draggedLayouts.stream().filter(layout -> !targetList.getValue().contains(layout)).toList();
-                    targetList.getValue().addAll(filteredLayouts);
-                    success = true;
+                    List<PreviewLayout> filteredLayouts = draggedLayouts.stream().filter(layout -> !chosenListProperty.contains(layout)).toList();
+                    chosenListProperty.addAll(filteredLayouts);
                     if (!filteredLayouts.isEmpty()) {
                         lastRoutedLayoutProperty.setValue(filteredLayouts.getLast());
                     }
-                    if (targetList == cslListProperty) {
-                        targetList.getValue().sort(BY_DISPLAY_NAME);
-                    }
                 }
+                success = true;
             }
         }
 
@@ -555,8 +551,24 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return customizedListProperty;
     }
 
+    public ListProperty<PreviewLayout> bstListProperty() {
+        return bstListProperty;
+    }
+
+    /// The available list a layout belongs to: each layout type has its own tab.
     public ListProperty<PreviewLayout> destinationFor(PreviewLayout layout) {
-        return (layout instanceof TextBasedPreviewLayout) ? customizedListProperty : cslListProperty;
+        return switch (layout) {
+            case CitationStylePreviewLayout _ ->
+                    cslListProperty;
+            case TextBasedPreviewLayout _ ->
+                    customizedListProperty;
+            case BstPreviewLayout _ ->
+                    bstListProperty;
+        };
+    }
+
+    private void sortAvailableLists() {
+        Stream.of(cslListProperty, customizedListProperty, bstListProperty).forEach(list -> list.sort(BY_DISPLAY_NAME));
     }
 
     public FilteredList<PreviewLayout> getFilteredCslLayouts() {
@@ -567,6 +579,10 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return this.filteredCustomizedLayouts;
     }
 
+    public FilteredList<PreviewLayout> getFilteredBstLayouts() {
+        return this.filteredBstLayouts;
+    }
+
     public void setAvailableFilter(String searchTerm) {
         // need to filter on both csl and customized tabs now
         Predicate<PreviewLayout> predicate =
@@ -574,6 +590,7 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
                         || preview.containsCaseIndependent(searchTerm);
         this.filteredCslLayouts.setPredicate(predicate);
         this.filteredCustomizedLayouts.setPredicate(predicate);
+        this.filteredBstLayouts.setPredicate(predicate);
     }
 
     public ObjectProperty<MultipleSelectionModel<PreviewLayout>> availableSelectionModelProperty() {
@@ -612,123 +629,107 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
         return newCustomizedStyleNameProperty;
     }
 
+    /// Adds a BST file to the 'BST' list and selects it.
     public void addBstStyle(Path bstFile) {
-        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(bstFile);
         bstStylesPaths.add(bstFile);
-        cslListProperty().add(bstPreviewLayout);
-        chosenListProperty().add(bstPreviewLayout);
+        addToAvailableAndSelect(new BstPreviewLayout(bstFile));
     }
 
-    public void removeCustomStyle(PreviewLayout layout) {
-        if (layout instanceof BstPreviewLayout bstLayout) {
-            cslListProperty.remove(bstLayout);
-            chosenListProperty.remove(bstLayout);
-            // Remove the path so it doesn't come back on restart
-            bstStylesPaths.remove((bstLayout.getFilePath()));
+    /// Removes a user-added style. CSL styles are bundled and cannot be removed.
+    public void removeStyle(PreviewLayout layout) {
+        switch (layout) {
+            case BstPreviewLayout bstLayout ->
+                // Remove the path so it doesn't come back on restart
+                    bstStylesPaths.remove(bstLayout.getFilePath());
+            case TextBasedPreviewLayout _ -> {
+            }
+            case CitationStylePreviewLayout _ -> {
+                return;
+            }
         }
-    }
-
-    public void addCustomizedStyle() {
-        String requestedName = newCustomizedStyleNameProperty.getValue();
-        String trimmedName = requestedName.isBlank() ? "" : requestedName.trim();
-        if (!trimmedName.isEmpty() && isStyleNameTaken(trimmedName)) {
-            dialogService.showWarningDialogAndWait(
-                    Localization.lang("Error"),
-                    Localization.lang("A style with this name already exists."));
-            return;
-        }
-        String name = trimmedName.isEmpty() ? nextCustomStyleDefaultName() : trimmedName;
-        CustomizedPreviewStyle style = new CustomizedPreviewStyle(
-                name,
-                TextBasedPreviewLayout.DEFAULT);
-        TextBasedPreviewLayout layout = TextBasedPreviewLayout.of(
-                style.id(), style.name(), style.text(), layoutFormatterPreferences, abbreviationRepository);
-
-        customizedListProperty.add(layout);
-        newCustomizedStyleNameProperty.setValue("");
-
-        availableSelectionModelProperty.getValue().clearSelection();
-        availableSelectionModelProperty.getValue().select(layout);
-        setPreviewLayout(layout);
-    }
-
-    private boolean isStyleNameTaken(String trimmedName) {
-        return isStyleNameTaken(trimmedName, null);
-    }
-
-    private boolean isStyleNameTaken(String trimmedName, @Nullable PreviewLayout layout) {
-        boolean inCustomized = customizedListProperty.stream()
-                                                     .filter(existing -> existing != layout)
-                                                     .anyMatch(existing -> existing.getDisplayName().equalsIgnoreCase(trimmedName));
-        boolean inChosen = chosenListProperty.stream()
-                                             .filter(existing -> existing != layout)
-                                             .anyMatch(existing -> existing.getDisplayName().equalsIgnoreCase(trimmedName));
-        boolean inCsl = cslListProperty.stream()
-                                       .filter(existing -> existing != layout)
-                                       .anyMatch(existing -> existing.getDisplayName().equalsIgnoreCase(trimmedName));
-        return inCustomized || inChosen || inCsl;
-    }
-
-    public void removeCustomizedStyle(PreviewLayout layout) {
-        if (!(layout instanceof TextBasedPreviewLayout)) {
-            return;
-        }
-        customizedListProperty.remove(layout);
+        destinationFor(layout).remove(layout);
+        chosenListProperty.remove(layout);
         if (availableSelectionModelProperty.getValue().getSelectedItem() == layout) {
             availableSelectionModelProperty.getValue().clearSelection();
         }
     }
 
-    /// Renames the given TextBasedPreviewLayout to `newName` (trimmed). Other layout types are ignored.
-    /// The user is warned if the name is blank or already exists. The customized list is resorted after a successful rename.
+    /// Adds a customized style named after the name field. A blank name gets the next free default name.
+    public void addCustomizedStyle() {
+        resolveName(newCustomizedStyleNameProperty.getValue(), null).ifPresent(name -> {
+            addToAvailableAndSelect(TextBasedPreviewLayout.fromStyle(
+                    new CustomizedPreviewStyle(name, TextBasedPreviewLayout.DEFAULT),
+                    layoutFormatterPreferences,
+                    abbreviationRepository));
+            newCustomizedStyleNameProperty.setValue("");
+        });
+    }
+
+    private void addToAvailableAndSelect(PreviewLayout layout) {
+        ListProperty<PreviewLayout> destination = destinationFor(layout);
+        destination.add(layout);
+        destination.sort(BY_DISPLAY_NAME);
+        availableSelectionModelProperty.getValue().clearSelection();
+        availableSelectionModelProperty.getValue().select(layout);
+        setPreviewLayout(layout);
+    }
+
+    /// Renames the given TextBasedPreviewLayout to `newName`. Other layout types are ignored.
+    /// Names follow the same rules as for new styles, see [#resolveName]. The customized list is resorted after a successful rename.
     /// [impl->feat~entry-preview.rename-custom-style~1]
     public void renameStyle(@NonNull String newName, PreviewLayout previewLayout) {
-        if (!(previewLayout instanceof TextBasedPreviewLayout textLayout)) {
+        if (!(previewLayout instanceof TextBasedPreviewLayout textLayout)
+                || newName.trim().equals(textLayout.getDisplayName())) {
             return;
         }
-        String oldName = textLayout.getDisplayName();
-        if (newName.isBlank()) {
-            dialogService.showWarningDialogAndWait(
-                    Localization.lang("Error"),
-                    Localization.lang("A blank space cannot be used to rename your style."));
-            return;
-        }
+        resolveName(newName, textLayout).ifPresent(name -> {
+            textLayout.setName(name);
+            customizedListProperty.sort(BY_DISPLAY_NAME);
+        });
+    }
 
-        String trimmed = newName.trim();
-        if (trimmed.equals(oldName)) {
-            return;
+    /// Trims the requested name; a blank one becomes the next free default name. Warns the user and returns
+    /// empty if the name is already taken.
+    ///
+    /// @param layout the layout being renamed, so it does not clash with its own name
+    private Optional<String> resolveName(String requestedName, @Nullable PreviewLayout layout) {
+        String trimmed = requestedName.trim();
+        if (trimmed.isEmpty()) {
+            return Optional.of(nextDefaultName(layout));
         }
-        if (isStyleNameTaken(trimmed, textLayout)) {
+        if (isNameTaken(trimmed, layout)) {
             dialogService.showWarningDialogAndWait(
                     Localization.lang("Error"),
                     Localization.lang("A style with this name already exists."));
-            return;
+            return Optional.empty();
         }
-
-        textLayout.setName(trimmed);
-        customizedListProperty.getValue().sort(BY_DISPLAY_NAME);
+        return Optional.of(trimmed);
     }
 
-    private String nextCustomStyleDefaultName() {
+    /// A name is unique across all layouts, ignoring case.
+    ///
+    /// @param except the layout being renamed, so it does not clash with its own name
+    private boolean isNameTaken(String name, @Nullable PreviewLayout except) {
+        return Stream.of(cslListProperty, customizedListProperty, bstListProperty, chosenListProperty)
+                     .flatMap(List::stream)
+                     .filter(existing -> existing != except)
+                     .anyMatch(existing -> existing.getDisplayName().equalsIgnoreCase(name));
+    }
+
+    /// @param except the layout being renamed, so it can keep a default name it already has
+    private String nextDefaultName(@Nullable PreviewLayout except) {
         String candidate = Localization.lang("Customized preview style");
-        for (int counter = 1; isStyleNameTaken(candidate); counter++) {
+        for (int counter = 1; isNameTaken(candidate, except); counter++) {
             candidate = Localization.lang("Customized preview style %0", Integer.toString(counter));
         }
         return candidate;
     }
 
-    private void sortAvailableLists() {
-        cslListProperty.getValue().sort(BY_DISPLAY_NAME);
-        customizedListProperty.getValue().sort(BY_DISPLAY_NAME);
-    }
-
-    private Set<String> getChosenCslNames() {
-        Set<String> chosenCslNames = new HashSet<>();
-        for (PreviewLayout previewLayout : chosenListProperty) {
-            if (previewLayout instanceof CitationStylePreviewLayout citationStylePreviewLayout) {
-                chosenCslNames.add(citationStylePreviewLayout.getName());
-            }
-        }
-        return chosenCslNames;
+    private <T extends PreviewLayout, R> Set<R> chosenOfType(Class<T> type, Function<T, R> key) {
+        return chosenListProperty.stream()
+                                 .filter(type::isInstance)
+                                 .map(type::cast)
+                                 .map(key)
+                                 .collect(Collectors.toSet());
     }
 }

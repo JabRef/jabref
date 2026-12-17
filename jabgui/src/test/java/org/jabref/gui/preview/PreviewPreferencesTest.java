@@ -42,7 +42,7 @@ class PreviewPreferencesTest {
         assertEquals(1, customizedPreviewStyles.size());
         assertEquals(TextBasedPreviewLayout.NAME, customizedPreviewStyles.getFirst().id());
         assertEquals(TextBasedPreviewLayout.DEFAULT.replace("__NEWLINE__", "\n"), customizedPreviewStyles.getFirst().text());
-        assertEquals(TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME, customizedPreviewStyles.getFirst().name());
+        assertEquals(TextBasedPreviewLayout.defaultName(), customizedPreviewStyles.getFirst().name());
     }
 
     @Test
@@ -115,6 +115,6 @@ class PreviewPreferencesTest {
         TextBasedPreviewLayout layout = assertInstanceOf(TextBasedPreviewLayout.class, preferences.getSelectedPreviewLayout());
 
         assertEquals(TextBasedPreviewLayout.NAME, layout.getId());
-        assertEquals(TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME, layout.getName());
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getName());
     }
 }

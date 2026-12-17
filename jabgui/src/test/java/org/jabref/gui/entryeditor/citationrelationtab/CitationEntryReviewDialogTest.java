@@ -49,6 +49,7 @@ import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
 import org.jabref.logic.os.OS;
+import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.PreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.undo.JabRefUndoManager;
@@ -136,7 +137,7 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
         when(preferences.getAutoLinkPreferences()).thenReturn(new AutoLinkPreferences(AutoLinkPreferences.CitationKeyDependency.START, "", false, ';'));
 
         previewPreferences = mock(PreviewPreferences.class);
-        PreviewLayout previewLayout = new TextBasedPreviewLayout("id", "name", "", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class));
+        PreviewLayout previewLayout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class));
         doReturn(previewLayout).when(previewPreferences).getSelectedPreviewLayout();
         when(preferences.getPreviewPreferences()).thenReturn(previewPreferences);
 
@@ -416,7 +417,7 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
 
     @Test
     void preview_showsTheEntry_whenTheDialogIsBuilt() {
-        doReturn(new TextBasedPreviewLayout("id", "name", "\\title", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", "\\title"), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
 
         BibEntry entry = new BibEntry(StandardEntryType.Article)

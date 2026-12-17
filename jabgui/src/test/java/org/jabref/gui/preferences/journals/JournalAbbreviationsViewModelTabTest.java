@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.logic.journals.Abbreviation;
@@ -72,6 +73,7 @@ class JournalAbbreviationsViewModelTabTest {
     private Path tempFolder;
     private final JournalAbbreviationRepository repository = JournalAbbreviationLoader.loadBuiltInRepository();
     private DialogService dialogService;
+    private Window owner;
 
     /// Keeps queued repository tasks outside Mockito's invocation history so completed fixtures can be collected.
     @NullMarked
@@ -203,6 +205,7 @@ class JournalAbbreviationsViewModelTabTest {
 
         dialogService = mock(DialogService.class);
         this.tempFolder = tempFolder;
+        owner = mock(Window.class);
 
         TaskExecutor taskExecutor = new CurrentThreadTaskExecutor();
         viewModel = new JournalAbbreviationsTabViewModel(abbreviationPreferences, dialogService, taskExecutor, repository);
@@ -290,8 +293,8 @@ class JournalAbbreviationsViewModelTabTest {
         assertTrue(model.currentFileProperty().get().isBuiltInListProperty().get());
         assertFalse(model.isFileRemovableProperty().get());
 
-        when(dialogService.showFileOpenDialog(any())).thenReturn(Optional.of(emptyTestFile));
-        model.openFile();
+        when(dialogService.showFileOpenDialog(any(), any())).thenReturn(Optional.of(emptyTestFile));
+        model.openFile(owner);
         assertTrue(model.currentFileProperty().get().enabledProperty().get());
     }
 
@@ -425,8 +428,8 @@ class JournalAbbreviationsViewModelTabTest {
 
     @Test
     void addFileIncreasesCounterOfOpenFilesAndHasNoAbbreviations() {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(emptyTestFile));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(emptyTestFile));
+        viewModel.addNewFile(owner);
 
         assertEquals(1, viewModel.journalFilesProperty().size());
         assertEquals(0, viewModel.abbreviationsProperty().size());
@@ -435,18 +438,18 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void addDuplicatedFileResultsInErrorDialog(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
-        viewModel.addNewFile();
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
+        viewModel.addNewFile(owner);
+        viewModel.addNewFile(owner);
         verify(dialogService).showErrorDialogAndWait(anyString(), anyString());
     }
 
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void openDuplicatedFileResultsInAnException(TestData testData) throws IOException {
-        when(dialogService.showFileOpenDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
-        viewModel.openFile();
-        viewModel.openFile();
+        when(dialogService.showFileOpenDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
+        viewModel.openFile(owner);
+        viewModel.openFile(owner);
         verify(dialogService).showErrorDialogAndWait(anyString(), anyString());
     }
 
@@ -456,10 +459,10 @@ class JournalAbbreviationsViewModelTabTest {
         Path equivalentPath = useRelativePath
                               ? Path.of("").toAbsolutePath().relativize(emptyTestFile)
                               : emptyTestFile.resolveSibling("unused").resolve("..").resolve(emptyTestFile.getFileName());
-        when(dialogService.showFileOpenDialog(any())).thenReturn(Optional.of(emptyTestFile), Optional.of(equivalentPath));
+        when(dialogService.showFileOpenDialog(any(), any())).thenReturn(Optional.of(emptyTestFile), Optional.of(equivalentPath));
 
-        viewModel.openFile();
-        viewModel.openFile();
+        viewModel.openFile(owner);
+        viewModel.openFile(owner);
 
         assertEquals(List.of(Optional.of(emptyTestFile)), viewModel.journalFilesProperty().stream()
                                                                    .map(AbbreviationsFileViewModel::getAbsolutePath).toList());
@@ -505,13 +508,13 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void selectLastJournalFileSwitchesFilesAndTheirAbbreviations(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(emptyTestFile));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(emptyTestFile));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         assertEquals(0, viewModel.abbreviationsCountProperty().get());
 
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         assertEquals(1, viewModel.abbreviationsCountProperty().get());
     }
@@ -519,8 +522,8 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void openValidFileContainsTheSpecificEntryAndEnoughAbbreviations(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
 
         assertEquals(1, viewModel.journalFilesProperty().size());
@@ -532,8 +535,8 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void removeLastListSetsCurrentFileAndCurrentAbbreviationToNull(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.getFirst())));
+        viewModel.addNewFile(owner);
         viewModel.removeCurrentFile();
 
         assertEquals(0, viewModel.journalFilesProperty().size());
@@ -546,10 +549,10 @@ class JournalAbbreviationsViewModelTabTest {
     @MethodSource("provideTestFiles")
     void mixedFileUsage(TestData testData) throws IOException {
         // simulate open file button twice
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
-        viewModel.addNewFile();
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
+        viewModel.addNewFile(owner);
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
+        viewModel.addNewFile(owner);
         viewModel.currentFileProperty().set(viewModel.journalFilesProperty().get(1));
 
         // size of the list of journal files should be incremented by two
@@ -562,8 +565,8 @@ class JournalAbbreviationsViewModelTabTest {
         assertTrue(viewModel.abbreviationsProperty().contains(new AbbreviationViewModel(testData.abbreviationToCheck)));
 
         // simulate add new file button
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(emptyTestFile));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(emptyTestFile));
+        viewModel.addNewFile(owner);
         viewModel.currentFileProperty().set(viewModel.journalFilesProperty().get(2));
 
         // size of the list of journal files should be incremented by one
@@ -573,8 +576,8 @@ class JournalAbbreviationsViewModelTabTest {
         assertEquals(0, viewModel.abbreviationsProperty().size());
 
         // simulate opening of testFile_3
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(3))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(3))));
+        viewModel.addNewFile(owner);
         viewModel.currentFileProperty().set(viewModel.journalFilesProperty().get(3));
 
         // size of the list of journal files should have been incremented by one
@@ -605,8 +608,8 @@ class JournalAbbreviationsViewModelTabTest {
     @MethodSource("provideTestFiles")
     void currentFilePropertyChangeActiveFile(TestData testData) throws IOException {
         for (CsvFileNameAndContent testFile : testData.csvFiles) {
-            when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testFile)));
-            viewModel.addNewFile();
+            when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testFile)));
+            viewModel.addNewFile(owner);
         }
         viewModel.selectLastJournalFile();
 
@@ -636,10 +639,10 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void addAbbreviationIncludesAbbreviationsInAbbreviationList(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
-        viewModel.addNewFile();
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(3))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
+        viewModel.addNewFile(owner);
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(3))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         Abbreviation testAbbreviation = new Abbreviation("YetAnotherEntry", "YAE");
         viewModel.addAbbreviation(testAbbreviation);
@@ -651,8 +654,8 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void addDuplicatedAbbreviationResultsInException(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         viewModel.addAbbreviation(new Abbreviation("YetAnotherEntry", "YAE"));
         viewModel.addAbbreviation(new Abbreviation("YetAnotherEntry", "YAE"));
@@ -661,8 +664,8 @@ class JournalAbbreviationsViewModelTabTest {
 
     @Test
     void editSameAbbreviationWithNoChangeDoesNotResultInException() {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(emptyTestFile));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(emptyTestFile));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         Abbreviation testAbbreviation = new Abbreviation("YetAnotherEntry", "YAE");
         viewModel.addAbbreviation(testAbbreviation);
@@ -674,10 +677,10 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void editAbbreviationIncludesNewAbbreviationInAbbreviationsList(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
-        viewModel.addNewFile();
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(3))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(2))));
+        viewModel.addNewFile(owner);
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(3))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         selectLastAbbreviation();
         Abbreviation testAbbreviation = new Abbreviation("YetAnotherEntry", "YAE");
@@ -686,8 +689,8 @@ class JournalAbbreviationsViewModelTabTest {
         assertEquals(6, viewModel.abbreviationsProperty().size());
         assertTrue(viewModel.abbreviationsProperty().contains(new AbbreviationViewModel(testAbbreviation)));
 
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(emptyTestFile));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(emptyTestFile));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         // addAbbreviation(testAbbreviation);
 
@@ -698,8 +701,8 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void editAbbreviationToExistingOneResultsInException(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         selectLastAbbreviation();
 
@@ -714,8 +717,8 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void editAbbreviationToEmptyNameResultsInException(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         selectLastAbbreviation();
 
@@ -728,8 +731,8 @@ class JournalAbbreviationsViewModelTabTest {
     @ParameterizedTest
     @MethodSource("provideTestFiles")
     void editAbbreviationToEmptyAbbreviationResultsInException(TestData testData) throws IOException {
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(testData.csvFiles.get(1))));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         selectLastAbbreviation();
 
@@ -743,8 +746,8 @@ class JournalAbbreviationsViewModelTabTest {
     @MethodSource("provideTestFiles")
     void saveAbbreviationsToFilesCreatesNewFilesWithWrittenAbbreviations(TestData testData) throws IOException {
         Path testFile2 = createTestFile(testData.csvFiles.get(2));
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(testFile2));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(testFile2));
+        viewModel.addNewFile(owner);
         viewModel.selectLastJournalFile();
         selectLastAbbreviation();
         viewModel.editAbbreviation(ABBREVIATION_5);
@@ -752,8 +755,8 @@ class JournalAbbreviationsViewModelTabTest {
         assertTrue(viewModel.abbreviationsProperty().contains(new AbbreviationViewModel(ABBREVIATION_5)));
 
         Path testFile3 = createTestFile(testData.csvFiles.get(3));
-        when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(testFile3));
-        viewModel.addNewFile();
+        when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(testFile3));
+        viewModel.addNewFile(owner);
         assertEquals(5, viewModel.abbreviationsProperty().size());
 
         viewModel.selectLastJournalFile();
@@ -784,8 +787,8 @@ class JournalAbbreviationsViewModelTabTest {
 
     private void addFourTestFileToViewModelAndPreferences(TestData testData) throws IOException {
         for (CsvFileNameAndContent csvFile : testData.csvFiles) {
-            when(dialogService.showFileSaveDialog(any())).thenReturn(Optional.of(createTestFile(csvFile)));
-            viewModel.addNewFile();
+            when(dialogService.showFileSaveDialog(any(), any())).thenReturn(Optional.of(createTestFile(csvFile)));
+            viewModel.addNewFile(owner);
         }
         viewModel.storeSettings();
     }

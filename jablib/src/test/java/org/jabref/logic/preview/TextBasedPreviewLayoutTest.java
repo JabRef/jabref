@@ -25,8 +25,8 @@ class TextBasedPreviewLayoutTest {
     void compareTextBasedPreviewLayoutForUniqueIDs() {
         CustomizedPreviewStyle style1 = new CustomizedPreviewStyle(NAME1, TEXT1);
         CustomizedPreviewStyle style2 = new CustomizedPreviewStyle(NAME2, TEXT2);
-        TextBasedPreviewLayout first = TextBasedPreviewLayout.of(style1.id(), style1.name(), style1.text(), layoutFormatterPreferences, abbreviationRepository);
-        TextBasedPreviewLayout second = TextBasedPreviewLayout.of(style2.id(), style2.name(), style2.text(), layoutFormatterPreferences, abbreviationRepository);
+        TextBasedPreviewLayout first = TextBasedPreviewLayout.fromStyle(style1, layoutFormatterPreferences, abbreviationRepository);
+        TextBasedPreviewLayout second = TextBasedPreviewLayout.fromStyle(style2, layoutFormatterPreferences, abbreviationRepository);
         assertNotEquals(first.getId(), second.getId());
         assertEquals(NAME1, first.getName());
         assertEquals(NAME2, second.getName());
@@ -35,8 +35,8 @@ class TextBasedPreviewLayoutTest {
     }
 
     @Test
-    void ofFactoryAssignArgId() {
-        TextBasedPreviewLayout layout = TextBasedPreviewLayout.of(TEST_ID, NAME1, TEXT1,
+    void fromStyleAssignsStyleId() {
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(TEST_ID, NAME1, TEXT1),
                 layoutFormatterPreferences, abbreviationRepository);
         assertEquals(TEST_ID, layout.getId());
         assertEquals(NAME1, layout.getName());
@@ -44,12 +44,46 @@ class TextBasedPreviewLayoutTest {
     }
 
     @Test
-    void layoutConstructorReturnsNonNullOnGetId() {
-        // layout constructor doesn't set id, but TextBasedPreviewLayout.getId() shouldn't return null
-        // this unit test checks for that scenario
+    void fromStyleAndToStyleRoundTrip() {
+        CustomizedPreviewStyle style = new CustomizedPreviewStyle(TEST_ID, NAME1, TEXT1);
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(style, layoutFormatterPreferences, abbreviationRepository);
+        assertEquals(style, layout.toStyle());
+    }
+
+    @Test
+    void blankNameFallsBackToDefaultName() {
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(TEST_ID, " ", TEXT1), layoutFormatterPreferences, abbreviationRepository);
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getName());
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getDisplayName());
+        assertEquals(TextBasedPreviewLayout.defaultName(), layout.getShortTitle());
+    }
+
+    @Test
+    void encodedNewlinesAreHeldDecoded() {
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(TEST_ID, NAME1, "a__NEWLINE__b"), layoutFormatterPreferences, abbreviationRepository);
+        assertEquals("a\nb", layout.getText());
+        assertEquals("a\nb", layout.toStyle().text());
+    }
+
+    @Test
+    void encodeAndDecodeNewlinesRoundTrip() {
+        String text = "line1\nline2\n";
+        assertEquals("line1__NEWLINE__line2__NEWLINE__", TextBasedPreviewLayout.encodeNewlines(text));
+        assertEquals(text, TextBasedPreviewLayout.decodeNewlines(TextBasedPreviewLayout.encodeNewlines(text)));
+    }
+
+    @Test
+    void persistenceKeyIsId() {
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle(TEST_ID, NAME1, TEXT1), layoutFormatterPreferences, abbreviationRepository);
+        assertEquals(TEST_ID, layout.getPersistenceKey());
+    }
+
+    @Test
+    void fromLayoutAssignsAnId() {
+        // No id is passed in, but a layout must always have one
         Layout rawLayout = Mockito.mock(Layout.class);
         Mockito.when(rawLayout.getText()).thenReturn("<b>text</b>");
-        TextBasedPreviewLayout layout = new TextBasedPreviewLayout(rawLayout);
+        TextBasedPreviewLayout layout = TextBasedPreviewLayout.fromLayout(rawLayout);
         assertNotNull(layout.getId());
     }
 }

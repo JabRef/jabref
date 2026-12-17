@@ -866,7 +866,7 @@ public class PreferencesMigrations {
         }
         // Legacy PREVIEW_CYCLE entries reference TextBasedPreviewLayout.NAME, so it doubles as the migrated id
         prefs.put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_ID + "0", TextBasedPreviewLayout.NAME);
-        prefs.put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_NAME + "0", TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME);
-        prefs.put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_TEXT + "0", legacyText.replace("\n", "__NEWLINE__"));
+        prefs.put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_NAME + "0", TextBasedPreviewLayout.defaultName());
+        prefs.put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_TEXT + "0", TextBasedPreviewLayout.encodeNewlines(legacyText));
     }
 }

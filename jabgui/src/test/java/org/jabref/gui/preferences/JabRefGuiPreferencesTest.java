@@ -161,7 +161,7 @@ class JabRefGuiPreferencesTest {
         PreferencesMigrations.upgradeLegacyCustomPreviewStyle(preferences);
 
         CustomizedPreviewStyle expected = new CustomizedPreviewStyle(TextBasedPreviewLayout.NAME,
-                TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME,
+                TextBasedPreviewLayout.defaultName(),
                 legacyText.replace("__NEWLINE__", "\n"));
         assertEquals(List.of(expected), preferences.getCustomizedPreviewStyle(List.of()));
     }

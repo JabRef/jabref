@@ -669,7 +669,7 @@ class GuiPreferencesMigrationsTest {
         PreferencesMigrations.upgradeLegacyCustomPreviewStyle(jabRefCliPreferences);
 
         verify(jabRefCliPreferences).put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_ID + "0", TextBasedPreviewLayout.NAME);
-        verify(jabRefCliPreferences).put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_NAME + "0", TextBasedPreviewLayout.DEFAULT_DISPLAY_NAME);
+        verify(jabRefCliPreferences).put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_NAME + "0", TextBasedPreviewLayout.defaultName());
         verify(jabRefCliPreferences).put(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_TEXT + "0", "\\myText__NEWLINE__");
         verify(jabRefCliPreferences).putBoolean(JabRefGuiPreferences.PREVIEW_STYLE_CUSTOMIZED_MIGRATED, true);
     }

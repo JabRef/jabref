@@ -11,7 +11,6 @@ import org.jabref.logic.layout.LayoutHelper;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
-import io.github.thibaultmeyer.cuid.CUID;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +19,6 @@ import org.slf4j.LoggerFactory;
 /// Caching supports only one instance
 public final class TextBasedPreviewLayout implements PreviewLayout {
     public static final String NAME = "PREVIEW";
-    public static final String DEFAULT_DISPLAY_NAME = "Default";
     public static final String DEFAULT = "<font face=\"sans-serif\">" +
             "<b>\\bibtextype</b><a name=\"\\citationkey\">\\begin{citationkey} (\\citationkey)</a>\\end{citationkey}__NEWLINE__" +
             "\\begin{author}<BR><BR>\\format[Authors(LastFirst, FullName,Sep= / ,LastSep= / ),HTMLChars]{\\author}\\end{author}__NEWLINE__" +
@@ -42,8 +40,10 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
             "\\begin{comment}<BR><BR><b>Comment: </b>\\format[Markdown,HTMLChars(keepCurlyBraces)]{\\comment}\\end{comment}__NEWLINE__" +
             "</font>__NEWLINE__";
 
+    /// Stands in for a line break where the text is stored in a single-line preference value.
+    private static final String NEWLINE_MARKER = "__NEWLINE__";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(TextBasedPreviewLayout.class);
-    private static final int CUID_LENGTH = 12;
     private Layout layout;
     private String name;
     private String text;
@@ -51,28 +51,52 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
     private LayoutFormatterPreferences layoutFormatterPreferences;
     private JournalAbbreviationRepository abbreviationRepository;
 
-    public TextBasedPreviewLayout(@NonNull String id,
-                                  @NonNull String name,
-                                  @NonNull String text,
-                                  @NonNull LayoutFormatterPreferences layoutFormatterPreferences,
-                                  @NonNull JournalAbbreviationRepository abbreviationRepository) {
-        this.id = id;
-        this.name = name;
+    private TextBasedPreviewLayout(CustomizedPreviewStyle style,
+                                   LayoutFormatterPreferences layoutFormatterPreferences,
+                                   JournalAbbreviationRepository abbreviationRepository) {
+        this.id = style.id();
+        setName(style.name());
         this.layoutFormatterPreferences = layoutFormatterPreferences;
         this.abbreviationRepository = abbreviationRepository;
-        setText(text);
+        setText(style.text());
     }
 
-    public TextBasedPreviewLayout(Layout layout) {
+    private TextBasedPreviewLayout(Layout layout) {
         this.layout = layout;
-        this.text = layout.getText();
-        this.id = CUID.randomCUID2(CUID_LENGTH).toString();
+        this.text = decodeNewlines(layout.getText());
+        this.id = CustomizedPreviewStyle.newId();
         this.name = NAME;
     }
 
+    /// Creates an editable layout from a stored customized style.
+    public static TextBasedPreviewLayout fromStyle(@NonNull CustomizedPreviewStyle style,
+                                                   @NonNull LayoutFormatterPreferences preferences,
+                                                   @NonNull JournalAbbreviationRepository repository) {
+        return new TextBasedPreviewLayout(style, preferences, repository);
+    }
+
+    /// Wraps an already parsed layout for display only, e.g. the reference format of an OpenOffice style.
+    /// It gets a fresh id and is not meant to be stored.
+    public static TextBasedPreviewLayout fromLayout(@NonNull Layout layout) {
+        return new TextBasedPreviewLayout(layout);
+    }
+
+    public CustomizedPreviewStyle toStyle() {
+        return new CustomizedPreviewStyle(id, name, text);
+    }
+
+    public static String encodeNewlines(String text) {
+        return text.replace("\n", NEWLINE_MARKER);
+    }
+
+    public static String decodeNewlines(String text) {
+        return text.replace(NEWLINE_MARKER, "\n");
+    }
+
+    /// Accepts the text with real line breaks or with encoded ones (e.g. [#DEFAULT]); it is held with real ones.
     public void setText(@NonNull String text) {
-        this.text = text;
-        Reader reader = Reader.of(text.replace("__NEWLINE__", "\n"));
+        this.text = decodeNewlines(text);
+        Reader reader = Reader.of(this.text);
         try {
             layout = new LayoutHelper(reader, layoutFormatterPreferences, abbreviationRepository).getLayoutFromText();
         } catch (IOException e) {
@@ -91,41 +115,41 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
 
     @Override
     public String getText() {
-        return text.replace("__NEWLINE__", "\n");
+        return text;
     }
 
     @Override
     public String getName() {
-        return this.name.isBlank() ? DEFAULT_DISPLAY_NAME : this.name;
+        return name;
     }
 
+    /// A blank name falls back to [#defaultName()], so all name getters agree and never return a blank name.
     public void setName(@NonNull String name) {
-        this.name = name;
+        this.name = name.isBlank() ? defaultName() : name;
+    }
+
+    /// Name of the built-in style. Like other localized defaults, it is stored in the language active when it was
+    /// first saved.
+    public static String defaultName() {
+        return Localization.lang("Default");
     }
 
     public String getId() {
         return this.id;
     }
 
+    @Override
     public String getShortTitle() {
         return name;
     }
 
     @Override
     public String getDisplayName() {
-        return this.name.isBlank() ? Localization.lang("Customized preview style") : this.name;
+        return name;
     }
 
-    public static TextBasedPreviewLayout of(@NonNull String id,
-                                            @NonNull String name,
-                                            @NonNull String style,
-                                            @NonNull LayoutFormatterPreferences preferences,
-                                            @NonNull JournalAbbreviationRepository repository) {
-        return new TextBasedPreviewLayout(
-                id,
-                name,
-                style,
-                preferences,
-                repository);
+    @Override
+    public String getPersistenceKey() {
+        return id;
     }
 }
