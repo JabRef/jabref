@@ -62,6 +62,13 @@ in a `src/main/java/module-info.java` file, you need to add the version here.
 (If the new module is not completely JPMS compatible, you may also need to add or modify
 [patching rules](#patching-3rd-party-modules)).
 
+### SSH cryptography provider
+
+Git SSH authentication uses Apache MINA SSHD's Bouncy Castle support for Ed25519 keys.
+Keep `org.bouncycastle.provider` in JabLib's runtime dependencies and in the synthesized
+`org.apache.sshd.osgi` module's `requires` directives so SSHD can load the provider.
+`SshSessionFactoryTest` checks agent public-key decoding and OpenSSH private-key loading.
+
 ### Patching 3rd party modules
 
 Some 3rd party libraries are not yet fully Java Module System (JPMS) compatible. And sometimes 3rd party modules pull
