@@ -11,7 +11,10 @@ import org.gradle.process.ExecOperations
 import org.gradle.process.ExecSpec
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URI
+import java.net.URISyntaxException
 import java.nio.channels.FileChannel
+import java.nio.file.Files
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.Properties
@@ -45,30 +48,43 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
     abstract val exec: ExecOperations
 
     override fun obtain(): String {
-        val pr = parameters.pr.get().trim()
-        val number = Regex("""^(?:https://github\.com/openjdk/jfx/pull/)?(\d+)(?:/.*)?$""").find(pr)?.groupValues?.get(1)
-            ?: throw GradleException("Invalid value '$pr' for property 'javafxPr'. Expected a link like https://github.com/openjdk/jfx/pull/2369 or a PR number.")
-        val dir = File(parameters.repository.get().asFile.parentFile, "checkouts/$number")
-        dir.parentFile.mkdirs()
-        val lockFile = File(dir.parentFile, "$number.lock")
+        val number = parseJavaFxPrNumber(parameters.pr.get())
+        val cache = parameters.repository.get().asFile.parentFile
+        val publications = File(cache, "publications/$number")
+        publications.mkdirs()
+        val lockDirectory = File(cache, "checkouts")
+        lockDirectory.mkdirs()
+        val lockFile = File(lockDirectory, "$number.lock")
         // File locks coordinate processes; the monitor also serializes callers in the same JVM.
         return synchronized(lockFile.canonicalPath.intern()) {
             FileChannel.open(lockFile.toPath(), CREATE, WRITE).use { channel ->
                 channel.lock().use {
-                    buildAndPublish(number, dir)
+                    if (parameters.offline.getOrElse(false)) {
+                        return cachedVersion(number, listOf(publications, File(cache, "checkouts/$number/build")))
+                    }
+                    val dir = Files.createTempDirectory("jabref-javafx-pr-$number-").toFile()
+                    try {
+                        buildAndPublish(number, dir, publications)
+                    } finally {
+                        if (!dir.deleteRecursively()) {
+                            System.err.println("Could not remove temporary JavaFX checkout at $dir")
+                        }
+                    }
                 }
             }
         }
     }
 
-    private fun buildAndPublish(number: String, dir: File): String {
-        if (parameters.offline.getOrElse(false)) {
-            return File(dir, "build").listFiles { file -> file.name.startsWith("jabref-published-") }
-                ?.sortedByDescending { it.lastModified() }
-                ?.map { it.name.removePrefix("jabref-published-") }
-                ?.firstOrNull { isPublicationComplete(it) }
-                ?: throw GradleException("No complete cached JavaFX publication for PR $number is available offline. Run a task that consumes JavaFX with -PjavafxPr=$number without --offline first.")
+    private fun cachedVersion(number: String, directories: List<File>): String =
+        directories.flatMap { directory ->
+            directory.listFiles { file -> file.name.startsWith("jabref-published-") }?.toList().orEmpty()
         }
+            .sortedByDescending { it.lastModified() }
+            .map { it.name.removePrefix("jabref-published-") }
+            .firstOrNull { isPublicationComplete(it) }
+            ?: throw GradleException("No complete cached JavaFX publication for PR $number is available offline. Run a task that consumes JavaFX with -PjavafxPr=$number without --offline first.")
+
+    private fun buildAndPublish(number: String, dir: File, publications: File): String {
         if (!File(dir, ".git").isDirectory) {
             dir.mkdirs()
             run(dir, "git", "init", "-q")
@@ -80,10 +96,10 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
             .getProperty("jfx.release.major.version")
         val version = "$major-pr$number-$sha"
 
-        val marker = File(dir, "build/jabref-published-$version")
+        val marker = File(publications, "jabref-published-$version")
         val repository = parameters.repository.get().asFile
         if (!marker.exists() || !isPublicationComplete(version)) {
-            val gradlew = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", File(dir, "gradlew.bat").absolutePath) else listOf("sh", "gradlew")
+            val gradlew = javaFxPrWrapperCommand(dir, parameters.javaHome.get(), System.getProperty("os.name").startsWith("Windows"))
             exec.exec {
                 workingDir = dir
                 isolateGitRepository()
@@ -173,4 +189,87 @@ abstract class JavaFxFromPr : ValueSource<String, JavaFxFromPr.Params> {
             "GIT_WORK_TREE"
         )
     }
+}
+
+internal fun javaFxPrWrapperCommand(
+    dir: File,
+    javaHome: String,
+    windows: Boolean
+): List<String> =
+    if (windows) {
+        // Bypass batch parsing so paths containing shell metacharacters reach Gradle unchanged.
+        listOf(
+            File(
+                javaHome,
+                "bin/java.exe"
+            ).absolutePath,
+            "-classpath",
+            File(
+                dir,
+                "gradle/wrapper/gradle-wrapper.jar"
+            ).absolutePath,
+            "org.gradle.wrapper.GradleWrapperMain"
+        )
+    } else {
+        listOf(
+            "sh",
+            "gradlew"
+        )
+    }
+
+private val JAVA_FX_PR_NUMBER =
+    Regex(
+        "[0-9]+"
+    )
+private val JAVA_FX_PR_PATH =
+    Regex(
+        "/openjdk/jfx/pull/([0-9]+)(?:/.*)?"
+    )
+
+internal fun parseJavaFxPrNumber(
+    value: String
+): String {
+    val pr =
+        value.trim()
+    if (JAVA_FX_PR_NUMBER.matches(
+            pr
+        )
+    ) {
+        return pr
+    }
+    val message =
+        "Invalid value '$pr' for property 'javafxPr'. Expected a link like https://github.com/openjdk/jfx/pull/2369 or a PR number."
+    val uri =
+        try {
+            URI(pr)
+        } catch (e: URISyntaxException) {
+            throw GradleException(
+                message,
+                e
+            )
+        }
+    if (!uri.scheme.equals(
+            "https",
+            ignoreCase = true
+        ) || !uri.host.equals(
+            "github.com",
+            ignoreCase = true
+        ) ||
+        uri.rawUserInfo != null || uri.port !in listOf(
+            -1,
+            443
+        )
+    ) {
+        throw GradleException(
+            message
+        )
+    }
+    return JAVA_FX_PR_PATH.matchEntire(
+        uri.rawPath.orEmpty()
+    )?.groupValues?.get(
+        1
+    )
+        ?: throw GradleException(
+            message
+        )
 }
