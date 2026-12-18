@@ -5,6 +5,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.jabref.logic.formatter.bibtexfields.EscapeDollarSignFormatter;
+import org.jabref.logic.formatter.bibtexfields.EscapePercentSignFormatter;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
@@ -23,6 +25,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 // [utest->req~entry-editor.latex-special-characters~6]
 @NullMarked
@@ -39,7 +43,58 @@ class LatexSpecialCharacterCheckerTest {
                                            .collect(Collectors.joining());
         BibEntry entry = new BibEntry().withField(StandardField.TITLE, verbatimCommands + " and 60%");
 
-        assertEquals(List.of(new IntegrityMessage("Found 1 unescaped '%'", entry, StandardField.TITLE)), checker.check(entry));
+        assertExpectedMessages(List.of("Found 1 unescaped '%'"), entry, StandardField.TITLE, checker.check(entry));
+    }
+
+    @Test
+    void providesFixerForPercentAndDollarSigns() {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.TITLE, "50% of $100");
+
+        List<IntegrityMessage> messages = checker.check(entry);
+
+        assertEquals(2, messages.size());
+        IntegrityMessage percentMessage = messages.stream()
+                                                  .filter(msg -> msg.message().contains("'%'"))
+                                                  .findFirst()
+                                                  .orElseThrow();
+        IntegrityMessage dollarMessage = messages.stream()
+                                                 .filter(msg -> msg.message().contains("'$'"))
+                                                 .findFirst()
+                                                 .orElseThrow();
+
+        assertInstanceOf(EscapePercentSignFormatter.class, percentMessage.fixer());
+        assertInstanceOf(EscapeDollarSignFormatter.class, dollarMessage.fixer());
+    }
+
+    @Test
+    void providesNoFixerForCitationKeyPercentOrUnsupportedCharacters() {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.NOTE, "\\cite{Smith%2020}")
+                .withField(StandardField.TITLE, "Salt & Pepper");
+
+        List<IntegrityMessage> messages = checker.check(entry);
+
+        assertEquals(2, messages.size());
+        messages.forEach(msg -> assertNull(msg.fixer()));
+    }
+
+    private void assertExpectedMessages(List<String> expectedMessages, BibEntry entry, Field field, List<IntegrityMessage> actualMessages) {
+        assertEquals(expectedMessages.size(), actualMessages.size());
+        for (int i = 0; i < expectedMessages.size(); i++) {
+            String expectedMessage = expectedMessages.get(i);
+            IntegrityMessage actual = actualMessages.get(i);
+            assertEquals(expectedMessage, actual.message());
+            assertEquals(entry, actual.entry());
+            assertEquals(field, actual.field());
+            if (expectedMessage.matches("Found \\d+ unescaped '%'.*")) {
+                assertInstanceOf(EscapePercentSignFormatter.class, actual.fixer());
+            } else if (expectedMessage.matches("Found \\d+ unescaped '\\$'.*")) {
+                assertInstanceOf(EscapeDollarSignFormatter.class, actual.fixer());
+            } else {
+                assertNull(actual.fixer());
+            }
+        }
     }
 
     @ParameterizedTest
@@ -49,9 +104,7 @@ class LatexSpecialCharacterCheckerTest {
         context.setMode(BibDatabaseMode.BIBLATEX);
         BibEntry entry = new BibEntry().withField(field, value);
 
-        assertEquals(expectedMessages.stream()
-                                     .map(message -> new IntegrityMessage(message, entry, field))
-                                     .toList(), new LatexSpecialCharacterChecker(context).check(entry));
+        assertExpectedMessages(expectedMessages, entry, field, new LatexSpecialCharacterChecker(context).check(entry));
     }
 
     private static Stream<Arguments> provideBiblatexInlineUrls() {
@@ -142,7 +195,7 @@ class LatexSpecialCharacterCheckerTest {
     @MethodSource("provideUnacceptedInputs")
     void rejectsDisallowedInputs(String expectedMessage, Field field, String value) {
         BibEntry entry = new BibEntry().withField(field, value);
-        assertEquals(List.of(new IntegrityMessage(expectedMessage, entry, field)), checker.check(entry));
+        assertExpectedMessages(List.of(expectedMessage), entry, field, checker.check(entry));
     }
 
     @ParameterizedTest
@@ -151,9 +204,7 @@ class LatexSpecialCharacterCheckerTest {
         database.addString(new BibtexString("example", definition));
         BibEntry entry = new BibEntry().withField(field, value);
 
-        assertEquals(expectedMessages.stream()
-                                     .map(message -> new IntegrityMessage(message, entry, field))
-                                     .toList(), checker.check(entry));
+        assertExpectedMessages(expectedMessages, entry, field, checker.check(entry));
     }
 
     private static Stream<Arguments> provideStringReferences() {

@@ -14,9 +14,10 @@
         <VBox fx:id="dialogVBox" spacing="4.0">
             <TableView fx:id="messagesTable" prefHeight="550" prefWidth="700.0" VBox.vgrow="ALWAYS" HBox.hgrow="ALWAYS">
                 <columns>
-                    <TableColumn fx:id="keyColumn" prefWidth="150.0" maxWidth="200"  text="%Citation key"/>
+                    <TableColumn fx:id="keyColumn" prefWidth="150.0" maxWidth="200" text="%Citation key"/>
                     <TableColumn fx:id="fieldColumn" prefWidth="110.0" maxWidth="200" text="%Field"/>
-                    <TableColumn fx:id="messageColumn" prefWidth="400" text="%Message"/>
+                    <TableColumn fx:id="messageColumn" prefWidth="340.0" text="%Message"/>
+                    <TableColumn fx:id="actionsColumn" prefWidth="80.0" maxWidth="100" text=""/>
                 </columns>
                 <columnResizePolicy>
                     <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
