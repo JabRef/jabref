@@ -1,12 +1,18 @@
 package org.jabref.gui.maintable;
 
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ListProperty;
@@ -16,6 +22,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
@@ -34,6 +41,7 @@ import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.search.SearchDisplayMode;
 import org.jabref.model.search.SearchFlags;
@@ -72,6 +80,7 @@ public class MainTableDataModel {
     private final Subscription searchDisplayModeSubscription;
     private final Subscription selectedGroupsSubscription;
     private final Subscription groupViewModeSubscription;
+    private final Subscription inheritedValuesSubscription;
     private final SearchIndexListener indexUpdatedListener;
     private final OptionalObjectProperty<SearchQuery> searchQueryProperty;
     /// Bumped after each search result has been applied to the table rows, so that listeners see the final match categories.
@@ -80,6 +89,8 @@ public class MainTableDataModel {
     @Nullable private final SearchContext searchContext;
 
     private Optional<MatcherSet> groupsMatcher;
+    private final Set<String> pendingReferencedEntryUpdates = new HashSet<>();
+    private boolean bound = true;
 
     public MainTableDataModel(BibDatabaseContext context,
                               GuiPreferences preferences,
@@ -113,6 +124,67 @@ public class MainTableDataModel {
         resultSizeProperty.bind(Bindings.size(entriesFiltered.filtered(entry -> entry.matchCategory().get() == MatchCategory.MATCHING_SEARCH_AND_GROUPS)));
         // We need to wrap the list since otherwise sorting in the table does not work
         entriesFilteredAndSorted = new SortedList<>(entriesFiltered);
+        ListChangeListener<BibEntry> inheritedValuesListener = this::updateReferencingEntries;
+        allEntries.addListener(inheritedValuesListener);
+        inheritedValuesSubscription = () -> allEntries.removeListener(inheritedValuesListener);
+    }
+
+    // [impl->req~maintable.crossref.updates~1]
+    private void updateReferencingEntries(ListChangeListener.Change<? extends BibEntry> change) {
+        boolean updateScheduled = !pendingReferencedEntryUpdates.isEmpty();
+        while (change.next()) {
+            if (change.wasAdded() || change.wasUpdated()) {
+                change.getList().subList(change.getFrom(), change.getTo())
+                      .forEach(entry -> entry.getCitationKey().ifPresent(pendingReferencedEntryUpdates::add));
+            }
+            change.getRemoved().forEach(entry -> entry.getCitationKey().ifPresent(pendingReferencedEntryUpdates::add));
+        }
+        if (updateScheduled || pendingReferencedEntryUpdates.isEmpty()) {
+            return;
+        }
+
+        // The entry list changes before citation indices and mapped table rows have finished updating.
+        Platform.runLater(() -> {
+            Set<String> citationKeys = Set.copyOf(pendingReferencedEntryUpdates);
+            pendingReferencedEntryUpdates.clear();
+            if (bound) {
+                invalidateReferencingEntries(citationKeys);
+            }
+        });
+    }
+
+    private void invalidateReferencingEntries(Set<String> citationKeys) {
+        Deque<String> pendingKeys = new ArrayDeque<>(citationKeys);
+        Set<String> visitedKeys = new HashSet<>();
+        Set<String> affectedEntries = new HashSet<>();
+        while (!pendingKeys.isEmpty()) {
+            String citationKey = pendingKeys.removeFirst();
+            if (!visitedKeys.add(citationKey)) {
+                continue;
+            }
+            for (BibEntry entry : bibDatabaseContext.getDatabase().getEntriesForCitationKey(citationKey)) {
+                boolean inheritsXdata = entry.getField(StandardField.XDATA).stream()
+                                             .flatMap(value -> Arrays.stream(value.split(BibEntry.ENTRY_LINK_SEPARATOR)))
+                                             .map(String::trim).anyMatch(citationKey::equals);
+                // Xdata can form chains; crossref resolves only one parent, including that parent's xdata.
+                if (inheritsXdata) {
+                    entry.getCitationKey().ifPresent(pendingKeys::addLast);
+                }
+                if (inheritsXdata || entry.getField(StandardField.CROSSREF).filter(citationKey::equals).isPresent()) {
+                    affectedEntries.add(entry.getId());
+                }
+            }
+        }
+        if (affectedEntries.isEmpty()) {
+            return;
+        }
+        // Snapshot rows before notifying bindings: a cell listener can remove entries.
+        entriesViewModel.stream()
+                        .filter(row -> affectedEntries.contains(row.getEntry().getId()))
+                        .toList()
+                        .forEach(row -> bibDatabaseContext.getDatabase().getEntryById(row.getEntry().getId())
+                                                          .filter(entry -> entry == row.getEntry())
+                                                          .ifPresent(_ -> row.invalidateResolvedFieldValues()));
     }
 
     // [impl->req~jabgui.search.fulltext.entry-editor-results~1]
@@ -270,6 +342,9 @@ public class MainTableDataModel {
     }
 
     public void unbind() {
+        bound = false;
+        pendingReferencedEntryUpdates.clear();
+        inheritedValuesSubscription.unsubscribe();
         // A search still running for this model must not apply its result (and notify the table) after the model is replaced
         searchUpdateSequence.incrementAndGet();
         searchQuerySubscription.unsubscribe();

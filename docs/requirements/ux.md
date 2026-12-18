@@ -51,6 +51,17 @@ Headers use Title Case, as an exception to the sentence-case rule for UI text, s
 
 Needs: impl
 
+## Main table must update inherited values when cross-referenced entries change
+`req~maintable.crossref.updates~1`
+
+Updates include parent field changes and a previously missing parent becoming available.
+Changing a child's `crossref` must make subsequent updates follow its new parent.
+Inherited values must also update through `xdata` chains, including a cross-referenced parent's `xdata`.
+Updates must terminate even when `xdata` references form cycles.
+See <https://github.com/JabRef/jabref/issues/7730>.
+
+Needs: impl, utest
+
 ## GUI must display error dialog upon critical startup failure
 `req~ux.startup.critical-error-dialog~1`
 
