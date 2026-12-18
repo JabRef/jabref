@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class RuleBasedPlainCitationParserTest {
 
-
     private final RuleBasedPlainCitationParser parser = new RuleBasedPlainCitationParser();
 
     static Stream<Arguments> parsePlainCitation() {
