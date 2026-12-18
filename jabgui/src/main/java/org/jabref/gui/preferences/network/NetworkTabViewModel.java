@@ -71,14 +71,17 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
     private final AtomicBoolean sslCertificatesChanged = new AtomicBoolean(false);
 
     private final CliPreferences preferences;
+    private final LocalServersViewModel localServers;
 
     public NetworkTabViewModel(DialogService dialogService,
                                CliPreferences preferences,
                                InternalPreferences internalPreferences,
                                SSLPreferences sslPreferences,
                                FilePreferences filePreferences,
-                               ReadOnlyBooleanProperty keyringAvailable) {
+                               ReadOnlyBooleanProperty keyringAvailable,
+                               LocalServersViewModel localServers) {
         this.dialogService = dialogService;
+        this.localServers = localServers;
         this.filePreferences = filePreferences;
         this.preferences = preferences;
         this.passwordPersistAvailable = keyringAvailable;
@@ -133,6 +136,7 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
     public void setValues() {
         versionCheckProperty.setValue(internalPreferences.isVersionCheckEnabled());
 
+        localServers.setValues();
         setProxyValues();
         setSSLValues();
     }
@@ -176,6 +180,8 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
         ProxyRegisterer.register(proxyPreferences);
 
         trustStoreManager.flush();
+
+        localServers.storeSettings();
     }
 
     @Override
@@ -211,6 +217,7 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
     @Override
     public boolean validateSettings() {
         CompositeValidator validator = new CompositeValidator();
+        localServers.addValidators(validator);
 
         if (proxyUseProperty.getValue()) {
             validator.addValidators(proxyHostnameValidator);
@@ -275,6 +282,10 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
         } else {
             return List.of();
         }
+    }
+
+    public LocalServersViewModel localServers() {
+        return localServers;
     }
 
     public BooleanProperty versionCheckProperty() {
