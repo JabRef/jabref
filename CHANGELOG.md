@@ -24,6 +24,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
+- We added groups for ranking, relevance, quality, print status, priority, and read status to "Add JabRef suggested groups". [#16147](https://github.com/JabRef/jabref/issues/16147)
 
 ### Changed
 
@@ -58,6 +59,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
 - We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
 - We fixed an issue where the ISO 690 author formatter corrupted author names and organization names. [#17782](https://github.com/JabRef/jabref/issues/17782)
+- We fixed an issue where "Add JabRef suggested groups" added the groups again after changing the language. [#16147](https://github.com/JabRef/jabref/issues/16147)
+- We fixed an issue where JabRef asked to migrate the search groups of a library after adding suggested groups to it. [#16147](https://github.com/JabRef/jabref/issues/16147)
 
 ## [6.0-beta.2] - 2026-11-24
 
