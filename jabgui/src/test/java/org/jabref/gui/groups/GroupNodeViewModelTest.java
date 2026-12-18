@@ -4,8 +4,11 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
+import javafx.beans.InvalidationListener;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.binding.IntegerBinding;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
@@ -45,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -210,6 +214,90 @@ class GroupNodeViewModelTest {
 
         assertEquals(databaseContext.getEntries(), model.getGroupNode().getEntriesInGroup(databaseContext.getEntries()));
         assertEquals(groupName, entry.getField(StandardField.GROUPS).get());
+    }
+
+    @Test
+    void addingSelectedEntriesToGroupMarksThemAsMatched() {
+        BibEntry entry = new BibEntry();
+        databaseContext.getDatabase().insertEntry(entry);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entry));
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+        assertFalse(model.allSelectedEntriesMatchedProperty().get());
+
+        JavaFxExtension.invokeAndWait(() -> model.addEntriesToGroup(List.of(entry)));
+        JavaFxExtension.awaitEvents();
+
+        assertTrue(model.anySelectedEntriesMatchedProperty().get());
+        assertTrue(model.allSelectedEntriesMatchedProperty().get());
+    }
+
+    @Test
+    void editingGroupsFieldOfSelectedEntryUpdatesMatchStatus() {
+        BibEntry entry = new BibEntry();
+        databaseContext.getDatabase().insertEntry(entry);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entry));
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+        assertFalse(model.anySelectedEntriesMatchedProperty().get());
+
+        JavaFxExtension.invokeAndWait(() -> entry.setField(StandardField.GROUPS, "group"));
+        JavaFxExtension.awaitEvents();
+
+        assertTrue(model.anySelectedEntriesMatchedProperty().get());
+        assertTrue(model.allSelectedEntriesMatchedProperty().get());
+    }
+
+    @Test
+    void editingManySelectedEntriesAtOnceReevaluatesMatchStatusOnce() {
+        List<BibEntry> entries = IntStream.range(0, 20).mapToObj(_ -> new BibEntry()).toList();
+        databaseContext.getDatabase().insertEntries(entries);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entries));
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+        AtomicInteger evaluations = countEvaluations(model.allSelectedEntriesMatchedProperty());
+
+        JavaFxExtension.invokeAndWait(() -> entries.forEach(entry -> entry.setField(StandardField.GROUPS, "group")));
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(1, evaluations.get());
+        assertTrue(model.allSelectedEntriesMatchedProperty().get());
+    }
+
+    @Test
+    void editingUnselectedEntryDoesNotReevaluateMatchStatus() {
+        BibEntry selectedEntry = new BibEntry();
+        BibEntry unselectedEntry = new BibEntry();
+        databaseContext.getDatabase().insertEntries(selectedEntry, unselectedEntry);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(selectedEntry));
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+        AtomicInteger evaluations = countEvaluations(model.allSelectedEntriesMatchedProperty());
+
+        JavaFxExtension.invokeAndWait(() -> unselectedEntry.setField(StandardField.GROUPS, "group"));
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(0, evaluations.get());
+    }
+
+    /// Counts how often the binding is evaluated after an invalidation, as the hit count cell of the group panel does
+    private static AtomicInteger countEvaluations(BooleanBinding binding) {
+        AtomicInteger evaluations = new AtomicInteger();
+        binding.get();
+        binding.addListener((InvalidationListener) _ -> {
+            evaluations.incrementAndGet();
+            binding.get();
+        });
+        return evaluations;
+    }
+
+    @Test
+    void groupContainingOnlySomeSelectedEntriesIsMatchedByAnyButNotAll() {
+        BibEntry entryInGroup = new BibEntry().withField(StandardField.GROUPS, "group");
+        BibEntry entryOutsideGroup = new BibEntry();
+        databaseContext.getDatabase().insertEntries(entryInGroup, entryOutsideGroup);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entryInGroup, entryOutsideGroup));
+
+        GroupNodeViewModel model = getViewModelForGroup(new ExplicitGroup("group", GroupHierarchyType.INDEPENDENT, ','));
+
+        assertTrue(model.anySelectedEntriesMatchedProperty().get());
+        assertFalse(model.allSelectedEntriesMatchedProperty().get());
     }
 
     @Test
