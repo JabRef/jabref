@@ -79,6 +79,14 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static final Pattern STARTS_WITH_INITIALS_PATTERN = Pattern.compile(
             "^\\p{Lu}\\.");
 
+    private static final String FULL_NAME_AUTHOR = "\\p{Lu}\\p{L}*,\\s+\\p{Lu}\\p{L}*";
+
+    private static final Pattern FULL_NAME_AUTHOR_PATTERN = Pattern.compile(
+            "(?<" + LASTNAME_GROUP + ">\\p{Lu}\\p{L}*),\\s+(?<" + INITIALS_GROUP + ">\\p{Lu}\\p{L}*)");
+
+    private static final Pattern FULL_NAME_AUTHOR_LIST_PATTERN = Pattern.compile(
+            "^\\s*" + FULL_NAME_AUTHOR + "(?:(?:\\s*&\\s*|\\s+and\\s+)" + FULL_NAME_AUTHOR + "){0,99}");
+
     private static final Pattern STANDALONE_NUMBER_PATTERN = Pattern.compile(
             "\\b\\d+\\b");
 
@@ -216,6 +224,14 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         }
         if (!authors.isEmpty()) {
             return currentInput;
+        }
+        Matcher fullNameList = FULL_NAME_AUTHOR_LIST_PATTERN.matcher(input);
+        if (fullNameList.find()) {
+            Matcher author = FULL_NAME_AUTHOR_PATTERN.matcher(fullNameList.group());
+            while (author.find()) {
+                authors.add(GenerateAuthor(author.group(LASTNAME_GROUP), author.group(INITIALS_GROUP)));
+            }
+            return fixSpaces(AUTHOR_TAG + " " + input.substring(fullNameList.end()));
         }
         Matcher list = UNDOTTED_AUTHOR_LIST_PATTERN.matcher(input);
         if (!list.find() || list.end() == 0) {
