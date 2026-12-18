@@ -145,6 +145,7 @@ public enum StandardActions implements Action {
     PREVIOUS_PREVIEW_STYLE(Localization.lang("Previous preview style"), KeyBinding.PREVIOUS_PREVIEW_LAYOUT),
     SELECT_ALL(Localization.lang("Select all"), KeyBinding.SELECT_ALL),
     UNSELECT_ALL(Localization.lang("Unselect all")),
+    CENTER_SELECTED_ENTRY(Localization.lang("Center selected entry"), KeyBinding.CENTER_SELECTED_ENTRY),
 
     EXPAND_ALL(Localization.lang("Expand all")),
     COLLAPSE_ALL(Localization.lang("Collapse all")),
