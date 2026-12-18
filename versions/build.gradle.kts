@@ -76,7 +76,7 @@ configurations.named("api") {
 dependencies.constraints {
     api("cc.jilt:jilt:1.9.2")
 
-    api("com.dlsc.gemsfx:gemsfx:4.19.0")
+    api("com.dlsc.gemsfx:gemsfx:4.19.2")
     api("com.dlsc.unitfx:unitfx:1.0.10")
     api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
@@ -189,6 +189,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.1.0")
-    api("us.hebi.graalvm:jfx-static-feature:1.4")
+    api("us.hebi.graalvm:jfx-static-feature:1.5")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
