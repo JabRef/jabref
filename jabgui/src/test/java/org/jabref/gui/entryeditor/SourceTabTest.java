@@ -21,6 +21,7 @@ import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.search.SearchType;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.logic.bibtex.FieldPreferences;
+import org.jabref.logic.bibtex.FieldWriter;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.OptionalObjectProperty;
@@ -41,12 +42,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(JavaFxExtension.class)
@@ -62,6 +71,7 @@ class SourceTabTest {
     private KeyBindingRepository keyBindingRepository;
     private OptionalObjectProperty<BibDatabaseContext> activeDatabase;
     private StateManager stateManager;
+    private DialogService dialogService;
 
     @BeforeEach
     void setUp() {
@@ -82,13 +92,14 @@ class SourceTabTest {
             fieldPreferences = mock(FieldPreferences.class);
             when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.emptyObservableList());
             entryTypesManager = mock(BibEntryTypesManager.class);
+            dialogService = mock(DialogService.class);
 
             sourceTab = new SourceTab(
 
                     fieldPreferences,
                     importFormatPreferences,
                     new DummyFileUpdateMonitor(),
-                    mock(DialogService.class),
+                    dialogService,
                     entryTypesManager,
                     keyBindingRepository,
                     stateManager,
@@ -328,5 +339,304 @@ class SourceTabTest {
 
         assertEquals(Optional.of("Edited first entry"), firstEntry.getField(StandardField.TITLE));
         assertEquals(Optional.of("Second entry"), secondEntry.getField(StandardField.TITLE));
+        verifyNoInteractions(dialogService);
+    }
+
+    @Test
+    void leavingSourceTabWithPlainTextShowsErrorAndLeavesEntryUnchanged() {
+        BibEntry entry = new BibEntry(StandardEntryType.PhdThesis)
+                .withCitationKey("key2026")
+                .withField(StandardField.TITLE, "Valid thesis title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.clear();
+            sourceArea.appendText("This is plain text without a BibTeX entry");
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(
+                Localization.lang("Failed to parse Bib(La)TeX"),
+                Localization.lang("No entries available")
+        );
+        assertEquals(StandardEntryType.PhdThesis, entry.getType());
+        assertEquals(Optional.of("key2026"), entry.getCitationKey());
+        assertEquals(Optional.of("Valid thesis title"), entry.getField(StandardField.TITLE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   \n  "})
+    void leavingSourceTabWithEmptyOrBlankSourceShowsErrorAndLeavesEntryUnchanged(String blankSource) {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("key2026")
+                .withField(StandardField.TITLE, "Valid article title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText(blankSource);
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(
+                Localization.lang("Failed to parse Bib(La)TeX"),
+                Localization.lang("No entries available")
+        );
+        assertEquals(Optional.of("key2026"), entry.getCitationKey());
+        assertEquals(Optional.of("Valid article title"), entry.getField(StandardField.TITLE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            """
+                    @Article{changedKey
+                      title = {Changed title}
+                    }
+                    """,
+            """
+                    @Article{changedKey,
+                      title = {Truncated title
+                    """
+    })
+    void parserWarningsDoNotPartiallyOverwriteEntry(String sourceWithWarnings) {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.clear();
+            sourceArea.appendText(sourceWithWarnings);
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(
+                eq(Localization.lang("Failed to parse Bib(La)TeX")),
+                anyString()
+        );
+        assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void unbalancedBracesShowErrorWithoutPartialMutations() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.AUTHOR, "Original author")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        String unbalancedNote = "Unbalanced } { brace";
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.clear();
+            sourceArea.appendText("""
+                    @Book{changedKey,
+                      title = "Valid changed title",
+                      note  = "%s",
+                    }
+                    """.formatted(unbalancedNote));
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(
+                Localization.lang("Failed to parse Bib(La)TeX"),
+                String.join("\n", FieldWriter.checkBalancedBraces(unbalancedNote))
+        );
+        assertEquals(StandardEntryType.Article, entry.getType());
+        assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original author"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+        assertEquals(Optional.empty(), entry.getField(StandardField.NOTE));
+    }
+
+    @Test
+    void focusLossAndEntrySwitchShowErrorDialogOnlyOnce() {
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("first")
+                .withField(StandardField.TITLE, "First entry");
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("second")
+                .withField(StandardField.TITLE, "Second entry");
+
+        doAnswer(_ -> {
+            pane.requestFocus();
+            sourceTab.currentEntryProperty().set(secondEntry);
+            sourceTab.notifyAboutFocus(secondEntry);
+            return null;
+        }).when(dialogService).showErrorDialogAndWait(anyString(), anyString());
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(firstEntry);
+            sourceTab.notifyAboutFocus(firstEntry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("invalid bibtex");
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(anyString(), anyString());
+        assertEquals(Optional.of("First entry"), firstEntry.getField(StandardField.TITLE));
+        assertEquals(Optional.of("Second entry"), secondEntry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void multipleEntriesShowWarningOnceAndLeaveEntryUnchanged() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("""
+                    @Article{firstChanged,
+                      title = {First changed}
+                    }
+
+                    @Book{secondEntry,
+                      title = {Second entry}
+                    }
+                    """);
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showWarningDialogAndWait(
+                Localization.lang("Problem with parsing entry"),
+                Localization.lang("Parsing failed because more than one entry was found. Please check your BibTeX syntax.")
+        );
+        verifyNoMoreInteractions(dialogService);
+        assertEquals(StandardEntryType.Article, entry.getType());
+        assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void fixingRejectedSourceAfterReturningToTabUpdatesEntryWithoutError() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("invalid bibtex");
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(anyString(), anyString());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.clear();
+            sourceArea.appendText("""
+                    @Article{fixedKey,
+                      title = {Fixed title}
+                    }
+                    """);
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(anyString(), anyString());
+        assertEquals(Optional.of("fixedKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Fixed title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void leavingSourceTabTwiceWithUnchangedInvalidSourceShowsErrorOnlyOnce() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("invalid bibtex");
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> pane.getSelectionModel().select(sourceTab));
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(anyString(), anyString());
+        verifyNoMoreInteractions(dialogService);
+        assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
     }
 }
