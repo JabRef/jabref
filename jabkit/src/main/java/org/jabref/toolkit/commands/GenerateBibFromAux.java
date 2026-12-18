@@ -2,7 +2,9 @@ package org.jabref.toolkit.commands;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jabref.logic.auxparser.AuxParser;
@@ -12,6 +14,7 @@ import org.jabref.logic.auxparser.DefaultAuxParser;
 import org.jabref.logic.cleanup.FieldFormatterCleanupMapper;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.toolkit.exception.ExportServiceException;
@@ -77,7 +80,12 @@ class GenerateBibFromAux implements Callable<Integer> {
             return CommandLine.ExitCode.OK;
         }
 
-        FieldFormatterCleanupMapper.applyFormatters(fieldFormatters, subDatabase.getEntries());
+        FieldFormatterCleanupMapper.applyFormatters(
+                fieldFormatters,
+                subDatabase.getEntries(),
+                Optional.ofNullable(argumentProcessor.cliPreferences.getProtectedTermsPreferences())
+                        .<Supplier<ProtectedTermsLoader>>map(terms -> () -> new ProtectedTermsLoader(terms))
+                        .orElse(null));
 
         if (outputFile == null) {
             System.out.println(subDatabase.getEntries().stream()
