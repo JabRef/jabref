@@ -11,6 +11,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added an integrity check that flags non-comment text placed before an entry. [#9582](https://github.com/JabRef/jabref/issues/9582)
+
 ### Changed
 
 ### Fixed
