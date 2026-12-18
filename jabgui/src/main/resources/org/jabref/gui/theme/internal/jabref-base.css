@@ -34,13 +34,14 @@
     -color-match-4-even: derive(-fx-control-inner-background, -60%);
     -color-match-4-text-color: derive(-color-fg-default, -60%);
 
-    -color-ai-message-user: derive(-color-accent-subtle, 50%);
+    -color-ai-message-user: derive(-color-accent-subtle, 30%);
+    -color-ai-message-user-text: derive(-color-fg-default, 20%);
     -color-ai-message-user-border: -color-accent;
-    -color-ai-message-ai: derive(-color-accent-subtle, 80%);
+    -color-ai-message-ai: derive(-color-accent-subtle, 40%);
     -color-ai-message-ai-border: -color-accent;
     -color-ai-message-error: -color-danger;
     -color-ai-message-error-border: derive(-color-danger, -40%);
-}
+    }
 
 /* ==========================================================================
  * Generic utility classes
@@ -1728,6 +1729,11 @@ We want to have a look that matches our icons in the tool-bar */
 
 .markdown-link {
     -fx-text-fill: -color-link;
+    -fx-underline: true;
+}
+
+.chat-bubble .markdown-link {
+    -fx-text-fill: derive(-color-link, 50%);
     -fx-underline: true;
 }
 
