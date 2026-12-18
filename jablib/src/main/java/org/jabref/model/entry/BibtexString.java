@@ -82,6 +82,7 @@ public class BibtexString implements Cloneable {
     private String id;
     private Type type;
     private String parsedSerialization;
+    private String userComments;
     private boolean hasChanged;
 
     /// Default constructor. Use this if in doubt.
@@ -92,6 +93,7 @@ public class BibtexString implements Cloneable {
         this.name = name;
         this.content = content;
         this.parsedSerialization = "";
+        this.userComments = "";
         hasChanged = true;
         type = Type.get(name);
     }
@@ -101,8 +103,17 @@ public class BibtexString implements Cloneable {
     ///
     /// @param parsedSerialization The serialization read during parsing
     public BibtexString(String name, String content, String parsedSerialization) {
+        this(name, content, parsedSerialization, userCommentsBeforeFirstAtSign(parsedSerialization));
+    }
+
+    /// Used by the parser, which knows where the `@string` block starts. The user comments may contain `@` themselves.
+    ///
+    /// @param parsedSerialization The serialization read during parsing
+    /// @param userComments        The text in front of the `@string` block
+    public BibtexString(String name, String content, String parsedSerialization, String userComments) {
         this(name, content);
         this.parsedSerialization = parsedSerialization;
+        this.userComments = userComments;
         hasChanged = false;
     }
 
@@ -156,6 +167,10 @@ public class BibtexString implements Cloneable {
      * Returns user comments (arbitrary text before the string) if there are any. If not returns the empty string
      */
     public String getUserComments() {
+        return userComments;
+    }
+
+    private static String userCommentsBeforeFirstAtSign(String parsedSerialization) {
         if (!parsedSerialization.isEmpty()) {
             try {
                 // get the text before the string
@@ -174,7 +189,7 @@ public class BibtexString implements Cloneable {
         if (parsedSerialization.isEmpty()) {
             clone = new BibtexString(name, content);
         } else {
-            clone = new BibtexString(name, content, parsedSerialization);
+            clone = new BibtexString(name, content, parsedSerialization, userComments);
         }
         clone.setId(id);
         return clone;
