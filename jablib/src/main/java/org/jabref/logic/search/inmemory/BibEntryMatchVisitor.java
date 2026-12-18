@@ -10,9 +10,11 @@ import java.util.regex.PatternSyntaxException;
 import org.jabref.logic.search.query.SearchFieldConstants;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 import org.jabref.search.SearchBaseVisitor;
 import org.jabref.search.SearchParser;
 
@@ -140,10 +142,10 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
             case SearchFieldConstants.KEY,
                  SearchFieldConstants.CITATION_KEY ->
                     entry.getCitationKey()
-                         .map(v -> matchValue(v, term, matchKind, caseSensitive))
+                         .map(v -> matchRawValue(v, term, matchKind, caseSensitive))
                          .orElse(false);
             case SearchFieldConstants.ENTRY_TYPE ->
-                    matchValue(entry.getType().getName(), term, matchKind, caseSensitive);
+                    matchRawValue(entry.getType().getName(), term, matchKind, caseSensitive);
             case SearchFieldConstants.ANY_FIELD,
                  SearchFieldConstants.ANY_FIELD_ALIAS ->
                     matchAnyField(term, matchKind, caseSensitive);
@@ -160,7 +162,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
                 continue;
             }
             if (entry.getField(field)
-                     .filter(value -> matchValue(value, term, matchKind, caseSensitive))
+                     .filter(value -> matchFieldValue(field, value, term, matchKind, caseSensitive))
                      .isPresent()) {
                 return true;
             }
@@ -174,7 +176,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
                 continue;
             }
             if (entry.getField(field)
-                     .filter(value -> matchValue(value, term, matchKind, caseSensitive))
+                     .filter(value -> matchFieldValue(field, value, term, matchKind, caseSensitive))
                      .isPresent()) {
                 return true;
             }
@@ -184,11 +186,19 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private boolean matchAnyKeyword(String term, SearchFlags matchKind, boolean caseSensitive) {
         List<String> keywords = entry.getKeywords(keywordSeparator).stream().map(Object::toString).toList();
-        return keywords.stream().anyMatch(k -> matchValue(k, term, matchKind, caseSensitive));
+        return keywords.stream().anyMatch(k -> matchFieldValue(StandardField.KEYWORDS, k, term, matchKind, caseSensitive));
     }
 
     /// @param matchKind one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
-    private static boolean matchValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
+    private static boolean matchFieldValue(Field field, String value, String term, SearchFlags matchKind, boolean caseSensitive) {
+        if (matchRawValue(value, term, matchKind, caseSensitive)) {
+            return true;
+        }
+        return FieldFactory.isLatexField(field)
+                && matchRawValue(LatexToUnicodeAdapter.format(value), term, matchKind, caseSensitive);
+    }
+
+    private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
         return switch (matchKind) {
             case INEXACT_MATCH ->
                     caseSensitive

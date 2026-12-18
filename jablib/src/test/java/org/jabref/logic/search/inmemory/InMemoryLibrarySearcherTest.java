@@ -6,9 +6,11 @@ import java.util.Set;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryPreferences;
+import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.query.SearchQuery;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -35,5 +37,25 @@ class InMemoryLibrarySearcherTest {
         }
         List<BibEntry> matches = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences).getMatches(query);
         assertEquals(Set.copyOf(expectedMatches), Set.copyOf(matches));
+    }
+
+    @Test
+    void nonLatexFieldDoesNotMatchLatexConvertedValue() {
+        BibEntry entry = new BibEntry().withField(StandardField.URL, "https://example.com/a\\_b");
+        databaseContext.getDatabase().insertEntry(entry);
+
+        List<BibEntry> matches = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences)
+                .getMatches(new SearchQuery("url=a_b"));
+        assertEquals(List.of(), matches);
+    }
+
+    @Test
+    void citationKeyDoesNotMatchLatexConvertedValue() {
+        BibEntry entry = new BibEntry().withCitationKey("Smith\\_2020");
+        databaseContext.getDatabase().insertEntry(entry);
+
+        List<BibEntry> matches = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences)
+                .getMatches(new SearchQuery("key=Smith_2020"));
+        assertEquals(List.of(), matches);
     }
 }
