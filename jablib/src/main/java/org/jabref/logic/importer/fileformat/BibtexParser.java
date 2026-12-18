@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
@@ -37,6 +38,8 @@ import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.util.MetaDataParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.KeyCollisionException;
 import org.jabref.model.entry.BibEntry;
@@ -61,6 +64,7 @@ import com.dd.plist.NSArray;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSString;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -93,12 +97,14 @@ public class BibtexParser implements Parser {
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexParser.class);
     private static final int LOOKAHEAD = 1024;
     private static final String BIB_DESK_ROOT_GROUP_NAME = "BibDeskGroups";
-    private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
     private static final Pattern EPILOG_PATTERN = Pattern.compile("\\w+\\s*=.*,");
     private static final Pattern INTEGER_LITERAL = Pattern.compile("[0-9]+");
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
     /// Git writes conflict markers as seven characters at the start of a line, but a botched merge can produce longer runs (https://github.com/JabRef/jabref/issues/9167).
     private static final int CONFLICT_MARKER_LENGTH = 7;
+    // BibDesk plists include Apple's DOCTYPE declaration, but never need its external DTD.
+    private static final @Nullable DocumentBuilderFactory BIB_DESK_FACTORY =
+            XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.ALLOW_DECLARATION);
     private final Deque<Character> pureTextFromFile = new LinkedList<>();
     private final Deque<Character> unreadCharacters = new ArrayDeque<>();
     private final ImportFormatPreferences importFormatPreferences;
@@ -475,8 +481,8 @@ public class BibtexParser implements Parser {
     private void parseBibDeskComment(String comment, Map<String, String> meta) throws ParseException {
         String xml = comment.substring(MetaData.BIBDESK_STATIC_FLAG.length() + 1, comment.length() - 1);
         try {
-            // Build a document to handle the xml tags
-            Document doc = DOCUMENT_BUILDER_FACTORY.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes()));
+            DocumentBuilder builder = XmlParserFactory.createDocumentBuilder(BIB_DESK_FACTORY);
+            Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes()));
             doc.getDocumentElement().normalize();
 
             NodeList dictList = doc.getElementsByTagName("dict");
@@ -484,21 +490,32 @@ public class BibtexParser implements Parser {
             // Since each static group has their own dict element, we iterate through them
             for (int i = 0; i < dictList.getLength(); i++) {
                 Element dictElement = (Element) dictList.item(i);
-                NodeList keyList = dictElement.getElementsByTagName("key");
-                NodeList stringList = dictElement.getElementsByTagName("string");
-
+                NodeList children = dictElement.getChildNodes();
                 String groupName = null;
                 String citationKeys = null;
-
-                // Retrieves group name and group entries and adds these to the metadata
-                for (int j = 0; j < keyList.getLength(); j++) {
-                    if (keyList.item(j).getTextContent().matches("group name")) {
-                        groupName = stringList.item(j).getTextContent();
-                    } else if (keyList.item(j).getTextContent().matches("keys")) {
-                        citationKeys = stringList.item(j).getTextContent(); // adds group entries
+                String key = null;
+                for (int j = 0; j < children.getLength(); j++) {
+                    if (!(children.item(j) instanceof Element element)) {
+                        continue;
+                    }
+                    if ("key".equals(element.getTagName())) {
+                        key = element.getTextContent();
+                    } else {
+                        if ("string".equals(element.getTagName()) && key != null) {
+                            switch (key) {
+                                case "group name" ->
+                                        groupName = element.getTextContent();
+                                case "keys" ->
+                                        citationKeys = element.getTextContent();
+                            }
+                        }
+                        key = null;
                     }
                 }
-                // Adds the group name and citation keys to the field so all the entries can be added in the groups once parsed
+                if (groupName == null || citationKeys == null) {
+                    parserResult.addWarning(Localization.lang("Skipped incomplete BibDesk group"));
+                    continue;
+                }
                 parsedBibDeskGroups.putIfAbsent(groupName, citationKeys);
             }
         } catch (ParserConfigurationException | IOException | SAXException e) {

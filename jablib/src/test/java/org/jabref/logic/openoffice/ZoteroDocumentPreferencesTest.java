@@ -1,5 +1,8 @@
 package org.jabref.logic.openoffice;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +25,7 @@ import com.sun.star.uno.Any;
 import com.sun.star.uno.Type;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,6 +41,29 @@ import static org.mockito.Mockito.withSettings;
 class ZoteroDocumentPreferencesTest {
     private static final String APA_STYLE_ID = "http://www.zotero.org/styles/apa";
     private static final String IEEE_STYLE_ID = "http://www.zotero.org/styles/ieee";
+
+    // [utest->req~import.xml-input-resources~1]
+    @Test
+    void findStyleIdRejectsDoctype() {
+        String serializedData = """
+                <!DOCTYPE data [<!ENTITY style "http://www.zotero.org/styles/apa">]>
+                <data><style id="&style;"/></data>
+                """;
+
+        assertEquals(Optional.empty(), ZoteroDocumentPreferences.findStyleId(serializedData));
+    }
+
+    @Test
+    void findStyleIdDoesNotLoadExternalDtd(@TempDir Path tempDir) throws IOException {
+        Path dtd = tempDir.resolve("preferences.dtd");
+        Files.writeString(dtd, "<!ELEMENT data ANY>");
+        String serializedData = """
+                <!DOCTYPE data SYSTEM "%s">
+                <data><style id="http://www.zotero.org/styles/apa"/></data>
+                """.formatted(dtd.toUri());
+
+        assertEquals(Optional.empty(), ZoteroDocumentPreferences.findStyleId(serializedData));
+    }
 
     @Test
     void findCitationStyleReadsStyleIdFromZoteroPreferenceChunks() throws Exception {

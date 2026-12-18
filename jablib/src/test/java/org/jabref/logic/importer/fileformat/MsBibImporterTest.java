@@ -1,22 +1,45 @@
 package org.jabref.logic.importer.fileformat;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.Reader;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
 import org.jabref.logic.importer.Importer;
+import org.jabref.logic.importer.ParserResult;
 import org.jabref.model.entry.BibEntry;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MsBibImporterTest {
 
     Importer importer = new MsBibImporter();
+
+    // [utest->req~import.xml-external-entities~1]
+    @Test
+    void importRejectsDoctype() throws IOException {
+        String xml = """
+                <!DOCTYPE Sources [<!ENTITY injected "Unsafe title">]>
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:Tag>test</b:Tag><b:SourceType>Book</b:SourceType>
+                    <b:Title>&injected;</b:Title>
+                  </b:Source>
+                </b:Sources>
+                """;
+
+        assertFalse(importer.isRecognizedFormat(Reader.of(xml)));
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+        assertTrue(result.isInvalid());
+        assertTrue(result.hasWarnings());
+        assertEquals(List.of(), result.getDatabase().getEntries());
+    }
 
     @Test
     final void isNotRecognizedFormat() throws IOException, URISyntaxException {
@@ -31,8 +54,9 @@ class MsBibImporterTest {
     @Test
     final void importEntriesEmpty() throws IOException, URISyntaxException {
         Path file = Path.of(MsBibImporter.class.getResource("EmptyMsBib_Test.xml").toURI());
-        List<BibEntry> entries = importer.importDatabase(file).getDatabase().getEntries();
-        assertEquals(List.of(), entries);
+        ParserResult result = importer.importDatabase(file);
+        assertFalse(result.isInvalid());
+        assertEquals(List.of(), result.getDatabase().getEntries());
     }
 
     @Test
