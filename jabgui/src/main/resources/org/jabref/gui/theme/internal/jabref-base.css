@@ -1735,13 +1735,27 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-link-hover;
 }
 
-.chat-bubble .markdown-link {
-    -fx-text-fill: ladder(-color-accent-subtle, derive(-color-link, 70%) 49%, derive(-color-link, -50%) 50%);
+.chat-bubble:ai .markdown-link {
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link, 30%) 49%, derive(-color-link, -30%) 50%);
+    -fx-underline: true;
+}
+.chat-bubble:user .markdown-link {
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link, 30%) 49%, derive(-color-link, -30%) 50%);
     -fx-underline: true;
 }
 
-.chat-bubble .markdown-textflow > * {
-    -fx-fill: ladder(-color-accent-subtle, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, -50%) 50%);
+.chat-bubble:ai .markdown-link:hover {
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link-hover, 30%) 49%, derive(-color-link-hover, -30%) 50%);
+}
+.chat-bubble:user .markdown-link:hover {
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link-hover, 30%) 49%, derive(-color-link-hover, -30%) 50%);
+}
+
+.chat-bubble:ai .markdown-textflow > * {
+    -fx-fill: ladder(-color-ai-message-ai, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
+}
+.chat-bubble:user .markdown-textflow > * {
+    -fx-fill: ladder(-color-ai-message-user, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
 }
 
 
