@@ -1,8 +1,12 @@
 package org.jabref.logic.openoffice.bst;
 
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.jabref.logic.bst.BstVM;
 import org.jabref.model.database.BibDatabase;
@@ -13,6 +17,7 @@ import org.jabref.model.entry.types.StandardEntryType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -165,6 +170,94 @@ class BstPipelineTest {
         String html = pandoc.latexToHtml(normalized);
         String oo = BSTFormatUtils.convertPandocHtmlToOOText(html);
         // Expect <smallcaps> in OOText for the name; NBSP is the canonical output after entity decoding
-        assertTrue(oo.contains("<smallcaps>Katz, D.\u00A0L.</smallcaps>"), "Expected NBSP variant in smallcaps");
+        assertTrue(oo.contains("<smallcaps>Katz, D.\u00A0L.</smallcaps>"),
+                () -> pipelineDiagnostics(pandocVersion(), latex, normalized, html, oo));
+    }
+
+    @Test
+    void pipelineDiagnosticsIncludeEmptyAndUnicodeValues() {
+        String diagnostics = pipelineDiagnostics("pandoc 3.1.3", "", "", "\u00A0\uD83D\uDE00", "");
+
+        assertEquals("""
+                Pandoc version: pandoc 3.1.3
+                LaTeX: (empty)
+                LaTeX code points: (empty)
+                Normalized LaTeX: (empty)
+                Normalized LaTeX code points: (empty)
+                Pandoc HTML: \u00A0\uD83D\uDE00
+                Pandoc HTML code points: U+00A0 U+1F600
+                OOText: (empty)
+                OOText code points: (empty)
+                """, diagnostics);
+    }
+
+    private static String pipelineDiagnostics(String pandocVersion, String latex, String normalized, String html, String oo) {
+        return """
+                Pandoc version: %s
+                LaTeX: %s
+                LaTeX code points: %s
+                Normalized LaTeX: %s
+                Normalized LaTeX code points: %s
+                Pandoc HTML: %s
+                Pandoc HTML code points: %s
+                OOText: %s
+                OOText code points: %s
+                """.formatted(
+                pandocVersion,
+                displayValue(latex),
+                codePoints(latex),
+                displayValue(normalized),
+                codePoints(normalized),
+                displayValue(html),
+                codePoints(html),
+                displayValue(oo),
+                codePoints(oo));
+    }
+
+    private static String displayValue(String value) {
+        return value.isEmpty() ? "(empty)" : value;
+    }
+
+    private static String codePoints(String value) {
+        String codePoints = value.codePoints()
+                                  .mapToObj(codePoint -> "U+%04X".formatted(codePoint))
+                                  .collect(Collectors.joining(" "));
+        return codePoints.isEmpty() ? "(empty)" : codePoints;
+    }
+
+    private static String pandocVersion() {
+        Process process;
+        try {
+            process = new ProcessBuilder("pandoc", "--version")
+                    .redirectErrorStream(true)
+                    .start();
+        } catch (IOException e) {
+            return "unavailable: " + e.getMessage();
+        }
+
+        try {
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return "unavailable (version command timed out)";
+            }
+
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .findFirst()
+                    .orElse("");
+            if (output.isBlank()) {
+                return "unavailable (no version output, exit code " + process.exitValue() + ")";
+            }
+            if (process.exitValue() != 0) {
+                return output + " (exit code " + process.exitValue() + ")";
+            }
+            return output;
+        } catch (InterruptedException _) {
+            process.destroyForcibly();
+            Thread.currentThread().interrupt();
+            return "unavailable (version command interrupted)";
+        } catch (IOException e) {
+            return "unavailable: " + e.getMessage();
+        }
     }
 }
