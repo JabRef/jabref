@@ -238,7 +238,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
         try {
             Pattern compiled = COMPILED_PATTERNS.asMap().computeIfAbsent(
                     new RegexKey(pattern, caseSensitive),
-                    key -> Pattern.compile(key.pattern(), key.caseSensitive() ? 0 : Pattern.CASE_INSENSITIVE));
+                    key -> Pattern.compile(key.pattern(), key.caseSensitive() ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE));
             return compiled.matcher(value).find();
         } catch (PatternSyntaxException e) {
             LOGGER.debug("Invalid regex pattern '{}': {}", pattern, e.getMessage());

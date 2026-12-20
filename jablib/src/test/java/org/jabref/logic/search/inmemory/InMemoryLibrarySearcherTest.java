@@ -69,6 +69,17 @@ class InMemoryLibrarySearcherTest {
     }
 
     @Test
+    void regexSearchFoldsDecodedUnicodeAccordingToCaseMode() {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "{\\\"{O}}ln");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("title=~öln")));
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("title=~!öln")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("title=~!Öln")));
+    }
+
+    @Test
     void nonLatexFieldDoesNotMatchLatexConvertedValue() {
         BibEntry entry = new BibEntry().withField(StandardField.URL, "https://example.com/a\\_b");
         databaseContext.getDatabase().insertEntry(entry);
