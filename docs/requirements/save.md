@@ -40,7 +40,7 @@ See [JabRef/jabref#17423](https://github.com/JabRef/jabref/issues/17423).
 
 Needs: impl, utest
 
-## Review backup shows changes to explicit group membership
+## Review backup must show changes to explicit group membership
 `req~jabgui.backup.group-membership~1`
 
 When an existing entry joins or leaves an explicit group present at the same path in both libraries, the backup review dialog shows the group path and both entry counts.
