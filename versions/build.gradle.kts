@@ -1,7 +1,11 @@
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
+import org.jabref.gradle.JavaFxFromPr
+import org.jabref.gradle.javafxPrRepository
+import org.jabref.gradle.useLibericaJdkFull
 
 plugins {
     id("java-platform")
+    id("jvm-toolchains")
 }
 
 javaPlatform {
@@ -15,8 +19,26 @@ val arch = DefaultNativePlatform.getCurrentArchitecture()
 // Renovate updates the default JavaFX version from jfx-static-libs releases.
 // Keep the //DEPS JavaFX pins in JournalListMvGenerator.java and LtwaListMvGenerator.java in sync.
 val javafxDefault = "27.0.1.1"
-// The JavaFX version can be overridden via the gradle property `javafxVersion`.
-val javafx = providers.gradleProperty("javafxVersion").getOrElse(javafxDefault)
+// The JavaFX version can be overridden via the gradle property `javafxVersion`,
+// or built from an openjdk/jfx pull request via `javafxPr` (see docs/code-howtos/index.md).
+if (providers.gradleProperty("javafxPr").isPresent && useLibericaJdkFull) {
+    throw GradleException(
+        "Do not combine -PjavafxPr with -PuseLibericaJdkFull; bundled JavaFX would hide the PR build. " +
+            "Pass -PuseLibericaJdkFull=false to test a JavaFX PR."
+    )
+}
+val javafx = providers.gradleProperty("javafxPr").flatMap { pr ->
+    providers.of(JavaFxFromPr::class) {
+        parameters.pr = pr
+        parameters.offline.set(gradle.startParameter.isOffline)
+        parameters.repository.set(javafxPrRepository)
+        parameters.macosArtifactRenameScript = rootProject.layout.projectDirectory.file("gradle/rename-javafx-macos-artifacts.py")
+        if (!gradle.startParameter.isOffline) {
+            parameters.javaHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+                .map { it.metadata.installationPath.asFile.absolutePath }
+        }
+    }
+}.orElse(providers.gradleProperty("javafxVersion")).orElse(javafxDefault)
 
 val lucene = "10.6.1"
 
@@ -42,20 +64,19 @@ dependencies {
     api(platform("tools.jackson:jackson-bom:3.3.1"))
 }
 
-dependencies.constraints {
+configurations.named("api") {
     // With -PuseLibericaJdkFull=true, no org.openjfx:* dependency is requested (see
     // org.jabref.gradle.base.dependency-rules.gradle.kts), so these JavaFX version pins stay inert.
-    api("org.openjfx:javafx-base:$javafx")
-    api("org.openjfx:javafx-controls:$javafx")
-    api("org.openjfx:javafx-fxml:$javafx")
-    api("org.openjfx:javafx-graphics:$javafx")
-    api("org.openjfx:javafx-swing:$javafx")
-    api("org.openjfx:jfx-incubator-input:$javafx")
-    api("org.openjfx:jfx-incubator-richtext:$javafx")
+    dependencyConstraints.addAllLater(javafx.map { version ->
+        listOf("javafx-base", "javafx-controls", "javafx-fxml", "javafx-graphics", "javafx-swing", "jfx-incubator-input", "jfx-incubator-richtext")
+            .map { project.dependencies.constraints.create("org.openjfx:$it:$version") }
+    })
+}
 
+dependencies.constraints {
     api("cc.jilt:jilt:1.9.2")
 
-    api("com.dlsc.gemsfx:gemsfx:4.18.1")
+    api("com.dlsc.gemsfx:gemsfx:4.19.2")
     api("com.dlsc.unitfx:unitfx:1.0.10")
     api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
@@ -119,7 +140,7 @@ dependencies.constraints {
     api("org.apache.commons:commons-lang3:3.22.0")
     api("org.apache.commons:commons-text:1.15.0")
     api("org.apache.httpcomponents.core5:httpcore5:5.5.1")
-    api("org.apache.httpcomponents.client5:httpclient5:5.6.6")
+    api("org.apache.httpcomponents.client5:httpclient5:5.7")
     api("org.apache.logging.log4j:log4j-to-slf4j:2.26.1")
     api("org.apache.lucene:lucene-analysis-common:$lucene")
     api("org.apache.lucene:lucene-core:$lucene")
@@ -147,7 +168,7 @@ dependencies.constraints {
     api("org.jabref:easybind:2.3.0")
     api("org.jabref:html-to-node:0.3.0")
     api("org.jabref:latex-conv:0.1.0")
-    api("org.jabref:mslinks:1.2")
+    api("org.jabref:mslinks:1.2.1")
     api("org.jetbrains:annotations:26.1.0")
     api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0")
     api("org.jooq:jool:0.9.16")
@@ -168,6 +189,6 @@ dependencies.constraints {
     api("tools.maran:svg:1.0.0")
     api("tools.maran:svg-materialdesign:1.0.1")
     api("tools.maran:svgnode:2.1.0")
-    api("us.hebi.graalvm:jfx-static-feature:1.4")
+    api("us.hebi.graalvm:jfx-static-feature:1.5")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }
