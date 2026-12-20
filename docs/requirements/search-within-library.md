@@ -115,6 +115,7 @@ Needs: impl, utest
 
 A literal query for `D{\"{u}}sseldorf` must match an address containing `Düsseldorf`, and the reverse spelling must also match.
 This applies to unqualified and field-qualified queries.
+The decoded query spelling is used only for fields that support LaTeX.
 Regular expression patterns retain their original syntax. [#18140](https://github.com/JabRef/jabref/issues/18140)
 
 Needs: impl, utest

@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
@@ -57,6 +59,13 @@ public final class LibrarySearcherTestCases {
             .withCitationKey("unicode-duesseldorf")
             .withField(StandardField.ADDRESS, "Düsseldorf");
 
+    private static final String UNICODE_URL = "https://example.org/Düsseldorf";
+    private static final String LATEX_URL = "https://example.org/D{\\\"{u}}sseldorf";
+    private static final BibEntry ENTRY_WITH_UNICODE_URL = new BibEntry(StandardEntryType.Misc)
+            .withField(StandardField.URL, UNICODE_URL);
+    private static final BibEntry ENTRY_WITH_CUSTOM_VERBATIM_FIELD = new BibEntry(StandardEntryType.Misc)
+            .withField(new UnknownField("custom-url", FieldProperty.VERBATIM), UNICODE_URL);
+
     private LibrarySearcherTestCases() {
     }
 
@@ -86,6 +95,16 @@ public final class LibrarySearcherTestCases {
                 Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("Düsseldorf", EnumSet.of(SearchFlags.CASE_SENSITIVE)), List.of(LATEX_DUESSELDORF)),
                 Arguments.of(List.of(), new SearchQuery("düsseldorf", EnumSet.of(SearchFlags.CASE_SENSITIVE)), List.of(LATEX_DUESSELDORF)),
                 Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("D.sseldorf", EnumSet.of(SearchFlags.REGULAR_EXPRESSION)), List.of(LATEX_DUESSELDORF)),
+
+                Arguments.of(List.of(), new SearchQuery("url=" + LATEX_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(), new SearchQuery(LATEX_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(), new SearchQuery("anyfield==" + LATEX_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(ENTRY_WITH_UNICODE_URL), new SearchQuery("any!==" + LATEX_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(ENTRY_WITH_UNICODE_URL), new SearchQuery("any!=" + LATEX_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(ENTRY_WITH_UNICODE_URL), new SearchQuery("url=" + UNICODE_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(ENTRY_WITH_UNICODE_URL), new SearchQuery(UNICODE_URL), List.of(ENTRY_WITH_UNICODE_URL)),
+                Arguments.of(List.of(), new SearchQuery("custom-url=" + LATEX_URL), List.of(ENTRY_WITH_CUSTOM_VERBATIM_FIELD)),
+                Arguments.of(List.of(), new SearchQuery(LATEX_URL), List.of(ENTRY_WITH_CUSTOM_VERBATIM_FIELD)),
 
                 // unfielded bareword (case-insensitive substring on any field)
                 Arguments.of(List.of(ARTICLE_HARRER), new SearchQuery("harrer"), List.of(ARTICLE_HARRER)),
