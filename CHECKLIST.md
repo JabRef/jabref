@@ -11,11 +11,12 @@ Read your own diff once, top to bottom, and confirm each point.
 
 ### Nullability and control flow
 
-- [ ] No `== null` / `!= null` checks — JSpecify annotations (`@NullMarked`, `@Nullable`, `@NonNull`) used instead.
+- [ ] Nullability expressed with JSpecify annotations where applicable; local-variable root types are not annotated with `@Nullable` or `@NonNull`, and nullable values are checked before dereferencing.
 - [ ] No `Objects.requireNonNull(...)` — nullability expressed via JSpecify annotations.
 - [ ] New classes annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
 - [ ] New packages annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
-- [ ] `Optional` consumed with `ifPresent` / `ifPresentOrElse` / `map` / `orElseThrow` — never `orElse(unusedValue)` nor an `isPresent()` + `get()` block.
+- [ ] `Optional` used for method return values that may be absent, not for fields, method parameters, or wrapping local state.
+- [ ] Returned `Optional` consumed with `ifPresent` / `ifPresentOrElse` / `map` / `orElseThrow` — never `orElse(unusedValue)` nor an `isPresent()` + `get()` block.
 - [ ] `StringUtil.isBlank(...)` used instead of `s == null || s.isBlank()`.
 
 ### Exceptions
