@@ -13,10 +13,12 @@ import javafx.scene.control.TableView;
 import javafx.scene.layout.BorderPane;
 
 import org.jabref.gui.DialogService;
+import org.jabref.gui.collab.groupchange.GroupMembershipDiffView;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.util.BaseDialog;
+import org.jabref.logic.bibtex.comparator.GroupMembershipDiff;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -24,6 +26,7 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
 import jakarta.inject.Inject;
+import org.controlsfx.control.MasterDetailPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +37,8 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
     /// either. This cache is used to ensure that we only create the detail view instance once for each [DatabaseChange].
     private final Map<DatabaseChange, DatabaseChangeDetailsView> DETAILS_VIEW_CACHE = new HashMap<>();
 
+    @FXML
+    private MasterDetailPane materDetailPane;
     @FXML
     private TableView<DatabaseChange> changesTableView;
     @FXML
@@ -80,6 +85,18 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
                 return false;
             }
         });
+    }
+
+    public void setGroupMembershipChanges(List<GroupMembershipDiff> memberships) {
+        if (memberships.isEmpty()) {
+            return;
+        }
+
+        GroupMembershipDiffView header = new GroupMembershipDiffView(memberships);
+        getDialogPane().setHeader(header);
+        getDialogPane().setPrefHeight(getDialogPane().getPrefHeight() + header.getMaxHeight());
+        // Leave room for all three action buttons when large fonts and the header share the dialog.
+        materDetailPane.setDividerPosition(0.6);
     }
 
     public boolean areAllChangesAccepted() {

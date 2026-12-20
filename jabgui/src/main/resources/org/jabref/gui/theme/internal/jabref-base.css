@@ -1924,3 +1924,11 @@ We want to have a look that matches our icons in the tool-bar */
 .citation-import-menu .menu-item .glyph-icon {
     -fx-font-size: 1em;
 }
+
+.group-membership-change > .title {
+    -fx-padding: 6px 12px;
+}
+
+.group-membership-change > .content {
+    -fx-padding: 4px 12px 8px 32px;
+}

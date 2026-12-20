@@ -40,6 +40,18 @@ See [JabRef/jabref#17423](https://github.com/JabRef/jabref/issues/17423).
 
 Needs: impl, utest
 
+## Review backup shows changes to explicit group membership
+`req~jabgui.backup.group-membership~1`
+
+When an existing entry joins or leaves an explicit group present at the same path in both libraries, the backup review dialog shows the group path and both entry counts.
+Expanding the group identifies the entries that joined or left, including exchanges where the total count stays the same.
+For these groups, the dialog distinguishes changes in membership from entries added to or removed from the library.
+The summary compares the saved library with the backup and does not change when the user resolves individual changes.
+
+See <https://github.com/JabRef/jabref/issues/17687>.
+
+Needs: impl, utest
+
 ## Backup system must not overwrite valid backups on write failure
 `req~jabgui.autosaveandbackup.complete-backup~1`
 
