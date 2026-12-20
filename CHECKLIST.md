@@ -66,6 +66,7 @@ Run in this order — cheapest first. Each must pass.
 - [ ] `npx markdownlint-cli2 "docs/**/*.md" "*.md"` (only if Markdown changed).
 - [ ] `npm ci && npm run textlint` reports no misspellings (only if Markdown changed).
 - [ ] Only if formatting is still off after `rewriteRun`: `docker run -v $(pwd):/github/workspace ghcr.io/leventebajczi/intellij-format:master "*.java" "" ".idea/codeStyles/Project.xml"`.
+- [ ] For changes to groups, the main table, search logic, BibTeX parsing, or opening library files, benchmark results compare the same representative workload and environment before and after the change. Any regression was profiled, and the measurements and findings are recorded in the PR.
 
 ## 3. Documentation
 

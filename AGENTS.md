@@ -353,6 +353,8 @@ Agents must:
 
 If a change cannot be reasonably tested, explain **why**.
 
+For changes to groups, the main table, search logic, BibTeX parsing, or opening library files, run a performance regression benchmark. Compare the baseline and the changed version with the same representative library, workload, and environment. Profile the affected path if performance regresses, and report the measurements and any findings in the PR.
+
 ### Linting checks
 
 ```bash
