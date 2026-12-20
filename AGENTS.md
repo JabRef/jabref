@@ -485,21 +485,4 @@ When uncertain: **do nothing and ask**.
 All contributions must comply with JabRef's existing license (MIT).
 Do not introduce incompatible licenses or code.
 
-## Standard header block
-
-Use this block in new Markdown documents that provide instructions to contributors or tools. Adjust the relative links to point to the repository-root files from the document's directory.
-
-```text
-> [!IMPORTANT]
-> This project does not accept fully AI-generated pull requests. AI tools may only be used for assistance. You must understand and take responsibility for every change you submit.
->
-> Read and follow:
-> • [AGENTS.md](./AGENTS.md)
-> • [CONTRIBUTING.md](./CONTRIBUTING.md)
-```
-
-### Placement and prominence
-
-- Place the header after any required front matter and before the instructions, introduction, or table of contents.
-
 <!-- markdownlint-disable-file MD033 MD041 -->
