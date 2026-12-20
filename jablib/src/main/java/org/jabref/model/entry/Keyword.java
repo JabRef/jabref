@@ -7,8 +7,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jabref.model.ChainNode;
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// Represents a keyword in a chain of keywords.
 /// For example, "JabRef" in "Bibliographic manager > Awesome ones > JabRef"
@@ -17,6 +20,11 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     public static Character DEFAULT_HIERARCHICAL_DELIMITER = '>';
     public static final Character DEFAULT_ESCAPE_SYMBOL = '\\';
     private final String keyword;
+    private volatile @Nullable LatexFreeKeyword latexFreeKeyword;
+
+    @NullMarked
+    private record LatexFreeKeyword(String source, String decoded) {
+    }
 
     public Keyword(@NonNull String keyword) {
         super(Keyword.class);
@@ -66,6 +74,19 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     @Override
     public String toString() {
         return getSubchainAsString(DEFAULT_HIERARCHICAL_DELIMITER);
+    }
+
+    public String toLatexFreeString() {
+        String rendered = toString();
+        if (latexFreeKeyword instanceof LatexFreeKeyword(
+                String source,
+                String decodedValue
+        ) && source.equals(rendered)) {
+            return decodedValue;
+        }
+        String decoded = LatexToUnicodeAdapter.format(rendered);
+        latexFreeKeyword = new LatexFreeKeyword(rendered, decoded);
+        return decoded;
     }
 
     @Override

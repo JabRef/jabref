@@ -62,6 +62,7 @@ import com.google.common.eventbus.EventBus;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.optional.OptionalBinding;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -127,7 +128,11 @@ public class BibEntry {
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
 
     /// Cache that stores latex free versions of fields.
-    private final Map<Field, String> latexFreeFields = new ConcurrentHashMap<>();
+    private final Map<Field, LatexFreeField> latexFreeFields = new ConcurrentHashMap<>();
+
+    @NullMarked
+    private record LatexFreeField(String source, String decoded) {
+    }
 
     /// Cache that stores the field as keyword lists (format &lt;Field, Separator, Keyword list>)
     private final MultiKeyMap<StandardField, Character, KeywordList> fieldsAsKeywords = new MultiKeyMap<>(StandardField.class);
@@ -530,19 +535,17 @@ public class BibEntry {
             return getCitationKey();
         } else if (InternalField.TYPE_HEADER == field) {
             return Optional.of(type.get().getDisplayName());
-        } else if (latexFreeFields.containsKey(field)) {
-            return Optional.ofNullable(latexFreeFields.get(field));
-        } else {
-            Optional<String> fieldValue = getField(field);
-            if (fieldValue.isPresent()) {
-                // TODO: Do we need FieldFactory.isLaTeXField(field) here to filter?
-                String latexFreeValue = LatexToUnicodeAdapter.format(fieldValue.get()).intern();
-                latexFreeFields.put(field, latexFreeValue);
-                return Optional.of(latexFreeValue);
-            } else {
-                return Optional.empty();
-            }
         }
+
+        return getField(field).map(value -> {
+            // A search can finish decoding a field after an edit has invalidated its cache.
+            if (latexFreeFields.get(field) instanceof LatexFreeField cached && cached.source().equals(value)) {
+                return cached.decoded();
+            }
+            String decoded = LatexToUnicodeAdapter.format(value);
+            latexFreeFields.put(field, new LatexFreeField(value, decoded));
+            return decoded;
+        });
     }
 
     /// Returns true if the entry has the given field, or false if it is not set.
