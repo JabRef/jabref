@@ -13,6 +13,7 @@ import org.jabref.model.search.PostgresConstants;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.search.query.SqlQueryNode;
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 import org.jabref.search.SearchBaseVisitor;
 import org.jabref.search.SearchParser;
 
@@ -129,7 +130,10 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         SqlQueryNode left = visit(ctx.left);
         SqlQueryNode right = visit(ctx.right);
         String operator = ctx.bin_op.getType() == SearchParser.AND ? "INTERSECT" : "UNION";
+        return combineQueries(left, right, operator);
+    }
 
+    private SqlQueryNode combineQueries(SqlQueryNode left, SqlQueryNode right, String operator) {
         String cte = """
                 cte%d AS (
                     SELECT %s
@@ -220,7 +224,27 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return getFieldQueryNode(field.toLowerCase(Locale.ROOT), term, searchFlags);
     }
 
+    // [impl->req~search.latex-unicode-equivalence~1]
     private SqlQueryNode getFieldQueryNode(String field, String term, EnumSet<SearchFlags> searchFlags) {
+        SqlQueryNode rawQuery = buildFieldQueryNode(field, term, searchFlags);
+        if (searchFlags.contains(REGULAR_EXPRESSION)
+                || ENTRY_ID.toString().equals(field)
+                || SearchFieldConstants.KEY.equals(field)
+                || InternalField.KEY_FIELD.getName().equals(field)
+                || SearchFieldConstants.ENTRY_TYPE.equals(field)) {
+            return rawQuery;
+        }
+
+        String decodedTerm = LatexToUnicodeAdapter.format(term);
+        if (decodedTerm.isEmpty() || decodedTerm.equals(term)) {
+            return rawQuery;
+        }
+
+        SqlQueryNode decodedQuery = buildFieldQueryNode(field, decodedTerm, searchFlags);
+        return combineQueries(rawQuery, decodedQuery, searchFlags.contains(NEGATION) ? "INTERSECT" : "UNION");
+    }
+
+    private SqlQueryNode buildFieldQueryNode(String field, String term, EnumSet<SearchFlags> searchFlags) {
         String sqlOperator = getSqlOperator(searchFlags);
         String prefixSuffix = searchFlags.contains(INEXACT_MATCH) ? "%" : "";
 

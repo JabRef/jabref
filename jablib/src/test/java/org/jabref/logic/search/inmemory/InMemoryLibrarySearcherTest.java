@@ -40,6 +40,35 @@ class InMemoryLibrarySearcherTest {
     }
 
     @Test
+    void searchesUseEditedFieldAfterCachingDecodedValue() {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "{D}üsseldorf");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+        SearchQuery namedQuery = new SearchQuery("title=Düsseldorf");
+        SearchQuery anyFieldQuery = new SearchQuery("Düsseldorf");
+
+        assertEquals(List.of(entry), searcher.getMatches(namedQuery));
+        assertEquals(List.of(entry), searcher.getMatches(anyFieldQuery));
+
+        entry.setField(StandardField.TITLE, "{K}öln");
+
+        assertEquals(List.of(), searcher.getMatches(namedQuery));
+        assertEquals(List.of(), searcher.getMatches(anyFieldQuery));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("title=Köln")));
+    }
+
+    @Test
+    void keywordSearchDecodesIndividualTokens() {
+        BibEntry entry = new BibEntry().withField(StandardField.KEYWORDS, "{D}üsseldorf, {K}öln");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("anykeyword==Düsseldorf")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("anykeyword==Köln")));
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("anykeyword==\"Düsseldorf, Köln\"")));
+    }
+
+    @Test
     void nonLatexFieldDoesNotMatchLatexConvertedValue() {
         BibEntry entry = new BibEntry().withField(StandardField.URL, "https://example.com/a\\_b");
         databaseContext.getDatabase().insertEntry(entry);

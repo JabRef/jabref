@@ -53,6 +53,10 @@ public final class LibrarySearcherTestCases {
             .withCitationKey("braced-duesseldorf")
             .withField(StandardField.ADDRESS, "{D}üsseldorf");
 
+    public static final BibEntry UNICODE_DUESSELDORF = new BibEntry(StandardEntryType.Misc)
+            .withCitationKey("unicode-duesseldorf")
+            .withField(StandardField.ADDRESS, "Düsseldorf");
+
     private LibrarySearcherTestCases() {
     }
 
@@ -68,7 +72,12 @@ public final class LibrarySearcherTestCases {
                 // invalid search syntax → no matches
                 Arguments.of(List.of(), new SearchQuery("author="), List.of(ARTICLE_HARRER)),
 
+                // [utest->req~search.latex-unicode-equivalence~1]
                 // LaTeX-encoded characters and brace-protected letters
+                Arguments.of(List.of(UNICODE_DUESSELDORF), new SearchQuery("D{\\\"{u}}sseldorf"), List.of(UNICODE_DUESSELDORF)),
+                Arguments.of(List.of(UNICODE_DUESSELDORF), new SearchQuery("address=D{\\\"{u}}sseldorf"), List.of(UNICODE_DUESSELDORF)),
+                Arguments.of(List.of(UNICODE_DUESSELDORF), new SearchQuery("address==D{\\\"{u}}sseldorf"), List.of(UNICODE_DUESSELDORF)),
+                Arguments.of(List.of(), new SearchQuery("address!=D{\\\"{u}}sseldorf"), List.of(UNICODE_DUESSELDORF)),
                 Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("Düsseldorf"), List.of(LATEX_DUESSELDORF)),
                 Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("address=Düsseldorf"), List.of(LATEX_DUESSELDORF)),
                 Arguments.of(List.of(LATEX_DUESSELDORF), new SearchQuery("sseldorf"), List.of(LATEX_DUESSELDORF)),

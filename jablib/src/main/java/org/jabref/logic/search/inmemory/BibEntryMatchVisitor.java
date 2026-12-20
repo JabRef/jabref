@@ -2,7 +2,6 @@ package org.jabref.logic.search.inmemory;
 
 import java.time.Duration;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -161,9 +160,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
             if (!field.getName().equalsIgnoreCase(fieldName)) {
                 continue;
             }
-            if (entry.getField(field)
-                     .filter(value -> matchFieldValue(field, value, term, matchKind, caseSensitive))
-                     .isPresent()) {
+            if (matchStoredField(field, term, matchKind, caseSensitive)) {
                 return true;
             }
         }
@@ -175,9 +172,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
             if (GROUPS_FIELD_NAME.equals(field.getName())) {
                 continue;
             }
-            if (entry.getField(field)
-                     .filter(value -> matchFieldValue(field, value, term, matchKind, caseSensitive))
-                     .isPresent()) {
+            if (matchStoredField(field, term, matchKind, caseSensitive)) {
                 return true;
             }
         }
@@ -185,17 +180,41 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
     }
 
     private boolean matchAnyKeyword(String term, SearchFlags matchKind, boolean caseSensitive) {
-        List<String> keywords = entry.getKeywords(keywordSeparator).stream().map(Object::toString).toList();
-        return keywords.stream().anyMatch(k -> matchFieldValue(StandardField.KEYWORDS, k, term, matchKind, caseSensitive));
+        for (var keyword : entry.getKeywords(keywordSeparator)) {
+            String value = keyword.toString();
+            if (matchRawValue(value, term, matchKind, caseSensitive)
+                    || matchDecodedValue(value, keyword.toLatexFreeString(), term, matchKind, caseSensitive)) {
+                return true;
+            }
+        }
+        return false;
     }
 
+    private boolean matchStoredField(Field field, String term, SearchFlags matchKind, boolean caseSensitive) {
+        return entry.getField(field)
+                    .filter(value -> matchRawValue(value, term, matchKind, caseSensitive)
+                            || (FieldFactory.isLatexField(field)
+                            && entry.getFieldLatexFree(field)
+                                    .filter(decodedValue -> matchDecodedValue(value, decodedValue, term, matchKind, caseSensitive))
+                                    .isPresent()))
+                    .isPresent();
+    }
+
+    // [impl->req~search.latex-unicode-equivalence~1]
+
     /// @param matchKind one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
-    private static boolean matchFieldValue(Field field, String value, String term, SearchFlags matchKind, boolean caseSensitive) {
-        if (matchRawValue(value, term, matchKind, caseSensitive)) {
+    private static boolean matchDecodedValue(String value, String decodedValue, String term, SearchFlags matchKind, boolean caseSensitive) {
+        if (matchRawValue(decodedValue, term, matchKind, caseSensitive)) {
             return true;
         }
-        return FieldFactory.isLatexField(field)
-                && matchRawValue(LatexToUnicodeAdapter.format(value), term, matchKind, caseSensitive);
+        if (matchKind == SearchFlags.REGULAR_EXPRESSION) {
+            return false;
+        }
+
+        String decodedTerm = LatexToUnicodeAdapter.format(term);
+        return !decodedTerm.isEmpty() && !decodedTerm.equals(term)
+                && (matchRawValue(value, decodedTerm, matchKind, caseSensitive)
+                || matchRawValue(decodedValue, decodedTerm, matchKind, caseSensitive));
     }
 
     private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
