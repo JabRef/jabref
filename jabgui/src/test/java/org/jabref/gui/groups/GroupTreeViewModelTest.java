@@ -156,6 +156,26 @@ class GroupTreeViewModelTest {
     }
 
     @Test
+    void addSubgroupExpandsCollapsedParent() {
+        JavaFxExtension.invokeAndWait(() -> {
+            GroupNodeViewModel root = groupTree.rootGroupProperty().get();
+            GroupTreeNode parentNode = root.addSubgroup(new ExplicitGroup("parent", GroupHierarchyType.INDEPENDENT, ','));
+            GroupNodeViewModel parentViewModel = root.findGroupNodeViewModel(parentNode).orElseThrow();
+            parentViewModel.expandedProperty().set(false);
+            assertFalse(parentViewModel.expandedProperty().get());
+
+            try (var ignored = mockConstruction(GroupDialogView.class)) {
+                when(dialogService.showCustomDialogAndWait(any(GroupDialogView.class)))
+                        .thenReturn(Optional.of(new ExplicitGroup("child", GroupHierarchyType.INDEPENDENT, ',')));
+                groupTree.addNewSubgroup(parentViewModel, GroupDialogHeader.SUBGROUP);
+            }
+
+            assertTrue(parentViewModel.expandedProperty().get());
+            assertTrue(parentNode.getGroup().isExpanded());
+        });
+    }
+
+    @Test
     void rootGroupIsAllEntriesByDefault() {
         AllEntriesGroup allEntriesGroup = new AllEntriesGroup("All entries");
         assertEquals(new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, allEntriesGroup, new CustomLocalDragboard(), preferences), groupTree.rootGroupProperty().getValue());

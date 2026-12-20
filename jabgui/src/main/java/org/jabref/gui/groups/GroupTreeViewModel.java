@@ -268,9 +268,9 @@ public class GroupTreeViewModel extends AbstractViewModel {
                 // [impl->req~ux.groups.create-explicit-from-selection~1]
                 GroupNodeViewModel newViewModel = currentParent.findGroupNodeViewModel(newSubgroup)
                                                                .orElseGet(() -> new GroupNodeViewModel(database, stateManager, taskExecutor, newSubgroup, localDragboard, preferences));
+                currentParent.expandedProperty().set(true);
                 selectedGroups.setAll(newViewModel);
 
-                // TODO: expand the parent so the new group is visible
                 dialogService.notify(Localization.lang("Added group \"%0\".", group.getName()));
             }));
         });
