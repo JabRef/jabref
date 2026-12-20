@@ -202,7 +202,9 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     // [impl->req~search.latex-unicode-equivalence~1]
 
-    /// @param matchKind one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
+    /// @param value        the original field text, which may contain LaTeX such as `D{\"{u}}sseldorf`
+    /// @param decodedValue the LaTeX-free text, such as `Düsseldorf`. Plain Unicode text may be identical in both forms.
+    /// @param matchKind    one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
     private static boolean matchDecodedValue(String value, String decodedValue, String term, SearchFlags matchKind, boolean caseSensitive) {
         if (matchRawValue(decodedValue, term, matchKind, caseSensitive)) {
             return true;
