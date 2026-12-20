@@ -12,6 +12,9 @@ updates:
       default-days: 1
     open-pull-requests-limit: 10
     labels: [ ]
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
     ignore:
       - dependency-name: com.microsoft.azure:applicationinsights-core
         versions:
