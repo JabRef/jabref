@@ -227,7 +227,7 @@ public class Author {
     ///
     /// @return `true` iff the other object is an Author and all fields are `Objects.equals`.
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;
         }
