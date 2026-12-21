@@ -1,6 +1,8 @@
 package org.jabref.logic.importer.util;
 
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jabref.logic.database.DatabaseMerger;
 import org.jabref.logic.importer.ImportFormatReader;
@@ -15,6 +17,7 @@ import org.slf4j.LoggerFactory;
 
 public class ImportResultsMerger {
     private static final Logger LOGGER = LoggerFactory.getLogger(ImportResultsMerger.class);
+    private static final Pattern LOG_CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}]+");
 
     public static ParserResult mergeImportResults(
             List<ImportFormatReader.ImportResult> imports,
@@ -31,7 +34,10 @@ public class ImportResultsMerger {
 
             ParserResult parserResult = importResult.parserResult();
             if (parserResult.hasWarnings()) {
-                LOGGER.warn("Imported library has errors: {}", parserResult.getErrorMessage());
+                String warningsForLog = parserResult.warnings().stream()
+                                                    .map(warning -> LOG_CONTROL_CHARACTERS.matcher(warning).replaceAll(" "))
+                                                    .collect(Collectors.joining("; "));
+                LOGGER.warn("Imported library has errors: {}", warningsForLog);
                 parserResult.getWarningsMap().forEach(result::addWarning);
             }
 
