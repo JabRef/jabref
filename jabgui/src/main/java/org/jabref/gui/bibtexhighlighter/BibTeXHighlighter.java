@@ -1,7 +1,6 @@
 package org.jabref.gui.bibtexhighlighter;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -57,7 +56,18 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     private volatile boolean cacheDirty = true;
     private @Nullable SearchQuery cachedMatchQuery;
     private Optional<String> unfieldedPattern = Optional.empty();
+    private final List<FieldSearch> fieldSearches = new ArrayList<>();
+    private final Map<FieldSearch, SourceMatches> matchesByField = new HashMap<>();
     private final Map<Integer, List<Range>> fieldMatchesByLine = new HashMap<>();
+
+    @NullMarked
+    private record FieldSearch(Field field, Range range, String pattern) {
+    }
+
+    // Match ranges are 1-based and end-inclusive relative to offset.
+    @NullMarked
+    private record SourceMatches(int offset, List<Range> ranges) {
+    }
 
     /// Creates a new highlighter.
     ///
@@ -254,7 +264,7 @@ public class BibTeXHighlighter implements SyntaxDecorator {
             cacheSearchMatches(searchQuery.get());
         }
 
-        List<Range> fieldMatches = fieldMatchesByLine.getOrDefault(lineStart, List.of());
+        List<Range> fieldMatches = getFieldMatchesOnLine(lineStart, lineStart + text.length());
         if (unfieldedPattern.isEmpty()) {
             return fieldMatches;
         }
@@ -268,6 +278,8 @@ public class BibTeXHighlighter implements SyntaxDecorator {
 
     // [impl->req~entry-editor.source-tab.current-field-highlights~1]
     private void cacheSearchMatches(SearchQuery query) {
+        fieldSearches.clear();
+        matchesByField.clear();
         fieldMatchesByLine.clear();
         Map<Optional<Field>, List<String>> terms = Highlighter.groupTermsByField(query);
         unfieldedPattern = Highlighter.buildSearchPattern(terms.getOrDefault(Optional.empty(), List.of()));
@@ -277,33 +289,38 @@ public class BibTeXHighlighter implements SyntaxDecorator {
                 Range fieldRange = fieldPositions.get(value);
                 if (fieldRange != null) {
                     Highlighter.buildSearchPattern(fieldTerms)
-                               .ifPresent(pattern -> cacheFieldMatches(value, fieldRange, pattern));
+                               .ifPresent(pattern -> fieldSearches.add(new FieldSearch(value, fieldRange, pattern)));
                 }
             }));
-            fieldMatchesByLine.values().forEach(matches -> matches.sort(Comparator.comparingInt(Range::start)));
         }
         cachedMatchQuery = query;
     }
 
     // [impl->req~entry-editor.source-tab.complete-field-highlights~1,req~entry-editor.source-tab.field-content-highlights~1]
-    private void cacheFieldMatches(Field field, Range fieldRange, String pattern) {
-        List<Range> parts = switch (field) {
+    private SourceMatches findFieldMatches(FieldSearch search) {
+        List<Range> parts = switch (search.field()) {
             case InternalField.KEY_FIELD,
                  InternalField.TYPE_HEADER ->
-                    List.of(fieldRange);
+                    List.of(search.range());
             default ->
-                    getFieldContentParts(fieldRange);
+                    getFieldContentParts(search.range());
         };
         if (parts.isEmpty()) {
-            return;
+            return new SourceMatches(0, List.of());
+        }
+        if (parts.size() == 1) {
+            Range part = parts.getFirst();
+            return new SourceMatches(part.start(),
+                    Highlighter.findMatchPositions(cachedFullText.substring(part.start(), part.end()), search.pattern()));
         }
 
         StringBuilder content = new StringBuilder();
         for (Range part : parts) {
             content.append(cachedFullText, part.start(), part.end());
         }
-        List<Range> matches = Highlighter.findMatchPositions(content.toString(), pattern);
+        List<Range> matches = Highlighter.findMatchPositions(content.toString(), search.pattern());
 
+        List<Range> sourceMatches = new ArrayList<>();
         int contentStart = 0;
         int matchIndex = 0;
         for (Range part : parts) {
@@ -317,7 +334,7 @@ public class BibTeXHighlighter implements SyntaxDecorator {
                 int start = Math.max(match.start() - 1, contentStart);
                 int end = Math.min(match.end(), contentEnd);
                 if (start < end) {
-                    cacheMatchOnLines(start + sourceOffset, end + sourceOffset);
+                    sourceMatches.add(new Range(start + sourceOffset + 1, end + sourceOffset));
                 }
                 if (match.end() > contentEnd) {
                     break;
@@ -326,6 +343,7 @@ public class BibTeXHighlighter implements SyntaxDecorator {
             }
             contentStart = contentEnd;
         }
+        return new SourceMatches(0, sourceMatches);
     }
 
     private List<Range> getFieldContentParts(Range fieldRange) {
@@ -350,19 +368,58 @@ public class BibTeXHighlighter implements SyntaxDecorator {
         return parts;
     }
 
-    private void cacheMatchOnLines(int start, int end) {
-        int index = Arrays.binarySearch(lineStarts, start);
-        int firstLine = index >= 0 ? index : -index - 2;
-        for (int line = firstLine; line < lineStarts.length && lineStarts[line] < end; line++) {
-            int lineStart = lineStarts[line];
-            int lineEnd = line + 1 < lineStarts.length ? lineStarts[line + 1] - 1 : cachedFullText.length();
-            int localStart = Math.max(start, lineStart) - lineStart;
-            int localEnd = Math.min(end, lineEnd) - lineStart;
-            if (localStart < localEnd) {
-                fieldMatchesByLine.computeIfAbsent(lineStart, _ -> new ArrayList<>())
-                                  .add(new Range(localStart + 1, localEnd));
+    // [impl->req~entry-editor.source-tab.visible-field-highlights~1]
+    private List<Range> getFieldMatchesOnLine(int lineStart, int lineEnd) {
+        if (fieldSearches.isEmpty() || lineStart == lineEnd) {
+            return List.of();
+        }
+        List<Range> cached = fieldMatchesByLine.get(lineStart);
+        if (cached != null) {
+            return cached;
+        }
+        List<Range> lineMatches = List.of();
+        int lineLength = lineEnd - lineStart;
+        for (FieldSearch search : fieldSearches) {
+            if (search.range().start() >= lineEnd || search.range().end() <= lineStart) {
+                continue;
+            }
+            SourceMatches matches = matchesByField.computeIfAbsent(search, this::findFieldMatches);
+            int relativeLineStart = lineStart - matches.offset();
+            List<Range> ranges = matches.ranges();
+            for (int i = firstMatchEndingAfter(ranges, relativeLineStart); i < ranges.size(); i++) {
+                Range match = ranges.get(i);
+                int start = Math.max(match.start() - relativeLineStart, 1);
+                if (start > lineLength) {
+                    break;
+                }
+                int end = Math.min(match.end() - relativeLineStart, lineLength);
+                if (start <= end) {
+                    if (lineMatches.isEmpty()) {
+                        lineMatches = new ArrayList<>();
+                    }
+                    lineMatches.add(new Range(start, end));
+                }
             }
         }
+        if (!lineMatches.isEmpty()) {
+            lineMatches.sort(Comparator.comparingInt(Range::start));
+            fieldMatchesByLine.put(lineStart, lineMatches);
+        }
+        return lineMatches;
+    }
+
+    private int firstMatchEndingAfter(List<Range> matches, int position) {
+        int first = 0;
+        int end = matches.size();
+        while (first < end) {
+            int middle = (first + end) >>> 1;
+            if (matches.get(middle).end() <= position) {
+                first = middle + 1;
+            } else {
+                end = middle;
+            }
+        }
+        return first;
     }
 
     private List<Range> getPostgresSearchMatches(String text, int lineStart, SearchQuery query) {

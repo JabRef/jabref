@@ -8,6 +8,7 @@ import java.util.stream.IntStream;
 
 import org.jabref.gui.StateManager;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.search.Highlighter;
 import org.jabref.gui.search.SearchType;
 import org.jabref.logic.bibtex.BibEntryWriter;
 import org.jabref.logic.bibtex.FieldPreferences;
@@ -34,7 +35,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -184,6 +188,26 @@ class BibTeXHighlighterTest {
 
         assertEquals(List.of(new Range(15, 17)), searchMatchesOnLine(1));
         assertEquals(List.of(new Range(1, 3)), searchMatchesOnLine(2));
+    }
+
+    // [utest->req~entry-editor.source-tab.visible-field-highlights~1]
+    @Test
+    void fieldMatchingWaitsUntilARenderedLineIntersectsTheField() {
+        String content = "foo\nbar";
+        String value = "{" + content + "}";
+        String source = "@Article{key,\n  abstract = " + value + ",\n}";
+        loadSource(source, Map.of(StandardField.ABSTRACT, valueRange(source, value)));
+        setSearchQuery("abstract =~ .");
+
+        try (var matcher = mockStatic(Highlighter.class, CALLS_REAL_METHODS)) {
+            assertEquals(List.of(), searchMatchesOnLine(0));
+            assertEquals(List.of(), searchMatchesOnLine(3));
+            matcher.verify(() -> Highlighter.findMatchPositions(content, "."), never());
+
+            assertEquals(List.of("b", "a", "r"), highlightedTextOnLine(2));
+            assertEquals(List.of("f", "o", "o"), highlightedTextOnLine(1));
+            matcher.verify(() -> Highlighter.findMatchPositions(content, "."), times(1));
+        }
     }
 
     // [utest->req~entry-editor.source-tab.current-field-highlights~1]

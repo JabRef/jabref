@@ -270,6 +270,13 @@ While the source differs from the serialized entry, general query terms can stil
 
 Needs: impl, utest
 
+## In-memory source highlighting must defer matching fields outside the rendered lines
+`req~entry-editor.source-tab.visible-field-highlights~1`
+
+The first rendered line that intersects a field triggers matching against the complete value. Only rendered lines need their own highlight ranges.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
 
 ## Integrity checks must report unescaped LaTeX special characters in text fields
