@@ -21,6 +21,8 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import javafx.beans.Observable;
@@ -107,6 +109,7 @@ public class BibEntry {
     public static final String ENTRY_LINK_SEPARATOR = ",";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibEntry.class);
+    private static final Pattern LEADING_YEAR = Pattern.compile("^(\\d{4})[-/]");
 
     private static final Set<Field> FORBIDDEN_INHERITANCE_FIELDS = Set.of(
             StandardField.IDS,
@@ -123,7 +126,10 @@ public class BibEntry {
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
 
     /// Cache that stores latex free versions of fields.
-    private final Map<Field, String> latexFreeFields = new ConcurrentHashMap<>();
+    private final Map<Field, LatexFreeField> latexFreeFields = new ConcurrentHashMap<>();
+
+    private record LatexFreeField(String source, String decoded) {
+    }
 
     /// Cache that stores the field as keyword lists (format &lt;Field, Separator, Keyword list>)
     private final MultiKeyMap<StandardField, Character, KeywordList> fieldsAsKeywords = new MultiKeyMap<>(StandardField.class);
@@ -525,19 +531,17 @@ public class BibEntry {
             return getCitationKey();
         } else if (InternalField.TYPE_HEADER == field) {
             return Optional.of(type.get().getDisplayName());
-        } else if (latexFreeFields.containsKey(field)) {
-            return Optional.ofNullable(latexFreeFields.get(field));
-        } else {
-            Optional<String> fieldValue = getField(field);
-            if (fieldValue.isPresent()) {
-                // TODO: Do we need FieldFactory.isLaTeXField(field) here to filter?
-                String latexFreeValue = LatexToUnicodeAdapter.format(fieldValue.get()).intern();
-                latexFreeFields.put(field, latexFreeValue);
-                return Optional.of(latexFreeValue);
-            } else {
-                return Optional.empty();
-            }
         }
+
+        return getField(field).map(value -> {
+            // A search can finish decoding a field after an edit has invalidated its cache.
+            if (latexFreeFields.get(field) instanceof LatexFreeField cached && cached.source().equals(value)) {
+                return cached.decoded();
+            }
+            String decoded = LatexToUnicodeAdapter.format(value);
+            latexFreeFields.put(field, new LatexFreeField(value, decoded));
+            return decoded;
+        });
     }
 
     /// Returns true if the entry has the given field, or false if it is not set.
@@ -546,6 +550,8 @@ public class BibEntry {
     }
 
     /// Internal method used to get the content of a field (or its alias)
+    ///
+    /// Does some "intelligent" reading of date fields: DATE is treated as alias for YEAR, MONTH, DAY and vice versa.
     ///
     /// Used by [#getFieldOrAlias(Field)] and [#getFieldOrAliasLatexFree(Field)]
     ///
@@ -824,11 +830,26 @@ public class BibEntry {
         return getField(StandardField.ISBN).flatMap(ISBN::parse);
     }
 
-    /// Will return the publication date of the given bibtex entry conforming to ISO 8601, i.e. either YYYY or YYYY-MM.
+    /// Returns the publication date.
     ///
-    /// @return will return the publication date of the entry or null if no year was found.
+    /// The `date` field takes precedence.
+    /// If it is missing or cannot be parsed, the date is built from the `year`, `month`, and `day` fields.
+    /// If these do not yield a date either, the leading year of a malformed `date` (e.g. `2023-99-99`) is used.
     public Optional<Date> getPublicationDate() {
-        return getFieldOrAlias(StandardField.DATE).flatMap(Date::parse);
+        return getField(StandardField.DATE)
+                .flatMap(Date::parse)
+                .or(() -> Date.parse(
+                        getField(StandardField.YEAR),
+                        getField(StandardField.MONTH),
+                        getField(StandardField.DAY)))
+                .or(this::getLeadingYearOfDateField);
+    }
+
+    private Optional<Date> getLeadingYearOfDateField() {
+        return getField(StandardField.DATE)
+                .map(date -> LEADING_YEAR.matcher(date.strip()))
+                .filter(Matcher::find)
+                .flatMap(matcher -> Date.parse(Optional.of(matcher.group(1)), Optional.empty(), Optional.empty()));
     }
 
     public void setCommentsBeforeEntry(String parsedComments) {
