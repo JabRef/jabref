@@ -35,13 +35,13 @@ Chosen option: "Adopt JSpecify annotations" because it comes out best (see below
 * Requires training and CI integration.
 * Some friction with unannotated third-party libraries.
 
-## Implementation guidance
+### Confirmation
 
-Rely on the nullness contract for values guaranteed to be non-null.
+Compile-time checks follow [ADR 0053](0053-nullness-checking-framework.md). Code review checks that the implementation follows these nullness contracts:
 
-Static analysis infers the nullness of a local variable from its assignments. JSpecify allows `@Nullable` and `@NonNull` on local variable type arguments and array component types. The root type does not support these annotations. See the [JSpecify guide to local variables](https://jspecify.dev/docs/user-guide/#local-variables).
-
-Use the API contract to determine nullness when a third-party declaration has no annotations. If a value can legitimately be `null`, handle that case before dereferencing it. An explicit null check is appropriate when the value can be null and control flow must distinguish the two cases.
+* Code relies on the nullness contract for values guaranteed to be non-null.
+* Local-variable root types have no `@Nullable` or `@NonNull` annotations because static analysis infers their nullness from assignments. Local-variable type arguments and array component types can carry these annotations. See the [JSpecify guide to local variables](https://jspecify.dev/docs/user-guide/#local-variables).
+* For unannotated third-party declarations, code follows the API's nullness contract. Values that can legitimately be `null` are handled before dereferencing, with an explicit null check when control flow needs to distinguish the two cases.
 
 ## Pros and Cons of the Options
 
