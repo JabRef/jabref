@@ -18,8 +18,7 @@ Read your own diff once, top to bottom, and confirm each point.
 - [ ] New classes annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
 - [ ] New packages annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
 - [ ] `Optional` used for method return values that may be absent. Do not use `Optional` for fields or method parameters. A local variable may hold an `Optional` only when it is the direct result of a method call.
-- [ ] Returned `Optional` consumed with `ifPresent` / `ifPresentOrElse` / `map` / `orElseThrow` — never `orElse(unusedValue)` nor an `isPresent()` + `get()` block.
-- [ ] `StringUtil.isBlank(...)` used instead of `s == null || s.isBlank()`.
+- [ ] Returned `Optional` handled according to whether absence requires an action, a meaningful fallback, or an exception. No `isPresent()` + `get()` blocks.
 
 ### Exceptions
 

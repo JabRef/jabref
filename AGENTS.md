@@ -172,23 +172,15 @@ Both comments must not be added.
            .ifPresent(value -> doSomething(value));
    ```
 
-- Consume a present `Optional` with one of the following methods:
+- Use `ifPresent` for work that requires a value, `ifPresentOrElse` when both cases need handling, and `map` to transform the value. Use `orElse` or `orElseGet` when there is a meaningful fallback, and `orElseThrow` when absence is exceptional. Avoid pairing `isPresent()` with `get()`.
 
-    ```java
-    opt.ifPresent(...)
-    opt.map(...)
-    opt.orElseThrow(...)
-    ```
-
-    but never just `orElse({someValueNeverUsed})`. You can add `assert ...isPresent();` in the line before.
-
-- Use `ifPresentOrElse` instead of `if ...isPresent() { ... }  else { ... }`
+For more examples of lazy fallbacks and stream operations, see the [Java Optionals skill](https://github.com/martinfrancois/java-optionals-skill).
 
 ### Dealing with `null`
 
 - New public methods should not return `null`. They should make use of `java.util.Optional`. In case `null` really needs to be used, the [JSpecify](https://jspecify.dev/) annotations must be used.
 - Follow [ADR 0052](docs/decisions/0052-jspecify-nullable-annotations.md). Prefer JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) wherever they apply. Avoid defensive null checks for values guaranteed to be non-null.
-- When a value can legitimately be `null`, handle that case before dereferencing it.
+- When a value can legitimately be `null`, handle that case before dereferencing it. Use an explicit null check if the nullness checker needs to establish that the value is non-null on that path.
 - Do not annotate local-variable root types with `@Nullable` or `@NonNull`; their nullness is inferred from assignments. Type arguments and array components of local variables may still need annotations. See the [JSpecify local-variable guidance](https://jspecify.dev/docs/user-guide/#local-variables).
 - Annotate every new class with `@NullMarked` (`org.jspecify.annotations.NullMarked`) so members default to non-null.
 - `null` should never be passed to a method (except it has the same name).
@@ -354,6 +346,8 @@ Agents must:
 If a change cannot be reasonably tested, explain **why**.
 
 For changes to groups, the main table, search logic, BibTeX parsing, or opening library files, run a performance regression benchmark. Compare the baseline and the changed version with the same representative library, workload, and environment. Profile the affected path if performance regresses, and report the measurements and any findings in the PR.
+
+See the [existing JMH benchmarks](jablib/src/jmh/java/org/jabref/benchmarks) for examples and the [benchmark instructions](docs/code-howtos/index.md#benchmarks) for how to run them.
 
 ### Linting checks
 
