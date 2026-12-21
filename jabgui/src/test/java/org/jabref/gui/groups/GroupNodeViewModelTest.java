@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -274,6 +275,55 @@ class GroupNodeViewModelTest {
         JavaFxExtension.awaitEvents();
 
         assertEquals(0, evaluations.get());
+    }
+
+    @Test
+    void checkingWhetherAnEditAffectsTheSelectionIsSharedByChildGroups() {
+        BibEntry selectedEntry = new BibEntry();
+        BibEntry unselectedEntry = new BibEntry();
+        databaseContext.getDatabase().insertEntries(selectedEntry, unselectedEntry);
+        ObservableList<BibEntry> selection = spy(FXCollections.observableArrayList(selectedEntry));
+        when(stateManager.getSelectedEntries()).thenReturn(selection);
+        GroupTreeNode root = new GroupTreeNode(new AllEntriesGroup("All entries"));
+        root.addSubgroup(new ExplicitGroup("first", GroupHierarchyType.INDEPENDENT, ','));
+        root.addSubgroup(new ExplicitGroup("second", GroupHierarchyType.INDEPENDENT, ','));
+        GroupNodeViewModel rootViewModel = getViewModelForGroup(root);
+
+        JavaFxExtension.invokeAndWait(() -> {
+            rootViewModel.getChildren().forEach(child -> child.allSelectedEntriesMatchedProperty().get());
+            unselectedEntry.setField(StandardField.GROUPS, "first");
+        });
+        JavaFxExtension.awaitEvents();
+
+        // Two initial evaluations plus the single check shared by the tree.
+        verify(selection, times(3)).stream();
+
+        JavaFxExtension.invokeAndWait(() -> selectedEntry.setField(StandardField.GROUPS, "first, second"));
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(List.of(true, true), rootViewModel.getChildren().stream()
+                                                       .map(child -> child.allSelectedEntriesMatchedProperty().get())
+                                                       .toList());
+        rootViewModel.dispose();
+    }
+
+    @Test
+    void searchGroupHighlightUpdatesWhenItsIndexChanges() {
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Bob");
+        databaseContext.getDatabase().insertEntry(entry);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entry));
+        SearchGroup group = new SearchGroup("Search", GroupHierarchyType.INDEPENDENT, "author=Alice", EnumSet.noneOf(SearchFlags.class));
+        GroupNodeViewModel model = getViewModelForGroup(group);
+        assertFalse(model.allSelectedEntriesMatchedProperty().get());
+
+        JavaFxExtension.invokeAndWait(() -> entry.setField(StandardField.AUTHOR, "Alice"));
+        JavaFxExtension.awaitEvents();
+        assertFalse(model.allSelectedEntriesMatchedProperty().get());
+
+        JavaFxExtension.invokeAndWait(() -> databaseContext.getDatabase().postEvent(new IndexAddedOrUpdatedEvent(List.of(entry))));
+        JavaFxExtension.awaitEvents();
+        assertTrue(model.allSelectedEntriesMatchedProperty().get());
+        model.dispose();
     }
 
     /// Counts how often the binding is evaluated after an invalidation, as the hit count cell of the group panel does

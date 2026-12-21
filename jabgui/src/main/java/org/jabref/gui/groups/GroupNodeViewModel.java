@@ -3,7 +3,6 @@ package org.jabref.gui.groups;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -99,8 +98,9 @@ public class GroupNodeViewModel {
     private final SimpleBooleanProperty expandedProperty = new SimpleBooleanProperty();
     private final BooleanBinding anySelectedEntriesMatched;
     private final BooleanBinding allSelectedEntriesMatched;
-    /// Compared by identity: [BibEntry#hashCode] depends on the fields, which keep changing while an entry is in this set
-    private final Set<BibEntry> entriesChangedSinceMatchStatusRefresh = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final SelectedEntryUpdates databaseEntryUpdates;
+    private final SelectedEntryUpdates matchUpdates;
+    private final boolean ownsDatabaseEntryUpdates;
     private final TaskExecutor taskExecutor;
     private final CustomLocalDragboard localDragBoard;
     private final GuiPreferences preferences;
@@ -124,12 +124,31 @@ public class GroupNodeViewModel {
                               @NonNull GroupTreeNode groupNode,
                               @NonNull CustomLocalDragboard localDragBoard,
                               @NonNull GuiPreferences preferences) {
+        this(databaseContext, stateManager, taskExecutor, groupNode, localDragBoard, preferences, null);
+    }
+
+    private GroupNodeViewModel(BibDatabaseContext databaseContext,
+                               StateManager stateManager,
+                               TaskExecutor taskExecutor,
+                               GroupTreeNode groupNode,
+                               CustomLocalDragboard localDragBoard,
+                               GuiPreferences preferences,
+                               @Nullable SelectedEntryUpdates sharedDatabaseEntryUpdates) {
         this.databaseContext = databaseContext;
         this.taskExecutor = taskExecutor;
         this.stateManager = stateManager;
         this.groupNode = groupNode;
         this.localDragBoard = localDragBoard;
         this.preferences = preferences;
+        ObservableList<BibEntry> selectedEntries = stateManager.getSelectedEntries();
+        ownsDatabaseEntryUpdates = sharedDatabaseEntryUpdates == null;
+        databaseEntryUpdates = sharedDatabaseEntryUpdates == null
+                               ? new SelectedEntryUpdates(selectedEntries)
+                               : sharedDatabaseEntryUpdates;
+        // Search groups refresh when the index updates their membership.
+        matchUpdates = groupNode.getGroup() instanceof SearchGroup
+                       ? new SelectedEntryUpdates(selectedEntries)
+                       : databaseEntryUpdates;
 
         displayName = new SimpleObjectProperty<>(new LatexToUnicodeFormatter().format(localizedName(groupNode.getGroup())));
         isRoot = groupNode.isRoot();
@@ -160,17 +179,17 @@ public class GroupNodeViewModel {
         // The wrapper created by the FXCollections will set a weak listener on the wrapped list. This weak listener gets garbage collected. Hence, we need to maintain a reference to this list.
         entriesList = databaseContext.getDatabase().getEntries();
         entriesList.addListener(databaseChangeListener);
+        if (ownsDatabaseEntryUpdates) {
+            entriesList.addListener(databaseEntryUpdates);
+        }
 
-        // Both bindings depend on the selection only; [#scheduleSelectedEntriesMatchStatusRefresh] covers
-        // changes to the selected entries themselves, such as a new group assignment.
-        ObservableList<BibEntry> selectedEntries = stateManager.getSelectedEntries();
         anySelectedEntriesMatched = Bindings.createBooleanBinding(
                 () -> selectedEntries.stream().anyMatch(groupNode::matches),
-                selectedEntries);
+                selectedEntries, matchUpdates.revisionProperty());
         // 'allMatch' returns 'true' for empty streams, so this has to be checked explicitly
         allSelectedEntriesMatched = Bindings.createBooleanBinding(
                 () -> !selectedEntries.isEmpty() && selectedEntries.stream().allMatch(groupNode::matches),
-                selectedEntries);
+                selectedEntries, matchUpdates.revisionProperty());
 
         this.databaseContext.getDatabase().registerListener(searchIndexListener);
 
@@ -197,7 +216,7 @@ public class GroupNodeViewModel {
     }
 
     private GroupNodeViewModel toViewModel(GroupTreeNode child) {
-        return new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, child, localDragBoard, preferences);
+        return new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, child, localDragBoard, preferences, databaseEntryUpdates);
     }
 
     /// @return what the assignment changed, for the caller to record — this does not touch the
@@ -209,38 +228,6 @@ public class GroupNodeViewModel {
     public List<FieldChange> addEntriesToGroup(List<BibEntry> entries) {
         // The database listener sees the changed entries and refreshes the selection match status
         return groupNode.addEntriesToGroup(entries);
-    }
-
-    /// Schedules a re-evaluation of whether the selected entries belong to this group.
-    /// The group panel colors the hit count by this status.
-    ///
-    /// A bulk edit changes one entry after the other, and each change reaches every group.
-    /// Evaluating the selection on each change would cost changed × selected × groups `matches` calls,
-    /// so the changes are collected and evaluated once, after the edit has finished.
-    private void scheduleSelectedEntriesMatchStatusRefresh(List<? extends BibEntry> changedEntries) {
-        if (changedEntries.isEmpty()) {
-            return;
-        }
-        boolean refreshAlreadyScheduled;
-        synchronized (entriesChangedSinceMatchStatusRefresh) {
-            refreshAlreadyScheduled = !entriesChangedSinceMatchStatusRefresh.isEmpty();
-            entriesChangedSinceMatchStatusRefresh.addAll(changedEntries);
-        }
-        if (!refreshAlreadyScheduled) {
-            UiTaskExecutor.runInJavaFXThread(this::refreshSelectedEntriesMatchStatus);
-        }
-    }
-
-    private void refreshSelectedEntriesMatchStatus() {
-        boolean selectedEntryChanged;
-        synchronized (entriesChangedSinceMatchStatusRefresh) {
-            selectedEntryChanged = stateManager.getSelectedEntries().stream().anyMatch(entriesChangedSinceMatchStatusRefresh::contains);
-            entriesChangedSinceMatchStatusRefresh.clear();
-        }
-        if (selectedEntryChanged && !disposed) {
-            anySelectedEntriesMatched.invalidate();
-            allSelectedEntriesMatched.invalidate();
-        }
     }
 
     public SimpleBooleanProperty expandedProperty() {
@@ -366,6 +353,11 @@ public class GroupNodeViewModel {
             searchIndexFutures.clear();
         }
         entriesList.removeListener(databaseChangeListener);
+        if (ownsDatabaseEntryUpdates) {
+            entriesList.removeListener(databaseEntryUpdates);
+        }
+        anySelectedEntriesMatched.dispose();
+        allSelectedEntriesMatched.dispose();
         databaseContext.getDatabase().unregisterListener(searchIndexListener);
         children.forEach(GroupNodeViewModel::dispose);
     }
@@ -395,9 +387,7 @@ public class GroupNodeViewModel {
             } else if (change.wasPermutated()) {
                 // Nothing to do, as permutation doesn't change matched entries
             } else if (change.wasUpdated()) {
-                List<? extends BibEntry> changedEntries = change.getList().subList(change.getFrom(), change.getTo());
-                scheduleSelectedEntriesMatchStatusRefresh(changedEntries);
-                for (BibEntry changedEntry : changedEntries) {
+                for (BibEntry changedEntry : change.getList().subList(change.getFrom(), change.getTo())) {
                     if (isMatchEffective(this, changedEntry)) {
                         // ADR-0038
                         addMatchedEntry(changedEntry.getId());
@@ -923,7 +913,7 @@ public class GroupNodeViewModel {
                             removeMatchedEntry(entry.getId());
                         }
                     }
-                    scheduleSelectedEntriesMatchStatusRefresh(event.entries());
+                    matchUpdates.scheduleRefresh(event.entries());
                     databaseContext.getMetaData().groupsBinding().invalidate();
                 });
                 Future<?> future = indexTask.executeWith(taskExecutor);
