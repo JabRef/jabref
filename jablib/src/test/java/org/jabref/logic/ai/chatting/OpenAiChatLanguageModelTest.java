@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @NullMarked
@@ -200,6 +202,70 @@ class OpenAiChatLanguageModelTest {
 
             RuntimeException exception = assertThrows(RuntimeException.class, () -> model.chat(List.of(UserMessage.from("hi"))));
             assertEquals("OpenAI returned no chat completion", exception.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void chatRetriesWithoutTemperatureWhenDeprecated() throws IOException {
+        List<JSONObject> receivedBodies = new ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            JSONObject body = new JSONObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            receivedBodies.add(body);
+
+            if (body.has("temperature")) {
+                byte[] errorBytes = """
+                        {
+                          "error": {
+                            "code": "invalid_request_error",
+                            "message": "`temperature` is deprecated for this model.",
+                            "type": "invalid_request_error",
+                            "param": null
+                          }
+                        }
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(400, errorBytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(errorBytes);
+                }
+            } else {
+                byte[] okBytes = """
+                        {
+                          "choices": [
+                            {
+                              "message": {
+                                "role": "assistant",
+                                "content": "OK"
+                              },
+                              "finish_reason": "stop"
+                            }
+                          ]
+                        }
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, okBytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(okBytes);
+                }
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            OpenAiChatLanguageModel model = new OpenAiChatLanguageModel("test-key", "claude-sonnet-5", 0.7, baseUrl, HttpClient.newHttpClient());
+
+            ChatResponse firstResponse = model.chat(List.of(UserMessage.from("hi")));
+            assertEquals("OK", firstResponse.aiMessage().text());
+
+            ChatResponse secondResponse = model.chat(List.of(UserMessage.from("hi again")));
+            assertEquals("OK", secondResponse.aiMessage().text());
+
+            assertEquals(3, receivedBodies.size());
+            assertEquals(0.7, receivedBodies.get(0).getDouble("temperature"));
+            assertFalse(receivedBodies.get(1).has("temperature"));
+            assertFalse(receivedBodies.get(2).has("temperature"));
         } finally {
             server.stop(0);
         }
