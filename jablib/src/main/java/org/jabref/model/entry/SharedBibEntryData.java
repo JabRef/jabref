@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import com.google.common.base.MoreObjects;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Stores all information needed to manage entries on a shared (SQL) database.
 public class SharedBibEntryData implements Comparable<SharedBibEntryData> {
@@ -67,7 +68,7 @@ public class SharedBibEntryData implements Comparable<SharedBibEntryData> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
