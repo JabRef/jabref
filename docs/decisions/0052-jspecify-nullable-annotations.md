@@ -26,7 +26,7 @@ We want to detect null-safety issues earlier at compile time and improve API cla
 
 ## Decision Outcome
 
-JabRef uses JSpecify annotations to express nullness contracts and enable compile-time nullness checking.
+Chosen option: "Adopt JSpecify annotations" because it comes out best (see below).
 
 ### Consequences
 
