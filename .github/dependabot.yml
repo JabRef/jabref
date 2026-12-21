@@ -22,6 +22,12 @@ updates:
       - dependency-name: com.microsoft.azure:applicationinsights-logging-log4j2
         versions:
           - ">= 2.5.a" # Blocked by https://github.com/microsoft/ApplicationInsights-Java/issues/1155
+      - dependency-name: org.openrewrite.rewrite
+        versions:
+          - ">= 7.41.0" # Blocked by https://github.com/openrewrite/rewrite-gradle-plugin/issues/476
+      - dependency-name: org.openrewrite.recipe:rewrite-recipe-bom
+        versions:
+          - ">= 3.38.0" # Blocked by https://github.com/openrewrite/rewrite-recipe-bom/issues/68
       - dependency-name: us.hebi.graalvm:jfx-static-libs # Renovate updates Gradle and both JBang pins together.
 
   - package-ecosystem: "github-actions"
