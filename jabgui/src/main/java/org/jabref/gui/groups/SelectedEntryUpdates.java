@@ -61,10 +61,13 @@ final class SelectedEntryUpdates implements ListChangeListener<BibEntry> {
     private void refresh() {
         Set<BibEntry> changedEntries;
         synchronized (pendingEntriesLock) {
+            if (pendingEntries == null) {
+                return;
+            }
             changedEntries = pendingEntries;
             pendingEntries = null;
         }
-        if (changedEntries != null && selectedEntries.stream().anyMatch(changedEntries::contains)) {
+        if (selectedEntries.stream().anyMatch(changedEntries::contains)) {
             revision.set(revision.get() + 1);
         }
     }
