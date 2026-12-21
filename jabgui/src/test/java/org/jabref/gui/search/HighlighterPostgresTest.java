@@ -50,6 +50,7 @@ class HighlighterPostgresTest {
         return Stream.of(
                 Arguments.of("alpha alpha", "alpha$", List.of(new Range(7, 11))),
                 Arguments.of("alpha alpha beta alpha beta", "alpha(?= beta)", List.of(new Range(7, 11), new Range(18, 22))),
+                // PostgreSQL counts 😀 as one character. Java needs both UTF-16 code units to highlight it.
                 Arguments.of("😀", "^😀$", List.of(new Range(1, 2))),
                 Arguments.of("😀 😀 alpha 😀", "😀", List.of(new Range(1, 2), new Range(4, 5), new Range(13, 14))),
                 Arguments.of("😀 alpha", "alpha", List.of(new Range(4, 8))),
