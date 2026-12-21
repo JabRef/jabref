@@ -45,6 +45,8 @@ class HighlighterPostgresTest {
         }
     }
 
+    /// Each case supplies the source text, the PostgreSQL regular expression, and the expected match ranges, in that order.
+    /// The ranges use 1-based, inclusive UTF-16 offsets.
     private static Stream<Arguments> matches() {
         String textWithMarker = "x" + Character.toString(1) + Character.toString(2) + "alpha";
         return Stream.of(
