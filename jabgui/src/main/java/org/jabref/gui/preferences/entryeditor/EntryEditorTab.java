@@ -85,7 +85,7 @@ public class EntryEditorTab extends AbstractPreferenceTabView<EntryEditorTabView
                 .checkbox(Localization.lang("Show BibTeX source by default"), viewModel.defaultSourceProperty())
                 .checkbox(Localization.lang("Accept recommendations from Mr. DLib"), viewModel.acceptRecommendationsProperty())
 
-                .combo(Localization.lang("Citation count fetcher:"),
+                .combo(Localization.lang("Citation count fetcher"),
                         viewModel.citationCountFetcherTypes(),
                         viewModel.citationCountFetcherTypeProperty(), CitationCountFetcherType::getName)
 

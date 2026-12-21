@@ -67,14 +67,16 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
 
                 .section(Localization.lang("Attached files"), attached -> attached
                         .checkbox(Localization.lang("Show confirmation dialog when deleting attached files"), viewModel.confirmLinkedFileDeleteProperty())
-                        .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"), viewModel.moveToTrashProperty(),
-                                // Hidden instead of disabled: a disabled checkbox would still show the preference's default "checked"
-                                trash -> trash.visibleWhen(new SimpleBooleanProperty(nativeDesktop.moveToTrashSupported())))
-                        .checkbox(Localization.lang("Update linked file paths during entry transfer if the files are accessible"), viewModel.adjustLinkedFilesOnTransferProperty())
-                        .checkbox(Localization.lang("Copy linked files on entry transfer when they would otherwise be inaccessible"), viewModel.copyLinkedFilesOnTransferProperty(),
-                                copy -> copy.disableWhen(viewModel.adjustLinkedFilesOnTransferProperty().not()))
-                        .checkbox(Localization.lang("Move linked files on entry transfer when they would otherwise be inaccessible"), viewModel.moveFilesOnTransferProperty(),
-                                move -> move.disableWhen(viewModel.adjustLinkedFilesOnTransferProperty().not())))
+                        // Without trash support files are deleted for good, whatever the preference says: the switch
+                        // then shows off, bound to a value of its own, and the stored preference stays untouched.
+                        .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"),
+                                nativeDesktop.moveToTrashSupported() ? viewModel.moveToTrashProperty() : new SimpleBooleanProperty(false),
+                                trash -> trash.disableWhen(new SimpleBooleanProperty(!nativeDesktop.moveToTrashSupported()),
+                                        Localization.lang("Moving files to the trash is not supported on this system.")))
+                        .checkbox(Localization.lang("Update linked file paths during entry transfer if the files are accessible"), viewModel.adjustLinkedFilesOnTransferProperty(),
+                                adjust -> adjust.dependents(transfer -> transfer
+                                        .checkbox(Localization.lang("Copy linked files on entry transfer when they would otherwise be inaccessible"), viewModel.copyLinkedFilesOnTransferProperty())
+                                        .checkbox(Localization.lang("Move linked files on entry transfer when they would otherwise be inaccessible"), viewModel.moveFilesOnTransferProperty()))))
 
                 .build());
     }
