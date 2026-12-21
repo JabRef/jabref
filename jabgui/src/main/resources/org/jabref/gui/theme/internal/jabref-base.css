@@ -381,11 +381,13 @@
     -fx-fill: -color-fg-emphasis;
 }
 
-.diff-text-area .text-highlight-3 {
+.diff-text-area .text-highlight-3,
+.three-way-merge .diff-text-area .text-highlight-3 {
     -fx-fill: -color-success;
 }
 
-.diff-text-area .text-highlight-1 {
+.diff-text-area .text-highlight-1,
+.three-way-merge .diff-text-area .text-highlight-1 {
     -fx-fill: -color-danger;
 }
 
@@ -436,7 +438,8 @@
     -fx-fill: -color-bg-tertiary !important;
 }
 
-.diff-text-area .text-highlight-2 {
+.diff-text-area .text-highlight-2,
+.three-way-merge .diff-text-area .text-highlight-2 {
     -fx-fill: -color-info;
 }
 
