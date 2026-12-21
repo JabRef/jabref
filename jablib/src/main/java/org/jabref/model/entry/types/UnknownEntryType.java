@@ -7,7 +7,6 @@ import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.util.strings.StringUtil;
 
 import org.jspecify.annotations.NonNull;
-
 import org.jspecify.annotations.Nullable;
 
 /// Can be created using [org.jabref.model.entry.types.EntryTypeFactory#parse]
