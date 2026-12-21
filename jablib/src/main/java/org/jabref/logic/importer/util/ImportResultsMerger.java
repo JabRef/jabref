@@ -31,8 +31,8 @@ public class ImportResultsMerger {
 
             ParserResult parserResult = importResult.parserResult();
             if (parserResult.hasWarnings()) {
-                LOGGER.warn("Imported library has errors", parserResult.getErrorMessage());
-                // TODO: collect errors into ParserResult, because they are currently ignored (see caller of this method)
+                LOGGER.warn("Imported library has errors: {}", parserResult.getErrorMessage());
+                parserResult.getWarningsMap().forEach(result::addWarning);
             }
 
             resultDatabase.insertEntries(parserResult.getDatabase().getEntries());
