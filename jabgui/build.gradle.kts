@@ -1,6 +1,7 @@
 import java.awt.Image as AwtImage
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
+import org.graalvm.buildtools.gradle.tasks.BuildNativeImageTask
 import org.gradlex.javamodule.packaging.tasks.Jpackage
 import org.jabref.gradle.EmbeddedPostgresBinaries
 import org.jabref.gradle.VerifyJpackageJavaOptions
@@ -417,6 +418,16 @@ val generateThemePreviews = tasks.register("generateThemePreviews") {
 }
 sourceSets["main"].resources.srcDir(generateThemePreviews)
 // endregion
+
+// Release StaticFX libraries cannot represent the native code of an OpenJFX PR.
+tasks.withType<BuildNativeImageTask>().configureEach {
+    if (providers.gradleProperty("javafxPr").isPresent) {
+        throw GradleException(
+            "GUI native-image builds do not support -PjavafxPr: matching PR-built StaticFX libraries are unavailable. " +
+                "Remove -PjavafxPr for native-image builds, or use :jabgui:run to test the PR on the JVM."
+        )
+    }
+}
 
 // StaticFX (https://github.com/HebiRobotics/jfx-static-feature): JavaFX metadata, static libraries and Feature.
 // Only on the native-image classpath, so the JVM module path stays unchanged.

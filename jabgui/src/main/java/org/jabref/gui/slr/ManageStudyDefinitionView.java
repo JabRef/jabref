@@ -362,7 +362,7 @@ public class ManageStudyDefinitionView extends BaseDialog<SlrStudyAndDirectory> 
 
     @FXML
     private void shareOnSearchRxiv() {
-        viewModel.shareOnSearchRxiv(pathToStudyDataDirectory);
+        viewModel.shareOnSearchRxiv(pathToStudyDataDirectory, getDialogPane().getScene().getWindow());
     }
 
     /// Generic over the row type so that all three columns (authors, research questions, queries)
@@ -407,7 +407,7 @@ public class ManageStudyDefinitionView extends BaseDialog<SlrStudyAndDirectory> 
                 .withInitialDirectory(pathToStudyDataDirectory)
                 .build();
 
-        Optional<Path> selectedDirectoryOptional = dialogService.showDirectorySelectionDialog(directoryDialogConfiguration);
+        Optional<Path> selectedDirectoryOptional = dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, getDialogPane().getScene().getWindow());
         selectedDirectoryOptional.ifPresent(selectedDirectory -> {
             viewModel.setStudyDirectory(Optional.of(selectedDirectory));
             updateDirectoryWarning(selectedDirectory);
