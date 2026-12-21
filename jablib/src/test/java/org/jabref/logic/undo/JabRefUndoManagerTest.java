@@ -25,6 +25,7 @@ import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableRemoveString;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -863,7 +864,7 @@ class JabRefUndoManagerTest {
         }
 
         @Override
-        public Optional<FieldChange> setField(Field field, @Nullable String newValue) {
+        public @NonNull Optional<FieldChange> setField(@NonNull Field field, @Nullable String newValue) {
             Optional<FieldChange> change = super.setField(field, newValue);
             if (value.equals(newValue)) {
                 probe.run();

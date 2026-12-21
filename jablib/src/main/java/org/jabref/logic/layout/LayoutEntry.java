@@ -362,7 +362,7 @@ class LayoutEntry {
                 throw new UnsupportedOperationException("field and group ends not allowed in begin or end layout");
 
             case LayoutHelper.IS_OPTION_FIELD:
-                String field = Optional.ofNullable(databaseContext.getDatabase())
+                String field = Optional.of(databaseContext.getDatabase())
                                        .map(db -> db.resolveForStrings(text))
                                        .orElse(text);
                 if (option != null) {
