@@ -12,6 +12,9 @@ updates:
       default-days: 1
     open-pull-requests-limit: 10
     labels: [ ]
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
     ignore:
       - dependency-name: com.microsoft.azure:applicationinsights-core
         versions:
@@ -22,61 +25,19 @@ updates:
       - dependency-name: us.hebi.graalvm:jfx-static-libs # Renovate updates Gradle and both JBang pins together.
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     cooldown:
       default-days: 1
     schedule:
       interval: weekly
       day: wednesday
     labels: [ ]
-  - package-ecosystem: "github-actions"
-    directory: ".github/actions/check-formatting"
-    cooldown:
-      default-days: 1
-    schedule:
-      interval: weekly
-      day: wednesday
-    labels: [ ]
-  - package-ecosystem: "github-actions"
-    directory: ".github/actions/format-java"
-    cooldown:
-      default-days: 1
-    schedule:
-      interval: weekly
-      day: wednesday
-    labels: [ ]
-  - package-ecosystem: "github-actions"
-    directory: ".github/actions/jbang-check"
-    cooldown:
-      default-days: 1
-    schedule:
-      interval: weekly
-      day: wednesday
-    labels: [ ]
-  - package-ecosystem: "github-actions"
-    directory: ".github/actions/package"
-    cooldown:
-      default-days: 1
-    schedule:
-      interval: weekly
-      day: wednesday
-    labels: [ ]
-  - package-ecosystem: "github-actions"
-    directory: ".github/actions/pr-gate"
-    cooldown:
-      default-days: 1
-    schedule:
-      interval: weekly
-      day: wednesday
-    labels: [ ]
-  - package-ecosystem: "github-actions"
-    directory: ".github/actions/setup-gradle"
-    cooldown:
-      default-days: 1
-    schedule:
-      interval: weekly
-      day: wednesday
-    labels: [ ]
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: "gitsubmodule"
     directory: "/"
@@ -96,3 +57,6 @@ updates:
       interval: weekly
       day: wednesday
     labels: [ ]
+    groups:
+      maven:
+        patterns: ["*"]
