@@ -153,7 +153,7 @@ public class Highlighter {
         return terms.isEmpty() ? Optional.empty() : Optional.of(String.join("|", terms));
     }
 
-    private static boolean shouldUsePostgresSearch() {
+    public static boolean shouldUsePostgresSearch() {
         if (guiPreferences == null) {
             guiPreferences = Injector.instantiateModelOrService(GuiPreferences.class);
         }

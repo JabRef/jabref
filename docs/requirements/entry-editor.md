@@ -249,6 +249,27 @@ Originates from <https://github.com/JabRef/jabref/issues/17392>
 
 Needs: impl, utest
 
+## In-memory source highlighting must match field-specific regular expressions against the complete value
+`req~entry-editor.source-tab.complete-field-highlights~1`
+
+A match that spans several lines is highlighted on each line it overlaps.
+
+Needs: impl, utest
+
+## In-memory source highlighting must exclude BibTeX syntax from field-specific matches
+`req~entry-editor.source-tab.field-content-highlights~1`
+
+Field-specific matches include the contents of joined value parts. Delimiters and concatenation operators outside those parts are excluded. Originates from <https://github.com/JabRef/jabref/issues/18050>.
+
+Needs: impl, utest
+
+## In-memory source highlighting must use current field positions for field-specific matches
+`req~entry-editor.source-tab.current-field-highlights~1`
+
+While the source differs from the serialized entry, general query terms can still highlight text and field-specific highlights wait for current field positions.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
 
 ## Integrity checks must report unescaped LaTeX special characters in text fields
