@@ -1810,6 +1810,10 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-bg-primary;
 }
 
+.pdf-document-viewer-placeholder {
+    -fx-background-color: -color-bg-primary;
+}
+
 /* Note: stack-pane comes from GemsFX */
 .stack-pane {
     -fx-background-color: transparent;

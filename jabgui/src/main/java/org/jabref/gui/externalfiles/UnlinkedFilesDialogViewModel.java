@@ -68,6 +68,7 @@ public class UnlinkedFilesDialogViewModel {
     private final SimpleListProperty<TreeItem<FileNodeViewModel>> checkedFileListProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
 
     private final BooleanProperty taskActiveProperty = new SimpleBooleanProperty(false);
+    private final BooleanProperty searchActiveProperty = new SimpleBooleanProperty(false);
     private final DoubleProperty progressValueProperty = new SimpleDoubleProperty(0);
     private final StringProperty progressTextProperty = new SimpleStringProperty();
 
@@ -147,16 +148,24 @@ public class UnlinkedFilesDialogViewModel {
                 preferences.getAutoLinkPreferences());
         findUnlinkedFilesTask = task;
         task.onRunning(() -> {
+                if (findUnlinkedFilesTask != task) {
+                    return;
+                }
                 progressValueProperty.set(ProgressIndicator.INDETERMINATE_PROGRESS);
                 progressTextProperty.setValue(Localization.lang("Searching file system..."));
                 progressTextProperty.bind(task.messageProperty());
                 taskActiveProperty.setValue(true);
+                searchActiveProperty.setValue(true);
                 treeRootProperty.setValue(Optional.empty());
                 relatedEntriesByFile = Map.of();
             })
             .onFinished(() -> {
+                if (findUnlinkedFilesTask != task) {
+                    return;
+                }
                 progressValueProperty.set(0);
                 taskActiveProperty.setValue(false);
+                searchActiveProperty.setValue(false);
             })
             .onSuccess(searchResult -> {
                 // A search that completed before being superseded must not overwrite the newer search's state
@@ -342,6 +351,10 @@ public class UnlinkedFilesDialogViewModel {
 
     public BooleanProperty taskActiveProperty() {
         return this.taskActiveProperty;
+    }
+
+    public BooleanProperty searchActiveProperty() {
+        return this.searchActiveProperty;
     }
 
     public SimpleListProperty<TreeItem<FileNodeViewModel>> checkedFileListProperty() {

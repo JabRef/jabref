@@ -45,6 +45,7 @@ class FileSelectionPageTest extends JavaFxTest {
         when(viewModel.progressValueProperty()).thenReturn(new SimpleDoubleProperty());
         when(viewModel.progressTextProperty()).thenReturn(new SimpleStringProperty());
         when(viewModel.taskActiveProperty()).thenReturn(new SimpleBooleanProperty());
+        when(viewModel.searchActiveProperty()).thenReturn(new SimpleBooleanProperty());
         SimpleObjectProperty<Optional<FileNodeViewModel>> treeRoot = new SimpleObjectProperty<>(Optional.empty());
         when(viewModel.treeRootProperty()).thenReturn(treeRoot);
         when(viewModel.checkedFileListProperty()).thenReturn(new SimpleListProperty<>(FXCollections.<TreeItem<FileNodeViewModel>>observableArrayList()));

@@ -1,6 +1,4 @@
 package org.jabref.gui.externalfiles;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +26,8 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -150,8 +150,12 @@ public class FileSelectionPage extends WizardPane {
 
         // Allow Space to toggle the focused item's checkbox
         unlinkedFilesList.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-
             if (event.getCode() != KeyCode.SPACE) {
+                return;
+            }
+
+            if (unlinkedFilesList.getScene() != null
+                    && unlinkedFilesList.getScene().getFocusOwner() != unlinkedFilesList) {
                 return;
             }
 
@@ -179,8 +183,8 @@ public class FileSelectionPage extends WizardPane {
 
         enablePreviewCheckBox = new CheckBox(Localization.lang("Enable preview"));
         enablePreviewCheckBox.setSelected(false);
-        pdfPreview = new PdfDocumentViewer();
 
+        pdfPreview = new PdfDocumentViewer();
         VBox.setVgrow(pdfPreview, Priority.ALWAYS);
 
         Label metadataLabel = new Label(Localization.lang("Extracted metadata"));
@@ -238,7 +242,7 @@ public class FileSelectionPage extends WizardPane {
     private void setupBindings() {
         progressPane.managedProperty().bind(viewModel.taskActiveProperty());
         progressPane.visibleProperty().bind(viewModel.taskActiveProperty());
-        viewModel.taskActiveProperty().addListener((_, _, isSearching) -> {
+        viewModel.searchActiveProperty().addListener((_, _, isSearching) -> {
             if (isSearching) {
                 setHeaderText(Localization.lang("Searching for files..."));
             } else {

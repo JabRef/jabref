@@ -1,5 +1,5 @@
 package org.jabref.gui.documentviewer;
-import javafx.scene.layout.Region;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -12,6 +12,7 @@ import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import org.jabref.logic.l10n.Localization;
@@ -40,10 +41,7 @@ public class PdfDocumentViewer extends StackPane {
         placeholderLabel.setAlignment(Pos.CENTER);
 
         Region placeholderBackground = new Region();
-
-        placeholderBackground.setStyle(
-                "-fx-background-color: -color-bg-primary;"
-        );
+        placeholderBackground.getStyleClass().add("pdf-document-viewer-placeholder");
 
         // Show themed background only when PDF is not visible
         placeholderBackground.visibleProperty().bind(

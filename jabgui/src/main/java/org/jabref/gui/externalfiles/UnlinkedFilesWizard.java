@@ -83,53 +83,36 @@ public class UnlinkedFilesWizard {
             dialogService.showErrorDialogAndWait(
                     Localization.lang("No library selected"),
                     Localization.lang(
-                            "Please open or select a library before searching for unlinked files.")
-            );
+                            "Please open or select a library before searching for unlinked files."));
 
             return false;
         }
 
-bibDatabaseContext = activeDatabase.get();
+        bibDatabaseContext = activeDatabase.get();
 
-viewModel = new UnlinkedFilesDialogViewModel(
-        dialogService,
-        stateManager.getUndoManager(bibDatabaseContext),
-        fileUpdateMonitor,
-        preferences,
-        stateManager,
-        taskExecutor,
-        nativeDesktop
-);
+        viewModel = new UnlinkedFilesDialogViewModel(
+                dialogService,
+                stateManager.getUndoManager(bibDatabaseContext),
+                fileUpdateMonitor,
+                preferences,
+                stateManager,
+                taskExecutor,
+                nativeDesktop);
 
-page1 = new SearchConfigurationPage(
-        viewModel,
-        bibDatabaseContext,
-        preferences
-);
-
-page2 = new FileSelectionPage(
-        stateManager,
-        viewModel,
-        preferences.getImportFormatPreferences(),
-        taskExecutor
-);
+        page1 = new SearchConfigurationPage(viewModel, bibDatabaseContext, preferences);
+        page2 = new FileSelectionPage(
+                stateManager,
+                viewModel,
+                preferences.getImportFormatPreferences(),
+                taskExecutor);
 
         page3 = new ImportResultsPage(viewModel);
 
         configurePageSizes();
-
         wizard = new Wizard();
-
-        wizard.setTitle(
-                Localization.lang("Search for unlinked local files")
-        );
-
-        wizard.setFlow(
-                new Wizard.LinearFlow(page1, page2, page3)
-        );
-
+        wizard.setTitle(Localization.lang("Search for unlinked local files"));
+        wizard.setFlow(new Wizard.LinearFlow(page1, page2, page3));
         removeWizardGraphics();
-
         return true;
     }
 
@@ -152,12 +135,10 @@ page2 = new FileSelectionPage(
         dialogPane.setGraphic(null);
 
         wizard.getDialog().setOnShown(event ->
-                Platform.runLater(this::hideHeaderGraphics)
-        );
+                Platform.runLater(this::hideHeaderGraphics));
 
         dialogPane.graphicProperty().addListener((_, _, _) ->
-                Platform.runLater(this::hideHeaderGraphics)
-        );
+                Platform.runLater(this::hideHeaderGraphics));
     }
 
     private void hideHeaderGraphics() {
@@ -169,30 +150,25 @@ page2 = new FileSelectionPage(
         });
     }
 
-
     private void saveConfiguration() {
-
         if (viewModel.selectedExtensionProperty().get() != null) {
             preferences.getUnlinkedFilesDialogPreferences()
                        .setUnlinkedFilesSelectedExtension(
                                viewModel.selectedExtensionProperty()
                                         .get()
-                                        .getName()
-                       );
+                                        .getName());
         }
 
         if (viewModel.selectedDateProperty().get() != null) {
             preferences.getUnlinkedFilesDialogPreferences()
                        .setUnlinkedFilesSelectedDateRange(
-                               viewModel.selectedDateProperty().get()
-                       );
+                               viewModel.selectedDateProperty().get());
         }
 
         if (viewModel.selectedSortProperty().get() != null) {
             preferences.getUnlinkedFilesDialogPreferences()
                        .setUnlinkedFilesSelectedSort(
-                               viewModel.selectedSortProperty().get()
-                       );
+                               viewModel.selectedSortProperty().get());
         }
     }
 }
