@@ -6,6 +6,8 @@ import java.util.Optional;
 
 import org.jabref.model.entry.types.BiblatexApaEntryType;
 
+import org.jspecify.annotations.Nullable;
+
 public enum BiblatexApaField implements Field {
 
     AMENDMENT("amendment"),
@@ -18,7 +20,7 @@ public enum BiblatexApaField implements Field {
     SOURCE("source");
 
     private final String name;
-    private final String displayName;
+    private final @Nullable String displayName;
     private final EnumSet<FieldProperty> properties;
 
     BiblatexApaField(String name) {

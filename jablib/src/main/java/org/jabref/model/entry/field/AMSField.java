@@ -4,12 +4,14 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 public enum AMSField implements Field {
 
     FJOURNAL("fjournal");
 
     private final String name;
-    private final String displayName;
+    private final @Nullable String displayName;
     private final EnumSet<FieldProperty> properties;
 
     AMSField(String name) {

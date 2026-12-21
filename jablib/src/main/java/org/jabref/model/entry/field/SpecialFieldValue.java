@@ -4,6 +4,8 @@ import java.util.Optional;
 
 import org.jabref.model.entry.Keyword;
 
+import org.jspecify.annotations.Nullable;
+
 public enum SpecialFieldValue {
 
     PRINTED("printed"),
@@ -31,7 +33,7 @@ public enum SpecialFieldValue {
     private final Optional<Keyword> keyword;
 
     /// @param keyword - The keyword to be used at BibTex's keyword field. May be "null" if no keyword is to be set
-    SpecialFieldValue(String keyword) {
+    SpecialFieldValue(@Nullable String keyword) {
         this.keyword = Optional.ofNullable(keyword).map(Keyword::new);
     }
 

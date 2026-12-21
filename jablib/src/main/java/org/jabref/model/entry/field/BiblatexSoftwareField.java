@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.jabref.model.entry.types.BiblatexSoftwareEntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import org.jspecify.annotations.Nullable;
+
 public enum BiblatexSoftwareField implements Field {
 
     HALID("hal_id"),
@@ -19,7 +21,7 @@ public enum BiblatexSoftwareField implements Field {
     SWHID("swhid");
 
     private final String name;
-    private final String displayName;
+    private final @Nullable String displayName;
     private final EnumSet<FieldProperty> properties;
 
     BiblatexSoftwareField(String name) {
