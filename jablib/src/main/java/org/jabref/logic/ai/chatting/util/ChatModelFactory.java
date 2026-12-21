@@ -8,7 +8,7 @@ import java.util.concurrent.Executors;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
-import org.jabref.logic.ai.chatting.JvmOpenAiChatLanguageModel;
+import org.jabref.logic.ai.chatting.OpenAiChatLanguageModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.tokenization.logic.TokenEstimator;
 import org.jabref.logic.ai.tokenization.util.TokenEstimatorFactory;
@@ -59,9 +59,9 @@ public final class ChatModelFactory {
 
         dev.langchain4j.model.chat.ChatModel langchainModel = switch (provider) {
             case OPEN_AI ->
-                    new JvmOpenAiChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
+                    new OpenAiChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
             case HUGGING_FACE -> // NOTE: Hugging Face is implemented via OpenAI API.
-                    new JvmOpenAiChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
+                    new OpenAiChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
             case MISTRAL_AI ->
                     MistralAiChatModel.builder()
                                       .apiKey(apiKey)

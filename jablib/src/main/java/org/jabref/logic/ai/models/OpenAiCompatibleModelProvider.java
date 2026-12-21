@@ -45,6 +45,8 @@ public class OpenAiCompatibleModelProvider implements AiModelProvider {
             urlDownload.setConnectTimeout(CONNECT_TIMEOUT);
             urlDownload.addHeader("Authorization", "Bearer " + apiKey);
             urlDownload.addHeader("accept", "application/json");
+            // API requests for Anthropic have to have this field. An older date is chosen to be more compatible with OpenAI-API, even though it's not the same.
+            urlDownload.addHeader("anthropic-version", "2023-06-01");
 
             String response = urlDownload.asString();
             models = parseModelsFromResponse(new JsonNode(response));

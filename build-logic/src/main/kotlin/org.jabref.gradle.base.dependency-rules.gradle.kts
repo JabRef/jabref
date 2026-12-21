@@ -489,11 +489,6 @@ extraJavaModuleInfo {
         requireAllDefinedDependencies()
         requiresTransitive("javafx.graphics")
     }
-    module("io.github.stefanbratanov:jvm-openai", "jvm.openai") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requires("java.net.http")
-    }
     module("io.zonky.test:embedded-postgres", "embedded.postgres") {
         exportAllPackages()
         requireAllDefinedDependencies()
