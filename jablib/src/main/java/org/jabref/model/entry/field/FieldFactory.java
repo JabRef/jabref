@@ -97,7 +97,7 @@ public class FieldFactory {
                                                            IEEEField.fromName(fieldName)),
                                                    BiblatexSoftwareField.fromName(type, fieldName)),
                                            BiblatexApaField.fromName(type, fieldName)),
-                                   AMSField.fromName(type, fieldName))
+                                   AMSField.fromName(fieldName))
                            .orElse(new UnknownField(fieldName));
     }
 
