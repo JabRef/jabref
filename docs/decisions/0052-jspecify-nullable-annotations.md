@@ -26,13 +26,7 @@ We want to detect null-safety issues earlier at compile time and improve API cla
 
 ## Decision Outcome
 
-Chosen option: "Adopt JSpecify annotations" because it comes out best (see below).
-
-Prefer JSpecify annotations wherever they apply to express nullness contracts. Rely on those contracts for values guaranteed to be non-null.
-
-Static analysis infers the nullness of a local variable from its assignments. JSpecify allows `@Nullable` and `@NonNull` on local variable type arguments and array component types. The root type does not support these annotations. See the [JSpecify guide to local variables](https://jspecify.dev/docs/user-guide/#local-variables).
-
-Use the API contract to determine nullness when a third-party declaration has no annotations. If a value can legitimately be `null`, handle that case before dereferencing it. An explicit null check is appropriate when the value can be null and control flow must distinguish the two cases.
+JabRef uses JSpecify annotations to express nullness contracts and enable compile-time nullness checking.
 
 ### Consequences
 
@@ -40,6 +34,14 @@ Use the API contract to determine nullness when a third-party declaration has no
 * Clearer API documentation.
 * Requires training and CI integration.
 * Some friction with unannotated third-party libraries.
+
+## Implementation guidance
+
+Rely on the nullness contract for values guaranteed to be non-null.
+
+Static analysis infers the nullness of a local variable from its assignments. JSpecify allows `@Nullable` and `@NonNull` on local variable type arguments and array component types. The root type does not support these annotations. See the [JSpecify guide to local variables](https://jspecify.dev/docs/user-guide/#local-variables).
+
+Use the API contract to determine nullness when a third-party declaration has no annotations. If a value can legitimately be `null`, handle that case before dereferencing it. An explicit null check is appropriate when the value can be null and control flow must distinguish the two cases.
 
 ## Pros and Cons of the Options
 
