@@ -169,7 +169,6 @@ page2 = new FileSelectionPage(
         });
     }
 
-
     private void saveConfiguration() {
 
         if (viewModel.selectedExtensionProperty().get() != null) {
