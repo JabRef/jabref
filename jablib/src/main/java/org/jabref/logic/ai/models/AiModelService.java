@@ -21,7 +21,10 @@ import org.slf4j.LoggerFactory;
 public class AiModelService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AiModelService.class);
 
-    private final List<AiModelProvider> modelProviders = List.of(new OpenAiCompatibleModelProvider());
+    private final List<AiModelProvider> modelProviders = List.of(
+            new OpenAiCompatibleModelProvider(),
+            new AnthropicModelProvider()
+    );
 
     /// Gets the list of available models for the given provider.
     /// First attempts to fetch models dynamically from the API.

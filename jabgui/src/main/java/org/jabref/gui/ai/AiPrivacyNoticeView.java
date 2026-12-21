@@ -70,6 +70,7 @@ public class AiPrivacyNoticeView extends ScrollPane {
         addPrivacyHyperlink(aiPolicies, AiProvider.OPEN_AI);
         addPrivacyHyperlink(aiPolicies, AiProvider.MISTRAL_AI);
         addPrivacyHyperlink(aiPolicies, AiProvider.GEMINI);
+        addPrivacyHyperlink(aiPolicies, AiProvider.ANTHROPIC);
         addPrivacyHyperlink(aiPolicies, AiProvider.HUGGING_FACE);
 
         // Note: Ideally, this should be bound to update automatically if the size changes but keeping the original logic for text replacement here.

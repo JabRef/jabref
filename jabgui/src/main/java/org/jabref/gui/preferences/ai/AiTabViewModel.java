@@ -89,6 +89,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final StringProperty openAiChatModel = new SimpleStringProperty();
     private final StringProperty mistralAiChatModel = new SimpleStringProperty();
     private final StringProperty geminiChatModel = new SimpleStringProperty();
+    private final StringProperty anthropicChatModel = new SimpleStringProperty();
     private final StringProperty huggingFaceChatModel = new SimpleStringProperty();
 
     private final StringProperty currentApiKey = new SimpleStringProperty();
@@ -96,6 +97,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final StringProperty openAiApiKey = new SimpleStringProperty();
     private final StringProperty mistralAiApiKey = new SimpleStringProperty();
     private final StringProperty geminiAiApiKey = new SimpleStringProperty();
+    private final StringProperty anthropicApiKey = new SimpleStringProperty();
     private final StringProperty huggingFaceApiKey = new SimpleStringProperty();
 
     private final BooleanProperty customizeExpertSettings = new SimpleBooleanProperty();
@@ -113,6 +115,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final StringProperty openAiApiBaseUrl = new SimpleStringProperty();
     private final StringProperty mistralAiApiBaseUrl = new SimpleStringProperty();
     private final StringProperty geminiApiBaseUrl = new SimpleStringProperty();
+    private final StringProperty anthropicApiBaseUrl = new SimpleStringProperty();
     private final StringProperty huggingFaceApiBaseUrl = new SimpleStringProperty();
 
     private final StringProperty chattingSystemMessageTemplate = new SimpleStringProperty();
@@ -245,6 +248,11 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         geminiAiApiKey.set(currentApiKey.get());
                         geminiApiBaseUrl.set(currentApiBaseUrl.get());
                     }
+                    case ANTHROPIC -> {
+                        anthropicChatModel.set(oldChatModel);
+                        anthropicApiKey.set(currentApiKey.get());
+                        anthropicApiBaseUrl.set(currentApiBaseUrl.get());
+                    }
                     case HUGGING_FACE -> {
                         huggingFaceChatModel.set(oldChatModel);
                         huggingFaceApiKey.set(currentApiKey.get());
@@ -271,6 +279,11 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                     currentChatModel.set(geminiChatModel.get());
                     currentApiKey.set(geminiAiApiKey.get());
                     currentApiBaseUrl.set(geminiApiBaseUrl.get());
+                }
+                case ANTHROPIC -> {
+                    currentChatModel.set(anthropicChatModel.get());
+                    currentApiKey.set(anthropicApiKey.get());
+                    currentApiBaseUrl.set(anthropicApiBaseUrl.get());
                 }
                 case HUGGING_FACE -> {
                     currentChatModel.set(huggingFaceChatModel.get());
@@ -315,6 +328,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         mistralAiChatModel.set(newValue);
                 case GEMINI ->
                         geminiChatModel.set(newValue);
+                case ANTHROPIC ->
+                        anthropicChatModel.set(newValue);
                 case HUGGING_FACE ->
                         huggingFaceChatModel.set(newValue);
                 case DEBUG -> {
@@ -338,6 +353,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         mistralAiApiKey.set(newValue);
                 case GEMINI ->
                         geminiAiApiKey.set(newValue);
+                case ANTHROPIC ->
+                        anthropicApiKey.set(newValue);
                 case HUGGING_FACE ->
                         huggingFaceApiKey.set(newValue);
                 case DEBUG -> {
@@ -359,6 +376,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         mistralAiApiBaseUrl.set(newValue);
                 case GEMINI ->
                         geminiApiBaseUrl.set(newValue);
+                case ANTHROPIC ->
+                        anthropicApiBaseUrl.set(newValue);
                 case HUGGING_FACE ->
                         huggingFaceApiBaseUrl.set(newValue);
                 case DEBUG -> {
@@ -461,16 +480,19 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         openAiApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.OPEN_AI));
         mistralAiApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.MISTRAL_AI));
         geminiAiApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.GEMINI));
+        anthropicApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.ANTHROPIC));
         huggingFaceApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.HUGGING_FACE));
 
         openAiApiBaseUrl.setValue(workingAiPreferences.getOpenAiApiBaseUrl());
         mistralAiApiBaseUrl.setValue(workingAiPreferences.getMistralAiApiBaseUrl());
         geminiApiBaseUrl.setValue(workingAiPreferences.getGeminiApiBaseUrl());
+        anthropicApiBaseUrl.setValue(workingAiPreferences.getAnthropicApiBaseUrl());
         huggingFaceApiBaseUrl.setValue(workingAiPreferences.getHuggingFaceApiBaseUrl());
 
         openAiChatModel.setValue(workingAiPreferences.getOpenAiChatModel());
         mistralAiChatModel.setValue(workingAiPreferences.getMistralAiChatModel());
         geminiChatModel.setValue(workingAiPreferences.getGeminiChatModel());
+        anthropicChatModel.setValue(workingAiPreferences.getAnthropicChatModel());
         huggingFaceChatModel.setValue(workingAiPreferences.getHuggingFaceChatModel());
 
         enableAi.setValue(workingAiPreferences.getAiFeaturesEnabledCurrently());
@@ -533,11 +555,13 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setOpenAiChatModel(openAiChatModel.get() == null ? "" : openAiChatModel.get());
         workingAiPreferences.setMistralAiChatModel(mistralAiChatModel.get() == null ? "" : mistralAiChatModel.get());
         workingAiPreferences.setGeminiChatModel(geminiChatModel.get() == null ? "" : geminiChatModel.get());
+        workingAiPreferences.setAnthropicChatModel(anthropicChatModel.get() == null ? "" : anthropicChatModel.get());
         workingAiPreferences.setHuggingFaceChatModel(huggingFaceChatModel.get() == null ? "" : huggingFaceChatModel.get());
 
         aiPreferences.storeAiApiKeyInKeyring(AiProvider.OPEN_AI, openAiApiKey.get() == null ? "" : openAiApiKey.get());
         aiPreferences.storeAiApiKeyInKeyring(AiProvider.MISTRAL_AI, mistralAiApiKey.get() == null ? "" : mistralAiApiKey.get());
         aiPreferences.storeAiApiKeyInKeyring(AiProvider.GEMINI, geminiAiApiKey.get() == null ? "" : geminiAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.ANTHROPIC, anthropicApiKey.get() == null ? "" : anthropicApiKey.get());
         aiPreferences.storeAiApiKeyInKeyring(AiProvider.HUGGING_FACE, huggingFaceApiKey.get() == null ? "" : huggingFaceApiKey.get());
 
         workingAiPreferences.setCustomizeExpertSettings(customizeExpertSettings.get());
@@ -548,6 +572,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setOpenAiApiBaseUrl(openAiApiBaseUrl.get() == null ? "" : openAiApiBaseUrl.get());
         workingAiPreferences.setMistralAiApiBaseUrl(mistralAiApiBaseUrl.get() == null ? "" : mistralAiApiBaseUrl.get());
         workingAiPreferences.setGeminiApiBaseUrl(geminiApiBaseUrl.get() == null ? "" : geminiApiBaseUrl.get());
+        workingAiPreferences.setAnthropicApiBaseUrl(anthropicApiBaseUrl.get() == null ? "" : anthropicApiBaseUrl.get());
         workingAiPreferences.setHuggingFaceApiBaseUrl(huggingFaceApiBaseUrl.get() == null ? "" : huggingFaceApiBaseUrl.get());
 
         workingAiPreferences.setChattingSystemMessageTemplate(chattingSystemMessageTemplate.get());

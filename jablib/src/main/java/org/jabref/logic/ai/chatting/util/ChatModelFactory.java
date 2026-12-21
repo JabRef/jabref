@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import org.jabref.logic.ai.chatting.AnthropicChatLanguageModel;
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
 import org.jabref.logic.ai.chatting.OpenAiChatLanguageModel;
@@ -78,6 +79,8 @@ public final class ChatModelFactory {
                                            .temperature(temperature)
                                            .logRequestsAndResponses(true)
                                            .build();
+            case ANTHROPIC ->
+                    new AnthropicChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
             case DEBUG ->
                     new DebugAiProvider();
         };

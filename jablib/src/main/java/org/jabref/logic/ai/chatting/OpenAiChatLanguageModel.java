@@ -8,7 +8,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.l10n.Localization;
@@ -39,7 +38,6 @@ public class OpenAiChatLanguageModel implements ChatModel {
     private final double temperature;
     private final String baseUrl;
     private final HttpClient httpClient;
-    private volatile boolean supportsTemperature = true;
 
     public OpenAiChatLanguageModel(String apiKey, String modelName, double temperature, String baseUrl, HttpClient httpClient) {
         this.apiKey = apiKey;
@@ -53,12 +51,35 @@ public class OpenAiChatLanguageModel implements ChatModel {
     public ChatResponse chat(List<ChatMessage> list) {
         LOGGER.debug("Generating response from OpenAI chat model with {} messages: {}", list.size(), list);
 
-        HttpResponse<String> response = sendChatRequest(list, supportsTemperature);
+        JSONObject requestBody = buildRequestBody(list);
+        String endpoint = buildChatCompletionsEndpoint(baseUrl);
 
-        if (response.statusCode() == 400 && supportsTemperature && isTemperatureUnsupportedError(response.body())) {
-            LOGGER.debug("Model {} does not support temperature parameter; retrying without temperature", modelName);
-            supportsTemperature = false;
-            response = sendChatRequest(list, false);
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                                                        .uri(URI.create(endpoint))
+                                                        .header("Content-Type", "application/json")
+                                                        .header("Accept", "application/json")
+                                                        .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString(), StandardCharsets.UTF_8));
+        if (!apiKey.isBlank()) {
+            requestBuilder.header("Authorization", "Bearer " + apiKey);
+        }
+
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            // HttpClient wraps connection failures without a helpful message, so name the URL and the root cause
+            Throwable rootCause = e;
+            while (rootCause.getCause() != null) {
+                rootCause = rootCause.getCause();
+            }
+            String reason = rootCause.getMessage() == null ? rootCause.getClass().getSimpleName() : rootCause.getMessage();
+            // [impl->req~ai.llms.base-url-redacted~1]
+            String redactedUrl = FetcherException.getRedactedUrl(baseUrl);
+            LOGGER.debug("Could not connect to {}", redactedUrl, e);
+            throw new UncheckedIOException(Localization.lang("Could not connect to %0.\n\n%1", redactedUrl, reason), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Request to OpenAI API was interrupted", e);
         }
 
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -77,56 +98,7 @@ public class OpenAiChatLanguageModel implements ChatModel {
         return parseResponse(response.body());
     }
 
-    private HttpResponse<String> sendChatRequest(List<ChatMessage> list, boolean includeTemperature) {
-        JSONObject requestBody = buildRequestBody(list, includeTemperature);
-        String endpoint = buildChatCompletionsEndpoint(baseUrl);
-
-        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                                                        .uri(URI.create(endpoint))
-                                                        .header("Content-Type", "application/json")
-                                                        .header("Accept", "application/json")
-                                                        // API requests for Anthropic have to have this field. An older date is chosen to be more compatible with OpenAI-API, even though it's not the same.
-                                                        .header("anthropic-version", "2023-06-01")
-                                                        .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString(), StandardCharsets.UTF_8));
-        if (!apiKey.isBlank()) {
-            requestBuilder.header("Authorization", "Bearer " + apiKey);
-        }
-
-        try {
-            return httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            // HttpClient wraps connection failures without a helpful message, so name the URL and the root cause
-            Throwable rootCause = e;
-            while (rootCause.getCause() != null) {
-                rootCause = rootCause.getCause();
-            }
-            String reason = rootCause.getMessage() == null ? rootCause.getClass().getSimpleName() : rootCause.getMessage();
-            // [impl->req~ai.llms.base-url-redacted~1]
-            String redactedUrl = FetcherException.getRedactedUrl(baseUrl);
-            LOGGER.debug("Could not connect to {}", redactedUrl, e);
-            throw new UncheckedIOException(Localization.lang("Could not connect to %0.\n\n%1", redactedUrl, reason), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RuntimeException("Request to OpenAI API was interrupted", e);
-        }
-    }
-
-    private static boolean isTemperatureUnsupportedError(String responseBody) {
-        try {
-            JSONObject json = new JSONObject(responseBody);
-            JSONObject error = json.optJSONObject("error");
-            if (error == null) {
-                return false;
-            }
-            String message = error.optString("message", "").toLowerCase(Locale.ROOT);
-            String param = error.optString("param", "").toLowerCase(Locale.ROOT);
-            return "temperature".equals(param) || message.contains("temperature");
-        } catch (JSONException _) {
-            return false;
-        }
-    }
-
-    private JSONObject buildRequestBody(List<ChatMessage> list, boolean includeTemperature) {
+    private JSONObject buildRequestBody(List<ChatMessage> list) {
         JSONArray messages = new JSONArray();
         for (ChatMessage chatMessage : list) {
             JSONObject messageJson = switch (chatMessage) {
@@ -153,14 +125,11 @@ public class OpenAiChatLanguageModel implements ChatModel {
             messages.put(messageJson);
         }
 
-        JSONObject requestBody = new JSONObject()
+        return new JSONObject()
                 .put("model", modelName)
+                .put("temperature", temperature)
                 .put("n", 1)
                 .put("messages", messages);
-        if (includeTemperature) {
-            requestBody.put("temperature", temperature);
-        }
-        return requestBody;
     }
 
     private static String buildChatCompletionsEndpoint(String baseUrl) {
