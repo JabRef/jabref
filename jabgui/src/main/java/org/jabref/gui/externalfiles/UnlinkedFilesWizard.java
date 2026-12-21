@@ -8,6 +8,7 @@ import javafx.stage.Stage;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.l10n.Localization;
@@ -28,6 +29,7 @@ public class UnlinkedFilesWizard {
     @Inject private StateManager stateManager;
     @Inject private TaskExecutor taskExecutor;
     @Inject private FileUpdateMonitor fileUpdateMonitor;
+    @Inject private NativeDesktop nativeDesktop;
 
     private UnlinkedFilesDialogViewModel viewModel;
     private BibDatabaseContext bibDatabaseContext;
@@ -87,29 +89,30 @@ public class UnlinkedFilesWizard {
             return false;
         }
 
-        bibDatabaseContext = activeDatabase.get();
+bibDatabaseContext = activeDatabase.get();
 
-        viewModel = new UnlinkedFilesDialogViewModel(
-                dialogService,
-                stateManager.getUndoManager(bibDatabaseContext),
-                fileUpdateMonitor,
-                preferences,
-                stateManager,
-                taskExecutor
-        );
+viewModel = new UnlinkedFilesDialogViewModel(
+        dialogService,
+        stateManager.getUndoManager(bibDatabaseContext),
+        fileUpdateMonitor,
+        preferences,
+        stateManager,
+        taskExecutor,
+        nativeDesktop
+);
 
-        page1 = new SearchConfigurationPage(
-                viewModel,
-                bibDatabaseContext,
-                preferences
-        );
+page1 = new SearchConfigurationPage(
+        viewModel,
+        bibDatabaseContext,
+        preferences
+);
 
-        page2 = new FileSelectionPage(
-                stateManager,
-                viewModel,
-                preferences.getImportFormatPreferences(),
-                taskExecutor
-        );
+page2 = new FileSelectionPage(
+        stateManager,
+        viewModel,
+        preferences.getImportFormatPreferences(),
+        taskExecutor
+);
 
         page3 = new ImportResultsPage(viewModel);
 

@@ -16,9 +16,10 @@ import org.jabref.gui.theme.ThemePreset;
 import org.jabref.gui.theme.ThemePreviewView;
 import org.jabref.gui.util.URLs;
 import org.jabref.gui.util.ViewModelListCellFactory;
-import org.jabref.http.manager.HttpServerManager;
+import org.jabref.http.server.manager.HttpServerManager;
 import org.jabref.languageserver.controller.LanguageServerController;
 import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
@@ -46,8 +47,10 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                 Injector.instantiateModelOrService(HttpServerManager.class),
                 Injector.instantiateModelOrService(LanguageServerController.class),
                 Injector.instantiateModelOrService(UiMessageHandler.class),
+                Injector.instantiateModelOrService(OAuthSessionRegistry.class),
                 Injector.instantiateModelOrService(RemoteListenerServerManager.class),
-                Injector.instantiateModelOrService(StateManager.class));
+                Injector.instantiateModelOrService(StateManager.class),
+                nativeDesktop);
         buildView();
     }
 
@@ -80,13 +83,14 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 .field(Localization.lang("Preview"), buildThemePreview())
                                 .checkWithField(Localization.lang("Custom theme"), viewModel.customThemeEnabledProperty(), viewModel.customPathToThemeProperty(),
                                         path -> path
-                                                .browse(viewModel::importCSSFile)
+                                                .browse(() -> viewModel.importCSSFile(this.getContent().getScene().getWindow()))
                                                 .disableWhen(viewModel.customThemeEnabledProperty().not())
                                                 .grow())
                                 .hyperlink(Localization.lang("Get more themes..."), viewModel::openBrowser)
                                 .checkbox(Localization.lang("Override default font settings"), viewModel.fontOverrideProperty())
                                 .field(Localization.lang("Size"), buildFontSizeSpinner(),
-                                        size -> size.validate(viewModel.fontSizeValidationStatus())),
+                                        size -> size.validate(viewModel.fontSizeValidationStatus()))
+                                .checkbox(Localization.lang("Taller rows in lists and tables (long text wraps)"), viewModel.wrapMainTableTextProperty()),
                         appearance -> appearance.help(URLs.CUSTOM_THEME_DOC))
 
                 .section(Localization.lang("User interface"), userInterface -> userInterface
@@ -95,7 +99,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                         .checkbox(Localization.lang("Show confirmation dialog when deleting entries"), viewModel.confirmDeleteProperty())
                         .checkbox(Localization.lang("Ask whether to include cross-references when copying to another library"), viewModel.shouldAskForIncludingCrossReferences())
                         .checkbox(Localization.lang("Hide tab bar when single library is present"), viewModel.confirmHideTabBarProperty())
-                        .checkbox(Localization.lang("Do not show donation prompt again"), viewModel.donationNeverShowProperty())
+                        .checkbox(Localization.lang("Show number of entries in library tabs"), viewModel.showLibraryTabEntryCountProperty())
                         .checkbox(Localization.lang("Experimental search (Postgres)"), viewModel.usePostgresSearchProperty()))
 
                 .section(Localization.lang("Single instance"), singleInstance -> singleInstance
@@ -127,7 +131,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 viewModel.backupDirectoryProperty(),
                                 directory -> directory
                                         .grow()
-                                        .browse(viewModel::backupFileDirBrowse)))
+                                        .browse(() -> viewModel.backupFileDirBrowse(this.getContent().getScene().getWindow()))))
 
                 .build());
     }

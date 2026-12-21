@@ -1,11 +1,15 @@
 package org.jabref.logic.formatter;
 
+import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ScanResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -15,12 +19,15 @@ class FormattersTest {
     /// and a save action stored under its key in a `.bib` file does not resolve back to it.
     @Test
     void allFormattersAreRegistered() {
-        try (ScanResult scanResult = new ClassGraph().enableClassInfo().acceptPackages("org.jabref.logic").scan()) {
-            Set<String> expected = scanResult.getSubclasses(Formatter.class.getName())
-                                             .filter(classInfo -> !classInfo.isAbstract() && !classInfo.isAnonymousInnerClass())
-                                             .getNames()
-                                             .stream()
-                                             .collect(Collectors.toSet());
+        try (ScanResult scanResult = new ClassGraph()
+                .enableClasspath()
+                .enableNonSystemModules()
+                .enableClassInfo()
+                .acceptPackages("org.jabref.logic")
+                .scan()) {
+            Set<String> expected = new HashSet<>(scanResult.getAllSubclasses(Formatter.class.getName())
+                                                           .filter(classInfo -> !classInfo.isAbstract() && !classInfo.isAnonymousClass())
+                                                           .getNames());
             expected.removeAll(Set.of(
                     // Need configuration
                     "org.jabref.logic.formatter.bibtexfields.RegexFormatter",
@@ -39,5 +46,11 @@ class FormattersTest {
 
             assertEquals(expected, Formatters.getAll().stream().map(formatter -> formatter.getClass().getName()).collect(Collectors.toSet()));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"camelCase", "notcamel", "camel-1", "camelcamel", "camel99999999999", "truncate99999999999"})
+    void getFormatterForModifierReturnsEmptyForMalformedModifier(String modifier) {
+        assertEquals(Optional.empty(), Formatters.getFormatterForModifier(modifier));
     }
 }

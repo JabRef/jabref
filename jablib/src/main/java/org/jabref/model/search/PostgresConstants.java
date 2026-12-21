@@ -7,6 +7,7 @@ public enum PostgresConstants {
     SPLIT_TABLE_SUFFIX("_split_values"),
     ENTRY_ID("entryid"),
     FIELD_NAME("field_name"),
+    FIELD_SUPPORTS_LATEX("field_supports_latex"),
     FIELD_VALUE_LITERAL("field_value_literal"), // contains the value as-is
     FIELD_VALUE_TRANSFORMED("field_value_transformed"); // contains the value transformed for better querying
 

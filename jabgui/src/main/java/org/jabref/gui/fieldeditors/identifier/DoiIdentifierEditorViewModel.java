@@ -1,17 +1,12 @@
 package org.jabref.gui.fieldeditors.identifier;
 
-import java.util.IdentityHashMap;
-
-import javafx.beans.binding.Bindings;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableMap;
-
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.autocompleter.SuggestionProvider;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.mergeentries.FetchAndMergeEntry;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.util.EntryLookupsInProgress;
 import org.jabref.logic.formatter.bibtexfields.ShortenDOIFormatter;
 import org.jabref.logic.importer.fetcher.CrossRef;
 import org.jabref.logic.integrity.FieldCheckers;
@@ -28,11 +23,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<DOI> {
-
-    /// Running lookups per entry, so the progress indicator survives the entry editor rebuilding its
-    /// field editors on an entry switch. Entries are compared by identity because the lookup changes
-    /// the entry. Only touched on the JavaFX thread.
-    private static final ObservableMap<BibEntry, Integer> RUNNING_LOOKUPS = FXCollections.observableMap(new IdentityHashMap<>());
     private static final Logger LOGGER = LoggerFactory.getLogger(DoiIdentifierEditorViewModel.class);
 
     private final ShortenDOIFormatter shortenDOIFormatter;
@@ -43,8 +33,9 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
                                         TaskExecutor taskExecutor,
                                         GuiPreferences preferences,
                                         UndoManager undoManager,
-                                        StateManager stateManager) {
-        super(StandardField.DOI, suggestionProvider, fieldCheckers, dialogService, taskExecutor, preferences, undoManager, stateManager);
+                                        StateManager stateManager,
+                                        NativeDesktop nativeDesktop) {
+        super(StandardField.DOI, suggestionProvider, fieldCheckers, dialogService, taskExecutor, preferences, undoManager, stateManager, nativeDesktop);
         this.shortenDOIFormatter = new ShortenDOIFormatter();
         configure(true, true, true);
     }
@@ -55,8 +46,8 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
 
         BibEntry lookedUpEntry = entry;
         BackgroundTask.wrap(() -> doiFetcher.findIdentifier(lookedUpEntry))
-                      .onRunning(() -> RUNNING_LOOKUPS.merge(lookedUpEntry, 1, Integer::sum))
-                      .onFinished(() -> RUNNING_LOOKUPS.computeIfPresent(lookedUpEntry, (_, count) -> count == 1 ? null : count - 1))
+                      .onRunning(() -> EntryLookupsInProgress.DOI.started(lookedUpEntry))
+                      .onFinished(() -> EntryLookupsInProgress.DOI.finished(lookedUpEntry))
                       .onSuccess(identifier -> identifier.ifPresentOrElse(
                               doi -> lookedUpEntry.setField(field, doi.asString()),
                               () -> dialogService.notify(Localization.lang("No %0 found", FieldTextMapper.getDisplayName(field))))).onFailure(e -> handleIdentifierFetchingError(e, doiFetcher)).executeWith(taskExecutor);
@@ -65,13 +56,13 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
     @Override
     public void bindToEntry(BibEntry entry) {
         super.bindToEntry(entry);
-        identifierLookupInProgress.bind(Bindings.createBooleanBinding(() -> RUNNING_LOOKUPS.containsKey(entry), RUNNING_LOOKUPS));
+        identifierLookupInProgress.bind(EntryLookupsInProgress.DOI.inProgress(entry));
     }
 
     @Override
     public void fetchBibliographyInformation(BibEntry bibEntry) {
         stateManager.getActiveDatabase().ifPresentOrElse(
-                databaseContext -> new FetchAndMergeEntry(databaseContext, taskExecutor, preferences, dialogService, undoManager, stateManager)
+                databaseContext -> new FetchAndMergeEntry(databaseContext, taskExecutor, preferences, dialogService, undoManager, stateManager, nativeDesktop)
                         .fetchAndMerge(entry, field),
                 () -> dialogService.notify(Localization.lang("No library selected"))
         );
@@ -80,7 +71,7 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
     @Override
     public void openExternalLink() {
         identifier.get().map(DOI::asString)
-                  .ifPresent(s -> NativeDesktop.openCustomDoi(s, preferences, dialogService));
+                  .ifPresent(s -> nativeDesktop.openCustomDoi(s, dialogService));
     }
 
     @Override

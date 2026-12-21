@@ -4,7 +4,13 @@
 ///
 /// Entry points: [org.jabref.model.database.BibDatabaseContext] (an open library),
 /// [org.jabref.model.entry.BibEntry], [org.jabref.logic.importer.ImportFormatReader],
-/// [org.jabref.logic.exporter.ExporterFactory].
+/// [org.jabref.logic.exporter.ExporterFactory], and
+/// [org.jabref.logic.openoffice.engine.CitationEngine] (Writer citation actions).
+/// Start library validation with [org.jabref.logic.integrity.IntegrityCheck].
+/// Bibliography text scanning, including inline URL diagnostics for BibLaTeX, is provided by
+/// [org.jabref.logic.util.strings.LatexSpecialCharacters].
+/// Writer style contracts live in [org.jabref.logic.openoffice.style]; family-specific helpers
+/// live in [org.jabref.logic.openoffice.bst], [org.jabref.logic.openoffice.csl], and [org.jabref.logic.openoffice.jstyle].
 ///
 /// @see <a href="https://devdocs.jabref.org/architecture-and-components.html">Architecture and components</a>
 open module org.jabref.jablib {
@@ -56,6 +62,7 @@ open module org.jabref.jablib {
     exports org.jabref.model.groups.event;
     exports org.jabref.logic.preview;
     exports org.jabref.logic.pdf;
+    exports org.jabref.logic.pdf.reader;
     exports org.jabref.model.database.event;
     exports org.jabref.model.entry.event;
     exports org.jabref.logic.push;
@@ -99,12 +106,15 @@ open module org.jabref.jablib {
     exports org.jabref.model.openoffice;
     exports org.jabref.logic.openoffice;
     exports org.jabref.logic.openoffice.bst;
-    exports org.jabref.logic.openoffice.action;
+    exports org.jabref.logic.openoffice.csl;
+    exports org.jabref.logic.openoffice.jstyle;
+
     exports org.jabref.logic.openoffice.frontend;
-    exports org.jabref.logic.openoffice.oocsltext;
-    exports org.jabref.model.openoffice.rangesort;
+    exports org.jabref.logic.openoffice.engine;
+    exports org.jabref.logic.openoffice.engine.storage;
+    exports org.jabref.logic.openoffice.rangesort;
     exports org.jabref.model.openoffice.style;
-    exports org.jabref.model.openoffice.uno;
+    exports org.jabref.logic.openoffice.uno;
     exports org.jabref.model.openoffice.util;
     exports org.jabref.logic.importer.plaincitation;
     exports org.jabref.logic.bst;
@@ -131,6 +141,7 @@ open module org.jabref.jablib {
     exports org.jabref.logic.git.merge.execution;
     exports org.jabref.model.sciteTallies;
     exports org.jabref.logic.bibtex.comparator.plausibility;
+    exports org.jabref.logic.citedrive;
     exports org.jabref.logic.ocr;
 
     // region: AI
@@ -232,6 +243,11 @@ open module org.jabref.jablib {
     requires /*runtime*/ unirest.modules.gson;
     // endregion
 
+    // region nimbusds / OAuth2
+    requires json.smart;
+    requires transitive oauth2.oidc.sdk;
+    // endregion
+
     // region: SQL databases
     requires embedded.postgres;
 
@@ -301,6 +317,7 @@ open module org.jabref.jablib {
     // endregion
 
     // region: jgit
+    requires /*runtime*/ org.bouncycastle.provider;
     requires transitive org.eclipse.jgit;
     requires transitive org.eclipse.jgit.ssh.apache;
     // ssh-agent / Pageant / Windows OpenSSH agent support, discovered by ssh.apache as a service

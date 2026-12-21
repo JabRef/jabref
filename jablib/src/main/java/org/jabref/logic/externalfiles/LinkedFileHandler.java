@@ -44,7 +44,11 @@ public class LinkedFileHandler {
     }
 
     public void moveToExactDirectory(Path targetDirectory) throws IOException {
-        copyOrMoveToExactDirectory(targetDirectory, true, false);
+        moveToExactDirectory(targetDirectory, targetDirectory);
+    }
+
+    public boolean moveToExactDirectory(Path baseDirectory, Path targetDirectory) throws IOException {
+        return copyOrMoveToExactDirectory(baseDirectory, targetDirectory, true, false);
     }
 
     /// @return true if the file was copied/moved or the same file exists in the target directory
@@ -63,11 +67,12 @@ public class LinkedFileHandler {
                     filePreferences.getFileDirectoryPattern());
         }
 
-        Path targetDirectory = databaseFileDirectoryOpt.get().resolve(targetDirectoryName);
-        return copyOrMoveToExactDirectory(targetDirectory, shouldMove, shouldRenameToFilenamePattern);
+        Path baseDirectory = databaseFileDirectoryOpt.get();
+        Path targetDirectory = baseDirectory.resolve(targetDirectoryName);
+        return copyOrMoveToExactDirectory(baseDirectory, targetDirectory, shouldMove, shouldRenameToFilenamePattern);
     }
 
-    private boolean copyOrMoveToExactDirectory(Path targetDirectory, boolean shouldMove, boolean shouldRenameToFilenamePattern) throws IOException {
+    private boolean copyOrMoveToExactDirectory(Path baseDirectory, Path targetDirectory, boolean shouldMove, boolean shouldRenameToFilenamePattern) throws IOException {
         Optional<Path> sourcePathOpt = linkedFile.findIn(databaseContext, filePreferences);
         if (sourcePathOpt.isEmpty()) {
             LOGGER.warn("Could not find file {}", linkedFile.getLink());
@@ -75,12 +80,12 @@ public class LinkedFileHandler {
         }
         Path sourcePath = sourcePathOpt.get();
 
-        // Ensure that this directory exists
+        FileUtil.ensurePathWithinDirectory(baseDirectory, targetDirectory);
         Files.createDirectories(targetDirectory);
 
         GetTargetPathResult getTargetPathResult = null;
         if (shouldRenameToFilenamePattern) {
-            getTargetPathResult = getTargetPath(sourcePath, targetDirectory, true);
+            getTargetPathResult = getTargetPath(sourcePath, baseDirectory, targetDirectory, true);
             if (getTargetPathResult.exists) {
                 if (shouldMove && !Files.isSameFile(sourcePath, getTargetPathResult.path)) {
                     Files.delete(sourcePath);
@@ -93,7 +98,7 @@ public class LinkedFileHandler {
             // Either we do not rename to pattern - or UX feature:
             // UX feature: If user adds a file to the entry and JabRef could only add it when renaming to the suggested pattern,
             //             JabRef should keep the original file name
-            getTargetPathResult = getTargetPath(sourcePath, targetDirectory, false);
+            getTargetPathResult = getTargetPath(sourcePath, baseDirectory, targetDirectory, false);
             if (getTargetPathResult.exists) {
                 if (shouldMove && !Files.isSameFile(sourcePath, getTargetPathResult.path)) {
                     Files.delete(sourcePath);
@@ -121,7 +126,7 @@ public class LinkedFileHandler {
     private record GetTargetPathResult(boolean exists, boolean renamed, Path path) {
     }
 
-    private GetTargetPathResult getTargetPath(Path sourcePath, Path targetDirectory, boolean useSuggestedName) throws IOException {
+    private GetTargetPathResult getTargetPath(Path sourcePath, Path baseDirectory, Path targetDirectory, boolean useSuggestedName) throws IOException {
         Path suggestedFileName;
         if (useSuggestedName) {
             suggestedFileName = Path.of(FileUtil.getFileExtension(sourcePath).map(this::getSuggestedFileName).orElseGet(this::getSuggestedFileName));
@@ -133,6 +138,7 @@ public class LinkedFileHandler {
         String extensionSuffix = FileUtil.getFileExtension(suggestedFileName).map(ext -> "." + ext).orElse("");
 
         Path targetPath = targetDirectory.resolve(suggestedFileName);
+        FileUtil.ensurePathWithinDirectory(baseDirectory, targetPath);
         boolean renamed = false;
         if (Files.exists(targetPath)) {
             if (Files.mismatch(sourcePath, targetPath) == -1) {
@@ -146,6 +152,7 @@ public class LinkedFileHandler {
             do {
                 // @formatter:on
                 targetPath = targetDirectory.resolve(fileNameWithoutExtension + " (" + count + ")" + extensionSuffix);
+                FileUtil.ensurePathWithinDirectory(baseDirectory, targetPath);
                 exists = Files.exists(targetPath);
                 if (exists && Files.mismatch(sourcePath, targetPath) == -1) {
                     // In case of source == target, we pretend, we have success

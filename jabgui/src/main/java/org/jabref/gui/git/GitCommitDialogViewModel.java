@@ -2,6 +2,7 @@ package org.jabref.gui.git;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 import javafx.beans.property.BooleanProperty;
@@ -12,9 +13,12 @@ import javafx.beans.property.StringProperty;
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.collab.DatabaseChange;
+import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.logic.JabRefException;
 import org.jabref.logic.git.GitHandler;
 import org.jabref.logic.git.GitSyncService;
+import org.jabref.logic.git.diff.GitCommitMessageGenerator;
 import org.jabref.logic.git.diff.GitDiffChecker;
 import org.jabref.logic.git.model.PushResult;
 import org.jabref.logic.git.status.GitStatusChecker;
@@ -27,6 +31,7 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import de.saxsys.mvvmfx.utils.validation.FunctionBasedValidator;
@@ -48,6 +53,7 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
     private final TaskExecutor taskExecutor;
     private final GitHandlerRegistry gitHandlerRegistry;
     private final ImportFormatPreferences importFormatPreferences;
+    private final BibEntryTypesManager entryTypesManager;
     private final FileUpdateMonitor fileUpdateMonitor;
 
     private final StringProperty commitMessage = new SimpleStringProperty("");
@@ -61,12 +67,14 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
             TaskExecutor taskExecutor,
             GitHandlerRegistry gitHandlerRegistry,
             ImportFormatPreferences importFormatPreferences,
+            BibEntryTypesManager entryTypesManager,
             FileUpdateMonitor fileUpdateMonitor) {
         this.stateManager = stateManager;
         this.dialogService = dialogService;
         this.taskExecutor = taskExecutor;
         this.gitHandlerRegistry = gitHandlerRegistry;
         this.importFormatPreferences = importFormatPreferences;
+        this.entryTypesManager = entryTypesManager;
         this.fileUpdateMonitor = fileUpdateMonitor;
 
         this.commitMessageValidator = new FunctionBasedValidator<>(
@@ -77,11 +85,12 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
     }
 
     public void commit(Runnable onSuccess) {
-        commitAction(onSuccess, commitTask());
+        // On FX thread, read the message and the task below runs in the background
+        commitAction(onSuccess, commitTask(commitMessage.get()));
     }
 
     public void commitAndPush(Runnable onSuccess) {
-        commitAction(onSuccess, commitAndPushTask());
+        commitAction(onSuccess, commitAndPushTask(commitMessage.get()));
     }
 
     private void commitAction(Runnable onSuccess, BackgroundTask<CommitOutcome> task) {
@@ -103,15 +112,15 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
                 .executeWith(taskExecutor);
     }
 
-    private BackgroundTask<CommitOutcome> commitTask() {
+    private BackgroundTask<CommitOutcome> commitTask(String typedMessage) {
         return BackgroundTask.wrap(() -> {
-            doCommit();
+            doCommit(typedMessage);
             return CommitOutcome.COMMITTED;
         });
     }
 
-    private BackgroundTask<CommitOutcome> commitAndPushTask() {
-        return BackgroundTask.wrap(this::doCommitAndPush);
+    private BackgroundTask<CommitOutcome> commitAndPushTask(String typedMessage) {
+        return BackgroundTask.wrap(() -> doCommitAndPush(typedMessage));
     }
 
     private String messageFor(CommitOutcome outcome) {
@@ -127,11 +136,11 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
         };
     }
 
-    private CommitOutcome doCommitAndPush() throws JabRefException, GitAPIException, IOException {
+    private CommitOutcome doCommitAndPush(String typedMessage) throws JabRefException, GitAPIException, IOException {
         ResolvedRepository repository = resolveRepository();
         // Unlike doCommit(), a missing commit here is not fatal: a previous attempt may already have
         // committed and only the push failed, so retrying should still try to push that commit.
-        boolean committedNow = commitCurrent(repository);
+        boolean committedNow = commitCurrent(repository, typedMessage);
         return pushTo(repository, committedNow);
     }
 
@@ -140,8 +149,14 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
         return StringUtil.isBlank(message) ? Localization.lang("Update references") : message;
     }
 
-    public BackgroundTask<DiffDatabases> diffTask() {
-        return BackgroundTask.wrap(this::computeDiffDatabases);
+    // [impl->req~ux.library-comparison.background~1]
+    public BackgroundTask<DiffPreview> diffTask() {
+        return BackgroundTask.wrap(() -> {
+            DiffDatabases databases = computeDiffDatabases();
+            List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(
+                    databases.headDatabase(), databases.workingTreeDatabase(), entryTypesManager, null);
+            return new DiffPreview(databases, changes);
+        });
     }
 
     private DiffDatabases computeDiffDatabases() throws JabRefException, IOException {
@@ -156,11 +171,14 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
         return new DiffDatabases(headDatabase, workingTreeDatabase);
     }
 
+    public record DiffPreview(DiffDatabases databases, List<DatabaseChange> changes) {
+    }
+
     public record DiffDatabases(BibDatabaseContext headDatabase, BibDatabaseContext workingTreeDatabase) {
     }
 
-    private void doCommit() throws JabRefException, GitAPIException, IOException {
-        commitOn(resolveRepository());
+    private void doCommit(String typedMessage) throws JabRefException, GitAPIException, IOException {
+        commitOn(resolveRepository(), typedMessage);
     }
 
     private ResolvedRepository resolveRepository() throws JabRefException {
@@ -181,15 +199,15 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
         return new ResolvedRepository(dbContext, trackedFile.bibFilePath(), gitHandler);
     }
 
-    private void commitOn(ResolvedRepository repository) throws JabRefException, GitAPIException, IOException {
+    private void commitOn(ResolvedRepository repository, String typedMessage) throws JabRefException, GitAPIException, IOException {
         // TODO: Replace control-flow-by-exception with a proper control structure
-        if (!commitCurrent(repository)) {
+        if (!commitCurrent(repository, typedMessage)) {
             throw new JabRefException(Localization.lang("Nothing to commit."));
         }
     }
 
-    private boolean commitCurrent(ResolvedRepository repository) throws GitAPIException, IOException {
-        return repository.gitHandler().createCommitOnCurrentBranch(commitMessageOrDefault(), amend.get());
+    private boolean commitCurrent(ResolvedRepository repository, String typedMessage) throws GitAPIException, IOException {
+        return repository.gitHandler().createCommitOnCurrentBranch(resolveCommitMessage(typedMessage), amend.get());
     }
 
     private String localizedFailureMessage(Throwable throwable) {
@@ -274,6 +292,48 @@ public class GitCommitDialogViewModel extends AbstractViewModel {
         private static String causeMessage(Throwable cause) {
             String message = cause.getLocalizedMessage();
             return message != null ? message : Localization.lang("Git push failed");
+        }
+    }
+
+    /// Keep the message that users have typed.
+    /// If the message is box is still empty (User click commit before generated message)
+    /// ,generate the message here
+    private String resolveCommitMessage(String typedMessage) {
+        if (!StringUtil.isBlank(typedMessage)) {
+            return typedMessage;
+        }
+        try {
+            return generateCommitMessage()
+                    .orElse(Localization.lang("Update references"));
+        } catch (JabRefException | IOException e) {
+            LOGGER.debug("Could not generate a commit message", e);
+            return Localization.lang("Update references");
+        }
+    }
+
+    // [impl->req~git.commit.generated-message~1]
+
+    /// Fill the generated commit message to message box
+    /// only if the box is still blank
+    public void prefillGeneratedCommitMessage() {
+        BackgroundTask.wrap(this::generateCommitMessage)
+                      .onSuccess(generatedMessage -> generatedMessage.ifPresent(this::setCommitMessageIfBlank))
+                      .onFailure(exception -> LOGGER.debug("Could not generate a commit message", exception))
+                      .executeWith(taskExecutor);
+    }
+
+    private Optional<String> generateCommitMessage() throws JabRefException, IOException {
+        DiffDatabases diffDatabases = computeDiffDatabases();
+        return GitCommitMessageGenerator.generate(diffDatabases.headDatabase(), diffDatabases.workingTreeDatabase(), entryTypesManager);
+    }
+
+    /// Set the generated git commit messages
+    /// only if the user haven't typed their own text
+    /// so their text is never overwritten if they typed before generation,
+    /// and they can still edit that message
+    private void setCommitMessageIfBlank(String message) {
+        if (StringUtil.isBlank(commitMessage.get())) {
+            commitMessage.set(message);
         }
     }
 }

@@ -20,6 +20,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.SpinnerValueFactory;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -33,11 +34,12 @@ import org.jabref.gui.theme.ThemeColorScheme;
 import org.jabref.gui.theme.ThemePreset;
 import org.jabref.gui.util.DirectoryDialogConfiguration;
 import org.jabref.gui.util.FileDialogConfiguration;
-import org.jabref.http.manager.HttpServerManager;
+import org.jabref.http.server.manager.HttpServerManager;
 import org.jabref.languageserver.controller.LanguageServerController;
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.LibraryPreferences;
 import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.ssl.TrustStoreManager;
@@ -83,7 +85,8 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty confirmDeleteProperty = new SimpleBooleanProperty();
     private final BooleanProperty shouldAskForIncludingCrossReferencesProperty = new SimpleBooleanProperty();
     private final BooleanProperty hideTabBarProperty = new SimpleBooleanProperty();
-    private final BooleanProperty donationNeverShowProperty = new SimpleBooleanProperty();
+    private final BooleanProperty wrapMainTableTextProperty = new SimpleBooleanProperty();
+    private final BooleanProperty showLibraryTabEntryCountProperty = new SimpleBooleanProperty();
 
     private final ListProperty<BibDatabaseMode> bibliographyModeListProperty = new SimpleListProperty<>();
     private final ObjectProperty<BibDatabaseMode> selectedBiblatexModeProperty = new SimpleObjectProperty<>();
@@ -98,6 +101,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
 
     private final DialogService dialogService;
     private final GuiPreferences preferences;
+    private final NativeDesktop nativeDesktop;
     private final WorkspacePreferences workspacePreferences;
     private final LibraryPreferences libraryPreferences;
     private final FilePreferences filePreferences;
@@ -106,6 +110,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     private final HttpServerManager httpServerManager;
     private final LanguageServerController languageServerController;
     private final UiMessageHandler uiMessageHandler;
+    private final OAuthSessionRegistry oAuthSessionRegistry;
     private final RemoteListenerServerManager remoteListenerServerManager;
     private final StateManager stateManager;
 
@@ -130,10 +135,13 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                                HttpServerManager httpServerManager,
                                LanguageServerController languageServerController,
                                UiMessageHandler uiMessageHandler,
+                               OAuthSessionRegistry oAuthSessionRegistry,
                                RemoteListenerServerManager remoteListenerServerManager,
-                               StateManager stateManager) {
+                               StateManager stateManager,
+                               NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.nativeDesktop = nativeDesktop;
         this.workspacePreferences = preferences.getWorkspacePreferences();
         this.libraryPreferences = preferences.getLibraryPreferences();
         this.filePreferences = preferences.getFilePreferences();
@@ -142,6 +150,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         this.httpServerManager = httpServerManager;
         this.languageServerController = languageServerController;
         this.uiMessageHandler = uiMessageHandler;
+        this.oAuthSessionRegistry = oAuthSessionRegistry;
         this.remoteListenerServerManager = remoteListenerServerManager;
         this.stateManager = stateManager;
 
@@ -231,7 +240,8 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         confirmDeleteProperty.setValue(workspacePreferences.shouldConfirmDelete());
         shouldAskForIncludingCrossReferencesProperty.setValue(preferences.getCopyToPreferences().getShouldAskForIncludingCrossReferences());
         hideTabBarProperty.setValue(workspacePreferences.shouldHideTabBar());
-        donationNeverShowProperty.setValue(preferences.getDonationPreferences().isNeverShowAgain());
+        wrapMainTableTextProperty.setValue(workspacePreferences.shouldWrapMainTableText());
+        showLibraryTabEntryCountProperty.setValue(workspacePreferences.shouldShowLibraryTabEntryCount());
 
         bibliographyModeListProperty.setValue(FXCollections.observableArrayList(BibDatabaseMode.values()));
         selectedBiblatexModeProperty.setValue(libraryPreferences.getDefaultBibDatabaseMode());
@@ -282,7 +292,8 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         workspacePreferences.setConfirmDelete(confirmDeleteProperty.getValue());
         preferences.getCopyToPreferences().setShouldAskForIncludingCrossReferences(shouldAskForIncludingCrossReferencesProperty.getValue());
         workspacePreferences.setHideTabBar(confirmHideTabBarProperty().getValue());
-        preferences.getDonationPreferences().setNeverShowAgain(donationNeverShowProperty.getValue());
+        workspacePreferences.setWrapMainTableText(wrapMainTableTextProperty.getValue());
+        workspacePreferences.setShowLibraryTabEntryCount(showLibraryTabEntryCountProperty.getValue());
 
         libraryPreferences.setDefaultBibDatabaseMode(selectedBiblatexModeProperty.getValue());
 
@@ -328,7 +339,8 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         if (enableHttpServerProperty.getValue()) {
             remotePreferences.setEnableHttpServer(true);
             URI uri = remotePreferences.getHttpServerUri();
-            httpServerManager.start(preferences, stateManager, uiMessageHandler, uri);
+
+            httpServerManager.start(preferences, stateManager, uiMessageHandler, oAuthSessionRegistry, uri);
         } else {
             remotePreferences.setEnableHttpServer(false);
             httpServerManager.stop();
@@ -433,7 +445,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return customThemeEnabled;
     }
 
-    public void importCSSFile() {
+    public void importCSSFile(Window owner) {
         String fileDir = customPathToThemeProperty.getValue().isEmpty() ? preferences.getInternalPreferences().getLastPreferencesExportPath().toString()
                                                                         : customPathToThemeProperty.getValue();
 
@@ -442,7 +454,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                 .withDefaultExtension(StandardFileType.CSS)
                 .withInitialDirectory(fileDir).build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(file ->
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(file ->
                 customPathToThemeProperty.setValue(file.toAbsolutePath().toString()));
     }
 
@@ -474,8 +486,12 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.hideTabBarProperty;
     }
 
-    public BooleanProperty donationNeverShowProperty() {
-        return this.donationNeverShowProperty;
+    public BooleanProperty wrapMainTableTextProperty() {
+        return this.wrapMainTableTextProperty;
+    }
+
+    public BooleanProperty showLibraryTabEntryCountProperty() {
+        return this.showLibraryTabEntryCountProperty;
     }
 
     public ListProperty<BibDatabaseMode> biblatexModeListProperty() {
@@ -506,10 +522,10 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.usePostgresSearchProperty;
     }
 
-    public void backupFileDirBrowse() {
+    public void backupFileDirBrowse(Window owner) {
         DirectoryDialogConfiguration dirDialogConfiguration =
                 new DirectoryDialogConfiguration.Builder().withInitialDirectory(Path.of(backupDirectoryProperty().getValue())).build();
-        dialogService.showDirectorySelectionDialog(dirDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(dirDialogConfiguration, owner)
                      .ifPresent(dir -> backupDirectoryProperty.setValue(dir.toString()));
     }
 
@@ -544,7 +560,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     public void openBrowser() {
         String url = "https://themes.jabref.org";
         try {
-            NativeDesktop.openBrowser(url, preferences.getExternalApplicationsPreferences());
+            nativeDesktop.openBrowser(url);
         } catch (IOException e) {
             dialogService.showErrorDialogAndWait(Localization.lang("Could not open website."), e);
         }
