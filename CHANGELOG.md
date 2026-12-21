@@ -11,8 +11,25 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
-- We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
 - We added groups for ranking, relevance, quality, print status, priority, and read status to "Add JabRef suggested groups". [#16147](https://github.com/JabRef/jabref/issues/16147)
+
+### Changed
+
+### Fixed
+
+- We fixed an issue where "Add JabRef suggested groups" added the groups again after changing the language. [#16147](https://github.com/JabRef/jabref/issues/16147)
+- We fixed an issue where JabRef asked to migrate the search groups of a library after adding suggested groups to it. [#16147](https://github.com/JabRef/jabref/issues/16147)
+- We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
+- We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
+- We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
+
+### Removed
+
+## [6.0] - 2026-12-14
+
+### Added
+
+- We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
 
 ### Changed
 
@@ -36,6 +53,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where RIS import stored a book's ISBN in the ISSN field. [#17889](https://github.com/JabRef/jabref/issues/17889)
 - We fixed dropped PDF imports so entries appear as each file is processed. [#17998](https://github.com/JabRef/jabref/issues/17998)
 - We fixed dropped PDF imports so files remain linked when no file directory is configured. [#18012](https://github.com/JabRef/jabref/pull/18012)
+- We fixed an issue where URLs in the XMP metadata of PDFs were not written as RDF resources. [#12270](https://github.com/JabRef/jabref/issues/12270)
 - We fixed an issue with wrong text shown for preferences menu item and the preferences dialog shortcut opening directly LibreOffice panel in preferences. [#17966](https://github.com/JabRef/jabref/issues/17966)
 - We fixed an issue where file and folder pickers could hide their calling dialog on macOS. [#17968](https://github.com/JabRef/jabref/issues/17968)
 - We fixed MODS contributor name and role handling, including names containing “and”, organizations, suffixes, and patent assignees. [#17898](https://github.com/JabRef/jabref/issues/17898)
@@ -46,10 +64,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where columns added in the entry table preferences were not shown or were cut off. [JabRef/jabref-issue-melting-pot#1378](https://github.com/JabRef/jabref-issue-melting-pot/issues/1378)
 - We fixed an issue where invalid citation key pattern for 'camel' or 'truncate' caused an error instead of being ignored. [#18089](https://github.com/JabRef/jabref/issues/18089)
 - We fixed an issue where the ISO 690 author formatter corrupted author names and organization names. [#17782](https://github.com/JabRef/jabref/issues/17782)
-- We fixed an issue where "Add JabRef suggested groups" added the groups again after changing the language. [#16147](https://github.com/JabRef/jabref/issues/16147)
-- We fixed an issue where JabRef asked to migrate the search groups of a library after adding suggested groups to it. [#16147](https://github.com/JabRef/jabref/issues/16147)
-
-### Removed
 
 ## [6.0-beta.2] - 2026-11-24
 
@@ -2580,7 +2594,8 @@ The changelog of JabRef 4.x is available at the [v4.3.1 tag](https://github.com/
 The changelog of JabRef 3.x is available at the [v3.8.2 tag](https://github.com/JabRef/jabref/blob/v3.8.2/CHANGELOG.md).
 The changelog of JabRef 2.11 and all previous versions is available as [text file in the v2.11.1 tag](https://github.com/JabRef/jabref/blob/v2.11.1/CHANGELOG).
 
-[Unreleased]: https://github.com/JabRef/jabref/compare/v6.0-beta.2...HEAD
+[Unreleased]: https://github.com/JabRef/jabref/compare/v6.0...HEAD
+[6.0]: https://github.com/JabRef/jabref/compare/v6.0-beta.2...v6.0
 [6.0-beta.2]: https://github.com/JabRef/jabref/compare/v6.0-beta.1...v6.0-beta.2
 [6.0-beta.1]: https://github.com/JabRef/jabref/compare/v6.0-alpha.6...v6.0-beta.1
 [6.0-alpha.6]: https://github.com/JabRef/jabref/compare/v6.0-alpha.5...v6.0-alpha.6
