@@ -151,9 +151,11 @@ fieldName = fieldName.trim().toLowerCase(); // Trim and convert to lower case
 
 Both comments must not be added.
 
-### Use Optional for method return values
+### Use Optional over null for a single return value
 
-- Use `Optional<T>` as the return type of methods where a value may be absent.
+- Use `Optional<T>` for a method that returns zero or one value. Return `Optional.empty()` when absence is an expected outcome, such as a lookup with no match.
+- Return an empty collection when a method that returns multiple results finds none. Use `Optional<Collection<T>>` only if the API needs to distinguish an absent collection from a present collection with no elements.
+- If a required value is missing or the operation fails, follow the method's error contract. For example, propagate an `IOException` when a library cannot be read.
 - Do not use `Optional` for fields or method parameters. A local variable may hold an `Optional` only when it is the direct result of a method call.
 - Consume returned Optionals with the methods of `java.util.Optional`, such as `ifPresent`.
 
@@ -178,7 +180,7 @@ For more examples of lazy fallbacks and stream operations, see the [Java Optiona
 
 ### Dealing with `null`
 
-- New public methods should not return `null`. They should make use of `java.util.Optional`. In case `null` really needs to be used, the [JSpecify](https://jspecify.dev/) annotations must be used.
+- New public methods should follow the return-value guidance above. If an API needs to return `null`, declare that in its contract with JSpecify's `@Nullable`.
 - Follow [ADR 0052](docs/decisions/0052-jspecify-nullable-annotations.md). Prefer JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) wherever they apply. Avoid defensive null checks for values guaranteed to be non-null.
 - When a value can legitimately be `null`, handle that case before dereferencing it. Use an explicit null check if the nullness checker needs to establish that the value is non-null on that path.
 - Do not annotate local-variable root types with `@Nullable` or `@NonNull`; their nullness is inferred from assignments. Type arguments and array components of local variables may still need annotations. See the [JSpecify local-variable guidance](https://jspecify.dev/docs/user-guide/#local-variables).

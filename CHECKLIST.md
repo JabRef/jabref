@@ -17,7 +17,8 @@ Read your own diff once, top to bottom, and confirm each point.
 - [ ] No `Objects.requireNonNull(...)` — nullability expressed via JSpecify annotations.
 - [ ] New classes annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
 - [ ] New packages annotated with `@NullMarked` (`org.jspecify.annotations.NullMarked`).
-- [ ] `Optional` used for method return values that may be absent. Do not use `Optional` for fields or method parameters. A local variable may hold an `Optional` only when it is the direct result of a method call.
+- [ ] `Optional.empty()` used for expected absence of a single result. Empty collections represent zero results unless the API distinguishes a missing collection from an empty one. Failures follow the method's error contract.
+- [ ] `Optional` used for return values. A local variable may hold an `Optional` only when it is the direct result of a method call. No `Optional` fields or parameters.
 - [ ] Returned `Optional` handled according to whether absence requires an action, a meaningful fallback, or an exception. No `isPresent()` + `get()` blocks.
 
 ### Exceptions
