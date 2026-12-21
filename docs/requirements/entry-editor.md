@@ -277,6 +277,13 @@ The first rendered line that intersects a field triggers matching against the co
 
 Needs: impl, utest
 
+## PostgreSQL source highlighting must mark the exact matched text
+`req~entry-editor.source-tab.postgres-match-positions~1`
+
+Repeated text is highlighted at the occurrence selected by the regular expression. A match includes every UTF-16 code unit of each matched character.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
 
 ## Integrity checks must report unescaped LaTeX special characters in text fields
