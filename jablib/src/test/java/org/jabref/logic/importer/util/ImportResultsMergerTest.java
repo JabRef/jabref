@@ -11,6 +11,7 @@ import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
 
 @NullMarked
 class ImportResultsMergerTest {
@@ -30,8 +31,8 @@ class ImportResultsMergerTest {
         ParserResult mergedResult = ImportResultsMerger.mergeImportResults(
                 imports,
                 ',',
-                OwnerPreferences.getDefault(),
-                TimestampPreferences.getDefault());
+                mock(OwnerPreferences.class),
+                mock(TimestampPreferences.class));
 
         assertEquals(2, mergedResult.warnings().size());
         assertEquals(List.of("Invalid citation key", "Missing comma"),
