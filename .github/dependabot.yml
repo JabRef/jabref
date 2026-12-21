@@ -27,7 +27,7 @@ updates:
   - package-ecosystem: "github-actions"
     directories:
       - "/"
-      - ".github/actions/*"
+      - "/.github/actions/*"
     cooldown:
       default-days: 1
     schedule:
