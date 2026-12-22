@@ -11,17 +11,18 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 - We added groups for ranking, relevance, quality, print status, priority, and read status to "Add JabRef suggested groups". [#16147](https://github.com/JabRef/jabref/issues/16147)
 
 ### Changed
 
 ### Fixed
 
-- We fixed an issue where "Add JabRef suggested groups" added the groups again after changing the language. [#16147](https://github.com/JabRef/jabref/issues/16147)
-- We fixed an issue where JabRef asked to migrate the search groups of a library after adding suggested groups to it. [#16147](https://github.com/JabRef/jabref/issues/16147)
 - We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
 - We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
+- We fixed an issue where "Add JabRef suggested groups" added the groups again after changing the language. [#16147](https://github.com/JabRef/jabref/issues/16147)
+- We fixed an issue where JabRef asked to migrate the search groups of a library after adding suggested groups to it. [#16147](https://github.com/JabRef/jabref/issues/16147)
 
 ### Removed
 
@@ -42,6 +43,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 - We fixed an issue where clicking "Browse" while editing an online linked file caused an exception on Windows. [#11020](https://github.com/JabRef/jabref/issues/11020)
 - We fixed an issue where star-rating icons overlapped in the group icon picker. [#17949](https://github.com/JabRef/jabref/issues/17949)
+- We fixed an issue where a group's entry count stayed gray after assigning the selected entries to it. [#18108](https://github.com/JabRef/jabref/issues/18108)
 - We fixed slow Git merges when many entries are deleted from large libraries. [#18035](https://github.com/JabRef/jabref/pull/18035)
 - We fixed missing warnings for BibTeX string names starting with a digit. [#17894](https://github.com/JabRef/jabref/pull/17894)
 - We fixed an issue where BST entry previews showed italic and bold text as Unicode mathematical letters. [#17902](https://github.com/JabRef/jabref/pull/17902)

@@ -24,8 +24,16 @@ public class BibTeXCodeArea extends CodeArea {
     private Subscription colorSchemeSubscription = Subscription.EMPTY;
 
     public BibTeXCodeArea(StateManager stateManager, BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this(new BibTeXHighlighter(stateManager, syntaxHighlighter));
+    }
+
+    public BibTeXCodeArea(BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this(new BibTeXHighlighter(syntaxHighlighter));
+    }
+
+    private BibTeXCodeArea(BibTeXHighlighter highlighter) {
         super(new BibTeXCodeTextModel());
-        highlighter = new BibTeXHighlighter(stateManager, syntaxHighlighter);
+        this.highlighter = highlighter;
         setSyntaxDecorator(highlighter);
         setWrapText(true);
         getStyleClass().add("bibtex-code-area");
