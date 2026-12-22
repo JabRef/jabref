@@ -261,7 +261,7 @@ public class SharedDatabaseUIManager {
         BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
 
         bibDatabaseContext.getDatabase().setSharedDatabaseID(sharedDatabaseID);
-        bibDatabaseContext.setDatabasePath(parserResult.getDatabaseContext().getDatabasePath().orElse(null));
+        parserResult.getDatabaseContext().getDatabasePath().ifPresent(bibDatabaseContext::setDatabasePath);
 
         dbmsSynchronizer = bibDatabaseContext.getDBMSSynchronizer();
         assert dbmsSynchronizer != null;

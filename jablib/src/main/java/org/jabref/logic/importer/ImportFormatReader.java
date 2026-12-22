@@ -197,7 +197,7 @@ public class ImportFormatReader {
 
         ImportResult importResult = importWithAutoDetection(tempFile);
         // There is no explicit path at this point - but the called method to Path import set one --> reset
-        importResult.parserResult().setPath(null);
+        importResult.parserResult().getDatabaseContext().clearDatabasePath();
         return importResult;
     }
 
