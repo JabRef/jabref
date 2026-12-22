@@ -27,7 +27,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
-- We fixed an issue where accepting externally removed groups kept an empty groups tree and described the change wrongly. TODO
+- We fixed an issue where accepting externally removed groups kept an empty groups tree and described the change wrongly. [#18190](https://github.com/JabRef/jabref/pull/18190)
 
 ### Removed
 
