@@ -49,7 +49,7 @@ class BibChangeTest {
                 new UndoableCommentsChange(entry, "", "% comment"),
                 new UndoableInsertEntries(database, entry),
                 new UndoableRemoveEntries(database, entry),
-                new UndoablePreambleChange(database, null, "preamble"),
+                new UndoablePreambleChange(database, "", "preamble"),
                 new UndoableInsertString(database, string),
                 new UndoableRemoveString(database, string),
                 new UndoableStringChange(string, UndoableStringChange.Part.CONTENT, "content", "other"),
@@ -396,12 +396,24 @@ class BibChangeTest {
     @Test
     void hashIsStableWhileTheDatabaseChanges() {
         BibDatabase database = new BibDatabase();
-        UndoablePreambleChange change = new UndoablePreambleChange(database, null, "preamble");
+        UndoablePreambleChange change = new UndoablePreambleChange(database, "", "preamble");
         int before = change.hashCode();
 
         database.insertEntries(List.of(entry()));
 
         assertEquals(before, change.hashCode());
+    }
+
+    @Test
+    void clearingThePreambleCanBeUndone() {
+        BibDatabase database = new BibDatabase();
+        database.setPreamble("preamble");
+        UndoablePreambleChange change = new UndoablePreambleChange(database, "preamble", "");
+
+        change.apply();
+        change.inverted().apply();
+
+        assertEquals(Optional.of("preamble"), database.getPreamble());
     }
 
     private static GroupTreeNode group(String name) {
