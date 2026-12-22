@@ -23,7 +23,7 @@ public abstract class AbstractGroup implements SearchMatcher {
     /// The hierarchical context of the group.
     protected final GroupHierarchyType context;
     // group color stored as a String (e.g., hex like "#RRGGBB" or any CSS-compatible representation)
-    protected Optional<String> color = Optional.empty();
+    protected @Nullable String color;
     protected boolean isExpanded = true;
     protected Optional<String> description = Optional.empty();
     protected Optional<String> iconName = Optional.empty();
@@ -64,16 +64,20 @@ public abstract class AbstractGroup implements SearchMatcher {
     }
 
     public Optional<String> getColor() {
-        return color;
+        return Optional.ofNullable(color);
     }
 
-    /// Sets the group's color string. Pass a blank string to clear.
+    /// Sets the group's color string. A blank string, as stored for groups without a color, clears it.
     public void setColor(String colorString) {
         if (StringUtil.isBlank(colorString)) {
-            this.color = Optional.empty();
+            clearColor();
         } else {
-            this.color = Optional.of(colorString);
+            this.color = colorString;
         }
+    }
+
+    public void clearColor() {
+        this.color = null;
     }
 
     public boolean isExpanded() {
