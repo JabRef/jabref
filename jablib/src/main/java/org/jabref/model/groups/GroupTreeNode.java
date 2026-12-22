@@ -8,9 +8,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleObjectProperty;
-
 import org.jabref.model.FieldChange;
 import org.jabref.model.TreeNode;
 import org.jabref.model.database.BibDatabase;
@@ -29,14 +26,14 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     public static final String PATH_DELIMITER = " > ";
     private static final Logger LOGGER = LoggerFactory.getLogger(GroupTreeNode.class);
 
-    private final ObjectProperty<AbstractGroup> groupProperty = new SimpleObjectProperty<>();
+    private AbstractGroup group;
 
     /// Creates this node and associates the specified group with it.
     ///
     /// @param group the group underlying this node
     public GroupTreeNode(AbstractGroup group) {
         super(GroupTreeNode.class);
-        setGroup(group, false, false, List.of());
+        this.group = group;
     }
 
     public static GroupTreeNode fromGroup(AbstractGroup group) {
@@ -47,18 +44,14 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     ///
     /// @return the group associated with this node
     public AbstractGroup getGroup() {
-        return groupProperty.get();
-    }
-
-    public ObjectProperty<AbstractGroup> getGroupProperty() {
-        return groupProperty;
+        return group;
     }
 
     /// Associates the specified group with this node.
     ///
     /// @param newGroup the new group (has to be non-null)
     public void setGroup(AbstractGroup newGroup) {
-        this.groupProperty.set(newGroup);
+        this.group = newGroup;
         notifyAboutDescendantChange(this);
     }
 
@@ -74,7 +67,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
                                       boolean shouldRemovePreviousAssignments,
                                       List<BibEntry> entriesInDatabase) {
         AbstractGroup oldGroup = getGroup();
-        groupProperty.set(newGroup);
+        this.group = newGroup;
 
         boolean shouldRemoveFromOldGroup = shouldRemovePreviousAssignments && (oldGroup instanceof GroupEntryChanger);
         boolean shouldAddToNewGroup = shouldKeepPreviousAssignments && (newGroup instanceof GroupEntryChanger);
@@ -272,13 +265,10 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
 
     private boolean matches(BibEntry entry,
                             GroupHierarchyType originalContext,
-                            @Nullable IdentityHashMap<GroupTreeNode, MatchCache> cache) {
-        MatchCache cachedByContext = null;
-        if (cache != null) {
-            cachedByContext = cache.computeIfAbsent(this, _ -> new MatchCache());
-            if (cachedByContext.hasValue(originalContext)) {
-                return cachedByContext.get(originalContext);
-            }
+                            IdentityHashMap<GroupTreeNode, MatchCache> cache) {
+        MatchCache cachedByContext = cache.computeIfAbsent(this, _ -> new MatchCache());
+        if (cachedByContext.hasValue(originalContext)) {
+            return cachedByContext.get(originalContext);
         }
 
         GroupHierarchyType context = getGroup().getHierarchicalContext();
@@ -296,9 +286,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
             matches = getParent().get().matches(entry, originalContext, cache);
         }
 
-        if (cachedByContext != null) {
-            cachedByContext.put(originalContext, matches);
-        }
+        cachedByContext.put(originalContext, matches);
         return matches;
     }
 
@@ -307,12 +295,11 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
                                        IdentityHashMap<BibEntry, IdentityHashMap<GroupTreeNode, MatchCache>> matchCaches) {
         GroupHierarchyType context = getGroup().getHierarchicalContext();
         for (BibEntry entry : entries) {
-            IdentityHashMap<GroupTreeNode, MatchCache> cacheForEntry = null;
-            if (context != GroupHierarchyType.INDEPENDENT) {
-                // Reuse all match decisions already computed for this exact entry while visiting sibling groups.
-                cacheForEntry = matchCaches.computeIfAbsent(entry, _ -> new IdentityHashMap<>());
-            }
-            if (matches(entry, context, cacheForEntry)) {
+            // Reuse all match decisions already computed for this exact entry while visiting sibling groups.
+            boolean matches = context == GroupHierarchyType.INDEPENDENT
+                              ? getGroup().contains(entry)
+                              : matches(entry, context, matchCaches.computeIfAbsent(entry, _ -> new IdentityHashMap<>()));
+            if (matches) {
                 groups.add(this);
                 break;
             }

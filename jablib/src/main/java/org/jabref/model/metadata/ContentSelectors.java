@@ -68,18 +68,7 @@ public class ContentSelectors {
     }
 
     public void removeSelector(Field field) {
-        ContentSelector toRemove = null;
-
-        for (ContentSelector selector : contentSelectors) {
-            if (selector.getField().equals(field)) {
-                toRemove = selector;
-                break;
-            }
-        }
-
-        if (toRemove != null) {
-            contentSelectors.remove(toRemove);
-        }
+        contentSelectors.removeIf(selector -> selector.getField().equals(field));
     }
 
     public List<Field> getFieldsWithSelectors() {

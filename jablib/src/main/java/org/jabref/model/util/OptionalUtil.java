@@ -44,7 +44,7 @@ public class OptionalUtil {
 
     public static <T, S, R> Optional<R> combine(Optional<T> valueOne, Optional<S> valueTwo, BiFunction<T, S, R> combine) {
         if (valueOne.isPresent() && valueTwo.isPresent()) {
-            return Optional.ofNullable(combine.apply(valueOne.get(), valueTwo.get()));
+            return Optional.of(combine.apply(valueOne.get(), valueTwo.get()));
         } else {
             return Optional.empty();
         }
