@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
 @NullMarked
 public class BibTeXHighlighter implements SyntaxDecorator {
 
-    private final StateManager stateManager;
+    private final @Nullable StateManager stateManager;
     private final BibTeXSyntaxHighlighter syntaxHighlighter;
 
     private String serializedSource = "";
@@ -75,6 +75,11 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     /// @param syntaxHighlighter the syntax highlighter used to compute highlight regions for BibTeX source code
     public BibTeXHighlighter(StateManager stateManager, BibTeXSyntaxHighlighter syntaxHighlighter) {
         this.stateManager = stateManager;
+        this.syntaxHighlighter = syntaxHighlighter;
+    }
+
+    BibTeXHighlighter(BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this.stateManager = null;
         this.syntaxHighlighter = syntaxHighlighter;
     }
 
@@ -251,7 +256,8 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     /// Finds search matches in the current line.
     @VisibleForTesting
     List<Range> getSearchMatches(String text, int lineStart) {
-        Optional<SearchQuery> searchQuery = stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH).get();
+        Optional<SearchQuery> searchQuery = Optional.ofNullable(stateManager)
+                                                    .flatMap(manager -> manager.activeSearchQuery(SearchType.NORMAL_SEARCH).get());
         if (searchQuery.isEmpty()) {
             return List.of();
         }
