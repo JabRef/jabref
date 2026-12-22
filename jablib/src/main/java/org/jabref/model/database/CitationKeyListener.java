@@ -3,7 +3,6 @@ package org.jabref.model.database;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import org.jabref.model.database.event.EntriesRemovedEvent;
@@ -14,8 +13,6 @@ import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.InternalField;
 
 import com.google.common.eventbus.Subscribe;
-import org.jspecify.annotations.Nullable;
-
 /// Updates references of citation keys if the citation key of an entry is changed.
 public class CitationKeyListener {
 
@@ -29,8 +26,9 @@ public class CitationKeyListener {
     public void listen(FieldChangedEvent event) {
         if (event.getField().equals(InternalField.KEY_FIELD)) {
             // Without an old key nothing can link to the entry yet, so there is nothing to update.
-            Optional.ofNullable(event.getOldValue())
-                    .ifPresent(oldKey -> updateEntryLinks(oldKey, event.getNewValue()));
+            if (!event.getOldValue().isEmpty()) {
+                updateEntryLinks(event.getOldValue(), event.getNewValue());
+            }
         }
     }
 
@@ -38,10 +36,10 @@ public class CitationKeyListener {
     public void listen(EntriesRemovedEvent event) {
         event.getBibEntries()
              .forEach(entry -> entry.getCitationKey()
-                                    .ifPresent(oldkey -> updateEntryLinks(oldkey, null)));
+                                    .ifPresent(oldkey -> updateEntryLinks(oldkey, "")));
     }
 
-    private void updateEntryLinks(String oldKey, @Nullable String newKey) {
+    private void updateEntryLinks(String oldKey, String newKey) {
         Set<BibEntry> affectedEntries = database.getEntriesForCitationKey(oldKey);
         for (BibEntry entry : affectedEntries) {
             entry.getFields(field -> field.getProperties().contains(FieldProperty.SINGLE_ENTRY_LINK))
@@ -57,12 +55,12 @@ public class CitationKeyListener {
         }
     }
 
-    /// @param newKey The new key. If null, the key is removed.
-    private void replaceKeyInMultiplesKeyField(BibEntry entry, Field field, String fieldContent, String oldKey, @Nullable String newKey) {
+    /// @param newKey The new key. If empty, the key is removed.
+    private void replaceKeyInMultiplesKeyField(BibEntry entry, Field field, String fieldContent, String oldKey, String newKey) {
         List<String> keys = new ArrayList<>(Arrays.asList(fieldContent.split(BibEntry.ENTRY_LINK_SEPARATOR)));
         int index = keys.indexOf(oldKey);
         if (index != -1) {
-            if (newKey == null) {
+            if (newKey.isEmpty()) {
                 keys.remove(index);
             } else {
                 keys.set(index, newKey);
@@ -71,13 +69,9 @@ public class CitationKeyListener {
         }
     }
 
-    private void replaceSingleKeyInField(@Nullable String newKey, String oldKey, BibEntry entry, Field field, String fieldContent) {
+    private void replaceSingleKeyInField(String newKey, String oldKey, BibEntry entry, Field field, String fieldContent) {
         if (fieldContent.equals(oldKey)) {
-            if (newKey == null) {
-                entry.clearField(field);
-            } else {
-                entry.setField(field, newKey);
-            }
+            entry.setField(field, newKey);
         }
     }
 }

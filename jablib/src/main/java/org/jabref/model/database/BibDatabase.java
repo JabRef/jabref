@@ -632,9 +632,8 @@ public class BibDatabase {
 
         if (isLinkedField) {
             BibEntry entry = event.getBibEntry();
-            // An absent value is no key: treated like the empty string, it links nothing.
-            String oldValue = Objects.toString(event.getOldValue(), "");
-            String newValue = Objects.toString(event.getNewValue(), "");
+            String oldValue = event.getOldValue();
+            String newValue = event.getNewValue();
 
             // split the old multiple key string into individual keys and remove the entry from all old keys
             if (!StringUtil.isBlank(oldValue)) {

@@ -662,12 +662,12 @@ public class BibEntry {
             return clearField(field);
         }
 
-        String oldValue = getField(field).orElse(null);
+        String oldValue = getField(field).orElse("");
         if (value.equals(oldValue)) {
             return Optional.empty();
         }
 
-        boolean isNewField = oldValue == null;
+        boolean isNewField = !hasField(field);
         changed = true;
 
         invalidateFieldCache(field);
@@ -713,7 +713,7 @@ public class BibEntry {
         invalidateFieldCache(field);
         fields.remove(field);
 
-        FieldChange change = new FieldChange(this, field, oldValue.get(), null);
+        FieldChange change = new FieldChange(this, field, oldValue.get(), "");
         eventBus.post(new FieldAddedOrRemovedEvent(change, eventSource));
         return Optional.of(change);
     }
