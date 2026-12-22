@@ -52,6 +52,10 @@ tasks.named<Test>("test") {
         systemProperty("sharedDatabaseProfile", "true")
         jvmArgs("-XX:StartFlightRecording=filename=/tmp/group-tree-shared-database-profile.jfr,settings=profile,dumponexit=true")
     }
+    if (project.hasProperty("groupHighlightPerformance")) {
+        maxHeapSize = "4g"
+        systemProperty("groupHighlightPerformance", "true")
+    }
 }
 
 // Opt-in (-PuseLibericaJdkFull=true): JavaFX comes from the JDK (e.g. Liberica Full), not from patched Maven jars.
