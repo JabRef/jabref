@@ -2,7 +2,6 @@ package org.jabref.logic.ai.chatting;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -11,6 +10,7 @@ import java.util.List;
 
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.URLUtil;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -55,7 +55,7 @@ public class OpenAiChatLanguageModel implements ChatModel {
         String endpoint = buildChatCompletionsEndpoint(baseUrl);
 
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                                                        .uri(URI.create(endpoint))
+                                                        .uri(URLUtil.createUri(endpoint))
                                                         .header("Content-Type", "application/json")
                                                         .header("Accept", "application/json")
                                                         .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString(), StandardCharsets.UTF_8));

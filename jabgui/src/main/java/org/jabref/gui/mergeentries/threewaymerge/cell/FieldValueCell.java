@@ -9,11 +9,9 @@ import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -23,14 +21,13 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
+import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffTextArea;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.URLUtil;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.identifier.DOI;
 
 import com.tobiasdiez.easybind.EasyBind;
-import org.fxmisc.flowless.VirtualizedScrollPane;
-import org.fxmisc.richtext.StyleClassedTextArea;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignC;
 import org.slf4j.Logger;
@@ -50,9 +47,8 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
 
     private final ActionFactory factory;
 
-    private final StyleClassedTextArea label = new StyleClassedTextArea();
-    private final VirtualizedScrollPane<StyleClassedTextArea> scrollPane = new VirtualizedScrollPane<>(label);
-    HBox labelBox = new HBox(scrollPane);
+    private final DiffTextArea label = new DiffTextArea();
+    private final HBox labelBox = new HBox(label);
 
     private final HBox selectionBox = new HBox();
     private final HBox actionsContainer = new HBox();
@@ -78,7 +74,6 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
 
     private void initialize() {
         getStyleClass().add(DEFAULT_STYLE_CLASS);
-        initializeScrollPane();
         initializeLabel();
         initializeSelectionBox();
         initializeActions();
@@ -93,23 +88,15 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
     }
 
     private void initializeLabel() {
-        label.setEditable(false);
         label.setBackground(Background.fill(Color.TRANSPARENT));
-        EasyBind.subscribe(textProperty(), label::replaceText);
-        label.setAutoHeight(true);
+        EasyBind.subscribe(textProperty(), label::setText);
+        label.setUseContentHeight(true);
         label.setWrapText(true);
         label.setCursor(Cursor.HAND);
 
-        // Workarounds
         preventTextSelectionViaMouseEvents();
 
-        label.prefHeightProperty().bind(label.totalHeightEstimateProperty().orElseConst(-1d));
-
-        // Fix text area consuming scroll events before they reach the outer scrollable
-        label.addEventFilter(ScrollEvent.SCROLL, e -> {
-            e.consume();
-            FieldValueCell.this.fireEvent(e.copyFor(e.getSource(), FieldValueCell.this));
-        });
+        HBox.setHgrow(label, Priority.ALWAYS);
     }
 
     private void initializeActions() {
@@ -152,11 +139,6 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
         openLinkButton.visibleProperty().bind(EasyBind.map(textProperty(), input -> StringUtil.isNotBlank(input) && (URLUtil.isURL(input) || DOI.isValid(input))));
 
         return openLinkButton;
-    }
-
-    private void initializeScrollPane() {
-        HBox.setHgrow(scrollPane, Priority.ALWAYS);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
     }
 
     private void preventTextSelectionViaMouseEvents() {
@@ -203,7 +185,7 @@ public class FieldValueCell extends ThreeWayMergeCell implements Toggle {
         return viewModel.selectedProperty();
     }
 
-    public StyleClassedTextArea getStyleClassedLabel() {
+    public DiffTextArea getDiffTextArea() {
         return label;
     }
 }

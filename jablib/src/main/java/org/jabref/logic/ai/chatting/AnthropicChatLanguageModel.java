@@ -2,7 +2,6 @@ package org.jabref.logic.ai.chatting;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -12,6 +11,7 @@ import java.util.StringJoiner;
 
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.URLUtil;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -57,7 +57,7 @@ public class AnthropicChatLanguageModel implements ChatModel {
         String endpoint = buildMessagesEndpoint(baseUrl);
 
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                                                        .uri(URI.create(endpoint))
+                                                        .uri(URLUtil.createUri(endpoint))
                                                         .header("Content-Type", "application/json")
                                                         .header("Accept", "application/json")
                                                         .header("anthropic-version", ANTHROPIC_VERSION)
@@ -190,7 +190,8 @@ public class AnthropicChatLanguageModel implements ChatModel {
 
     private static FinishReason parseFinishReason(String stopReason) {
         return switch (stopReason) {
-            case "end_turn", "stop_sequence" ->
+            case "end_turn",
+                 "stop_sequence" ->
                     FinishReason.STOP;
             case "max_tokens" ->
                     FinishReason.LENGTH;

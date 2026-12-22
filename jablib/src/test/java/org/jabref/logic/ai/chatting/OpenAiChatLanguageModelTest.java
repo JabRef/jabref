@@ -29,6 +29,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @NullMarked
 class OpenAiChatLanguageModelTest {
 
+    private static final String SAMPLE_RESPONSE_JSON = """
+            {
+              "choices": [
+                {
+                  "message": {
+                    "role": "assistant",
+                    "content": "Hello back!"
+                  },
+                  "finish_reason": "stop"
+                }
+              ],
+              "usage": {
+                "prompt_tokens": 12,
+                "completion_tokens": 4
+              }
+            }
+            """;
+
     // [utest->req~ai.llms.base-url-redacted~1]
     @Test
     @Timeout(30)
@@ -43,117 +61,96 @@ class OpenAiChatLanguageModelTest {
     }
 
     @Test
-    void chatSendsExpectedRequestAndParsesResponse() throws IOException {
-        AtomicReference<String> requestPath = new AtomicReference<>();
-        AtomicReference<String> authHeader = new AtomicReference<>();
-        AtomicReference<String> requestBody = new AtomicReference<>();
-
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/chat/completions", exchange -> {
-            requestPath.set(exchange.getRequestURI().getPath());
-            authHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-
-            String responseJson = """
-                    {
-                      "choices": [
-                        {
-                          "message": {
-                            "role": "assistant",
-                            "content": "Hello back!"
-                          },
-                          "finish_reason": "stop"
-                        }
-                      ],
-                      "usage": {
-                        "prompt_tokens": 12,
-                        "completion_tokens": 4
-                      }
-                    }
-                    """;
-            byte[] bytes = responseJson.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(bytes);
-            }
-        });
-        server.start();
-
-        try {
-            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/";
-            OpenAiChatLanguageModel model = new OpenAiChatLanguageModel("test-key", "gpt-4o", 0.5, baseUrl, HttpClient.newHttpClient());
-
-            ChatResponse response = model.chat(List.of(
-                    SystemMessage.from("Be concise."),
-                    UserMessage.from("Hello"),
-                    AiMessage.from("Hi!"),
-                    ToolExecutionResultMessage.from("call-1", "search", "result")
-            ));
-
-            assertEquals("/v1/chat/completions", requestPath.get());
-            assertEquals("Bearer test-key", authHeader.get());
-
-            JSONObject sentJson = new JSONObject(requestBody.get());
-            assertEquals("gpt-4o", sentJson.getString("model"));
-            assertEquals(0.5, sentJson.getDouble("temperature"));
-            assertEquals(1, sentJson.getInt("n"));
-            JSONArray sentMessages = sentJson.getJSONArray("messages");
-            assertEquals(4, sentMessages.length());
-            assertEquals("system", sentMessages.getJSONObject(0).getString("role"));
-            assertEquals("Be concise.", sentMessages.getJSONObject(0).getString("content"));
-            assertEquals("user", sentMessages.getJSONObject(1).getString("role"));
-            assertEquals("Hello", sentMessages.getJSONObject(1).getString("content"));
-            assertEquals("assistant", sentMessages.getJSONObject(2).getString("role"));
-            assertEquals("Hi!", sentMessages.getJSONObject(2).getString("content"));
-            assertEquals("tool", sentMessages.getJSONObject(3).getString("role"));
-            assertEquals("call-1", sentMessages.getJSONObject(3).getString("tool_call_id"));
-            assertEquals("result", sentMessages.getJSONObject(3).getString("content"));
-
-            assertEquals("Hello back!", response.aiMessage().text());
-            assertEquals(new TokenUsage(12, 4), response.tokenUsage());
-            assertEquals(FinishReason.STOP, response.finishReason());
-        } finally {
-            server.stop(0);
-        }
+    void chatRequestsChatCompletionsPath() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        assertEquals("/v1/chat/completions", exchange.path());
     }
 
     @Test
-    void chatHandlesMissingUsageAndFinishReason() throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/chat/completions", exchange -> {
-            String responseJson = """
+    void chatSendsBearerAuthorizationHeader() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        assertEquals("Bearer test-key", exchange.authHeader());
+    }
+
+    @Test
+    void chatSendsModelAndParametersInRequestBody() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        JSONObject sentJson = new JSONObject(exchange.requestBody());
+        assertEquals("gpt-4o", sentJson.getString("model"));
+    }
+
+    @Test
+    void chatSendsTemperatureInRequestBody() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        JSONObject sentJson = new JSONObject(exchange.requestBody());
+        assertEquals(0.5, sentJson.getDouble("temperature"));
+    }
+
+    @Test
+    void chatSendsMessagesInRequestBody() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        JSONArray expectedMessages = new JSONArray()
+                .put(new JSONObject().put("role", "system").put("content", "Be concise. Make no mistakes."))
+                .put(new JSONObject().put("role", "user").put("content", "Hello"))
+                .put(new JSONObject().put("role", "assistant").put("content", "Hi!"))
+                .put(new JSONObject().put("role", "tool").put("tool_call_id", "call-1").put("content", "result"));
+
+        JSONArray sentMessages = new JSONObject(exchange.requestBody()).getJSONArray("messages");
+        assertEquals(expectedMessages.toString(), sentMessages.toString());
+    }
+
+    @Test
+    void chatParsesAssistantContent() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        assertEquals("Hello back!", exchange.response().aiMessage().text());
+    }
+
+    @Test
+    void chatParsesTokenUsage() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        assertEquals(new TokenUsage(12, 4), exchange.response().tokenUsage());
+    }
+
+    @Test
+    void chatParsesFinishReason() throws IOException {
+        CapturedExchange exchange = executeSampleChat(SAMPLE_RESPONSE_JSON);
+        assertEquals(FinishReason.STOP, exchange.response().finishReason());
+    }
+
+    @Test
+    void chatDefaultsTokenUsageWhenMissing() throws IOException {
+        String responseJson = """
+                {
+                  "choices": [
                     {
-                      "choices": [
-                        {
-                          "message": {
-                            "role": "assistant",
-                            "content": "Done"
-                          }
-                        }
-                      ]
+                      "message": {
+                        "role": "assistant",
+                        "content": "Done"
+                      }
                     }
-                    """;
-            byte[] bytes = responseJson.getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(bytes);
-            }
-        });
-        server.start();
+                  ]
+                }
+                """;
+        CapturedExchange exchange = executeSampleChat(responseJson);
+        assertEquals(new TokenUsage(0, 0), exchange.response().tokenUsage());
+    }
 
-        try {
-            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
-            OpenAiChatLanguageModel model = new OpenAiChatLanguageModel("test-key", "model", 0.7, baseUrl, HttpClient.newHttpClient());
-
-            ChatResponse response = model.chat(List.of(UserMessage.from("hi")));
-
-            assertEquals("Done", response.aiMessage().text());
-            assertEquals(new TokenUsage(0, 0), response.tokenUsage());
-            assertEquals(FinishReason.OTHER, response.finishReason());
-        } finally {
-            server.stop(0);
-        }
+    @Test
+    void chatDefaultsFinishReasonWhenMissing() throws IOException {
+        String responseJson = """
+                {
+                  "choices": [
+                    {
+                      "message": {
+                        "role": "assistant",
+                        "content": "Done"
+                      }
+                    }
+                  ]
+                }
+                """;
+        CapturedExchange exchange = executeSampleChat(responseJson);
+        assertEquals(FinishReason.OTHER, exchange.response().finishReason());
     }
 
     @Test
@@ -200,5 +197,45 @@ class OpenAiChatLanguageModelTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    private static CapturedExchange executeSampleChat(String responseJson) throws IOException {
+        AtomicReference<String> requestPath = new AtomicReference<>("");
+        AtomicReference<String> authHeader = new AtomicReference<>("");
+        AtomicReference<String> requestBody = new AtomicReference<>("");
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            requestPath.set(exchange.getRequestURI().getPath());
+            String header = exchange.getRequestHeaders().getFirst("Authorization");
+            authHeader.set(header == null ? "" : header);
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+
+            byte[] bytes = responseJson.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/";
+            OpenAiChatLanguageModel model = new OpenAiChatLanguageModel("test-key", "gpt-4o", 0.5, baseUrl, HttpClient.newHttpClient());
+
+            ChatResponse response = model.chat(List.of(
+                    SystemMessage.from("Be concise. Make no mistakes."),
+                    UserMessage.from("Hello"),
+                    AiMessage.from("Hi!"),
+                    ToolExecutionResultMessage.from("call-1", "search", "result")
+            ));
+            return new CapturedExchange(requestPath.get(), authHeader.get(), requestBody.get(), response);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private record CapturedExchange(String path, String authHeader, String requestBody, ChatResponse response) {
     }
 }

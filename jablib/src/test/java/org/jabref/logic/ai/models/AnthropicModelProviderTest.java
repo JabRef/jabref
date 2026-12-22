@@ -12,6 +12,8 @@ import org.jabref.model.ai.llm.AiProvider;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,13 +33,10 @@ class AnthropicModelProviderTest {
         assertTrue(provider.supports(AiProvider.ANTHROPIC));
     }
 
-    @Test
-    void doesNotSupportOtherProviders() {
-        assertFalse(provider.supports(AiProvider.OPEN_AI));
-        assertFalse(provider.supports(AiProvider.MISTRAL_AI));
-        assertFalse(provider.supports(AiProvider.HUGGING_FACE));
-        assertFalse(provider.supports(AiProvider.GEMINI));
-        assertFalse(provider.supports(AiProvider.DEBUG));
+    @ParameterizedTest
+    @EnumSource(value = AiProvider.class, mode = EnumSource.Mode.EXCLUDE, names = "ANTHROPIC")
+    void doesNotSupportOtherProviders(AiProvider otherProvider) {
+        assertFalse(provider.supports(otherProvider));
     }
 
     @Test
@@ -53,16 +52,41 @@ class AnthropicModelProviderTest {
     }
 
     @Test
-    void fetchModelsSendsAnthropicHeadersAndParsesModels() throws IOException {
-        AtomicReference<String> apiKeyHeader = new AtomicReference<>();
-        AtomicReference<String> versionHeader = new AtomicReference<>();
-        AtomicReference<String> requestPath = new AtomicReference<>();
+    void fetchModelsRequestsModelsPath() throws IOException {
+        CapturedFetch fetch = executeSampleFetch();
+        assertEquals("/v1/models", fetch.path());
+    }
+
+    @Test
+    void fetchModelsSendsApiKeyHeader() throws IOException {
+        CapturedFetch fetch = executeSampleFetch();
+        assertEquals("test-anthropic-key", fetch.apiKeyHeader());
+    }
+
+    @Test
+    void fetchModelsSendsAnthropicVersionHeader() throws IOException {
+        CapturedFetch fetch = executeSampleFetch();
+        assertEquals("2023-06-01", fetch.versionHeader());
+    }
+
+    @Test
+    void fetchModelsParsesModelIds() throws IOException {
+        CapturedFetch fetch = executeSampleFetch();
+        assertEquals(List.of("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), fetch.models());
+    }
+
+    private CapturedFetch executeSampleFetch() throws IOException {
+        AtomicReference<String> apiKeyHeader = new AtomicReference<>("");
+        AtomicReference<String> versionHeader = new AtomicReference<>("");
+        AtomicReference<String> requestPath = new AtomicReference<>("");
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/models", exchange -> {
             requestPath.set(exchange.getRequestURI().getPath());
-            apiKeyHeader.set(exchange.getRequestHeaders().getFirst("x-api-key"));
-            versionHeader.set(exchange.getRequestHeaders().getFirst("anthropic-version"));
+            String apiKey = exchange.getRequestHeaders().getFirst("x-api-key");
+            apiKeyHeader.set(apiKey == null ? "" : apiKey);
+            String version = exchange.getRequestHeaders().getFirst("anthropic-version");
+            versionHeader.set(version == null ? "" : version);
 
             String responseJson = """
                     {
@@ -88,13 +112,12 @@ class AnthropicModelProviderTest {
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             List<String> models = provider.fetchModels(AiProvider.ANTHROPIC, baseUrl, "test-anthropic-key");
-
-            assertEquals("/v1/models", requestPath.get());
-            assertEquals("test-anthropic-key", apiKeyHeader.get());
-            assertEquals("2023-06-01", versionHeader.get());
-            assertEquals(List.of("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), models);
+            return new CapturedFetch(requestPath.get(), apiKeyHeader.get(), versionHeader.get(), models);
         } finally {
             server.stop(0);
         }
+    }
+
+    private record CapturedFetch(String path, String apiKeyHeader, String versionHeader, List<String> models) {
     }
 }

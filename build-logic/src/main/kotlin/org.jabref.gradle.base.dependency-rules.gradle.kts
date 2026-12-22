@@ -361,11 +361,6 @@ extraJavaModuleInfo {
         requires("org.eclipse.jgit.ssh.apache")
         requires("org.slf4j")
     }
-    module("org.fxmisc.undo:undofx", "org.fxmisc.undo")
-    module("org.fxmisc.wellbehaved:wellbehavedfx", "wellbehavedfx") {
-        exportAllPackages()
-        requires("javafx.graphics")
-    }
     module("org.javassist:javassist", "org.javassist")
     module("org.jbibtex:jbibtex", "jbibtex")
     module("org.scilab.forge:jlatexmath", "jlatexmath") {
