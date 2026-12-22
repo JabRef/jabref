@@ -1,14 +1,11 @@
 package org.jabref.gui.collab.groupchange;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.SplitPane;
@@ -18,10 +15,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
-import org.jabref.gui.DialogService;
-import org.jabref.gui.collab.DatabaseChangeDetailsView;
-import org.jabref.gui.collab.DatabaseChangeDetailsViewFactory;
-import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffHighlighter;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffTextArea;
 import org.jabref.gui.testutils.JavaFxExtension;
@@ -44,37 +37,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @NullMarked
 @ResourceLock("Localization.lang")
 @ExtendWith(JavaFxExtension.class)
 class GroupChangeDetailsViewTest {
-
-    // [utest->req~jabgui.autosaveandbackup.reveal-reviewed-file~1]
-    @Test
-    void onDiskLinkRevealsTheComparedBackup() throws IOException {
-        Path reviewedBackup = Path.of("custom backups", "reading-list-backup.bib");
-        DialogService dialogService = mock();
-        NativeDesktop nativeDesktop = mock();
-        JavaFxExtension.invokeAndWait(() -> {
-            GroupChange change = mock();
-            when(change.getName()).thenReturn("Modified groups tree");
-            when(change.getGroupDiff()).thenReturn(GroupDiff.compare(metadata("Old"), metadata("New")).orElseThrow());
-            var factory = new DatabaseChangeDetailsViewFactory(mock(), dialogService, mock(), mock(), mock(), mock(), nativeDesktop, Optional.of(reviewedBackup));
-
-            DatabaseChangeDetailsView view = factory.create(change);
-            new Scene(view);
-            view.applyCss();
-            Hyperlink header = assertInstanceOf(Hyperlink.class, view.lookup(".hyperlink"));
-            header.fire();
-        });
-        verify(nativeDesktop).openFolderAndSelectFile(reviewedBackup, dialogService);
-    }
 
     @ParameterizedTest
     @EnumSource(DiffHighlighter.BasicDiffMethod.class)

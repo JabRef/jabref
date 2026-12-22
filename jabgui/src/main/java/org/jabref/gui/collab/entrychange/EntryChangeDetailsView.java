@@ -2,7 +2,6 @@ package org.jabref.gui.collab.entrychange;
 
 import javafx.geometry.Orientation;
 import javafx.scene.control.Label;
-import javafx.scene.control.Labeled;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.VBox;
@@ -31,7 +30,6 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
                                   BibEntryTypesManager entryTypesManager,
                                   PreviewViewer previewViewer,
                                   TaskExecutor taskExecutor,
-                                  Labeled onDisk,
                                   NativeDesktop nativeDesktop) {
         this(
                 oldEntry,
@@ -44,7 +42,7 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
                 previewViewer,
                 taskExecutor,
                 Localization.lang("In JabRef"),
-                onDisk,
+                Localization.lang("On disk"),
                 nativeDesktop
         );
     }
@@ -59,10 +57,11 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
                                   PreviewViewer previewViewer,
                                   TaskExecutor taskExecutor,
                                   String leftLabelText,
-                                  Labeled onDisk,
+                                  String rightLabelText,
                                   NativeDesktop nativeDesktop) {
         Label inJabRef = new Label(leftLabelText);
         inJabRef.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
+        Label onDisk = new Label(rightLabelText);
         onDisk.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
 
         // we need a copy here as we otherwise would set the same entry twice
