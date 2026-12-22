@@ -32,7 +32,6 @@ import org.jabref.logic.util.io.BackupFileUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.metadata.MetaData;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,7 +45,6 @@ import org.slf4j.LoggerFactory;
 /// To get an instance for a .bib file, use [org.jabref.logic.importer.fileformat.BibtexParser].
 ///
 @AllowedToUseLogic("because it needs access to shared database features")
-@NullMarked
 public class BibDatabaseContext {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibDatabaseContext.class);
@@ -106,7 +104,7 @@ public class BibDatabaseContext {
         metaData.setMode(bibDatabaseMode);
     }
 
-    public void setDatabasePath(@Nullable Path file) {
+    public void setDatabasePath(Path file) {
         this.path = file;
     }
 

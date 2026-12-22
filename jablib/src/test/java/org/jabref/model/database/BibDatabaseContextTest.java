@@ -198,7 +198,7 @@ class BibDatabaseContextTest {
     @Test
     void getFullTextIndexPathWhenPathIsNull() {
         BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
-        bibDatabaseContext.setDatabasePath(null);
+        bibDatabaseContext.clearDatabasePath();
 
         Path expectedPath = Directories.getFulltextIndexBaseDirectory().resolve("unsaved");
         Path actualPath = bibDatabaseContext.getFulltextIndexPath();
