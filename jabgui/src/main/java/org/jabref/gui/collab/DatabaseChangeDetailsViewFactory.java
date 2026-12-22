@@ -41,6 +41,7 @@ public class DatabaseChangeDetailsViewFactory {
     private final BibDatabaseContext databaseContext;
     private final DialogService dialogService;
     private final GuiPreferences preferences;
+    private final NativeDesktop nativeDesktop;
     private final BibEntryTypesManager entryTypesManager;
     private final PreviewViewer previewViewer;
     private final TaskExecutor taskExecutor;
@@ -52,10 +53,12 @@ public class DatabaseChangeDetailsViewFactory {
                                             BibEntryTypesManager entryTypesManager,
                                             PreviewViewer previewViewer,
                                             TaskExecutor taskExecutor,
+                                            NativeDesktop nativeDesktop,
                                             Optional<Path> backupPath) {
         this.databaseContext = databaseContext;
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.nativeDesktop = nativeDesktop;
         this.entryTypesManager = entryTypesManager;
         this.previewViewer = previewViewer;
         this.taskExecutor = taskExecutor;
@@ -74,7 +77,7 @@ public class DatabaseChangeDetailsViewFactory {
         link.setTooltip(new Tooltip(path.toString()));
         link.setOnAction(_ -> {
             try {
-                NativeDesktop.openFolderAndSelectFile(path, preferences.getExternalApplicationsPreferences(), dialogService);
+                nativeDesktop.openFolderAndSelectFile(path, dialogService);
             } catch (IOException e) {
                 dialogService.showErrorDialogAndWait(Localization.lang("Open folder"), e);
             }
@@ -94,7 +97,8 @@ public class DatabaseChangeDetailsViewFactory {
                             entryTypesManager,
                             previewViewer,
                             taskExecutor,
-                            createOnDiskHeader()
+                            createOnDiskHeader(),
+                            nativeDesktop
                     );
             case EntryAdd entryAdd ->
                     new EntryWithPreviewAndSourceDetailsView(

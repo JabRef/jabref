@@ -9,6 +9,7 @@ import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.collab.DatabaseChangeDetailsView;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.theme.StyleClasses;
@@ -30,7 +31,8 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
                                   BibEntryTypesManager entryTypesManager,
                                   PreviewViewer previewViewer,
                                   TaskExecutor taskExecutor,
-                                  Labeled onDisk) {
+                                  Labeled onDisk,
+                                  NativeDesktop nativeDesktop) {
         this(
                 oldEntry,
                 newEntry,
@@ -42,7 +44,8 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
                 previewViewer,
                 taskExecutor,
                 Localization.lang("In JabRef"),
-                onDisk
+                onDisk,
+                nativeDesktop
         );
     }
 
@@ -56,13 +59,14 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
                                   PreviewViewer previewViewer,
                                   TaskExecutor taskExecutor,
                                   String leftLabelText,
-                                  Labeled onDisk) {
+                                  Labeled onDisk,
+                                  NativeDesktop nativeDesktop) {
         Label inJabRef = new Label(leftLabelText);
         inJabRef.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
         onDisk.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
 
         // we need a copy here as we otherwise would set the same entry twice
-        PreviewViewer previewClone = new PreviewViewer(dialogService, preferences, taskExecutor);
+        PreviewViewer previewClone = new PreviewViewer(dialogService, preferences, taskExecutor, nativeDesktop);
         previewClone.setDatabaseContext(oldDatabaseContext);
         previewViewer.setDatabaseContext(newDatabaseContext);
 

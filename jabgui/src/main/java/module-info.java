@@ -43,8 +43,6 @@ open module org.jabref {
     requires de.saxsys.mvvmfx.validation;
 
     requires org.controlsfx.controls;
-    requires org.fxmisc.flowless;
-    requires org.fxmisc.richtext;
 
     requires org.kordamp.ikonli.core;
     requires org.kordamp.ikonli.javafx;
@@ -179,7 +177,7 @@ open module org.jabref {
     requires org.jspecify;
 
     // region nimbusds / OAuth2
-    requires nimbusds.oauth2.oidc.sdk;
+    requires oauth2.oidc.sdk;
     // endregion
 
     // region: other libraries (alphabetically)

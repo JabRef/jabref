@@ -11,6 +11,7 @@ import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
@@ -161,10 +162,10 @@ public class LinkedFilesTabViewModel implements PreferenceTabViewModel {
         return true;
     }
 
-    public void mainFileDirBrowse() {
+    public void mainFileDirBrowse(Window owner) {
         DirectoryDialogConfiguration dirDialogConfiguration =
                 new DirectoryDialogConfiguration.Builder().withInitialDirectory(Path.of(mainFileDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(dirDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(dirDialogConfiguration, owner)
                      .ifPresent(f -> mainFileDirectoryProperty.setValue(f.toString()));
     }
 
