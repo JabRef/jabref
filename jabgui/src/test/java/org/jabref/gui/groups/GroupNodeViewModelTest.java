@@ -726,4 +726,44 @@ class GroupNodeViewModelTest {
         assertEquals(0, parentVm.getHits().getValue().intValue());
         assertEquals(0, ancestorVm.getHits().getValue().intValue());
     }
+
+    @Test
+    void intersectionHitCountUpdatesWhenSubgroupMoves() {
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "alpha, beta"));
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "beta"));
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "alpha"));
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+        GroupTreeNode parentNode = rootNode.addSubgroup(
+                new WordKeywordGroup("Alpha", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "alpha", true, ',', false));
+        GroupTreeNode childNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Beta", GroupHierarchyType.REFINING,
+                        StandardField.KEYWORDS, "beta", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel parentVm =
+                rootVm.findGroupNodeViewModel(parentNode).orElseThrow();
+        GroupNodeViewModel childVm =
+                rootVm.findGroupNodeViewModel(childNode).orElseThrow();
+
+        childVm.ensureMatchedEntriesLoaded();
+        assertEquals(1, childVm.getHits().getValue().intValue());
+
+        childVm.moveTo(rootVm);
+
+        childVm = rootVm.findGroupNodeViewModel(childNode).orElseThrow();
+        childVm.ensureMatchedEntriesLoaded();
+        assertEquals(2, childVm.getHits().getValue().intValue());
+
+        childVm.moveTo(parentVm);
+
+        childVm = rootVm.findGroupNodeViewModel(childNode).orElseThrow();
+        childVm.ensureMatchedEntriesLoaded();
+        assertEquals(1, childVm.getHits().getValue().intValue());
+    }
 }
