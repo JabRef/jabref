@@ -13,6 +13,7 @@ import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.InternalField;
 
 import com.google.common.eventbus.Subscribe;
+
 /// Updates references of citation keys if the citation key of an entry is changed.
 public class CitationKeyListener {
 

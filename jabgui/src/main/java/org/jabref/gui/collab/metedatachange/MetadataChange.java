@@ -25,7 +25,7 @@ public final class MetadataChange extends DatabaseChange {
         // to prevent any inconsistency - a library without groups stays without groups
         metaDataDiff.getGroupDifferences()
                     .ifPresent(groupDiff -> groupDiff.originalGroupRoot()
-                                                    .ifPresentOrElse(newMetaData::setGroups, newMetaData::clearGroups));
+                                                     .ifPresentOrElse(newMetaData::setGroups, newMetaData::clearGroups));
 
         undoEdit.applyEdit(new UndoableMetaDataChange(databaseContext, databaseContext.getMetaData(), newMetaData));
     }

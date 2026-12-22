@@ -16,7 +16,7 @@ public final class GroupChange extends DatabaseChange {
         super(databaseContext, databaseChangeResolverFactory);
         this.groupDiff = groupDiff;
         setChangeName(groupDiff.newGroupRoot().isEmpty() ? Localization.lang("Removed all groups")
-                                                        : Localization.lang("Modified groups tree"));
+                                                         : Localization.lang("Modified groups tree"));
     }
 
     @Override
