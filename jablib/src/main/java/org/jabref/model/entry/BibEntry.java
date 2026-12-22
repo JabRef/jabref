@@ -61,7 +61,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.eventbus.EventBus;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.optional.OptionalBinding;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -127,7 +126,10 @@ public class BibEntry {
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
 
     /// Cache that stores latex free versions of fields.
-    private final Map<Field, String> latexFreeFields = new ConcurrentHashMap<>();
+    private final Map<Field, LatexFreeField> latexFreeFields = new ConcurrentHashMap<>();
+
+    private record LatexFreeField(String source, String decoded) {
+    }
 
     /// Cache that stores the field as keyword lists (format &lt;Field, Separator, Keyword list>)
     private final MultiKeyMap<StandardField, Character, KeywordList> fieldsAsKeywords = new MultiKeyMap<>(StandardField.class);
@@ -315,7 +317,7 @@ public class BibEntry {
         }
 
         // 3. Fallback to inherit the field with the same name.
-        return Optional.ofNullable(targetField);
+        return Optional.of(targetField);
     }
 
     /// Returns the text stored in the given field of the given bibtex entry
@@ -443,7 +445,7 @@ public class BibEntry {
     ///
     /// @param id The ID to be used
     @VisibleForTesting
-    public void setId(@NonNull String id) {
+    public void setId(String id) {
         eventBus.post(new FieldChangedEvent(this, InternalField.INTERNAL_ID_FIELD, this.id, id));
         this.id = id;
         changed = true;
@@ -464,7 +466,6 @@ public class BibEntry {
     }
 
     /// If not present, [BibEntry#getAuthorTitleYear(int)] can be used
-    @NonNull
     public Optional<String> getCitationKey() {
         return Optional.ofNullable(fields.get(InternalField.KEY_FIELD))
                        .filter(StringUtil::isNotBlank);
@@ -495,7 +496,7 @@ public class BibEntry {
     /// Sets this entry's type and sets the changed flag to true
     ///
     /// If the new entry type equals the old entry type no changed flag is set.
-    public Optional<FieldChange> setType(@NonNull EntryType newType, EntriesEventSource eventSource) {
+    public Optional<FieldChange> setType(EntryType newType, EntriesEventSource eventSource) {
         EntryType oldType = type.get();
         if (newType.equals(oldType)) {
             return Optional.empty();
@@ -530,19 +531,17 @@ public class BibEntry {
             return getCitationKey();
         } else if (InternalField.TYPE_HEADER == field) {
             return Optional.of(type.get().getDisplayName());
-        } else if (latexFreeFields.containsKey(field)) {
-            return Optional.ofNullable(latexFreeFields.get(field));
-        } else {
-            Optional<String> fieldValue = getField(field);
-            if (fieldValue.isPresent()) {
-                // TODO: Do we need FieldFactory.isLaTeXField(field) here to filter?
-                String latexFreeValue = LatexToUnicodeAdapter.format(fieldValue.get()).intern();
-                latexFreeFields.put(field, latexFreeValue);
-                return Optional.of(latexFreeValue);
-            } else {
-                return Optional.empty();
-            }
         }
+
+        return getField(field).map(value -> {
+            // A search can finish decoding a field after an edit has invalidated its cache.
+            if (latexFreeFields.get(field) instanceof LatexFreeField cached && cached.source().equals(value)) {
+                return cached.decoded();
+            }
+            String decoded = LatexToUnicodeAdapter.format(value);
+            latexFreeFields.put(field, new LatexFreeField(value, decoded));
+            return decoded;
+        });
     }
 
     /// Returns true if the entry has the given field, or false if it is not set.
@@ -647,7 +646,7 @@ public class BibEntry {
 
     /// Sets a number of fields simultaneously. The given HashMap contains field
     /// names as keys, each mapped to the value to set.
-    public void setField(@NonNull Map<Field, String> fields) {
+    public void setField(Map<Field, String> fields) {
         fields.forEach(this::setField);
     }
 
@@ -656,10 +655,10 @@ public class BibEntry {
     /// @param field       The field to set
     /// @param value       The value to set - "null" for clear. Useful for cleaner code at fetchers.
     /// @param eventSource Source the event is sent from
-    public Optional<FieldChange> setField(@NonNull Field field,
+    public Optional<FieldChange> setField(Field field,
                                           @Nullable String value,
-                                          @NonNull EntriesEventSource eventSource) {
-        if (StringUtil.isNullOrEmpty(value)) {
+                                          EntriesEventSource eventSource) {
+        if ((value == null) || value.isEmpty()) {
             return clearField(field);
         }
 
@@ -755,7 +754,7 @@ public class BibEntry {
     /// Method similar to [org.jabref.gui.entryeditor.SourceTab#getSourceString(BibEntry, BibDatabaseMode, FieldPreferences)]
     ///
     /// @return String representation - empty string in case of an error (to ease calling)
-    public @NonNull String getStringRepresentation(
+    public String getStringRepresentation(
             BibEntry entry,
             BibDatabaseMode type,
             BibEntryTypesManager entryTypesManager,
@@ -805,15 +804,9 @@ public class BibEntry {
         String formattedAuthors = AuthorList.fixAuthorLastNameOnlyCommas(authorField, false);
         String formattedTitle = LatexToUnicodeAdapter.format(titleField);
 
-        StringBuilder textBuilder = new StringBuilder();
-        textBuilder.append(formattedAuthors)
-                   .append(": \"")
-                   .append(formattedTitle)
-                   .append("\" (")
-                   .append(yearField)
-                   .append(')');
+        String textBuilder = formattedAuthors + ": \"" + formattedTitle + "\" (" + yearField + ')';
 
-        return StringUtil.limitStringLength(textBuilder.toString(), maxCharacters);
+        return StringUtil.limitStringLength(textBuilder, maxCharacters);
     }
 
     public String getKeyAuthorTitleYear(int maxCharacters) {
@@ -879,11 +872,11 @@ public class BibEntry {
         return this;
     }
 
-    public Optional<FieldChange> putKeywords(List<String> keywords, @NonNull Character delimiter) {
+    public Optional<FieldChange> putKeywords(List<String> keywords, Character delimiter) {
         return putKeywords(new KeywordList(keywords), delimiter);
     }
 
-    public Optional<FieldChange> putKeywords(@NonNull KeywordList keywords, Character delimiter) {
+    public Optional<FieldChange> putKeywords(KeywordList keywords, Character delimiter) {
         Optional<String> oldValue = this.getField(StandardField.KEYWORDS);
 
         if (keywords.isEmpty()) {
@@ -903,7 +896,7 @@ public class BibEntry {
     /// Check if a keyword already exists (case insensitive), if not: add it
     ///
     /// @param keyword Keyword to add
-    public void addKeyword(@NonNull String keyword, Character delimiter) {
+    public void addKeyword(String keyword, Character delimiter) {
         if (keyword.isEmpty()) {
             return;
         }
@@ -920,7 +913,7 @@ public class BibEntry {
     /// Add multiple keywords to entry
     ///
     /// @param keywords Keywords to add
-    public void addKeywords(@NonNull Collection<String> keywords, Character delimiter) {
+    public void addKeywords(Collection<String> keywords, Character delimiter) {
         keywords.forEach(keyword -> addKeyword(keyword, delimiter));
     }
 
@@ -973,7 +966,7 @@ public class BibEntry {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -1171,7 +1164,7 @@ public class BibEntry {
     ///
     /// Empty citation keys are not returned. There is no consistency check made.
     ///
-    /// @return List of citation keys; empty list if field is empty or not available.
+    /// @return Set of citation keys; empty list if field is empty or not available.
     public SequencedSet<String> getCites() {
         return this.getField(StandardField.CITES)
                    .stream()
