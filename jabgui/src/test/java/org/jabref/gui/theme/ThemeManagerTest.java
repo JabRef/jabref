@@ -36,6 +36,7 @@ import javafx.stage.Stage;
 import org.jabref.gui.WorkspacePreferences;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.IkonliIcon;
+import org.jabref.gui.icon.JabRefSvgIcon;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
 import org.jabref.model.util.DummyFileUpdateMonitor;
@@ -432,6 +433,29 @@ class ThemeManagerTest {
         changeFontSize(workSpacePreferences, 9);
 
         assertEquals(15, applyCssAndGetIconSize(icon)); // 1.25em at 9pt (12px)
+    }
+
+    @Test
+    void svgToolbarIconUsesFullCssFontSize() {
+        var workspacePreferences = WorkspacePreferences.getDefault();
+        workspacePreferences.setShouldOverrideDefaultFontSize(true);
+        var themeManager = createThemeManager(workspacePreferences);
+        var icon = (JabRefSvgIcon) IconTheme.JabRefIcons.SAVE.getGraphicNode();
+        HBox toolbar = new HBox(icon);
+        toolbar.getStyleClass().add("mainToolbar");
+        showNode(themeManager, toolbar);
+
+        changeFontSize(workspacePreferences, 9);
+        JavaFxExtension.invokeAndWait(() -> {
+            toolbar.applyCss();
+            assertEquals(21.0, icon.getSize());
+        });
+
+        changeFontSize(workspacePreferences, 12);
+        JavaFxExtension.invokeAndWait(() -> {
+            toolbar.applyCss();
+            assertEquals(28.0, icon.getSize());
+        });
     }
 
     @Test
