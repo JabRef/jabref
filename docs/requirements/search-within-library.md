@@ -110,4 +110,14 @@ When the entire search expression is a DOI resolver URL, a `doi.org/` link, or a
 
 Needs: impl, utest
 
+## Literal search must match equivalent LaTeX and Unicode spellings
+`req~search.latex-unicode-equivalence~1`
+
+A literal query for `D{\"{u}}sseldorf` must match an address containing `Düsseldorf`, and the reverse spelling must also match.
+This applies to unqualified and field-qualified queries.
+The decoded query spelling is used only for fields that support LaTeX.
+Regular expression patterns retain their original syntax. [#18140](https://github.com/JabRef/jabref/issues/18140)
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
