@@ -81,6 +81,10 @@ public class UnlinkedFilesWizard {
         page2 = new FileSelectionPage(stateManager, viewModel, preferences.getImportFormatPreferences(), taskExecutor);
         page3 = new ImportResultsPage(viewModel);
 
+        page1.getStyleClass().remove("wizard-pane");
+        page2.getStyleClass().remove("wizard-pane");
+        page3.getStyleClass().remove("wizard-pane");
+
         page1.setPrefSize(650, 550);
         page2.setPrefSize(650, 550);
         page3.setPrefSize(650, 550);
