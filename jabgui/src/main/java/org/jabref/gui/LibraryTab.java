@@ -1447,6 +1447,26 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         // Delete selected entries
         getUndoManager().applyEdit(new UndoableRemoveEntries(bibDatabaseContext.getDatabase(), entries));
 
+        Platform.runLater(() -> {
+            if (!bibDatabaseContext.getDatabase().hasEntries()) {
+                stateManager.setSelectedEntries(List.of());
+                stateManager.getEditorShowing().set(false);
+                return;
+            }
+
+            var selectedRow = mainTable.getSelectionModel().getSelectedItem();
+            if (selectedRow == null || !mainTable.getItems().contains(selectedRow)) {
+                if (!mainTable.getItems().isEmpty()) {
+                    mainTable.clearAndSelectFirst();
+                } else {
+                    mainTable.getSelectionModel().clearSelection();
+                }
+            }
+
+            // JavaFX can adjust its selection without notifying the selected-items listener.
+            stateManager.setSelectedEntries(mainTable.getSelectedEntries());
+        });
+
         if (mode != StandardActions.CUT) {
             List<LinkedFile> linkedFileList = entries.stream()
                                                      .flatMap(entry -> entry.getFiles().stream())

@@ -173,6 +173,16 @@ class LibraryTabRetentionTest {
                         .withCitationKey("Author2021_" + libraryCount++)
                         .withField(StandardField.AUTHOR, "Author, A.")
                         .withField(StandardField.TITLE, "Title")));
+        return openTab(database, tabContainer, closeImmediately);
+    }
+
+    private LibraryTab openTab(BibDatabase database) {
+        LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
+        return openTab(database, tabContainer, false);
+    }
+
+    private LibraryTab openTab(BibDatabase database, LibraryTabContainer tabContainer, boolean closeImmediately) {
         BibDatabaseContext context = new BibDatabaseContext(database);
 
         @Nullable LibraryTab[] created = new LibraryTab[1];
@@ -281,6 +291,44 @@ class LibraryTabRetentionTest {
         });
         JavaFxExtension.awaitEvents();
         assertEquals(List.of(0), observedSizes);
+    }
+
+    // [utest->req~entry-editor.keep-showing~1]
+    @Test
+    void deletingTopmostEntrySelectsRemainingVisibleEntry() {
+        setUpTabPane();
+        preferences.getWorkspacePreferences().setConfirmDelete(false);
+        BibEntry topEntry = new BibEntry(StandardEntryType.Article).withCitationKey("TopEntry");
+        BibEntry remainingEntry = new BibEntry(StandardEntryType.Article).withCitationKey("RemainingEntry");
+        LibraryTab tab = openTab(new BibDatabase(List.of(topEntry, remainingEntry)));
+
+        JavaFxExtension.invokeAndWait(() -> {
+            tab.clearAndSelect(topEntry);
+            tab.deleteEntry(topEntry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(List.of(remainingEntry), tab.getSelectedEntries());
+        assertEquals(List.of(remainingEntry), stateManager.getSelectedEntries());
+    }
+
+    // [utest->req~entry-editor.keep-showing~1]
+    @Test
+    void deletingLastEntryClosesTheEditor() {
+        setUpTabPane();
+        preferences.getWorkspacePreferences().setConfirmDelete(false);
+        BibEntry entry = new BibEntry(StandardEntryType.Article).withCitationKey("OnlyEntry");
+        LibraryTab tab = openTab(new BibDatabase(List.of(entry)));
+
+        JavaFxExtension.invokeAndWait(() -> {
+            tab.clearAndSelect(entry);
+            stateManager.getEditorShowing().set(true);
+            tab.deleteEntry(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        assertFalse(stateManager.getEditorShowing().get());
+        assertEquals(List.of(), stateManager.getSelectedEntries());
     }
 
     @Test

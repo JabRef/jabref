@@ -94,10 +94,16 @@ public class EntryEditorViewModel extends AbstractViewModel {
         this.tabSupplier = tabSupplier;
         this.tabFactory = tabFactory;
 
-        // [impl->req~entry-editor.keep-showing~1] — when selection becomes empty, keep the old entry showing
+        // [impl->req~entry-editor.keep-showing~1] — keep an existing edited entry when selection becomes empty
         stateManager.getSelectedEntries().addListener((InvalidationListener) _ -> {
             if (!stateManager.getSelectedEntries().isEmpty()) {
                 currentlyEditedEntry.set(stateManager.getSelectedEntries().getFirst());
+            } else {
+                Optional.ofNullable(currentlyEditedEntry.get())
+                        .filter(entry -> stateManager.getActiveDatabase()
+                                                     .map(context -> !context.getDatabase().getEntries().contains(entry))
+                                                     .orElse(false))
+                        .ifPresent(_ -> currentlyEditedEntry.set(null));
             }
         });
 

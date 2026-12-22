@@ -3,16 +3,18 @@ parent: Requirements
 ---
 # Entry Editor
 
-## Entry editor must keep showing current entry until another entry is selected
+## Entry editor must keep showing its current entry while it exists in the library
 `req~entry-editor.keep-showing~1`
 
-The Entry Editor should "always" show a valid entry.
+The Entry Editor should show a valid entry whenever one is available.
 
-When users search or select a group not containing the entry shown in the Entry Editor, the Entry Editor should keep showing until user select a new entry explicitly.
+When users search or select a group not containing the entry shown in the Entry Editor, the editor should keep showing that entry until the user selects another entry.
+
+When the current entry is deleted and the selection becomes empty, the editor should clear the deleted entry. If the database is empty, the editor should close.
 
 This holds within one library only: switching to a library tab without a selected entry closes the Entry Editor instead of showing an entry of another library.
 
-Needs: impl
+Needs: impl, utest
 
 ## Entry table must reveal the selected edited entry after editing finishes
 `req~entry-editor.reveal-edited-entry~1`
