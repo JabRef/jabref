@@ -112,8 +112,8 @@ public class GroupDialogViewModel {
 
     // Date Group Properties
     private final BooleanProperty dateRadioButtonSelectedProperty = new SimpleBooleanProperty();
-    private final ObjectProperty<Field> dateGroupFieldProperty = new SimpleObjectProperty<>();
-    private final ObjectProperty<DateGranularity> dateGroupOptionProperty = new SimpleObjectProperty<>();
+    private final ObjectProperty<Field> dateGroupFieldProperty = new SimpleObjectProperty<>(StandardField.DATE);
+    private final ObjectProperty<DateGranularity> dateGroupOptionProperty = new SimpleObjectProperty<>(DateGranularity.YEAR);
     private final BooleanProperty dateGroupIncludeEmptyProperty = new SimpleBooleanProperty();
 
     private Validator nameValidator;
@@ -444,9 +444,6 @@ public class GroupDialogViewModel {
             groupHierarchySelectedProperty.setValue(preferences.getGroupsPreferences().getDefaultHierarchicalContext());
             autoGroupKeywordsOptionProperty.setValue(Boolean.TRUE);
 
-            // Initialize Date Group defaults
-            dateGroupFieldProperty.setValue(StandardField.DATE);
-            dateGroupOptionProperty.setValue(DateGranularity.YEAR);
             dateGroupIncludeEmptyProperty.setValue(false);
         } else {
             editingGroupProperty.set(true);

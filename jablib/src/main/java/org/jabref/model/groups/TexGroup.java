@@ -23,7 +23,7 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     private final Path filePath;
     // Lazily computed value, therefore, nullable.
-    private @Nullable Set<String> keysUsedInAux;
+    private volatile @Nullable Set<String> keysUsedInAux;
     private final FileUpdateMonitor fileMonitor;
     private final AuxParser auxParser;
     private final MetaData metaData;
@@ -72,12 +72,15 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     @Override
     public boolean contains(BibEntry entry) {
-        if (keysUsedInAux == null) {
+        // Read only once, because the file monitor thread can reset the field at any time.
+        Set<String> keys = keysUsedInAux;
+        if (keys == null) {
             AuxParserResult auxResult = auxParser.parse(filePath);
-            keysUsedInAux = auxResult.getUniqueKeys();
+            keys = auxResult.getUniqueKeys();
+            keysUsedInAux = keys;
         }
 
-        return entry.getCitationKey().map(keysUsedInAux::contains).orElse(false);
+        return entry.getCitationKey().map(keys::contains).orElse(false);
     }
 
     @Override
