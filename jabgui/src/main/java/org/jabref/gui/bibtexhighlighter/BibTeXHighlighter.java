@@ -20,6 +20,7 @@ import jfx.incubator.scene.control.richtext.TextPos;
 import jfx.incubator.scene.control.richtext.model.CodeTextModel;
 import jfx.incubator.scene.control.richtext.model.RichParagraph;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// [SyntaxDecorator] that applies BibTeX syntax highlighting and search-term highlighting
 /// to the `CodeArea` used in [org.jabref.gui.entryeditor.SourceTab].
@@ -40,7 +41,7 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public class BibTeXHighlighter implements SyntaxDecorator {
 
-    private final StateManager stateManager;
+    private final @Nullable StateManager stateManager;
     private final BibTeXSyntaxHighlighter syntaxHighlighter;
 
     private Supplier<Map<Field, Range>> fieldPositionsProvider = Map::of;
@@ -56,6 +57,11 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     /// @param syntaxHighlighter the syntax highlighter used to compute highlight regions for BibTeX source code
     public BibTeXHighlighter(StateManager stateManager, BibTeXSyntaxHighlighter syntaxHighlighter) {
         this.stateManager = stateManager;
+        this.syntaxHighlighter = syntaxHighlighter;
+    }
+
+    BibTeXHighlighter(BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this.stateManager = null;
         this.syntaxHighlighter = syntaxHighlighter;
     }
 
@@ -231,7 +237,8 @@ public class BibTeXHighlighter implements SyntaxDecorator {
 
     /// Finds search matches in the current line.
     private List<Range> getSearchMatches(String text, int lineStart) {
-        Optional<SearchQuery> searchQuery = stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH).get();
+        Optional<SearchQuery> searchQuery = Optional.ofNullable(stateManager)
+                                                    .flatMap(manager -> manager.activeSearchQuery(SearchType.NORMAL_SEARCH).get());
         if (searchQuery.isEmpty()) {
             return List.of();
         }
