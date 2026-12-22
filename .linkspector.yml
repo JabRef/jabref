@@ -22,3 +22,5 @@ ignorePatterns:
   - pattern: "onlinelibrary\\.wiley\\.com"
   # Automated access blocked by SourceForge
   - pattern: "sourceforge\\.net"
+  # Automated access blocked by W3C (HTTP 403)
+  - pattern: "www\\.w3\\.org"
