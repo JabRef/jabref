@@ -19,7 +19,6 @@ import org.jabref.model.search.SearchMatcher;
 import org.jabref.model.search.matchers.MatcherSet;
 import org.jabref.model.search.matchers.MatcherSets;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,7 +57,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     /// Associates the specified group with this node.
     ///
     /// @param newGroup the new group (has to be non-null)
-    public void setGroup(@NonNull AbstractGroup newGroup) {
+    public void setGroup(AbstractGroup newGroup) {
         this.groupProperty.set(newGroup);
         notifyAboutDescendantChange(this);
     }
@@ -70,7 +69,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     /// @param shouldKeepPreviousAssignments   specifies whether previous matched entries should be added to the new group
     /// @param shouldRemovePreviousAssignments specifies whether previous matched entries should be removed from the old group
     /// @param entriesInDatabase               list of entries in the database
-    public List<FieldChange> setGroup(@NonNull AbstractGroup newGroup,
+    public List<FieldChange> setGroup(AbstractGroup newGroup,
                                       boolean shouldKeepPreviousAssignments,
                                       boolean shouldRemovePreviousAssignments,
                                       List<BibEntry> entriesInDatabase) {
@@ -130,7 +129,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -308,7 +307,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
                                        IdentityHashMap<BibEntry, IdentityHashMap<GroupTreeNode, MatchCache>> matchCaches) {
         GroupHierarchyType context = getGroup().getHierarchicalContext();
         for (BibEntry entry : entries) {
-            @Nullable IdentityHashMap<GroupTreeNode, MatchCache> cacheForEntry = null;
+            IdentityHashMap<GroupTreeNode, MatchCache> cacheForEntry = null;
             if (context != GroupHierarchyType.INDEPENDENT) {
                 // Reuse all match decisions already computed for this exact entry while visiting sibling groups.
                 cacheForEntry = matchCaches.computeIfAbsent(entry, _ -> new IdentityHashMap<>());

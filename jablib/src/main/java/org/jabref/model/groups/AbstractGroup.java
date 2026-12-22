@@ -12,7 +12,7 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.search.SearchMatcher;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Base class for all groups.
 @AllowedToUseLogic("Uses StringUtil temporarily")
@@ -28,7 +28,7 @@ public abstract class AbstractGroup implements SearchMatcher {
     protected Optional<String> description = Optional.empty();
     protected Optional<String> iconName = Optional.empty();
 
-    protected AbstractGroup(String name, @NonNull GroupHierarchyType context) {
+    protected AbstractGroup(String name, GroupHierarchyType context) {
         this.name.setValue(name);
         this.context = context;
     }
@@ -46,7 +46,7 @@ public abstract class AbstractGroup implements SearchMatcher {
     }
 
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;
         }
@@ -67,7 +67,7 @@ public abstract class AbstractGroup implements SearchMatcher {
         return color;
     }
 
-    /// Sets the group's color string. Pass null or blank to clear.
+    /// Sets the group's color string. Pass a blank string to clear.
     public void setColor(String colorString) {
         if (StringUtil.isBlank(colorString)) {
             this.color = Optional.empty();
