@@ -28,13 +28,9 @@ public class RFC extends EprintIdentifier {
     public static Optional<RFC> parse(String input) {
         Matcher matcher = RFC_URL_MATCH.matcher(input);
         if (matcher.matches()) {
-            String rfcId;
-            if (input.startsWith("rfc")) {
-                rfcId = input;
-            } else {
-                rfcId = "rfc" + matcher.group("id");
-            }
-            return Optional.of(new RFC(rfcId));
+            // The id group only takes part in the match for URLs
+            String urlId = matcher.group("id");
+            return Optional.of(new RFC(urlId == null ? input : "rfc" + urlId));
         }
         return Optional.empty();
     }
