@@ -2,6 +2,7 @@ package org.jabref.model.groups;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.auxparser.DefaultAuxParser;
@@ -45,6 +46,22 @@ class TexGroupTest {
         notInAux.setCitationKey("NotInAux2017");
 
         assertFalse(group.contains(notInAux));
+    }
+
+    @Test
+    void containsCopesWithFileUpdateWhileMatching() throws URISyntaxException {
+        Path auxFile = Path.of(TexGroupTest.class.getResource("paper.aux").toURI());
+        TexGroup group = new TexGroup("paper", GroupHierarchyType.INDEPENDENT, auxFile, new DefaultAuxParser(new BibDatabase()), new DummyFileUpdateMonitor(), metaData, "userandHost");
+        // Stands in for the file monitor thread, which can reset the parsed keys at this point
+        BibEntry inAux = new BibEntry() {
+            @Override
+            public Optional<String> getCitationKey() {
+                group.fileUpdated();
+                return Optional.of("Darwin1888");
+            }
+        };
+
+        assertTrue(group.contains(inAux));
     }
 
     @Test
