@@ -84,4 +84,13 @@ If there is no directory to fall back to (e.g., an unsaved library whose files a
 
 Needs: impl, utest
 
+## Pattern-based linked-file writes must stay within the selected file directory
+`req~files.pattern-destination-containment~1`
+
+Validate the destination or its nearest existing ancestor against the real path of the selected file directory before moving, copying, or downloading a linked file. Abort and report a destination that resolves outside that directory. Existing linked files may still resolve outside it.
+
+Related issue [#17916](https://github.com/JabRef/jabref/issues/17916).
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

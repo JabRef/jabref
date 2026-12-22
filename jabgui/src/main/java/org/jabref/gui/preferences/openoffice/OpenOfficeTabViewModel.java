@@ -9,6 +9,7 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
@@ -78,11 +79,12 @@ public class OpenOfficeTabViewModel implements PreferenceTabViewModel {
         return zoteroCompatibilityModeDisabled;
     }
 
-    public void browsePandocPath() {
+    public void browsePandocPath(Window owner) {
         Optional<Path> selectedPath = dialogService.showFileOpenDialog(
                 new FileDialogConfiguration.Builder()
                         .withInitialDirectory(filePreferences.getWorkingDirectory())
-                        .build());
+                        .build(),
+                owner);
 
         selectedPath.ifPresent(path -> pandocPath.set(path.toString()));
     }

@@ -1,12 +1,8 @@
 package org.jabref.gui.welcome.components;
 
-import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
@@ -25,43 +21,20 @@ import org.jabref.logic.util.TaskExecutor;
 import org.controlsfx.control.ToggleSwitch;
 
 public class QuickSettings extends VBox {
-    private static final int MIN_VISIBLE_SETTINGS = 3;
 
     private final GuiPreferences preferences;
     private final DialogService dialogService;
     private final TaskExecutor taskExecutor;
-
-    private final Label header;
-    private boolean isScrollEnabled = true;
 
     public QuickSettings(GuiPreferences preferences, DialogService dialogService, TaskExecutor taskExecutor) {
         this.preferences = preferences;
         this.dialogService = dialogService;
         this.taskExecutor = taskExecutor;
 
-        setSpacing(12);
-        getStyleClass().add("align-top-left");
+        getStyleClass().addAll("align-top-left", "spacing-12");
 
-        header = new Label(Localization.lang("Quick settings"));
+        Label header = new Label(Localization.lang("Quick settings"));
         header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
-        enableScroll();
-    }
-
-    public void enableScroll() {
-        if (isScrollEnabled) {
-            return;
-        }
-        isScrollEnabled = true;
-        getChildren().clear();
-        getChildren().addAll(header, createScrollPane(createContent()));
-    }
-
-    public void disableScroll() {
-        if (!isScrollEnabled) {
-            return;
-        }
-        isScrollEnabled = false;
-        getChildren().clear();
         getChildren().addAll(header, createContent());
     }
 
@@ -106,7 +79,7 @@ public class QuickSettings extends VBox {
                 IconTheme.JabRefIcons.TOGGLE_GROUPS,
                 this::showEntryTableConfigurationDialog);
 
-        VBox newContent = new VBox(4,
+        VBox newContent = new VBox(
                 httpServerToggle,
                 coverImagesDownloadToggle,
                 mainFileDirButton,
@@ -115,24 +88,8 @@ public class QuickSettings extends VBox {
                 entryTableButton,
                 pushApplicationButton,
                 onlineServicesButton);
-        newContent.getStyleClass().add("align-top-left");
+        newContent.getStyleClass().addAll("align-top-left", "spacing-4");
         return newContent;
-    }
-
-    private ScrollPane createScrollPane(VBox contentPane) {
-        ScrollPane scrollPane = new ScrollPane(contentPane);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.setFitToWidth(true);
-        scrollPane.getStyleClass().add("quick-settings-scroll-pane");
-        scrollPane.setMaxHeight(Double.MAX_VALUE);
-        // Retain visibility of the first few items of QuickSettings, in case the height of the welcome tab exceeds the height of the window.
-        Node lastVisibleSetting = contentPane.getChildren().get(MIN_VISIBLE_SETTINGS - 1);
-        scrollPane.minViewportHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> lastVisibleSetting.getBoundsInParent().getMaxY(),
-                lastVisibleSetting.boundsInParentProperty()));
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
-        return scrollPane;
     }
 
     private Button createButton(String text, IconTheme.JabRefIcons icon, Runnable action) {

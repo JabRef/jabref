@@ -1,5 +1,6 @@
 package org.jabref.logic.openoffice.bst;
 
+import java.time.Duration;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BSTFormatUtilsTest {
@@ -42,6 +44,39 @@ class BSTFormatUtilsTest {
     @Test
     void normalizeBibItemLabelReplacesStandaloneEtalcharMacro() {
         assertEquals("TLY+21", BSTFormatUtils.normalizeBibItemLabel("TLY\\etalchar{+}21"));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void stripBibliographyStructure(String bibItemLatex, String expected) {
+        assertEquals(expected, BSTFormatUtils.stripBibliographyStructure(bibItemLatex));
+    }
+
+    static Stream<Arguments> stripBibliographyStructure() {
+        return Stream.of(
+                Arguments.of("Text.\n\\end{thebibliography}", "Text.\n"),
+                Arguments.of("""
+                        1--11\\relax
+                        \\mciteBstWouldAddEndPuncttrue
+                        \\mciteSetBstMidEndSepPunct{\\mcitedefaultmidpunct}
+                        {\\mcitedefaultendpunct}{\\mcitedefaultseppunct}\\relax
+                        \\EndOfBibitem
+                        \\end{mcitethebibliography}""", "1--11.\n"),
+                Arguments.of("""
+                        1--11\\relax
+                        \\mciteBstWouldAddEndPuncttrue
+                        \\mciteSetBstMidEndSepPunct{\\mcitedefaultmidpunct}
+                        {;}{\\mcitedefaultseppunct}\\relax
+                        \\EndOfBibitem""", "1--11;"));
+    }
+
+    @Test
+    void stripBibliographyStructureHandlesLongWhitespaceQuickly() {
+        String longWhitespace = " ".repeat(100_000) + "x";
+
+        String result = assertTimeout(Duration.ofSeconds(2), () -> BSTFormatUtils.stripBibliographyStructure(longWhitespace));
+
+        assertEquals(longWhitespace, result);
     }
 
     @ParameterizedTest
