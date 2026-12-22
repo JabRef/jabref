@@ -202,7 +202,7 @@ class JabRefCliPreferencesTest {
              MockedStatic<Keyring> keyringFactory = Mockito.mockStatic(Keyring.class);
              MockedConstruction<TrustStoreManager> trustStores = Mockito.mockConstruction(TrustStoreManager.class);
              MockedConstruction<SharedDatabasePreferences> sharedDatabases = Mockito.mockConstruction(SharedDatabasePreferences.class)) {
-            preferencesFactory.when(Preferences::userRoot).thenReturn(userRoot);
+            preferencesFactory.when(Preferences::userRoot).thenReturn(userRoot).thenCallRealMethod();
             keyringFactory.when(Keyring::create).thenReturn(keyring);
             JabRefCliPreferences preferences = new JabRefCliPreferences();
             initializePersistedSecrets(preferences);
