@@ -1,7 +1,6 @@
 package org.jabref.gui.bibtexhighlighter;
 
 import java.util.Map;
-import java.util.function.Supplier;
 
 import javafx.util.Subscription;
 
@@ -24,8 +23,16 @@ public class BibTeXCodeArea extends CodeArea {
     private Subscription colorSchemeSubscription = Subscription.EMPTY;
 
     public BibTeXCodeArea(StateManager stateManager, BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this(new BibTeXHighlighter(stateManager, syntaxHighlighter));
+    }
+
+    public BibTeXCodeArea(BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this(new BibTeXHighlighter(syntaxHighlighter));
+    }
+
+    private BibTeXCodeArea(BibTeXHighlighter highlighter) {
         super(new BibTeXCodeTextModel());
-        highlighter = new BibTeXHighlighter(stateManager, syntaxHighlighter);
+        this.highlighter = highlighter;
         setSyntaxDecorator(highlighter);
         setWrapText(true);
         getStyleClass().add("bibtex-code-area");
@@ -39,9 +46,9 @@ public class BibTeXCodeArea extends CodeArea {
         });
     }
 
-    /// See [BibTeXHighlighter#setFieldPositionsProvider(Supplier)].
-    public void setFieldPositionsProvider(Supplier<Map<Field, Range>> fieldPositionsProvider) {
-        highlighter.setFieldPositionsProvider(fieldPositionsProvider);
+    /// Associates the writer's field positions with the source that produced them.
+    public void setSourceFieldPositions(String source, Map<Field, Range> fieldPositions) {
+        highlighter.setSourceFieldPositions(source, fieldPositions);
     }
 
     /// Renders the text again, so that it picks up the current colors of the theme.

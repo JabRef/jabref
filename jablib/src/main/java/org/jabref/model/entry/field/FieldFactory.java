@@ -21,11 +21,9 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.util.OptionalUtil;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 @AllowedToUseLogic("Uses StringUtil temporarily")
-@NullMarked
 public class FieldFactory {
 
     /// Character separating field names that are to be used in sequence as fallbacks for a single column
