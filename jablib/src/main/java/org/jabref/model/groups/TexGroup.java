@@ -23,7 +23,7 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     private final Path filePath;
     // Lazily computed value, therefore, nullable.
-    private volatile @Nullable Set<String> keysUsedInAux;
+    private @Nullable Set<String> keysUsedInAux;
     private final FileUpdateMonitor fileMonitor;
     private final AuxParser auxParser;
     private final MetaData metaData;
@@ -72,15 +72,21 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     @Override
     public boolean contains(BibEntry entry) {
-        // Read only once, because the file monitor thread can reset the field at any time.
-        Set<String> keys = keysUsedInAux;
-        if (keys == null) {
-            AuxParserResult auxResult = auxParser.parse(filePath);
-            keys = auxResult.getUniqueKeys();
-            keysUsedInAux = keys;
-        }
+        return entry.getCitationKey().map(getKeysUsedInAux()::contains).orElse(false);
+    }
 
-        return entry.getCitationKey().map(keys::contains).orElse(false);
+    /// Shares its lock with [#resetKeysUsedInAux()], because the file monitor thread can report an update during parsing.
+    /// Without the lock, the outdated result would be stored after the reset.
+    private synchronized Set<String> getKeysUsedInAux() {
+        if (keysUsedInAux == null) {
+            AuxParserResult auxResult = auxParser.parse(filePath);
+            keysUsedInAux = auxResult.getUniqueKeys();
+        }
+        return keysUsedInAux;
+    }
+
+    private synchronized void resetKeysUsedInAux() {
+        keysUsedInAux = null;
     }
 
     @Override
@@ -129,8 +135,7 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     @Override
     public void fileUpdated() {
-        // Reset previous parse result
-        keysUsedInAux = null;
+        resetKeysUsedInAux();
         metaData.groupsBinding().invalidate();
     }
 
