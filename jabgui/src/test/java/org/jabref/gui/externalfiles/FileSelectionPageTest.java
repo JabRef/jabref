@@ -30,6 +30,7 @@ import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.when;
 class FileSelectionPageTest extends JavaFxTest {
 
     private FileSelectionPage page;
+    private SimpleObjectProperty<Optional<FileNodeViewModel>> treeRoot;
 
     @Override
     public void start(Stage stage) {
@@ -45,7 +47,7 @@ class FileSelectionPageTest extends JavaFxTest {
         when(viewModel.progressValueProperty()).thenReturn(new SimpleDoubleProperty());
         when(viewModel.progressTextProperty()).thenReturn(new SimpleStringProperty());
         when(viewModel.taskActiveProperty()).thenReturn(new SimpleBooleanProperty());
-        SimpleObjectProperty<Optional<FileNodeViewModel>> treeRoot = new SimpleObjectProperty<>(Optional.empty());
+        treeRoot = new SimpleObjectProperty<>(Optional.empty());
         when(viewModel.treeRootProperty()).thenReturn(treeRoot);
         when(viewModel.checkedFileListProperty()).thenReturn(new SimpleListProperty<>(FXCollections.<TreeItem<FileNodeViewModel>>observableArrayList()));
 
@@ -84,6 +86,20 @@ class FileSelectionPageTest extends JavaFxTest {
 
         assertEquals(1, previewPanes());
         assertFalse(showButton.isVisible());
+    }
+
+    @Test
+    void headerIsShownOnlyWhenSearchResultsAreAvailable() {
+        interact(() -> {
+            treeRoot.set(Optional.empty());
+            assertNull(page.getHeaderText());
+
+            treeRoot.set(Optional.of(new FileNodeViewModel(Path.of(""))));
+            assertEquals(Localization.lang("Select files to import"), page.getHeaderText());
+
+            treeRoot.set(Optional.empty());
+            assertNull(page.getHeaderText());
+        });
     }
 
     private Button findButtonWithTooltip(String tooltipText) {
