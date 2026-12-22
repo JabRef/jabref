@@ -8,8 +8,6 @@ import java.util.regex.Pattern;
 import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.util.URLUtil;
 
-import org.jspecify.annotations.NonNull;
-
 /// Represents an SSRN article, identified by its abstract ID.
 @AllowedToUseLogic("Because URL utility is needed")
 public class SSRN extends EprintIdentifier {
@@ -23,9 +21,8 @@ public class SSRN extends EprintIdentifier {
     /// Tries to parse an SSRN identifier
     ///
     /// @param string Either a number or a SSRN url that has the abstract ID in it
-    /// @throws NullPointerException     If you pass a null to the constructor
     /// @throws IllegalArgumentException Invalid string passed to the constructor
-    public SSRN(@NonNull String string) {
+    public SSRN(String string) {
         string = string.trim();
 
         if (string.chars().allMatch(Character::isDigit)) {

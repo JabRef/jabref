@@ -6,8 +6,6 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.NonNull;
-
 /// Represents an RFC identifier, which can be used to fetch bibliographic information about the RFC document.
 /// This class supports both plain RFC IDs (e.g., "rfc7276") and full URLs (e.g., "https://www.rfc-editor.org/rfc/" + rfc****.html).
 public class RFC extends EprintIdentifier {
@@ -18,8 +16,7 @@ public class RFC extends EprintIdentifier {
     /// Constructs an RFC object from a given string.
     ///
     /// @param rfcString The RFC ID or URL, which will be converted to lowercase and trimmed.
-    /// @throws NullPointerException if the given rfcString is null.
-    public RFC(@NonNull String rfcString) {
+    public RFC(String rfcString) {
         this.rfcString = rfcString.trim().toLowerCase();
     }
 
