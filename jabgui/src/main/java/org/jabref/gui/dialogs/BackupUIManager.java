@@ -25,6 +25,8 @@ import org.jabref.gui.collab.DatabaseChangesResolverDialog;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.UiTaskExecutor;
+import org.jabref.logic.bibtex.comparator.BibDatabaseDiff;
+import org.jabref.logic.bibtex.comparator.GroupMembershipDiff;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.importer.ParserResult;
@@ -172,12 +174,15 @@ public class BackupUIManager {
 
             DatabaseChangeResolverFactory changeResolverFactory = new DatabaseChangeResolverFactory(dialogService, originalDatabase, preferences, stateManager, nativeDesktop);
 
-            List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(originalDatabase, backupDatabase, entryTypesManager, changeResolverFactory);
+            BibDatabaseDiff differences = BibDatabaseDiff.compare(originalDatabase, backupDatabase, entryTypesManager);
+            List<GroupMembershipDiff> memberships = GroupMembershipDiff.compare(originalDatabase, backupDatabase, differences.getEntryDifferences());
+            List<DatabaseChange> changes = DatabaseChangeList.getChanges(originalDatabase, differences, changeResolverFactory);
             Optional<ParserResult> reviewed = UiTaskExecutor.runInJavaFXThread(() -> {
                 DatabaseChangesResolverDialog reviewBackupDialog = new DatabaseChangesResolverDialog(
                         changes,
                         originalDatabase, Localization.lang("Review backup")
                 );
+                reviewBackupDialog.setGroupMembershipChanges(memberships);
                 Optional<Boolean> allChangesResolved = showForLibrary(tabContainer, stateManager, originalPath,
                         () -> dialogService.showCustomDialogAndWait(reviewBackupDialog));
                 if (allChangesResolved.orElse(false)) {

@@ -21,12 +21,12 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.backup.BackupResolverDialog;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.collab.DatabaseChange;
-import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.gui.collab.DatabaseChangesResolverDialog;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewPreferences;
 import org.jabref.gui.testutils.JavaFxTest;
+import org.jabref.logic.bibtex.comparator.BibDatabaseDiff;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Language;
@@ -150,7 +150,7 @@ class BackupUIManagerTest extends JavaFxTest {
 
         // Called off the JavaFX thread, as the library loading task does
         Optional<ParserResult> result;
-        try (var comparison = mockStatic(DatabaseChangeList.class, invocation -> {
+        try (var comparison = mockStatic(BibDatabaseDiff.class, invocation -> {
             assertFalse(Platform.isFxApplicationThread());
             return invocation.callRealMethod();
         })) {
@@ -164,7 +164,7 @@ class BackupUIManagerTest extends JavaFxTest {
                     new JabRefGuiStateManager(),
                     mock(NativeDesktop.class));
 
-            comparison.verify(() -> DatabaseChangeList.compareAndGetChanges(any(), any(), any(), any()));
+            comparison.verify(() -> BibDatabaseDiff.compare(any(), any(), any()));
         }
 
         BibDatabaseContext restored = result.orElseThrow().getDatabaseContext();
