@@ -75,6 +75,54 @@ class AnthropicModelProviderTest {
         assertEquals(List.of("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), fetch.models());
     }
 
+    @Test
+    void fetchModelsPaginatesWhenHasMoreIsTrue() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/models", exchange -> {
+            String query = exchange.getRequestURI().getQuery();
+            String responseJson;
+            if (query != null && query.contains("after_id=claude-sonnet-4-6")) {
+                responseJson = """
+                        {
+                          "data": [
+                            {
+                              "id": "claude-haiku-4-5-20251001"
+                            }
+                          ],
+                          "has_more": false
+                        }
+                        """;
+            } else {
+                responseJson = """
+                        {
+                          "data": [
+                            {
+                              "id": "claude-sonnet-4-6"
+                            }
+                          ],
+                          "has_more": true,
+                          "last_id": "claude-sonnet-4-6"
+                        }
+                        """;
+            }
+            byte[] bytes = responseJson.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            List<String> models = provider.fetchModels(AiProvider.ANTHROPIC, baseUrl, "test-anthropic-key");
+            assertEquals(List.of("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), models);
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private CapturedFetch executeSampleFetch() throws IOException {
         AtomicReference<String> apiKeyHeader = new AtomicReference<>("");
         AtomicReference<String> versionHeader = new AtomicReference<>("");

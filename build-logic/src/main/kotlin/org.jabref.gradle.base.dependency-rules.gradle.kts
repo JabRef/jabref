@@ -474,16 +474,6 @@ extraJavaModuleInfo {
         requireAllDefinedDependencies()
         requiresTransitive("javafx.controls")
     }
-    module("org.fxmisc.flowless:flowless", "org.fxmisc.flowless") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.controls")
-    }
-    module("org.fxmisc.richtext:richtextfx", "org.fxmisc.richtext") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.graphics")
-    }
     module("io.zonky.test:embedded-postgres", "embedded.postgres") {
         exportAllPackages()
         requireAllDefinedDependencies()

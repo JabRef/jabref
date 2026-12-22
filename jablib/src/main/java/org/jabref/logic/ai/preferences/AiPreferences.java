@@ -751,11 +751,11 @@ public class AiPreferences {
     }
 
     private List<Property<?>> getChatModelNamesProperties() {
-        return List.of(openAiChatModel, mistralAiChatModel, huggingFaceChatModel, geminiChatModel);
+        return List.of(openAiChatModel, mistralAiChatModel, huggingFaceChatModel, geminiChatModel, anthropicChatModel);
     }
 
     private List<Property<?>> getApiBaseUrlsProperties() {
-        return List.of(openAiApiBaseUrl, mistralAiApiBaseUrl, huggingFaceApiBaseUrl, geminiApiBaseUrl);
+        return List.of(openAiApiBaseUrl, mistralAiApiBaseUrl, huggingFaceApiBaseUrl, geminiApiBaseUrl, anthropicApiBaseUrl);
     }
 
     public List<Property<?>> getChatProperties() {

@@ -153,6 +153,29 @@ class AnthropicChatLanguageModelTest {
         }
     }
 
+    @Test
+    void chatRedactsApiKeyInErrorResponse() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/messages", exchange -> {
+            byte[] bytes = "{\"error\":\"invalid key sk-ant-secret\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(401, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            AnthropicChatLanguageModel model = new AnthropicChatLanguageModel("sk-ant-secret", "claude-sonnet-4-6", 0.7, baseUrl, HttpClient.newHttpClient());
+
+            RuntimeException exception = assertThrows(RuntimeException.class, () -> model.chat(List.of(UserMessage.from("hi"))));
+            assertEquals("Anthropic API returned status code 401: {\"error\":\"invalid key ***\"}", exception.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static CapturedExchange executeSampleChat() throws IOException {
         AtomicReference<String> requestPath = new AtomicReference<>("");
         AtomicReference<String> apiKeyHeader = new AtomicReference<>("");

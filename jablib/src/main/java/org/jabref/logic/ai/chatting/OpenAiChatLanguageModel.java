@@ -91,8 +91,9 @@ public class OpenAiChatLanguageModel implements ChatModel {
             //    in the result type, nor "throws" in method signature. Actually,
             //    it's possible, but langchain4j doesn't do it.
             String redactedUrl = FetcherException.getRedactedUrl(baseUrl);
-            LOGGER.debug("OpenAI API request to {} failed with status {}: {}", redactedUrl, response.statusCode(), response.body());
-            throw new RuntimeException("OpenAI API returned status code " + response.statusCode() + ": " + response.body());
+            String sanitizedBody = apiKey.isBlank() ? response.body() : response.body().replace(apiKey, "***");
+            LOGGER.debug("OpenAI API request to {} failed with status {}: {}", redactedUrl, response.statusCode(), sanitizedBody);
+            throw new RuntimeException("OpenAI API returned status code " + response.statusCode() + ": " + sanitizedBody);
         }
 
         return parseResponse(response.body());

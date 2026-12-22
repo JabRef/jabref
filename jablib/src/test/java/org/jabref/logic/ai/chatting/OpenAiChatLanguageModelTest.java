@@ -177,6 +177,29 @@ class OpenAiChatLanguageModelTest {
     }
 
     @Test
+    void chatRedactsApiKeyInErrorResponse() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            byte[] bytes = "{\"error\":\"invalid key sk-secret-123\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(401, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            OpenAiChatLanguageModel model = new OpenAiChatLanguageModel("sk-secret-123", "model", 0.7, baseUrl, HttpClient.newHttpClient());
+
+            RuntimeException exception = assertThrows(RuntimeException.class, () -> model.chat(List.of(UserMessage.from("hi"))));
+            assertEquals("OpenAI API returned status code 401: {\"error\":\"invalid key ***\"}", exception.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void chatThrowsOnEmptyChoices() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", exchange -> {
