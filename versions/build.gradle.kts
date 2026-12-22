@@ -177,7 +177,7 @@ dependencies.constraints {
     api("org.mockito:mockito-core:5.25.0")
     api("org.ow2.asm:asm:9.11.1")
     api("org.postgresql:postgresql:42.7.15")
-    api("org.reactfx:reactfx:2.0-M5")
+    api("org.reactfx:reactfx:2.0-M6")
     api("org.tinylog:slf4j-tinylog:2.8.1")
     api("org.tinylog:tinylog-api:2.8.1")
     api("org.tinylog:tinylog-impl:2.8.1")
