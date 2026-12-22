@@ -271,7 +271,29 @@ public class SaveDatabaseAction {
             return savePath.filter(path -> saveAs(path, mode, mayAutoCommit)).isPresent() ? SaveResult.SUCCESS : SaveResult.FAILURE;
         }
 
-        return save(databasePath.get(), mode, mayAutoCommit);
+        Path targetPath = databasePath.get();
+        // [impl->req~jabgui.save.skip-unchanged-library~1]
+        // The journal's saved position says whether the in-memory library differs from the file. A library whose file
+        // vanished from disk is written regardless, so saving recreates it.
+        if (!libraryTab.isModified() && Files.exists(targetPath)) {
+            synchronized (libraryTab) {
+                // A save that is still running owns the file: skipping here must not hide it.
+                if (libraryTab.isSaving()) {
+                    return SaveResult.ALREADY_SAVING;
+                }
+            }
+            // An earlier save may have written the file but failed to commit it; the journal reports no change then,
+            // so this is the only place left to retry the commit.
+            if (mayAutoCommit) {
+                commitToGit(targetPath);
+            }
+            if (mode == SaveDatabaseMode.NORMAL) {
+                dialogService.notify(Localization.lang("No changes to save"));
+            }
+            return SaveResult.SUCCESS;
+        }
+
+        return save(targetPath, mode, mayAutoCommit);
     }
 
     private SaveResult save(Path targetPath, SaveDatabaseMode mode, boolean mayAutoCommit) {

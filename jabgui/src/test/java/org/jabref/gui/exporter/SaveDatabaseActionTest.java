@@ -35,10 +35,16 @@ import org.jabref.logic.exporter.SaveConfiguration;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.git.preferences.GitPreferences;
 import org.jabref.logic.git.util.GitHandlerRegistry;
+import org.jabref.logic.importer.ImportFormatPreferences;
+import org.jabref.logic.importer.ParseException;
+import org.jabref.logic.importer.fileformat.BibtexParser;
 import org.jabref.logic.journals.AbbreviationPreferences;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.preferences.LastFilesOpenedPreferences;
 import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
+import org.jabref.logic.util.io.FileHistory;
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -54,6 +60,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -71,6 +79,8 @@ import static org.mockito.Mockito.when;
 class SaveDatabaseActionTest {
 
     private static final String TEST_BIBTEX_LIBRARY_LOCATION = "C:\\Users\\John_Doe\\Jabref\\literature.bib";
+    @TempDir
+    private Path tempDir;
     private Path file = Path.of(TEST_BIBTEX_LIBRARY_LOCATION);
     private final DialogService dialogService = mock(DialogService.class);
     private final FilePreferences filePreferences = mock(FilePreferences.class);
@@ -129,9 +139,55 @@ class SaveDatabaseActionTest {
     @Test
     void saveReportsRunningSaveInsteadOfSuccess() {
         when(dbContext.getDatabasePath()).thenReturn(Optional.of(file));
+        when(libraryTab.isModified()).thenReturn(true);
         when(libraryTab.isSaving()).thenReturn(true);
 
         assertEquals(SaveDatabaseAction.SaveResult.ALREADY_SAVING, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
+    }
+
+    @Test
+    void saveOfUnchangedLibraryDoesNotWriteTheFile() throws IOException {
+        // [utest->req~jabgui.save.skip-unchanged-library~1]
+        Path unchangedFile = tempDir.resolve("unchanged.bib");
+        Files.writeString(unchangedFile, "untouched");
+        when(dbContext.getDatabasePath()).thenReturn(Optional.of(unchangedFile));
+        when(libraryTab.isModified()).thenReturn(false);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+
+        assertEquals("untouched", Files.readString(unchangedFile));
+        verify(dialogService).notify(Localization.lang("No changes to save"));
+        verify(dialogService, never()).notify(Localization.lang("Library saved"));
+        verify(libraryTab, never()).suspendChangeMonitor();
+    }
+
+    @Test
+    void saveOfUnchangedLibraryReportsRunningSaveInsteadOfSuccess() throws IOException {
+        // [utest->req~jabgui.save.skip-unchanged-library~1]
+        Path unchangedFile = tempDir.resolve("unchanged.bib");
+        Files.writeString(unchangedFile, "untouched");
+        when(dbContext.getDatabasePath()).thenReturn(Optional.of(unchangedFile));
+        when(libraryTab.isModified()).thenReturn(false);
+        when(libraryTab.isSaving()).thenReturn(true);
+
+        assertEquals(SaveDatabaseAction.SaveResult.ALREADY_SAVING, saveDatabaseAction.save());
+
+        assertEquals("untouched", Files.readString(unchangedFile));
+        verify(dialogService, never()).notify(any(String.class));
+    }
+
+    @Test
+    void silentSaveOfUnchangedLibraryDoesNotNotify() throws IOException {
+        // [utest->req~jabgui.save.skip-unchanged-library~1]
+        Path unchangedFile = tempDir.resolve("unchanged.bib");
+        Files.writeString(unchangedFile, "untouched");
+        when(dbContext.getDatabasePath()).thenReturn(Optional.of(unchangedFile));
+        when(libraryTab.isModified()).thenReturn(false);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
+
+        assertEquals("untouched", Files.readString(unchangedFile));
+        verify(dialogService, never()).notify(any(String.class));
     }
 
     @Test
@@ -157,8 +213,7 @@ class SaveDatabaseActionTest {
     }
 
     private SaveDatabaseAction createSaveDatabaseActionForBibDatabase(BibDatabase database) throws IOException {
-        file = Files.createTempFile("JabRef", ".bib");
-        file.toFile().deleteOnExit();
+        file = Files.createFile(tempDir.resolve("JabRef.bib"));
 
         FieldPreferences fieldPreferences = mock(FieldPreferences.class);
         SaveConfiguration saveConfiguration = mock(SaveConfiguration.class);
@@ -185,6 +240,7 @@ class SaveDatabaseActionTest {
         when(preferences.getFieldPreferences().getNonWrappableFields()).thenReturn(FXCollections.emptyObservableList());
         when(preferences.getLibraryPreferences()).thenReturn(mock(LibraryPreferences.class));
         when(libraryTab.getBibDatabaseContext()).thenReturn(dbContext);
+        when(libraryTab.isModified()).thenReturn(true);
         when(stateManager.getUndoManager(dbContext)).thenReturn(mock(GuiUndoManager.class));
         when(libraryTab.getBibDatabaseContext()).thenReturn(dbContext);
         saveDatabaseAction = newSaveDatabaseAction(libraryTab, mock(BibEntryTypesManager.class));
@@ -202,6 +258,45 @@ class SaveDatabaseActionTest {
                 new GitHandlerRegistry(mock(GitPreferences.class)),
                 new CurrentThreadTaskExecutor(),
                 mock(NativeDesktop.class));
+    }
+
+    @Test
+    void saveOfUnchangedLibraryWritesFileThatVanishedFromDisk() throws IOException, ParseException {
+        // [utest->req~jabgui.save.skip-unchanged-library~1]
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "first").withChanged(true);
+        BibDatabase database = new BibDatabase(List.of(entry));
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(database);
+        Files.delete(file);
+        when(libraryTab.isModified()).thenReturn(false);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+
+        assertEquals(Optional.of("first"), BibtexParser.singleFromString(
+                        Files.readString(file),
+                        mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS))
+                .orElseThrow()
+                .getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void saveAsOfUnchangedLibraryWritesTheNewFile() throws IOException, ParseException {
+        // [utest->req~jabgui.save.skip-unchanged-library~1]
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "first").withChanged(true);
+        BibDatabase database = new BibDatabase(List.of(entry));
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(database);
+        when(libraryTab.isModified()).thenReturn(false);
+        LastFilesOpenedPreferences lastFilesOpenedPreferences = mock(LastFilesOpenedPreferences.class);
+        when(lastFilesOpenedPreferences.getFileHistory()).thenReturn(mock(FileHistory.class));
+        when(preferences.getLastFilesOpenedPreferences()).thenReturn(lastFilesOpenedPreferences);
+        Path newFile = tempDir.resolve("copy.bib");
+
+        saveDatabaseAction.saveAs(newFile, SaveDatabaseAction.SaveDatabaseMode.SILENT);
+
+        assertEquals(Optional.of("first"), BibtexParser.singleFromString(
+                        Files.readString(newFile),
+                        mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS))
+                .orElseThrow()
+                .getField(StandardField.AUTHOR));
     }
 
     @Test
