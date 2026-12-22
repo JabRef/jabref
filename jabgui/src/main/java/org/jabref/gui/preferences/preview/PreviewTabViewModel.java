@@ -2,15 +2,12 @@ package org.jabref.gui.preferences.preview;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -57,8 +54,6 @@ import de.saxsys.mvvmfx.utils.validation.FunctionBasedValidator;
 import de.saxsys.mvvmfx.utils.validation.ValidationMessage;
 import de.saxsys.mvvmfx.utils.validation.ValidationStatus;
 import de.saxsys.mvvmfx.utils.validation.Validator;
-import org.fxmisc.richtext.model.StyleSpans;
-import org.fxmisc.richtext.model.StyleSpansBuilder;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -72,9 +67,6 @@ import org.slf4j.LoggerFactory;
 public class PreviewTabViewModel implements PreferenceTabViewModel {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PreviewTabViewModel.class);
-    private static final Pattern XML_TAG_PATTERN = Pattern.compile("(?<ELEMENT>(</?\\h*)(\\w+)([^<>]*)(\\h*/?>))"
-            + "|(?<COMMENT><!--[^<>]+-->)");
-    private static final Pattern XML_ATTRIBUTES_PATTERN = Pattern.compile("(\\w+\\h*)(=)(\\h*\"[^\"]+\")");
 
     private static final Comparator<PreviewLayout> BY_DISPLAY_NAME =
             Comparator.comparing(PreviewLayout::getDisplayName, String.CASE_INSENSITIVE_ORDER);
@@ -359,66 +351,6 @@ public class PreviewTabViewModel implements PreferenceTabViewModel {
             layout.setText(TextBasedPreviewLayout.DEFAULT);
             refreshPreview();
         }
-    }
-
-    /// XML-Syntax-Highlighting for RichTextFX-Codearea created by (c) Carlos Martins (github:
-    /// <a href="https://github.com/cmartins">@cemartins</a>)
-    ///
-    /// License: <a href="https://github.com/FXMisc/RichTextFX/blob/master/LICENSE">BSD-2-Clause</a>
-    ///
-    /// See also
-    /// <a href="https://github.com/FXMisc/RichTextFX/blob/master/richtextfx-demos/README.md#xml-editor">https://github.com/FXMisc/RichTextFX/blob/master/richtextfx-demos/README.md#xml-editor</a>
-    ///
-    /// @param text to parse and highlight
-    /// @return highlighted span for codeArea
-    public StyleSpans<Collection<String>> computeHighlighting(String text) {
-        final int GROUP_OPEN_BRACKET = 2;
-        final int GROUP_ELEMENT_NAME = 3;
-        final int GROUP_ATTRIBUTES_SECTION = 4;
-        final int GROUP_CLOSE_BRACKET = 5;
-        final int GROUP_ATTRIBUTE_NAME = 1;
-        final int GROUP_EQUAL_SYMBOL = 2;
-        final int GROUP_ATTRIBUTE_VALUE = 3;
-
-        Matcher matcher = XML_TAG_PATTERN.matcher(text);
-        int lastKeywordEnd = 0;
-        StyleSpansBuilder<Collection<String>> spansBuilder = new StyleSpansBuilder<>();
-        while (matcher.find()) {
-            spansBuilder.add(List.of(), matcher.start() - lastKeywordEnd);
-            if (matcher.group("COMMENT") != null) {
-                spansBuilder.add(Set.of("comment"), matcher.end() - matcher.start());
-            } else {
-                if (matcher.group("ELEMENT") != null) {
-                    String attributesText = matcher.group(GROUP_ATTRIBUTES_SECTION);
-
-                    spansBuilder.add(Set.of("tagmark"), matcher.end(GROUP_OPEN_BRACKET) - matcher.start(GROUP_OPEN_BRACKET));
-                    spansBuilder.add(Set.of("anytag"), matcher.end(GROUP_ELEMENT_NAME) - matcher.end(GROUP_OPEN_BRACKET));
-
-                    if (!attributesText.isEmpty()) {
-                        lastKeywordEnd = 0;
-
-                        Matcher attributesMatcher = XML_ATTRIBUTES_PATTERN.matcher(attributesText);
-                        while (attributesMatcher.find()) {
-                            spansBuilder.add(List.of(), attributesMatcher.start() - lastKeywordEnd);
-                            spansBuilder.add(Set.of("attribute"), attributesMatcher.end(GROUP_ATTRIBUTE_NAME) - attributesMatcher.start(GROUP_ATTRIBUTE_NAME));
-                            spansBuilder.add(Set.of("tagmark"), attributesMatcher.end(GROUP_EQUAL_SYMBOL) - attributesMatcher.end(GROUP_ATTRIBUTE_NAME));
-                            spansBuilder.add(Set.of("avalue"), attributesMatcher.end(GROUP_ATTRIBUTE_VALUE) - attributesMatcher.end(GROUP_EQUAL_SYMBOL));
-                            lastKeywordEnd = attributesMatcher.end();
-                        }
-                        if (attributesText.length() > lastKeywordEnd) {
-                            spansBuilder.add(List.of(), attributesText.length() - lastKeywordEnd);
-                        }
-                    }
-
-                    lastKeywordEnd = matcher.end(GROUP_ATTRIBUTES_SECTION);
-
-                    spansBuilder.add(Set.of("tagmark"), matcher.end(GROUP_CLOSE_BRACKET) - lastKeywordEnd);
-                }
-            }
-            lastKeywordEnd = matcher.end();
-        }
-        spansBuilder.add(List.of(), text.length() - lastKeywordEnd);
-        return spansBuilder.create();
     }
 
     public void dragOver(ListProperty<PreviewLayout> targetList, DragEvent event) {
