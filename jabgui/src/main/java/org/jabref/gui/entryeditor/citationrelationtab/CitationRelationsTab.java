@@ -47,6 +47,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
@@ -188,6 +189,31 @@ public class CitationRelationsTab extends EntryEditorTab {
         importButton.setDisable(true);
         importButton.setOnAction(_ -> importCheckedEntries());
         reviewMenuItem.setOnAction(_ -> reviewCheckedEntries());
+        importButton.getStyleClass().add("citation-import-button");
+        // Before the menu is placed: make the button wide enough for the longer menu text,
+        // so the button does not change its width (and position) after the menu opened.
+        importButton.setOnShowing(_ -> {
+            String buttonText = importButton.getText();
+            importButton.setText(reviewMenuItem.getText());
+            importButton.applyCss();
+            double neededWidth = importButton.prefWidth(-1);
+            importButton.setText(buttonText);
+            importButton.setMinWidth(neededWidth);
+            if (importButton.getParent() != null) {
+                importButton.getParent().layout();
+            }
+        });
+        // After the menu opened: give the visible menu box the same width as the button
+        importButton.setOnShown(_ -> {
+            ContextMenu popup = reviewMenuItem.getParentPopup();
+            if (popup == null || !(popup.getSkin().getNode() instanceof Region menuContent)) {
+                return;
+            }
+            if (!popup.getStyleClass().contains("citation-import-menu")) {
+                popup.getStyleClass().add("citation-import-menu");
+            }
+            menuContent.setMinWidth(importButton.getWidth());
+        });
 
         initFetcherCombo();
     }

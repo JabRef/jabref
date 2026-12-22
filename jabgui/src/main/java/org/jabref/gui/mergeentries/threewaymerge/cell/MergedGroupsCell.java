@@ -50,6 +50,7 @@ public class MergedGroupsCell extends ThreeWayMergeCell {
                 fieldCheckers,
                 preferences.getBibEntryPreferences(),
                 databaseContext,
-                new JabRefUndoManager());
+                new JabRefUndoManager(),
+                stateManager.getLocalDragboard());
     }
 }

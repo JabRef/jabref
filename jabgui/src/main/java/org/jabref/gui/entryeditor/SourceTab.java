@@ -45,7 +45,6 @@ import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableChangeType;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.util.FileUpdateMonitor;
-import org.jabref.model.util.Range;
 
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.Subscription;
@@ -73,7 +72,6 @@ public class SourceTab extends EntryEditorTab {
     private final BibEntryTypesManager entryTypesManager;
     private final KeyBindingRepository keyBindingRepository;
     private final StateManager stateManager;
-    private Map<Field, Range> fieldPositions;
     private BibTeXCodeArea codeArea;
     private BibEntry previousEntry;
     private final BibTeXSyntaxHighlighter bibTeXSyntaxHighlighter;
@@ -117,21 +115,21 @@ public class SourceTab extends EntryEditorTab {
         codeArea.setSyntaxDecorator(currentDecorator);
     }
 
-    /// Method similar to [BibEntry#getStringRepresentation(BibEntry, BibDatabaseMode, BibEntryTypesManager, FieldPreferences)]. This method additionally updates [#fieldPositions].
+    /// Serializes the entry and associates its field positions with the exact source sent to the editor.
     private String getSourceString(BibEntry entry, BibDatabaseMode type, FieldPreferences fieldPreferences) throws IOException {
         try (StringWriter writer = new StringWriter()) {
             BibWriter bibWriter = new BibWriter(writer, "\n"); // JavaFX works with LF only
             FieldWriter fieldWriter = new FieldWriter(fieldPreferences);
             BibEntryWriter bibEntryWriter = new BibEntryWriter(fieldWriter, entryTypesManager);
             bibEntryWriter.write(entry, bibWriter, type, true);
-            fieldPositions = bibEntryWriter.getFieldPositions();
-            return writer.toString();
+            String source = writer.toString();
+            codeArea.setSourceFieldPositions(source, bibEntryWriter.getFieldPositions());
+            return source;
         }
     }
 
     private void setupSourceEditor() {
         codeArea = new BibTeXCodeArea(stateManager, bibTeXSyntaxHighlighter);
-        codeArea.setFieldPositionsProvider(() -> fieldPositions != null ? fieldPositions : Map.of());
         codeArea.setOnInputMethodTextChanged(event -> {
             String committed = event.getCommitted();
             if (!committed.isEmpty()) {

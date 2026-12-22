@@ -20,6 +20,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.SpinnerValueFactory;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -85,6 +86,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty shouldAskForIncludingCrossReferencesProperty = new SimpleBooleanProperty();
     private final BooleanProperty hideTabBarProperty = new SimpleBooleanProperty();
     private final BooleanProperty wrapMainTableTextProperty = new SimpleBooleanProperty();
+    private final BooleanProperty showLibraryTabEntryCountProperty = new SimpleBooleanProperty();
 
     private final ListProperty<BibDatabaseMode> bibliographyModeListProperty = new SimpleListProperty<>();
     private final ObjectProperty<BibDatabaseMode> selectedBiblatexModeProperty = new SimpleObjectProperty<>();
@@ -239,6 +241,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         shouldAskForIncludingCrossReferencesProperty.setValue(preferences.getCopyToPreferences().getShouldAskForIncludingCrossReferences());
         hideTabBarProperty.setValue(workspacePreferences.shouldHideTabBar());
         wrapMainTableTextProperty.setValue(workspacePreferences.shouldWrapMainTableText());
+        showLibraryTabEntryCountProperty.setValue(workspacePreferences.shouldShowLibraryTabEntryCount());
 
         bibliographyModeListProperty.setValue(FXCollections.observableArrayList(BibDatabaseMode.values()));
         selectedBiblatexModeProperty.setValue(libraryPreferences.getDefaultBibDatabaseMode());
@@ -290,6 +293,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         preferences.getCopyToPreferences().setShouldAskForIncludingCrossReferences(shouldAskForIncludingCrossReferencesProperty.getValue());
         workspacePreferences.setHideTabBar(confirmHideTabBarProperty().getValue());
         workspacePreferences.setWrapMainTableText(wrapMainTableTextProperty.getValue());
+        workspacePreferences.setShowLibraryTabEntryCount(showLibraryTabEntryCountProperty.getValue());
 
         libraryPreferences.setDefaultBibDatabaseMode(selectedBiblatexModeProperty.getValue());
 
@@ -441,7 +445,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return customThemeEnabled;
     }
 
-    public void importCSSFile() {
+    public void importCSSFile(Window owner) {
         String fileDir = customPathToThemeProperty.getValue().isEmpty() ? preferences.getInternalPreferences().getLastPreferencesExportPath().toString()
                                                                         : customPathToThemeProperty.getValue();
 
@@ -450,7 +454,7 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
                 .withDefaultExtension(StandardFileType.CSS)
                 .withInitialDirectory(fileDir).build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(file ->
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(file ->
                 customPathToThemeProperty.setValue(file.toAbsolutePath().toString()));
     }
 
@@ -486,6 +490,10 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.wrapMainTableTextProperty;
     }
 
+    public BooleanProperty showLibraryTabEntryCountProperty() {
+        return this.showLibraryTabEntryCountProperty;
+    }
+
     public ListProperty<BibDatabaseMode> biblatexModeListProperty() {
         return this.bibliographyModeListProperty;
     }
@@ -514,10 +522,10 @@ public class GeneralTabViewModel implements PreferenceTabViewModel {
         return this.usePostgresSearchProperty;
     }
 
-    public void backupFileDirBrowse() {
+    public void backupFileDirBrowse(Window owner) {
         DirectoryDialogConfiguration dirDialogConfiguration =
                 new DirectoryDialogConfiguration.Builder().withInitialDirectory(Path.of(backupDirectoryProperty().getValue())).build();
-        dialogService.showDirectorySelectionDialog(dirDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(dirDialogConfiguration, owner)
                      .ifPresent(dir -> backupDirectoryProperty.setValue(dir.toString()));
     }
 
