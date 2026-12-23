@@ -224,12 +224,12 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
         @Override
         public void onFileDelete(File file) {
-            latexFiles.remove(file.toPath()).ifPresent(result ->
-                    currentEntry.getCitationKey().ifPresent(citationKey -> {
-                        Collection<Citation> citations = result.getCitationsByKey(citationKey);
-                        UiTaskExecutor.runInJavaFXThread(() -> citationList.removeAll(citations));
-                        updateStatus();
-                    }));
+            latexFiles.remove(file.toPath())
+                      .flatMap(result -> currentEntry.getCitationKey().map(result::getCitationsByKey))
+                      .ifPresent(citations -> {
+                          UiTaskExecutor.runInJavaFXThread(() -> citationList.removeAll(citations));
+                          updateStatus();
+                      });
         }
 
         @Override
