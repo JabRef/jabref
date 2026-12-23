@@ -2,6 +2,8 @@ package org.jabref.logic.ai;
 
 import java.util.UUID;
 
+import javafx.beans.Observable;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
@@ -104,9 +106,9 @@ public class AiService implements AutoCloseable {
                 notificationService
         );
         this.inMemoryChatHistoryCache = new InMemoryChatHistoryCache(mvStoreChatHistoryRepository);
-        this.currentChatModel.bind(ObservablesHelper.createClosableObjectBinding(
+        this.currentChatModel.bind(Bindings.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties()
+                aiPreferences.getChatProperties().toArray(Observable[]::new)
         ));
         this.modelService = new AiModelService();
 

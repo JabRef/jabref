@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import javafx.beans.Observable;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -129,9 +130,9 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     }
 
     private void setupBindings() {
-        this.chatModel.bind(ObservablesHelper.createClosableObjectBinding(
+        this.chatModel.bind(Bindings.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties()
+                aiPreferences.getChatProperties().toArray(Observable[]::new)
         ));
 
         this.embeddingModel.bind(ObservablesHelper.createObjectBinding(

@@ -6,8 +6,6 @@ import java.net.http.HttpClient;
 import java.nio.channels.UnresolvedAddressException;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
@@ -19,7 +17,6 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.model.ai.llm.AiProvider;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import dev.langchain4j.exception.LangChain4jException;
 import dev.langchain4j.http.client.jdk.JdkHttpClient;
 import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
@@ -33,10 +30,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Static factory for creating [ChatModel] instances.
-///
-/// Each call creates its own [ExecutorService] for the underlying [HttpClient].
-/// The returned model implements [AutoCloseable]; callers should close it
-/// when it is no longer needed so the underlying resources are released.
 ///
 /// Returns `null` when AI is disabled or the API key is empty.
 public final class ChatModelFactory {
@@ -62,16 +55,9 @@ public final class ChatModelFactory {
     ) {
         TokenEstimator tokenEstimator = TokenEstimatorFactory.create(tokenEstimatorKind);
 
-        ExecutorService executorService = Executors.newSingleThreadExecutor(
-                new ThreadFactoryBuilder()
-                        .setNameFormat("ai-api-connection-pool-%d")
-                        .setDaemon(true)
-                        .build()
-        );
         JdkHttpClientBuilder httpClientBuilder = JdkHttpClient.builder()
                                                               .httpClientBuilder(HttpClient.newBuilder()
-                                                                                           .connectTimeout(CONNECTION_TIMEOUT)
-                                                                                           .executor(executorService));
+                                                                                           .connectTimeout(CONNECTION_TIMEOUT));
 
         dev.langchain4j.model.chat.ChatModel langchainModel = switch (provider) {
             case OPEN_AI,
@@ -115,7 +101,7 @@ public final class ChatModelFactory {
                     new DebugAiProvider();
         };
 
-        return new ChatModelImpl(langchainModel, tokenEstimator, provider, modelName, baseUrl, contextWindowSize, executorService);
+        return new ChatModelImpl(langchainModel, tokenEstimator, provider, modelName, baseUrl, contextWindowSize);
     }
 
     public static ChatModel create(AiPreferences aiPreferences) {
@@ -149,7 +135,6 @@ public final class ChatModelFactory {
         private final String name;
         private final String baseUrl;
         private final int contextWindowSize;
-        private final ExecutorService executorService;
 
         ChatModelImpl(
                 dev.langchain4j.model.chat.ChatModel delegate,
@@ -157,8 +142,7 @@ public final class ChatModelFactory {
                 AiProvider provider,
                 String name,
                 String baseUrl,
-                int contextWindowSize,
-                ExecutorService executorService
+                int contextWindowSize
         ) {
             this.delegate = delegate;
             this.tokenEstimator = tokenEstimator;
@@ -166,7 +150,6 @@ public final class ChatModelFactory {
             this.name = name;
             this.baseUrl = baseUrl;
             this.contextWindowSize = contextWindowSize;
-            this.executorService = executorService;
         }
 
         @Override
@@ -229,11 +212,6 @@ public final class ChatModelFactory {
         @Override
         public int getContextWindowSize() {
             return contextWindowSize;
-        }
-
-        @Override
-        public void close() {
-            executorService.shutdownNow();
         }
     }
 }

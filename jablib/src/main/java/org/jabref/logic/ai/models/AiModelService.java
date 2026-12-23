@@ -60,9 +60,8 @@ public class AiModelService {
     ///
     /// @return the reply of the model
     public String testConnection(AiProvider aiProvider, String modelName, String apiKey, double temperature, String apiBaseUrl, int contextWindowSize, TokenEstimatorKind tokenEstimatorKind) {
-        try (ChatModel chatModel = ChatModelFactory.create(aiProvider, modelName, apiKey, temperature, apiBaseUrl, contextWindowSize, tokenEstimatorKind)) {
-            return chatModel.chat(List.of(UserMessage.from("Reply with OK."))).aiMessage().text();
-        }
+        ChatModel chatModel = ChatModelFactory.create(aiProvider, modelName, apiKey, temperature, apiBaseUrl, contextWindowSize, tokenEstimatorKind);
+        return chatModel.chat(List.of(UserMessage.from("Reply with OK."))).aiMessage().text();
     }
 
     /// Servers report a model they do not have with a "not found" message, e.g., Ollama: `model 'gpt-oss20b' not found`.

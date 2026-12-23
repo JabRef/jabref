@@ -48,14 +48,13 @@ public class CitationsFromPdf {
     }
 
     public static ParserResult extractCitationsUsingLLM(CliPreferences preferences, NotificationService notificationService, Path path) {
-        try (ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences())) {
-            LlmPlainCitationParser importer = new LlmPlainCitationParser(
-                    preferences.getImportFormatPreferences(),
-                    preferences.getAiPreferences().getCitationParsingSystemMessageTemplate(),
-                    chatModel
-            );
+        ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences());
+        LlmPlainCitationParser importer = new LlmPlainCitationParser(
+                preferences.getImportFormatPreferences(),
+                preferences.getAiPreferences().getCitationParsingSystemMessageTemplate(),
+                chatModel
+        );
 
-            return importer.importDatabase(path);
-        }
+        return importer.importDatabase(path);
     }
 }
