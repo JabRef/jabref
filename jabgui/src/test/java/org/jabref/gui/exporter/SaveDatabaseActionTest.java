@@ -272,11 +272,9 @@ class SaveDatabaseActionTest {
 
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
 
-        assertEquals(Optional.of("first"), BibtexParser.singleFromString(
-                        Files.readString(file),
-                        mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS))
-                .orElseThrow()
-                .getField(StandardField.AUTHOR));
+        ImportFormatPreferences importFormatPreferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        Optional<BibEntry> savedEntry = BibtexParser.singleFromString(Files.readString(file), importFormatPreferences);
+        assertEquals(Optional.of("first"), savedEntry.orElseThrow().getField(StandardField.AUTHOR));
     }
 
     @Test
@@ -293,11 +291,9 @@ class SaveDatabaseActionTest {
 
         saveDatabaseAction.saveAs(newFile, SaveDatabaseAction.SaveDatabaseMode.SILENT);
 
-        assertEquals(Optional.of("first"), BibtexParser.singleFromString(
-                        Files.readString(newFile),
-                        mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS))
-                .orElseThrow()
-                .getField(StandardField.AUTHOR));
+        ImportFormatPreferences importFormatPreferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        Optional<BibEntry> savedEntry = BibtexParser.singleFromString(Files.readString(newFile), importFormatPreferences);
+        assertEquals(Optional.of("first"), savedEntry.orElseThrow().getField(StandardField.AUTHOR));
     }
 
     @Test

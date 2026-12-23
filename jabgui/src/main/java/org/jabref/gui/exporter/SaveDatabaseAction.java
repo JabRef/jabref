@@ -275,13 +275,17 @@ public class SaveDatabaseAction {
         // [impl->req~jabgui.save.skip-unchanged-library~1]
         // The journal's saved position says whether the in-memory library differs from the file. A library whose file
         // vanished from disk is written regardless, so saving recreates it.
-        if (!libraryTab.isModified() && Files.exists(targetPath)) {
-            synchronized (libraryTab) {
-                // A save that is still running owns the file: skipping here must not hide it.
-                if (libraryTab.isSaving()) {
-                    return SaveResult.ALREADY_SAVING;
-                }
+        boolean skipSave = false;
+        synchronized (libraryTab) {
+            // A save that is still running owns the file: skipping here must not hide it.
+            if (libraryTab.isSaving()) {
+                return SaveResult.ALREADY_SAVING;
             }
+            if (!libraryTab.isModified() && Files.exists(targetPath)) {
+                skipSave = true;
+            }
+        }
+        if (skipSave) {
             // An earlier save may have written the file but failed to commit it; the journal reports no change then,
             // so this is the only place left to retry the commit.
             if (mayAutoCommit) {
