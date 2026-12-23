@@ -60,7 +60,7 @@ class ChangeTriageTest {
     }
 
     private ChangeTriage.Triage triage() {
-        return ChangeTriage.triage(baseline, DatabaseChangeList.compareAndGetChanges(localContext, diskContext, null), localContext, null);
+        return ChangeTriage.triage(baseline, DatabaseChangeList.compareAndGetChanges(localContext, diskContext, new org.jabref.model.entry.BibEntryTypesManager(), null), localContext, null);
     }
 
     @Test
@@ -362,9 +362,9 @@ class ChangeTriageTest {
     @Test
     void onlyTheSynchronizationSettingDifferingCountsAsMatchingTheFile() {
         localContext.getMetaData().setSynchronizeWithFile(true);
-        assertTrue(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, null), PATTERNS));
+        assertTrue(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, new org.jabref.model.entry.BibEntryTypesManager(), null), PATTERNS));
 
         disk.setField(StandardField.TITLE, "Disk title");
-        assertFalse(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, null), PATTERNS));
+        assertFalse(ChangeTriage.matchesFile(DatabaseChangeList.compareAndGetChanges(localContext, diskContext, new org.jabref.model.entry.BibEntryTypesManager(), null), PATTERNS));
     }
 }

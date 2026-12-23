@@ -12,6 +12,7 @@ public sealed interface BibChange permits
         ChangeSet,
         UndoableInsertEntries,
         UndoableRemoveEntries,
+        UndoableReplaceEntry,
         UndoableChangeType,
         UndoableFieldChange,
         UndoableCommentsChange,
