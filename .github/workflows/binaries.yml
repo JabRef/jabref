@@ -1238,9 +1238,10 @@ jobs:
       - name: Install JavaFX link libraries, Xvfb, Openbox and ImageMagick (Linux)
         if: ${{ needs.conditions.outputs.should-build == 'true' && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxtst-dev libxxf86vm-dev libgl-dev xvfb openbox imagemagick
+      # JavaFX 27.0.1 matches jfx-static-libs in versions/build.gradle.kts
       - name: Build JabGui native binary
         if: ${{ needs.conditions.outputs.should-build == 'true' && runner.os != 'macOS' }}
-        run: gradle :jabgui:nativeCompile
+        run: gradle :jabgui:nativeCompile -PjavafxVersion=27.0.1
         env:
           VERSION: ${{ needs.pre-build.outputs.AssemblySemVer }}
           VERSION_INFO: ${{ needs.pre-build.outputs.InformationalVersion }}
@@ -1249,9 +1250,9 @@ jobs:
       - name: Build JabGui native binary (macOS)
         if: ${{ needs.conditions.outputs.should-build == 'true' && runner.os == 'macOS' }}
         run: |
-          gradle :jabgui:installDist
+          gradle :jabgui:installDist -PjavafxVersion=27.0.1
           gradle --stop
-          gradle :jabgui:nativeCompile -Dorg.gradle.jvmargs=-Xmx1g
+          gradle :jabgui:nativeCompile -PjavafxVersion=27.0.1 -Dorg.gradle.jvmargs=-Xmx1g
         env:
           VERSION: ${{ needs.pre-build.outputs.AssemblySemVer }}
           VERSION_INFO: ${{ needs.pre-build.outputs.InformationalVersion }}
