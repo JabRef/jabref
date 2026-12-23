@@ -48,6 +48,7 @@ class BibChangeTest {
                 new UndoableChangeType(entry, StandardEntryType.Article, StandardEntryType.Book),
                 new UndoableInsertEntries(database, entry),
                 new UndoableRemoveEntries(database, entry),
+                new UndoableReplaceEntry(database, entry, entry()),
                 new UndoablePreambleChange(database, "", "preamble"),
                 new UndoableInsertString(database, string),
                 new UndoableRemoveString(database, string),
