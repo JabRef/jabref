@@ -69,10 +69,6 @@ public class IntegrityCheck {
 
     public List<IntegrityMessage> checkEntry(BibEntry entry) {
         List<IntegrityMessage> result = new ArrayList<>();
-        if (entry == null) {
-            return result;
-        }
-
         for (FieldChecker fieldChecker : fieldCheckers.getAll()) {
             result.addAll(fieldChecker.check(entry));
         }
