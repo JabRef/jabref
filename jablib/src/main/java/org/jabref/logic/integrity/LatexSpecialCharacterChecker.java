@@ -22,11 +22,8 @@ import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Reports unescaped special characters in LaTeX fields alongside the syntax checks in [LatexIntegrityChecker].
 // [impl->req~entry-editor.latex-special-characters~6]
-@NullMarked
 public class LatexSpecialCharacterChecker implements EntryChecker {
     private static final Pattern STRING_REFERENCE = Pattern.compile("#([\\p{L}\\p{Nd}:_*+./'-]+)#");
 
