@@ -43,8 +43,8 @@ class BibChangeTest {
         BibtexString string = new BibtexString("name", "content");
         return Stream.of(
                 new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"),
-                new UndoableFieldChange(entry, StandardField.YEAR, null, "1905"),
-                new UndoableFieldChange(entry, StandardField.YEAR, "1905", null),
+                new UndoableFieldChange(entry, StandardField.YEAR, "", "1905"),
+                new UndoableFieldChange(entry, StandardField.YEAR, "1905", ""),
                 new UndoableChangeType(entry, StandardEntryType.Article, StandardEntryType.Book),
                 new UndoableCommentsChange(entry, "", "% comment"),
                 new UndoableInsertEntries(database, entry),

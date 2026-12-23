@@ -663,12 +663,13 @@ public class BibEntry {
             return clearField(field);
         }
 
-        String oldValue = getField(field).orElse(null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        String oldValue = getField(field).orElse("");
         if (value.equals(oldValue)) {
             return Optional.empty();
         }
 
-        boolean isNewField = oldValue == null;
+        boolean isNewField = !hasField(field);
         changed = true;
 
         invalidateFieldCache(field);
@@ -714,7 +715,8 @@ public class BibEntry {
         invalidateFieldCache(field);
         fields.remove(field);
 
-        FieldChange change = new FieldChange(this, field, oldValue.get(), null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        FieldChange change = new FieldChange(this, field, oldValue.get(), "");
         eventBus.post(new FieldAddedOrRemovedEvent(change, eventSource));
         return Optional.of(change);
     }
@@ -1020,6 +1022,9 @@ public class BibEntry {
     }
 
     /// A copy is made of the parameter
+    ///
+    /// Unlike [#setField(Field,String)], this keeps empty values as they are. Callers should leave out
+    /// fields without a value, because [FieldChange] treats an empty value as an absent field.
     public BibEntry withFields(Map<Field, String> content) {
         this.fields = FXCollections.observableMap(new HashMap<>(content));
         this.setChanged(false);
