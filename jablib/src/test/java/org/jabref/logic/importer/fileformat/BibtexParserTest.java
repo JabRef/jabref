@@ -795,6 +795,38 @@ class BibtexParserTest {
         assertEquals(List.of(), result.getDatabase().getEntries());
     }
 
+    // [utest->req~import.bibtex.digit-leading-string-names~1]
+    @Test
+    void warnsAboutDigitLeadingStringNamesWhilePreservingLibraryContents() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @string{2024edition = "Invalid name"}
+                @misc{sample, title = 2024edition, note = {Issue #2024edition#}, year = 2024}
+                """));
+
+        assertEquals(List.of("BibTeX string name '2024edition' cannot start with a digit", "Undefined BibTeX string '2024edition'"),
+                result.warnings().stream().sorted().toList());
+        BibDatabase database = result.getDatabase();
+        assertEquals("Invalid name", database.getStringByName("2024edition").orElseThrow().getContent());
+        BibEntry entry = database.getEntries().getFirst();
+        assertEquals(Optional.of("2024edition"), entry.getField(StandardField.TITLE));
+        assertEquals(Optional.of("Issue #2024edition#"), entry.getField(StandardField.NOTE));
+        assertEquals(Optional.of("2024"), entry.getField(StandardField.YEAR));
+    }
+
+    @Test
+    void acceptsNumericStringValuesAndNonAsciiDigitPrefixes() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @string{edition2024 = "2024"}
+                @string{２０２４edition = "Unicode macro"}
+                @misc{sample, title = edition2024 # { } # ２０２４edition}
+                """));
+
+        assertEquals(List.of(), result.warnings());
+        BibDatabase database = result.getDatabase();
+        String title = database.getEntries().getFirst().getField(StandardField.TITLE).orElseThrow();
+        assertEquals("2024 Unicode macro", database.resolveForStrings(title));
+    }
+
     @Test
     void parseNotWarnsAboutEntryWithoutCitationKey() throws IOException {
         ParserResult result = parser

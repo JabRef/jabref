@@ -21,6 +21,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.backup.BackupResolverDialog;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.collab.DatabaseChange;
+import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.gui.collab.DatabaseChangesResolverDialog;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -31,6 +32,7 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.LayoutFormatterPreferences;
+import org.jabref.logic.preview.CustomizedPreviewStyle;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.undo.UndoStep;
 import org.jabref.logic.util.BackupFileType;
@@ -64,6 +66,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -105,6 +108,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 tabContainer,
                 originalFile,
                 preferences,
+                mock(BibEntryTypesManager.class),
                 mock(FileUpdateMonitor.class),
                 new JabRefGuiStateManager(),
                 mock(NativeDesktop.class)));
@@ -118,6 +122,7 @@ class BackupUIManagerTest extends JavaFxTest {
     /// The review runs while the library is still being opened, so no tab exists for it yet and the active tab may be
     /// absent altogether (welcome tab, startup). The review must not depend on it. The backup adds groups to a library
     /// without groups, which produces a metadata change and a group change; accepting both has to install the groups.
+    // [utest->req~ux.library-comparison.background~1]
     @Test
     void reviewBackupAcceptingAllChangesWorksWithoutAnActiveTab(@TempDir Path tempDir) throws IOException {
         Path backupDir = tempDir.resolve("backups");
@@ -144,14 +149,23 @@ class BackupUIManagerTest extends JavaFxTest {
         when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.emptyObservableList());
 
         // Called off the JavaFX thread, as the library loading task does
-        Optional<ParserResult> result = BackupUIManager.showRestoreBackupDialog(
-                dialogService,
-                tabContainer,
-                originalFile,
-                preferences,
-                mock(FileUpdateMonitor.class),
-                new JabRefGuiStateManager(),
-                mock(NativeDesktop.class));
+        Optional<ParserResult> result;
+        try (var comparison = mockStatic(DatabaseChangeList.class, invocation -> {
+            assertFalse(Platform.isFxApplicationThread());
+            return invocation.callRealMethod();
+        })) {
+            result = BackupUIManager.showRestoreBackupDialog(
+                    dialogService,
+                    tabContainer,
+                    originalFile,
+                    preferences,
+                    mock(BibEntryTypesManager.class),
+                    mock(FileUpdateMonitor.class),
+                    new JabRefGuiStateManager(),
+                    mock(NativeDesktop.class));
+
+            comparison.verify(() -> DatabaseChangeList.compareAndGetChanges(any(), any(), any(), any()));
+        }
 
         BibDatabaseContext restored = result.orElseThrow().getDatabaseContext();
         assertEquals(2, restored.getDatabase().getEntryCount());
@@ -180,6 +194,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 tabContainer,
                 originalFile,
                 preferences,
+                mock(BibEntryTypesManager.class),
                 mock(FileUpdateMonitor.class),
                 stateManager,
                 mock(NativeDesktop.class));
@@ -202,7 +217,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 });
         // Sealed, so deep stubs cannot mock it
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
-        doReturn(new TextBasedPreviewLayout("", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(GuiPreferences.class, preferences);
@@ -233,6 +248,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 tabContainer,
                 originalFile,
                 preferences,
+                mock(BibEntryTypesManager.class),
                 mock(FileUpdateMonitor.class),
                 new JabRefGuiStateManager(),
                 mock(NativeDesktop.class)));
@@ -261,13 +277,13 @@ class BackupUIManagerTest extends JavaFxTest {
         when(dialogService.showCustomDialogAndWait(any(BackupResolverDialog.class))).thenAnswer(_ -> {
             if (calls.getAndIncrement() == 0) {
                 BackupUIManager.showRestoreBackupDialog(dialogService, tabContainer, innerFile, preferences,
-                        mock(FileUpdateMonitor.class), stateManager, mock(NativeDesktop.class));
+                        mock(BibEntryTypesManager.class), mock(FileUpdateMonitor.class), stateManager, mock(NativeDesktop.class));
             }
             return Optional.of(BackupResolverDialog.IGNORE_BACKUP);
         });
 
         interact(() -> BackupUIManager.showRestoreBackupDialog(dialogService, tabContainer, outerFile, preferences,
-                mock(FileUpdateMonitor.class), stateManager, mock(NativeDesktop.class)));
+                mock(BibEntryTypesManager.class), mock(FileUpdateMonitor.class), stateManager, mock(NativeDesktop.class)));
 
         InOrder order = inOrder(tabContainer, dialogService);
         order.verify(tabContainer).showLibraryTab(outerTab);
@@ -308,7 +324,7 @@ class BackupUIManagerTest extends JavaFxTest {
         });
 
         interact(() -> BackupUIManager.showRestoreBackupDialog(dialogService, tabContainer, originalFile, preferences,
-                mock(FileUpdateMonitor.class), stateManager, mock(NativeDesktop.class)));
+                mock(BibEntryTypesManager.class), mock(FileUpdateMonitor.class), stateManager, mock(NativeDesktop.class)));
 
         assertEquals(affectedTab, selectionDuringDialog.get());
         interact(() -> tabContainer.showLibraryTab(otherTab));
@@ -403,7 +419,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 });
 
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
-        doReturn(new TextBasedPreviewLayout("", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(GuiPreferences.class, preferences);
@@ -430,6 +446,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 tabContainer,
                 originalFile,
                 preferences,
+                mock(BibEntryTypesManager.class),
                 mock(FileUpdateMonitor.class),
                 new JabRefGuiStateManager(),
                 mock(NativeDesktop.class));
@@ -455,7 +472,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 });
 
         PreviewPreferences previewPreferences = preferences.getPreviewPreferences();
-        doReturn(new TextBasedPreviewLayout("", mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
+        doReturn(TextBasedPreviewLayout.fromStyle(new CustomizedPreviewStyle("id", "name", ""), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)))
                 .when(previewPreferences).getSelectedPreviewLayout();
         Injector.setModelOrService(DialogService.class, dialogService);
         Injector.setModelOrService(GuiPreferences.class, preferences);
@@ -482,6 +499,7 @@ class BackupUIManagerTest extends JavaFxTest {
                 tabContainer,
                 originalFile,
                 preferences,
+                mock(BibEntryTypesManager.class),
                 mock(FileUpdateMonitor.class),
                 new JabRefGuiStateManager(),
                 mock(NativeDesktop.class));

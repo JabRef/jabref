@@ -17,6 +17,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.format.HTMLChars;
 import org.jabref.logic.layout.format.LatexToUnicodeFormatter;
 import org.jabref.logic.layout.format.RemoveLatexCommandsFormatter;
+import org.jabref.logic.openoffice.bst.BSTFormatUtils;
 import org.jabref.logic.openoffice.bst.BstStyle;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.database.BibDatabaseContext;
@@ -36,7 +37,8 @@ public final class BstPreviewLayout implements PreviewLayout {
     private static final Logger LOGGER = LoggerFactory.getLogger(BstPreviewLayout.class);
 
     private static final Pattern COMMENT_PATTERN = Pattern.compile("%.*");
-    private static final Pattern BIBITEM_PATTERN = Pattern.compile("\\\\bibitem[{].*[}]");
+    private static final Pattern BIBITEM_PATTERN = Pattern.compile("\\\\bibitem[{][^}]*[}]");
+    private static final Pattern BIBITEM_START_PATTERN = Pattern.compile("(\\\\bibitem)(?![a-zA-Z])");
     private static final Pattern LATEX_COMMAND_PATTERN = Pattern.compile("(?m)^\\\\.*$");
     private static final Pattern MULTIPLE_SPACES_PATTERN = Pattern.compile("  +");
 
@@ -129,20 +131,22 @@ public final class BstPreviewLayout implements PreviewLayout {
         new ConvertToBibtexCleanup().cleanup(entry);
         convertBracedMathToUnicode(entry);
         String result = bstVM.renderWithoutPreamble(List.of(entry), databaseContext.getDatabase());
-        // Remove all comments
+        // Only one entry is rendered, so anything before its \bibitem is preamble (e.g., \providecommand in amsalpha.bst)
         result = COMMENT_PATTERN.matcher(result).replaceAll("");
-        // Remove all LaTeX comments
+        Matcher bibitemStart = BIBITEM_START_PATTERN.matcher(result);
+        if (!bibitemStart.find()) {
+            // The style wrote no entry (e.g., it does not know the entry type), so there is nothing to show
+            return "";
+        }
+        result = result.substring(bibitemStart.start(1));
         // The RemoveLatexCommandsFormatter keeps the words inside latex environments. Therefore, we remove them manually
-        result = result.replace("\\begin{thebibliography}{1}", "");
-        result = result.replace("\\end{thebibliography}", "");
+        result = BSTFormatUtils.stripBibliographyStructure(result);
         // The RemoveLatexCommandsFormatter keeps the word inside the latex command, but we want to remove that completely
         result = BIBITEM_PATTERN.matcher(result).replaceAll("");
         // We want to replace \\newblock by a space instead of completely removing it
         result = result.replace("\\newblock", " ");
         // Remove all latex commands statements - assumption: command in a separate line
         result = LATEX_COMMAND_PATTERN.matcher(result).replaceAll("");
-        // Remove some IEEEtran.bst output (resulting from a multiline \\providecommand)
-        result = result.replace("#2}}", "");
         // HTMLChars would turn line breaks into <br>
         result = new RemoveNewlinesFormatter().format(result);
         // Before LatexToUnicodeFormatter, which would turn italic and bold into Unicode mathematical letters
@@ -209,6 +213,11 @@ public final class BstPreviewLayout implements PreviewLayout {
     @Override
     public String getText() {
         return source;
+    }
+
+    @Override
+    public String getPersistenceKey() {
+        return name;
     }
 
     /// Checks if the given style file is a BST file by checking the extension

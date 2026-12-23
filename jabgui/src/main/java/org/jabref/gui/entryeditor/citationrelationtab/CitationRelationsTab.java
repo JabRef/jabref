@@ -31,6 +31,7 @@ import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitMenuButton;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.ToggleButton;
@@ -46,6 +47,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
@@ -126,6 +128,7 @@ public class CitationRelationsTab extends EntryEditorTab {
     private final MenuItem reviewMenuItem;
     private @Nullable CitationComponents currentCitingComponents;
     private @Nullable CitationComponents currentCitedByComponents;
+    private Optional<DOI> lastSearchedDoi = Optional.empty();
 
     private boolean shouldClearSelectionOnDrop = false;
 
@@ -186,6 +189,31 @@ public class CitationRelationsTab extends EntryEditorTab {
         importButton.setDisable(true);
         importButton.setOnAction(_ -> importCheckedEntries());
         reviewMenuItem.setOnAction(_ -> reviewCheckedEntries());
+        importButton.getStyleClass().add("citation-import-button");
+        // Before the menu is placed: make the button wide enough for the longer menu text,
+        // so the button does not change its width (and position) after the menu opened.
+        importButton.setOnShowing(_ -> {
+            String buttonText = importButton.getText();
+            importButton.setText(reviewMenuItem.getText());
+            importButton.applyCss();
+            double neededWidth = importButton.prefWidth(-1);
+            importButton.setText(buttonText);
+            importButton.setMinWidth(neededWidth);
+            if (importButton.getParent() != null) {
+                importButton.getParent().layout();
+            }
+        });
+        // After the menu opened: give the visible menu box the same width as the button
+        importButton.setOnShown(_ -> {
+            ContextMenu popup = reviewMenuItem.getParentPopup();
+            if (popup == null || !(popup.getSkin().getNode() instanceof Region menuContent)) {
+                return;
+            }
+            if (!popup.getStyleClass().contains("citation-import-menu")) {
+                popup.getStyleClass().add("citation-import-menu");
+            }
+            menuContent.setMinWidth(importButton.getWidth());
+        });
 
         initFetcherCombo();
     }
@@ -297,12 +325,21 @@ public class CitationRelationsTab extends EntryEditorTab {
 
         citationsRelationsTabViewModel.lookUpDoi(entry, () -> {
             if (getCurrentEntry() == entry) {
-                refreshCurrentEntryAfterDoiLookup(entry);
+                refreshForDoiChange(entry, true);
             }
         });
     }
 
-    private void refreshCurrentEntryAfterDoiLookup(BibEntry entry) {
+    private void refreshIfDoiChanged(BibEntry entry) {
+        Optional<DOI> currentDoi = entry.getDOI();
+        if (currentDoi.equals(lastSearchedDoi)) {
+            return;
+        }
+        refreshForDoiChange(entry, false);
+    }
+
+    private void refreshForDoiChange(BibEntry entry, boolean bypassCache) {
+        lastSearchedDoi = entry.getDOI();
         if (currentCitingComponents == null
                 || currentCitedByComponents == null
                 || currentCitingComponents.entry() != entry
@@ -312,8 +349,8 @@ public class CitationRelationsTab extends EntryEditorTab {
         }
 
         citationsRelationsTabViewModel.updateForEntry(entry);
-        searchForRelations(currentCitingComponents, currentCitedByComponents, true);
-        searchForRelations(currentCitedByComponents, currentCitingComponents, true);
+        searchForRelations(currentCitingComponents, currentCitedByComponents, bypassCache);
+        searchForRelations(currentCitedByComponents, currentCitingComponents, bypassCache);
     }
 
     private void resetEmptyPanels() {
@@ -832,11 +869,13 @@ public class CitationRelationsTab extends EntryEditorTab {
 
     @Override
     protected void bindToEntry(BibEntry entry) {
+        lastSearchedDoi = entry.getDOI();
+
         citationsRelationsTabViewModel.updateForEntry(entry);
 
         SplitPane splitPane = getPaneAndStartSearch(entry);
         splitPane.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-        splitPane.setMinSize(0, 0);
+        splitPane.setMinHeight(0);
 
         BorderPane root = new BorderPane();
         root.setTop(getTopBar());
@@ -844,7 +883,16 @@ public class CitationRelationsTab extends EntryEditorTab {
         root.setBottom(sciteResultsPane);
         root.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
 
-        setContent(root);
+        ScrollPane scrollPane = new ScrollPane(root);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setFitToHeight(true);
+        setContent(scrollPane);
+    }
+
+    @Override
+    protected void handleFocus() {
+        Optional.ofNullable(getCurrentEntry()).ifPresent(this::refreshIfDoiChanged);
     }
 
     private void searchForRelations(CitationComponents citationComponents,
@@ -911,7 +959,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         setLoadingPlaceholder(citationComponents.listView());
 
         BackgroundTask<List<CitationRelationItem>> task = this.createCitationSearchTask(
-                citationComponents.entry(),
+                new BibEntry(citationComponents.entry()),
                 citationComponents.searchType(),
                 bypassCache,
                 librarySnapshot.entries(),

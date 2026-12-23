@@ -333,8 +333,12 @@ public class LinkedFileViewModel extends AbstractViewModel {
     }
 
     public void moveToDirectory(Path destinationDirectory) {
+        moveToDirectoryIfPossible(destinationDirectory, false);
+    }
+
+    private boolean moveToDirectoryIfPossible(Path destinationDirectory, boolean allowAlreadyInDirectory) {
         if (linkedFile.isOnlineLink()) {
-            return;
+            return false;
         }
 
         Optional<Path> currentFile = linkedFile.findIn(databaseContext, preferences.getFilePreferences());
@@ -343,26 +347,30 @@ public class LinkedFileViewModel extends AbstractViewModel {
                     Localization.lang("File not found"),
                     Localization.lang("Could not find file '%0'.", linkedFile.getLink())
             );
-            return;
+            return false;
         }
 
         Path destDirectoryWithPattern = getFullDestinationDirectory(destinationDirectory);
 
         try {
-            linkedFileHandler.moveToExactDirectory(destDirectoryWithPattern);
+            if (allowAlreadyInDirectory && isInCurrentDirectory(destinationDirectory)) {
+                FileUtil.ensurePathWithinDirectory(destinationDirectory, destDirectoryWithPattern.resolve(currentFile.orElseThrow().getFileName()));
+                return true;
+            }
+            return linkedFileHandler.moveToExactDirectory(destinationDirectory, destDirectoryWithPattern);
         } catch (IOException exception) {
+            LOGGER.debug("Could not move linked file to {}", destDirectoryWithPattern, exception);
             dialogService.showErrorDialogAndWait(
-                    Localization.lang("Move file"),
-                    Localization.lang("Could not move file '%0'.", currentFile.get().toString()),
+                    Localization.lang("Could not move file '%0'.", currentFile.orElseThrow()),
                     exception);
+            return false;
         }
     }
 
     public void moveToDirectoryAndRename(Path destinationDirectory) {
-        if (!isInCurrentDirectory(destinationDirectory)) {
-            moveToDirectory(destinationDirectory);
+        if (moveToDirectoryIfPossible(destinationDirectory, true)) {
+            renameToSuggestion();
         }
-        renameToSuggestion();
     }
 
     /// Checks if the current linked file is already located in the target directory (considering also the directory pattern if exists).

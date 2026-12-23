@@ -3,6 +3,7 @@ package org.jabref.gui.fieldeditors;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -21,11 +22,15 @@ import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -99,6 +104,25 @@ class LinkedFileViewModelMoveFileTest {
         Path movedFile = destinationDir.resolve(targetDirectoryName).resolve("test.pdf");
         assertTrue(Files.exists(movedFile));
         assertFalse(Files.exists(sourceFile));
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Creating symbolic links can require additional privileges on Windows")
+    void moveAndRenameKeepsSourceLinkWhenDestinationIsRejected() throws IOException {
+        Path sourceFile = Files.writeString(sourceDir.resolve("original.pdf"), "article");
+        Path otherDirectory = Files.createDirectory(tempDir.resolve("other"));
+        Files.createSymbolicLink(destinationDir.resolve("alias"), otherDirectory);
+        when(filePreferences.getFileDirectoryPattern()).thenReturn("alias");
+        when(filePreferences.getFileNamePattern()).thenReturn("[bibtexkey]");
+        entry.withCitationKey("renamed");
+        LinkedFile linkedFile = new LinkedFile("desc", sourceFile, "pdf");
+        LinkedFileViewModel viewModel = new LinkedFileViewModel(linkedFile, entry, databaseContext, taskExecutor, dialogService, preferences, mock(NativeDesktop.class));
+
+        viewModel.moveToDirectoryAndRename(destinationDir);
+
+        assertEquals(Optional.of(sourceFile), linkedFile.findIn(databaseContext, filePreferences));
+        assertEquals("article", Files.readString(sourceFile));
+        verify(dialogService).showErrorDialogAndWait(eq(Localization.lang("Could not move file '%0'.", sourceFile)), any(IOException.class));
     }
 
     @Test

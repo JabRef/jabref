@@ -12,7 +12,7 @@ EP  - \format[FormatChars,LastPage]{\pages}\end{pages}
 \begin{url}UR  - \url\end{url}
 \begin{doi}M3  - \format[DOICheck]{\doi}\end{doi}
 \begin{keywords}\format[FormatChars,RisKeywords]{\keywords}\end{keywords}
-\begin{file}L1  - \format[FileLink(pdf)]{\file}\end{file}
+\begin{file}\format[RisPdfLinks]{\file}\end{file}
 \begin{isbn}SN  - \format[FormatChars]{\isbn}\end{isbn}
 \begin{issn}SN  - \format[FormatChars]{\issn}\end{issn}
 \begin{comment}N1  - \format[FormatChars]{\comment}\end{comment}

@@ -204,7 +204,7 @@ extraJavaModuleInfo {
         overrideModuleName()
         exportAllPackages()
     }
-    module("com.nimbusds:oauth2-oidc-sdk", "nimbusds.oauth2.oidc.sdk") {
+    module("com.nimbusds:oauth2-oidc-sdk", "oauth2.oidc.sdk") {
         overrideModuleName()
         exportAllPackages()
         requireAllDefinedDependencies()
