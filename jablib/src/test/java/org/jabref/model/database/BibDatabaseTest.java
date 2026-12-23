@@ -715,7 +715,7 @@ class BibDatabaseTest {
         child.setField(StandardField.CROSSREF, "TestParent");
 
         // verify the child was actually added to the citationIndex
-        Set<BibEntry> indexedChildren = database.getEntriesForCitationKey("TestParent");
+        List<BibEntry> indexedChildren = database.getEntriesForCitationKey("TestParent");
         assertTrue(indexedChildren.contains(child), "The citationIndex should contain the child entry under the parent's key");
     }
 
@@ -791,5 +791,71 @@ class BibDatabaseTest {
         assertTrue(database.getEntriesForCitationKey("ParentC").contains(child), "Child should be in the new ParentC set");
         assertTrue(database.getEntriesForCitationKey("ParentB").contains(child), "Child should still be in the ParentB set");
         assertFalse(database.getEntriesForCitationKey("ParentA").contains(child), "Child should be removed from the old ParentA set");
+    }
+
+    // [utest->req~ux.entry-links.follow-linked-entry~1]
+    @Test
+    void renamingParentUpdatesLinksOfIdenticalChildren() {
+        BibEntry parent = createParent();
+        BibEntry child = createChild();
+        BibEntry identicalChild = createChild();
+        database.insertEntries(parent, child, identicalChild);
+
+        parent.setCitationKey("Renamed");
+
+        assertEquals(Optional.of("Renamed"), child.getField(StandardField.CROSSREF));
+        assertEquals(Optional.of("Renamed"), identicalChild.getField(StandardField.CROSSREF));
+    }
+
+    // [utest->req~ux.entry-links.follow-linked-entry~1]
+    @Test
+    void deletingParentClearsLinksOfIdenticalChildren() {
+        BibEntry parent = createParent();
+        BibEntry child = createChild();
+        BibEntry identicalChild = createChild();
+        database.insertEntries(parent, child, identicalChild);
+
+        database.removeEntry(parent);
+
+        assertEquals(Optional.empty(), child.getField(StandardField.CROSSREF));
+        assertEquals(Optional.empty(), identicalChild.getField(StandardField.CROSSREF));
+    }
+
+    // [utest->req~ux.entry-links.follow-linked-entry~1]
+    @Test
+    void renamingParentUpdatesLinkOfChildWhoseIdenticalCopyWasDeleted() {
+        BibEntry parent = createParent();
+        BibEntry child = createChild();
+        BibEntry identicalChild = createChild();
+        database.insertEntries(parent, child, identicalChild);
+
+        database.removeEntry(identicalChild);
+        parent.setCitationKey("Renamed");
+
+        assertEquals(Optional.of("Renamed"), child.getField(StandardField.CROSSREF));
+        assertEquals(Optional.of("Parent"), identicalChild.getField(StandardField.CROSSREF));
+    }
+
+    @Test
+    void deletedChildIsNotIndexedAfterItsContentChanged() {
+        BibEntry child = createChild();
+        database.insertEntry(child);
+
+        child.setField(StandardField.TITLE, "Changed title");
+        database.removeEntry(child);
+
+        assertEquals(List.of(), database.getEntriesForCitationKey("Parent"));
+    }
+
+    private static BibEntry createParent() {
+        return new BibEntry(StandardEntryType.Proceedings)
+                .withCitationKey("Parent")
+                .withField(StandardField.TITLE, "Proceedings title");
+    }
+
+    private static BibEntry createChild() {
+        return new BibEntry(StandardEntryType.InProceedings)
+                .withCitationKey("Child")
+                .withField(StandardField.CROSSREF, "Parent");
     }
 }

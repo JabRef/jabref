@@ -243,6 +243,16 @@ See <https://github.com/JabRef/jabref/issues/9566>.
 
 Needs: impl, utest
 
+## Links must follow every change of the linked entry's citation key
+`req~ux.entry-links.follow-linked-entry~1`
+
+When the citation key of an entry changes, all entries linking to it, for example with `crossref`, link to the new key.
+When the entry is deleted, these links are removed.
+This also applies to linking entries with identical content.
+See <https://github.com/JabRef/jabref/issues/18199>.
+
+Needs: impl, utest
+
 ## Bulk entry deletion must keep main table responsive
 `req~ux.large-library.bulk-entry-removal~1`
 

@@ -68,8 +68,10 @@ public class BibDatabase {
     // Not included in equals, because it is not relevant for the content of the database
     private final EventBus eventBus = new EventBus();
 
-    // Reverse index for citation links
-    private final Map<String, Set<BibEntry>> citationIndex = new ConcurrentHashMap<>();
+    // Reverse index for citation links: citation key to the entries linking to it.
+    // The linking entries are identified by their ID, because equals and hashCode of BibEntry depend on the mutable
+    // content: identical entries would be taken for one, and an edited entry would not be found again.
+    private final Map<String, Map<String, BibEntry>> citationIndex = new ConcurrentHashMap<>();
 
     private final AtomicLong entryRevision = new AtomicLong();
     private final ScopedValue<Function<String, Optional<BibEntry>>> citationKeyLookup = ScopedValue.newInstance();
@@ -360,8 +362,10 @@ public class BibDatabase {
         }
     }
 
-    public Set<BibEntry> getEntriesForCitationKey(String citationKey) {
-        return citationIndex.getOrDefault(citationKey, Set.of());
+    /// Returns a snapshot of all entries linking to the given citation key. Entries with identical content are all included.
+    // [impl->req~ux.entry-links.follow-linked-entry~1]
+    public List<BibEntry> getEntriesForCitationKey(String citationKey) {
+        return List.copyOf(citationIndex.getOrDefault(citationKey, Map.of()).values());
     }
 
     private Set<String> getReferencedCitationKeys(BibEntry entry) {
@@ -374,22 +378,24 @@ public class BibDatabase {
         forEachCitationKey(entry, key -> addToIndex(key, entry));
     }
 
-    /// Adds inside `compute`, because a concurrent removal could otherwise drop the set between its lookup and the addition.
+    /// Adds inside `compute`, because a concurrent removal could otherwise drop the map between its lookup and the addition.
     private void addToIndex(String key, BibEntry entry) {
         citationIndex.compute(key, (_, entriesForKey) -> {
-            Set<BibEntry> updatedEntries = Objects.requireNonNullElseGet(entriesForKey, ConcurrentHashMap::newKeySet);
-            updatedEntries.add(entry);
+            Map<String, BibEntry> updatedEntries = Objects.requireNonNullElseGet(entriesForKey, ConcurrentHashMap::new);
+            updatedEntries.put(entry.getId(), entry);
             return updatedEntries;
         });
     }
 
     private void removeEntryFromIndex(BibEntry entry) {
-        forEachCitationKey(entry, key ->
-                citationIndex.computeIfPresent(key, (_, entriesForKey) -> {
-                    entriesForKey.remove(entry);
-                    return entriesForKey.isEmpty() ? null : entriesForKey;
-                })
-        );
+        forEachCitationKey(entry, key -> removeFromIndex(key, entry));
+    }
+
+    private void removeFromIndex(String key, BibEntry entry) {
+        citationIndex.computeIfPresent(key, (_, entriesForKey) -> {
+            entriesForKey.remove(entry.getId());
+            return entriesForKey.isEmpty() ? null : entriesForKey;
+        });
     }
 
     /// Returns the database's preamble.
@@ -663,12 +669,7 @@ public class BibDatabase {
                 for (String rawKey : oldValue.split(",")) {
                     if (!StringUtil.isBlank(rawKey)) {
                         String oldKey = rawKey.trim();
-                        citationIndex.computeIfPresent(oldKey, (_, referenceEntries) -> {
-                            // remove entry using unique id to prevent duplicate child entries
-                            // due to changed hashcodes when field in child is changed
-                            referenceEntries.removeIf(referenceEntry -> referenceEntry.getId().equals(entry.getId()));
-                            return referenceEntries.isEmpty() ? null : referenceEntries;
-                        });
+                        removeFromIndex(oldKey, entry);
                     }
                 }
             }
