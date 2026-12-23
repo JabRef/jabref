@@ -767,7 +767,7 @@ class BibDatabaseTest {
         source.setCitationKey("renamed");
 
         assertEquals(Optional.of("other, renamed , renamed"), child.getField(StandardField.XDATA));
-        assertEquals(Set.of(child), database.getEntriesForCitationKey("renamed"));
+        assertEquals(List.of(child), database.getEntriesForCitationKey("renamed"));
         assertEquals(Optional.of("2024"), child.getResolvedFieldOrAlias(StandardField.YEAR, database));
 
         source.setCitationKey("renamedAgain");

@@ -312,6 +312,23 @@ class MainTableCrossrefTest extends JavaFxTest {
         interact(() -> assertEquals("", inheritedCell.getValue()));
     }
 
+    // [utest->req~maintable.crossref.updates~1]
+    @Test
+    void refreshesChildrenWithIdenticalContent() {
+        BibEntry identicalChild = new BibEntry(child);
+        interact(() -> database.insertEntry(identicalChild));
+        awaitEvents();
+        interact(() -> {
+            inheritedCell = tableModel.getViewModelByIndex(database.indexOf(identicalChild)).orElseThrow()
+                                      .getFields(new OrFields(StandardField.YEAR));
+            assertEquals("2020", inheritedCell.getValue());
+            parent.setField(StandardField.YEAR, "2025");
+        });
+
+        assertYear("2025");
+        interact(() -> assertEquals("2025", inheritedCell.getValue()));
+    }
+
     @Test
     void updatesAllChildrenOfChangedParent() {
         BibEntry sibling = new BibEntry().withCitationKey("child").withField(StandardField.CROSSREF, "parent");
