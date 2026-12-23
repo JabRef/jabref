@@ -15,6 +15,7 @@ import org.jabref.gui.mergeentries.threewaymerge.toolbar.ThreeWayMergeToolbar;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntry;
 
 public final class EntryChangeResolver extends DatabaseChangeResolver {
     private final EntryChange entryChange;
@@ -35,20 +36,24 @@ public final class EntryChangeResolver extends DatabaseChangeResolver {
 
     @Override
     public Optional<DatabaseChange> askUserToResolveChange() {
+        // The merge is based on what the dialog shows, not on what was scanned
+        BibEntry oldEntrySnapshot = new BibEntry(entryChange.getOldEntry());
         MergeEntriesDialog mergeEntriesDialog = new MergeEntriesDialog(entryChange.getOldEntry(), entryChange.getNewEntry(), preferences, stateManager, nativeDesktop);
         mergeEntriesDialog.setLeftHeaderText(Localization.lang("In JabRef"));
         mergeEntriesDialog.setRightHeaderText(Localization.lang("On disk"));
         mergeEntriesDialog.configureDiff(new ShowDiffConfig(ThreeWayMergeToolbar.DiffView.SPLIT, BasicDiffMethod.WORDS));
 
         return dialogService.showCustomDialogAndWait(mergeEntriesDialog)
-                            .map(this::mapMergeResultToExternalChange);
+                            .map(result -> mapMergeResultToExternalChange(oldEntrySnapshot, result));
     }
 
-    private EntryChange mapMergeResultToExternalChange(EntriesMergeResult entriesMergeResult) {
+    private EntryChange mapMergeResultToExternalChange(BibEntry oldEntrySnapshot, EntriesMergeResult entriesMergeResult) {
         return new EntryChange(
                 entryChange.getOldEntry(),
+                oldEntrySnapshot,
                 entriesMergeResult.mergedEntry(),
-                databaseContext
+                databaseContext,
+                null
         );
     }
 }
