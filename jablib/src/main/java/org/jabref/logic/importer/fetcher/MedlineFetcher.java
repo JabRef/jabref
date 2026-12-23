@@ -2,6 +2,7 @@ package org.jabref.logic.importer.fetcher;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import javax.xml.stream.FactoryConfigurationError;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -34,6 +36,7 @@ import org.jabref.logic.importer.fetcher.transformers.MedlineQueryTransformer;
 import org.jabref.logic.importer.fileformat.MedlineImporter;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.URLDownload;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
@@ -58,7 +61,6 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     private static final String SEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi";
 
     private final ImporterPreferences importerPreferences;
-    private int numberOfResultsFound;
 
     public MedlineFetcher(ImporterPreferences importerPreferences) {
         this.importerPreferences = importerPreferences;
@@ -69,55 +71,65 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     /// Output: List of UIDs matching the query
     ///
     /// @see <a href="https://www.ncbi.nlm.nih.gov/books/NBK25500/">www.ncbi.nlm.nih.gov/books/NBK25500/</a>
+    // [impl->req~import.xml-input-resources~1]
     private List<String> getPubMedIdsFromQuery(String query) throws FetcherException {
+        int numberOfResultsFound = 0;
         boolean fetchIDs = false;
         boolean firstOccurrenceOfCount = false;
         List<String> idList = new ArrayList<>();
         try {
+            XMLInputFactory xmlInputFactory = XmlParserFactory.createInputFactory();
             URL ncbi = createSearchUrl(query);
 
-            XMLInputFactory inputFactory = XMLInputFactory.newFactory();
-            XMLStreamReader streamReader = inputFactory.createXMLStreamReader(ncbi.openStream());
+            try (InputStream response = ncbi.openStream()) {
+                XMLStreamReader streamReader = xmlInputFactory.createXMLStreamReader(response);
 
-            fetchLoop:
-            while (streamReader.hasNext()) {
-                int event = streamReader.getEventType();
+                try {
+                    fetchLoop:
+                    while (streamReader.hasNext()) {
+                        int event = streamReader.getEventType();
 
-                switch (event) {
-                    case XMLStreamConstants.START_ELEMENT:
-                        if ("Count".equals(streamReader.getName().toString())) {
-                            firstOccurrenceOfCount = true;
+                        switch (event) {
+                            case XMLStreamConstants.START_ELEMENT:
+                                if ("Count".equals(streamReader.getName().toString())) {
+                                    firstOccurrenceOfCount = true;
+                                }
+
+                                if ("IdList".equals(streamReader.getName().toString())) {
+                                    fetchIDs = true;
+                                }
+                                break;
+
+                            case XMLStreamConstants.CHARACTERS:
+                                if (firstOccurrenceOfCount) {
+                                    numberOfResultsFound = Integer.parseInt(streamReader.getText());
+                                    firstOccurrenceOfCount = false;
+                                }
+
+                                if (fetchIDs) {
+                                    idList.add(streamReader.getText());
+                                }
+                                break;
+
+                            case XMLStreamConstants.END_ELEMENT:
+                                // Everything relevant is listed before the IdList. So we break the loop right after the IdList tag closes.
+                                if ("IdList".equals(streamReader.getName().toString())) {
+                                    break fetchLoop;
+                                }
                         }
-
-                        if ("IdList".equals(streamReader.getName().toString())) {
-                            fetchIDs = true;
-                        }
-                        break;
-
-                    case XMLStreamConstants.CHARACTERS:
-                        if (firstOccurrenceOfCount) {
-                            numberOfResultsFound = Integer.parseInt(streamReader.getText());
-                            firstOccurrenceOfCount = false;
-                        }
-
-                        if (fetchIDs) {
-                            idList.add(streamReader.getText());
-                        }
-                        break;
-
-                    case XMLStreamConstants.END_ELEMENT:
-                        // Everything relevant is listed before the IdList. So we break the loop right after the IdList tag closes.
-                        if ("IdList".equals(streamReader.getName().toString())) {
-                            break fetchLoop;
-                        }
+                        streamReader.next();
+                    }
+                    if (numberOfResultsFound > NUMBER_TO_FETCH) {
+                        LOGGER.info("{} results found. Only 50 relevant results will be fetched by default.", numberOfResultsFound);
+                    }
+                    return idList;
+                } finally {
+                    streamReader.close();
                 }
-                streamReader.next();
             }
-            streamReader.close();
-            return idList;
         } catch (IOException | URISyntaxException e) {
             throw new FetcherException("Unable to get PubMed IDs", Localization.lang("Unable to get PubMed IDs"), e);
-        } catch (XMLStreamException e) {
+        } catch (XMLStreamException | IllegalArgumentException | FactoryConfigurationError e) {
             throw new FetcherException("Error while parsing ID list", Localization.lang("Error while parsing ID list"),
                     e);
         }
@@ -226,9 +238,6 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
         if (idList.isEmpty()) {
             LOGGER.info("No results found.");
             return List.of();
-        }
-        if (numberOfResultsFound > NUMBER_TO_FETCH) {
-            LOGGER.info("{} results found. Only 50 relevant results will be fetched by default.", numberOfResultsFound);
         }
 
         // pass the list of ids to fetchMedline to download them, like an id fetcher for multiple ids

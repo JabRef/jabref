@@ -21,6 +21,8 @@ import javax.xml.transform.stream.StreamResult;
 
 import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.openoffice.uno.UnoUserDefinedProperty;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 
 import com.sun.star.beans.IllegalTypeException;
 import com.sun.star.beans.NotRemoveableException;
@@ -28,6 +30,7 @@ import com.sun.star.beans.PropertyVetoException;
 import com.sun.star.lang.WrappedTargetException;
 import com.sun.star.text.XTextDocument;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -39,6 +42,8 @@ import org.xml.sax.SAXException;
 @NullMarked
 public final class ZoteroDocumentPreferences {
     private static final Logger LOGGER = LoggerFactory.getLogger(ZoteroDocumentPreferences.class);
+
+    private static final @Nullable DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
 
     private static final int MAX_LENGTH = 255;
     private static final String ZOTERO_PREF = "ZOTERO_PREF";
@@ -80,18 +85,23 @@ public final class ZoteroDocumentPreferences {
             PropertyVetoException,
             WrappedTargetException {
         try {
-            for (Map.Entry<String, Optional<String>> property : prepareCitationStyle(document, citationStyle).entrySet()) {
-                if (property.getValue().isPresent()) {
-                    UnoUserDefinedProperty.setStringProperty(document, property.getKey(), property.getValue().orElseThrow());
-                } else {
-                    UnoUserDefinedProperty.removeIfExists(document, property.getKey());
-                }
-            }
+            writePreparedCitationStyle(document, prepareCitationStyle(document, citationStyle));
         } catch (IOException e) {
             LOGGER.warn("Could not serialize Zotero document preferences", e);
             return false;
         }
         return true;
+    }
+
+    public static void writePreparedCitationStyle(XTextDocument document, Map<String, Optional<String>> properties)
+            throws IllegalTypeException, NotRemoveableException, PropertyVetoException, WrappedTargetException {
+        for (Map.Entry<String, Optional<String>> property : properties.entrySet()) {
+            if (property.getValue().isPresent()) {
+                UnoUserDefinedProperty.setStringProperty(document, property.getKey(), property.getValue().orElseThrow());
+            } else {
+                UnoUserDefinedProperty.removeIfExists(document, property.getKey());
+            }
+        }
     }
 
     static Optional<String> findStyleId(String serializedData) {
@@ -125,9 +135,8 @@ public final class ZoteroDocumentPreferences {
     }
 
     private static Document buildXmlDocument(String serializedData) throws IOException {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         try {
-            DocumentBuilder builder = factory.newDocumentBuilder();
+            DocumentBuilder builder = XmlParserFactory.createDocumentBuilder(DOCUMENT_BUILDER_FACTORY);
             InputSource inputSource = new InputSource(Reader.of(serializedData));
             return builder.parse(inputSource);
         } catch (ParserConfigurationException | SAXException e) {

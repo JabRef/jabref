@@ -71,6 +71,7 @@ import static org.jabref.logic.openoffice.engine.RendererTestData.numericStyle;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -379,21 +380,53 @@ class ZoteroCitationStrategyTest {
         assertEquals(List.of(), strategy.exportCited(List.of(database)).get().database().getEntries());
     }
 
+    // [utest->req~import.xml-input-resources~1]
+    @ParameterizedTest
+    @ValueSource(strings = {"insert", "refresh"})
+    void rejectedPreferencesLeaveCitationsAndBibliographyUnchanged(String operation) throws Exception {
+        when(ranges.names(document)).thenReturn(List.of(ZOTERO));
+        CitationStyle style = style();
+        BibEntry entry = entry("a", "A");
+        BibDatabase database = new BibDatabase(List.of(entry));
+        try (MockedStatic<ZoteroDocumentPreferences> documentPreferences = mockStatic(ZoteroDocumentPreferences.class, CALLS_REAL_METHODS);
+             MockedStatic<UnoUserDefinedProperty> properties = mockStatic(UnoUserDefinedProperty.class);
+             MockedStatic<OOTextWriter> writer = mockStatic(OOTextWriter.class);
+             MockedStatic<UnoDispatch> dispatch = mockStatic(UnoDispatch.class)) {
+            properties.when(() -> UnoUserDefinedProperty.getListOfNames(document)).thenReturn(List.of("ZOTERO_PREF_1"));
+            properties.when(() -> UnoUserDefinedProperty.getStringValue(document, "ZOTERO_PREF_1"))
+                      .thenReturn(Optional.of("<!DOCTYPE data><data><style id=\"old\"/></data>"));
+            OOResult<List<String>, JabRefException> result = "refresh".equals(operation)
+                                                             ? strategy().refresh(List.of(database), style)
+                                                             : strategy().insert(List.of(entry), List.of(database), style, CitationType.AUTHORYEAR_PAR, "", cursor, true);
+
+            assertTrue(result.isError());
+            documentPreferences.verify(() -> ZoteroDocumentPreferences.prepareCitationStyle(document, style));
+            properties.verify(() -> UnoUserDefinedProperty.getStringValue(document, "ZOTERO_PREF_1"));
+            writer.verifyNoInteractions();
+            dispatch.verifyNoInteractions();
+            verify(ranges, never()).create(any(), any(), anyString(), any(), anyBoolean(), anyBoolean(), any(BoundaryPolicy.class));
+            verify(cursor, never()).setString(anyString());
+            verify(text, never()).removeTextContent(any());
+            documentPreferences.verify(() -> ZoteroDocumentPreferences.writePreparedCitationStyle(any(), any()), never());
+        }
+    }
+
     @Test
     void refreshUsesExplicitStyleAndPreservesMarkIdentityAndMetadata() throws Exception {
         when(ranges.names(document)).thenReturn(List.of(ZOTERO, LEGACY_CID));
         CitationStyle style = style();
+        Map<String, Optional<String>> propertyChanges = Map.of("ZOTERO_PREF_1", Optional.of("prepared preferences"));
         try (MockedStatic<ZoteroCitationLinker> linker = mockStatic(ZoteroCitationLinker.class, CALLS_REAL_METHODS);
              MockedStatic<ZoteroDocumentPreferences> documentPreferences = mockStatic(ZoteroDocumentPreferences.class);
              MockedStatic<OOTextWriter> writer = mockStatic(OOTextWriter.class);
              MockedStatic<UnoDispatch> dispatch = mockStatic(UnoDispatch.class)) {
-            documentPreferences.when(() -> ZoteroDocumentPreferences.writeCitationStyle(document, style)).thenReturn(true);
+            documentPreferences.when(() -> ZoteroDocumentPreferences.prepareCitationStyle(document, style)).thenReturn(propertyChanges);
             OOResult<List<String>, JabRefException> result = strategy().refresh(List.of(new BibDatabase(List.of(entry("a", "A")))), style);
 
             assertEquals(List.of(), result.get());
             writer.verify(() -> OOTextWriter.write(document, cursor, OOText.fromString("<span lang=\"zxx\">[1]</span>")));
             linker.verify(() -> ZoteroCitationLinker.planLinks(eq(List.of(ZOTERO)), any(BibDatabaseContext.class), eq(entryTypes)));
-            documentPreferences.verify(() -> ZoteroDocumentPreferences.writeCitationStyle(document, style));
+            documentPreferences.verify(() -> ZoteroDocumentPreferences.writePreparedCitationStyle(document, propertyChanges));
             verify(ranges, never()).create(any(), any(), anyString(), any(), anyBoolean(), anyBoolean(), any(BoundaryPolicy.class));
             verify(preferences, never()).getCurrentStyle();
             verify(preferences, never()).zoteroCompatibilityModeProperty();
@@ -409,7 +442,7 @@ class ZoteroCitationStrategyTest {
              MockedStatic<ZoteroDocumentPreferences> documentPreferences = mockStatic(ZoteroDocumentPreferences.class);
              MockedStatic<OOTextWriter> writer = mockStatic(OOTextWriter.class);
              MockedStatic<UnoDispatch> dispatch = mockStatic(UnoDispatch.class)) {
-            documentPreferences.when(() -> ZoteroDocumentPreferences.writeCitationStyle(document, style)).thenReturn(true);
+            documentPreferences.when(() -> ZoteroDocumentPreferences.prepareCitationStyle(document, style)).thenReturn(Map.of());
             BibEntry entry = entry("a", "A");
             OOResult<List<String>, JabRefException> result = strategy().insert(List.of(entry), List.of(new BibDatabase(List.of(entry))), style, CitationType.AUTHORYEAR_PAR, "", cursor, false);
             assertEquals(List.of(), result.get());
@@ -431,7 +464,7 @@ class ZoteroCitationStrategyTest {
              MockedStatic<ZoteroDocumentPreferences> documentPreferences = mockStatic(ZoteroDocumentPreferences.class);
              MockedStatic<OOTextWriter> writer = mockStatic(OOTextWriter.class);
              MockedStatic<UnoDispatch> dispatch = mockStatic(UnoDispatch.class)) {
-            documentPreferences.when(() -> ZoteroDocumentPreferences.writeCitationStyle(document, style)).thenReturn(true);
+            documentPreferences.when(() -> ZoteroDocumentPreferences.prepareCitationStyle(document, style)).thenReturn(Map.of());
             BibDatabase database = new BibDatabase(List.of(entry("a", "A")));
             assertEquals(List.of(), strategy().refresh(List.of(database), style).get());
             assertEquals(List.of(), strategy().refresh(List.of(database), style).get());
@@ -461,7 +494,7 @@ class ZoteroCitationStrategyTest {
              MockedStatic<UnoDispatch> dispatch = mockStatic(UnoDispatch.class);
              MockedStatic<ZoteroDocumentPreferences> documentPreferences = mockStatic(ZoteroDocumentPreferences.class)) {
             marks.when(() -> WriterReferenceMarks.getAsTextContent(document, nativeName)).thenReturn(Optional.of(content));
-            documentPreferences.when(() -> ZoteroDocumentPreferences.writeCitationStyle(document, style)).thenReturn(true);
+            documentPreferences.when(() -> ZoteroDocumentPreferences.prepareCitationStyle(document, style)).thenReturn(Map.of());
             OOResult<List<String>, JabRefException> result = "refresh".equals(operation) ? strategy().refresh(List.of(database), style)
                                                                                          : strategy().insert(List.of(entry), List.of(database), style, CitationType.AUTHORYEAR_PAR, "", cursor, false);
 
@@ -477,7 +510,7 @@ class ZoteroCitationStrategyTest {
             assertEquals(List.of("a"), ZoteroReferenceMark.parse(linkedName).orElseThrow().citationKeys());
             verify(text).removeTextContent(content);
             writer.verify(() -> OOTextWriter.write(document, cursor, OOText.fromString("<span lang=\"zxx\">[1]</span>")), times("refresh".equals(operation) ? 1 : 2));
-            documentPreferences.verify(() -> ZoteroDocumentPreferences.writeCitationStyle(document, style));
+            documentPreferences.verify(() -> ZoteroDocumentPreferences.writePreparedCitationStyle(document, Map.of()));
             properties.verifyNoInteractions();
             undoable.verifyNoInteractions();
         }

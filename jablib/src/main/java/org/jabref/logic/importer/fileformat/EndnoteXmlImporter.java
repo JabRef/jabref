@@ -24,6 +24,7 @@ import org.jabref.logic.importer.Parser;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.KeywordList;
 import org.jabref.model.entry.field.Field;
@@ -94,13 +95,11 @@ public class EndnoteXmlImporter extends Importer implements Parser {
 
     private final XMLInputFactory xmlInputFactory;
 
+    // [impl->req~import.xml-input-resources~1]
     public EndnoteXmlImporter(ImportFormatPreferences preferences) {
         this.preferences = preferences;
-        xmlInputFactory = XMLInputFactory.newInstance();
+        xmlInputFactory = XmlParserFactory.createInputFactory();
 
-        // prevent xxe (https://rules.sonarsource.com/java/RSPEC-2755)
-        // not supported by aalto-xml
-        // xmlInputFactory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
         // required for reading Unicode characters such as &#xf6;
         xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
     }

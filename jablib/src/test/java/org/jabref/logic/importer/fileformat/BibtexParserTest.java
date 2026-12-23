@@ -38,6 +38,7 @@ import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
 import org.jabref.model.TreeNode;
 import org.jabref.model.database.BibDatabase;
@@ -1853,6 +1854,72 @@ class BibtexParserTest {
                 root.getChildren().get(1).getGroup());
         assertEquals(Arrays.asList("Key1", "Key2"),
                 ((ExplicitGroup) root.getChildren().get(2).getGroup()).getLegacyEntryKeys());
+    }
+
+    // [utest->req~import.xml-external-entities~1]
+    @Test
+    void bibDeskGroupsDoNotLoadExternalDtd() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist SYSTEM "file:///nonexistent-jabref-test.dtd">
+                <plist><array><dict>
+                <key>group name</key><string>Safe group</string>
+                <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+    }
+
+    // [utest->req~import.xml-external-entities~1]
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<!ENTITY injected 'Unsafe group'>",
+            "<!ENTITY injected SYSTEM 'file:///nonexistent-jabref-entity.txt'>",
+            "<!ENTITY % external SYSTEM 'file:///nonexistent-jabref-parameter.dtd'>%external;<!ENTITY injected 'Unsafe group'>"
+    })
+    void bibDeskGroupsDoNotExpandEntities(String declaration) throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist [%s]>
+                <plist><array><dict>
+                <key>group name</key><string>Safe &injected;group</string>
+                <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """.formatted(declaration)));
+
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+    }
+
+    // [utest->req~import.xml-external-entities~1]
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<key>&label;</key><string>test</string>",
+            "<key>keys</key>",
+            "<key>keys</key><integer>1</integer>",
+            "<key>keys</key><integer>1</integer><string>test</string>"
+    })
+    void incompleteBibDeskGroupsDoNotDiscardEntriesOrValidGroups(String keys) throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test, title={Retained entry}}
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist [<!ENTITY label 'keys'>]>
+                <plist><array>
+                <dict><key>group name</key><string>Incomplete group</string>%s</dict>
+                <dict><key>group name</key><string>Safe group</string><key>keys</key><string>test</string></dict>
+                </array></plist>
+                }}
+                """.formatted(keys)));
+
+        assertEquals(List.of("Retained entry"), result.getDatabase().getEntries().stream()
+                                                      .map(entry -> entry.getField(StandardField.TITLE).orElseThrow()).toList());
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+        assertEquals(List.of(Localization.lang("Skipped incomplete BibDesk group")), result.getWarningsMap().values().stream().toList());
     }
 
     /// Checks that BibDesk Static Groups are available after parsing the library
