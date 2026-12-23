@@ -1,7 +1,5 @@
 package org.jabref.logic.ai.summarization.listeners;
 
-import javafx.beans.Observable;
-import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
@@ -49,9 +47,9 @@ public class GenerateSummaryAiDatabaseListener implements AiDatabaseListener {
                 aiPreferences.getSummarizatorProperties()
         ));
 
-        this.chatModel.bind(Bindings.createObjectBinding(
+        this.chatModel.bind(ObservablesHelper.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties().toArray(Observable[]::new)
+                aiPreferences.getChatProperties()
         ));
     }
 

@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
-import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ListProperty;
@@ -151,9 +150,9 @@ public class AiChatViewModel extends AbstractViewModel {
                 aiPreferences.getDocumentSplitterProperties()
         ));
 
-        this.chatModel.bind(Bindings.createObjectBinding(
+        this.chatModel.bind(ObservablesHelper.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties().toArray(Observable[]::new)
+                aiPreferences.getChatProperties()
         ));
 
         BooleanBinding isAiTurnedOff = aiPreferences.aiFeaturesEnabledCurrentlyProperty().not();

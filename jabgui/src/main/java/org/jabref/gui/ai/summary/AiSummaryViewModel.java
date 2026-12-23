@@ -6,8 +6,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
-import javafx.beans.Observable;
-import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -156,9 +154,9 @@ public class AiSummaryViewModel extends AbstractViewModel {
             }
         });
 
-        this.chatModel.bind(Bindings.createObjectBinding(
+        this.chatModel.bind(ObservablesHelper.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties().toArray(Observable[]::new)
+                aiPreferences.getChatProperties()
         ));
 
         setupSummarizatorBinding();
