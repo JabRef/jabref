@@ -24,19 +24,22 @@ import org.jspecify.annotations.NullMarked;
 /// Combining source updates and value invalidations avoids sorting twice for the same edit.
 ///
 /// The entry ID index lets a batch find its affected rows without scanning the source list.
-/// A structural change rebuilds the index from the first affected position before downstream listeners are notified.
+/// A structural change only marks the index as outdated from the first affected position. The next lookup rebuilds it,
+/// so that consecutive insertions or removals share one rebuild.
 /// A field edit leaves row positions intact.
 @NullMarked
 class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, BibEntryTableViewModel> {
 
     private final Map<String, Integer> rowIndices = new HashMap<>();
+    /// Rows from this position on have no reliable entry in the index. Equals the list size if the index is up to date.
+    private int firstOutdatedIndex;
     private final SequencedSet<BibEntryTableViewModel> changedRows = new LinkedHashSet<>();
     private final Consumer<BibEntryTableViewModel> rowValuesListener = this::onRowValuesChanged;
 
     RowValueUpdatesList(ObservableList<BibEntryTableViewModel> source) {
         super(source);
         source.forEach(row -> row.addValuesListener(rowValuesListener));
-        indexRowsFrom(0);
+        updateRowIndices();
     }
 
     @Override
@@ -62,20 +65,22 @@ class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, Bib
                 nextReplace(change.getFrom(), change.getTo(), change.getRemoved());
             }
         }
-        indexRowsFrom(firstIndexChanged);
+        firstOutdatedIndex = Math.min(firstOutdatedIndex, firstIndexChanged);
         endChange();
     }
 
-    private void indexRowsFrom(int firstIndex) {
+    private void updateRowIndices() {
         int size = size();
-        for (int index = firstIndex; index < size; index++) {
+        for (int index = firstOutdatedIndex; index < size; index++) {
             rowIndices.put(get(index).getEntry().getId(), index);
         }
+        firstOutdatedIndex = size;
     }
 
     /// Returns a snapshot of the requested rows that are present, in source order.
     /// Callers can iterate the snapshot even if a listener inserts or removes rows during notification.
     List<BibEntryTableViewModel> getRowsByIdInSourceOrder(Set<String> entryIds) {
+        updateRowIndices();
         return entryIds.stream()
                        .map(rowIndices::get)
                        .filter(Objects::nonNull)
@@ -88,6 +93,7 @@ class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, Bib
     /// Returns the current source index of this row instance, or `-1` if it was removed or replaced.
     /// Checking the instance keeps a queued update from being delivered to a replacement with the same entry ID.
     int indexOfCurrentRow(BibEntryTableViewModel row) {
+        updateRowIndices();
         Integer index = rowIndices.get(row.getEntry().getId());
         return index != null && get(index) == row ? index : -1;
     }

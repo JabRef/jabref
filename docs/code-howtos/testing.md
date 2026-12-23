@@ -68,7 +68,7 @@ Each case measures one field edit and a batch of 100 field edits to the same par
 Group switching and structural changes such as bulk merges are outside the workload.
 The output reports setup time separately, then median, 95th percentile and maximum update latency through the deferred JavaFX batch.
 Every iteration verifies the final values and exactly one change notification per affected child.
-Dependent rows and their update positions are looked up by entry ID. Structural table changes update the affected row indices.
+Dependent rows and their update positions are looked up by entry ID. Structural table changes mark the row indices as outdated, and the next lookup rebuilds them once.
 These are headless table-model measurements, not rendered-frame timings; record hardware details alongside the output.
 Unmodified `main` does not refresh these bindings, so its shorter update time is not a valid speed comparison.
 

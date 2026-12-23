@@ -11,6 +11,7 @@ import java.util.stream.IntStream;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
+import javafx.collections.ModifiableObservableListBase;
 import javafx.collections.ObservableList;
 import javafx.collections.ObservableListBase;
 import javafx.collections.transformation.SortedList;
@@ -160,6 +161,55 @@ class RowValueUpdatesListTest {
         JavaFxExtension.awaitEvents();
         assertEquals(List.of(List.of(70)), batches);
         assertEquals(List.of(70), reads.stream().distinct().toList());
+    }
+
+    @Test
+    void consecutiveRemovalsDoNotReadTheRemainingRows() {
+        JavaFxExtension.invokeAndWait(() -> {
+            List<Integer> reads = new ArrayList<>();
+            List<BibEntryTableViewModel> rows = new ArrayList<>(IntStream.range(0, 100)
+                                                                         .mapToObj(index -> row("Title " + index))
+                                                                         .toList());
+            var source = new ModifiableObservableListBase<BibEntryTableViewModel>() {
+                @Override
+                public BibEntryTableViewModel get(int index) {
+                    reads.add(index);
+                    return rows.get(index);
+                }
+
+                @Override
+                public int size() {
+                    return rows.size();
+                }
+
+                @Override
+                protected void doAdd(int index, BibEntryTableViewModel row) {
+                    rows.add(index, row);
+                }
+
+                @Override
+                protected BibEntryTableViewModel doSet(int index, BibEntryTableViewModel row) {
+                    return rows.set(index, row);
+                }
+
+                @Override
+                protected BibEntryTableViewModel doRemove(int index) {
+                    return rows.remove(index);
+                }
+            };
+            var removed = rows.getFirst();
+            var remaining = rows.get(70);
+            var updates = observe(source);
+            reads.clear();
+
+            source.remove(0);
+            source.remove(0);
+            source.remove(0);
+
+            assertEquals(List.of(), reads);
+            assertEquals(67, updates.indexOfCurrentRow(remaining));
+            assertEquals(-1, updates.indexOfCurrentRow(removed));
+        });
     }
 
     @Test
