@@ -1,6 +1,7 @@
 package org.jabref.model.undo;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -11,6 +12,7 @@ import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.event.EntriesEventSource;
+import org.jabref.model.entry.event.EntryChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.entry.types.UnknownEntryType;
@@ -19,6 +21,7 @@ import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.MetaData;
 
+import com.google.common.eventbus.Subscribe;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -46,7 +49,7 @@ class BibChangeTest {
                 new UndoableFieldChange(entry, StandardField.YEAR, "", "1905"),
                 new UndoableFieldChange(entry, StandardField.YEAR, "1905", ""),
                 new UndoableChangeType(entry, StandardEntryType.Article, StandardEntryType.Book),
-                new UndoableCommentsChange(entry, "", "% comment"),
+                new UndoableCommentsChange(database, entry, "", "% comment"),
                 new UndoableInsertEntries(database, entry),
                 new UndoableRemoveEntries(database, entry),
                 new UndoableReplaceEntry(database, entry, entry()),
@@ -470,5 +473,25 @@ class BibChangeTest {
         UndoableFieldChange onSecond = new UndoableFieldChange(entry(), StandardField.AUTHOR, "Einstein", "Bohr");
 
         assertNotEquals(onFirst, onSecond);
+    }
+
+    /// The autosave only runs when the library reports a change
+    @Test
+    void undoingACommentsChangeIsReportedByTheLibrary() {
+        BibEntry entry = entry();
+        BibDatabase database = new BibDatabase(List.of(entry));
+        UndoableCommentsChange change = new UndoableCommentsChange(database, entry, "", "% comment");
+        change.apply();
+        List<BibEntry> changedEntries = new ArrayList<>();
+        database.registerListener(new Object() {
+            @Subscribe
+            public void listen(EntryChangedEvent event) {
+                changedEntries.add(event.getBibEntry());
+            }
+        });
+
+        change.inverted().apply();
+
+        assertEquals(List.of(entry), changedEntries);
     }
 }

@@ -1,5 +1,6 @@
 package org.jabref.gui.collab.groupchange;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
 
 @NullMarked
@@ -60,6 +63,46 @@ class GroupChangeTest {
 
         edit.toChangeSet().inverted().apply();
         assertEquals(Optional.of(groupTree("Books")), metaData.getGroups());
+    }
+
+    @Test
+    void unchangedGroupsKeepTheirNodesWhenAnotherGroupChanges() {
+        GroupTreeNode root = groupTree("First");
+        root.addSubgroup(new ExplicitGroup("Second", GroupHierarchyType.INDEPENDENT, ','));
+        root.addSubgroup(new ExplicitGroup("Third", GroupHierarchyType.INDEPENDENT, ','));
+        metaData.setGroups(root);
+        List<GroupTreeNode> before = List.copyOf(root.getChildren());
+        GroupTreeNode rootOnDisk = groupTree("First");
+        rootOnDisk.addSubgroup(new ExplicitGroup("Second", GroupHierarchyType.REFINING, ','));
+        rootOnDisk.addSubgroup(new ExplicitGroup("Third", GroupHierarchyType.INDEPENDENT, ','));
+        onDisk.setGroups(rootOnDisk);
+
+        acceptChange();
+
+        assertEquals(Optional.of(rootOnDisk), metaData.getGroups());
+        assertSame(before.getFirst(), root.getChildren().getFirst());
+        assertNotSame(before.get(1), root.getChildren().get(1));
+        assertSame(before.getLast(), root.getChildren().getLast());
+    }
+
+    @Test
+    void acceptingReorderedNestedGroupsTakesOverOrderColorAndNesting() {
+        GroupTreeNode root = groupTree("First");
+        root.addSubgroup(new ExplicitGroup("Second", GroupHierarchyType.INDEPENDENT, ','));
+        metaData.setGroups(root);
+        GroupTreeNode second = root.getChildren().getLast();
+        ExplicitGroup coloredGroup = new ExplicitGroup("First", GroupHierarchyType.INDEPENDENT, ',');
+        coloredGroup.setColor("#ff0000");
+        GroupTreeNode rootOnDisk = groupTree("Second");
+        rootOnDisk.getChildren().getFirst().addSubgroup(new ExplicitGroup("Nested", GroupHierarchyType.INDEPENDENT, ','));
+        rootOnDisk.addSubgroup(coloredGroup);
+        onDisk.setGroups(rootOnDisk);
+
+        acceptChange();
+
+        assertEquals(Optional.of(rootOnDisk), metaData.getGroups());
+        assertSame(second, root.getChildren().getFirst());
+        assertEquals(Optional.of("#ff0000"), root.getChildren().getLast().getGroup().getColor());
     }
 
     private void acceptChange() {

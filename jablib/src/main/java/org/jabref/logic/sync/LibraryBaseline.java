@@ -4,12 +4,10 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Predicate;
 
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
@@ -160,17 +158,18 @@ public final class LibraryBaseline {
         /// there; a duplicate of an entry still in memory is an addition.
         ///
         /// @param existsInMemory whether the in-memory entry with the given id still exists
-        public Side sideOfAddedEntry(BibEntry remote, Predicate<String> existsInMemory) {
-            Optional<Map.Entry<String, EntrySnapshot>> base = find(remote).filter(found -> !existsInMemory.test(found.getKey()));
-            if (base.isPresent()) {
-                return base.get().getValue().equals(EntrySnapshot.view(remote)) ? Side.MEMORY : Side.BOTH;
+        /// @return the id of the entry deleted in memory, or empty when the disk entry is new
+        public Optional<String> deletedOriginOf(BibEntry remote, Predicate<String> existsInMemory) {
+            Optional<String> identified = baseIdOf(remote).filter(id -> !existsInMemory.test(id));
+            if (identified.isPresent()) {
+                return identified;
             }
             // Neither key nor content match: an entry deleted in memory may still be the origin, with key and a
             // field changed on disk; then the deletion and the change need a review
             if (goneFromMemory == null) {
                 goneFromMemory = entriesById.keySet().stream().filter(id -> !existsInMemory.test(id)).toList();
             }
-            return !goneFromMemory.isEmpty() && closestOf(goneFromMemory, remote).isPresent() ? Side.BOTH : Side.DISK;
+            return closestOf(goneFromMemory, remote);
         }
 
         /// Identical content under the same key is the entry itself; identical content under another key is the entry
@@ -218,28 +217,53 @@ public final class LibraryBaseline {
         return base.equals(EntrySnapshot.view(local)) ? Side.DISK : Side.BOTH;
     }
 
+    /// An entry deleted in memory that the disk still has: unchanged there, only the deletion counts; otherwise both
+    /// sides changed it.
+    ///
+    /// @param originId the baseline entry the disk entry was taken from, see [Lookup#deletedOriginOf]
+    public Side sideOfEntryDeletedInMemory(String originId, BibEntry remote) {
+        return EntrySnapshot.view(remote).equals(entriesById.get(originId)) ? Side.MEMORY : Side.BOTH;
+    }
+
+    /// Result of a field-level merge.
+    ///
+    /// @param merged      the in-memory entry with everything taken over that only the disk changed; what both sides changed differently keeps the in-memory value
+    /// @param ancestor    the common ancestor once `merged` is in the library: the disk version, except that conflicting items keep the ancestor they had
+    /// @param conflicting whether something was changed differently on both sides and is left for a review
+    public record EntryMerge(BibEntry merged, BibEntry ancestor, boolean conflicting) {
+    }
+
     /// Field-level merge of an entry modified on both sides: disk wins for every field memory left alone, memory wins
-    /// where disk left the field alone. Empty if the same field was changed differently on both sides.
-    public Optional<BibEntry> mergeEntry(BibEntry local, BibEntry remote) {
+    /// where disk left the field alone or changed it differently.
+    public EntryMerge mergeEntry(BibEntry local, BibEntry remote) {
         EntrySnapshot base = entriesById.get(local.getId());
         // Without a common ancestor (entry new on both sides), an empty entry of the in-memory type makes every field
         // an addition, so only fields set differently on both sides count as conflicts; the in-memory type is kept
         BibEntry ancestor = base == null ? new BibEntry(local.getType()) : base.toEntry();
-        boolean commentsChangedLocally = !ancestor.getUserComments().equals(local.getUserComments());
-        boolean commentsChangedRemotely = !ancestor.getUserComments().equals(remote.getUserComments());
-        boolean commentsConflict = commentsChangedLocally && commentsChangedRemotely && !local.getUserComments().equals(remote.getUserComments());
-        if (commentsConflict || ConflictRules.hasConflictingFields(ancestor, local, remote)) {
-            return Optional.empty();
-        }
         BibEntry merged = new BibEntry(local);
-        if (base != null && !ancestor.getType().equals(remote.getType())) {
-            if (!ancestor.getType().equals(local.getType()) && !local.getType().equals(remote.getType())) {
-                return Optional.empty();
-            }
+        BibEntry nextAncestor = new BibEntry(remote);
+        boolean conflicting = false;
+
+        if (ConflictRules.entryTypeChangedDifferently(ancestor, local, remote)) {
+            nextAncestor.setType(ancestor.getType());
+            conflicting = true;
+        } else if (base != null && !ancestor.getType().equals(remote.getType())) {
             merged.setType(remote.getType());
         }
-        if (!commentsChangedLocally) {
+
+        if (ancestor.getUserComments().equals(local.getUserComments())) {
             merged.setCommentsBeforeEntry(remote.getUserComments());
+        } else if (sideOf(ancestor.getUserComments(), local.getUserComments(), remote.getUserComments()) == Side.BOTH
+                && !local.getUserComments().equals(remote.getUserComments())) {
+            nextAncestor.setCommentsBeforeEntry(ancestor.getUserComments());
+            conflicting = true;
+        }
+
+        for (Field field : ConflictRules.conflictingFields(ancestor, local, remote)) {
+            ancestor.getField(field).ifPresentOrElse(
+                    value -> nextAncestor.setField(field, value),
+                    () -> nextAncestor.clearField(field));
+            conflicting = true;
         }
         FieldPatchComputer.compute(ancestor, local, remote).forEach((field, value) -> {
             if (value == null) {
@@ -248,11 +272,33 @@ public final class LibraryBaseline {
                 merged.setField(field, value);
             }
         });
-        return Optional.of(merged);
+        return new EntryMerge(merged, nextAncestor, conflicting);
     }
 
-    public Side sideOfMetaData(MetaData local, MetaData remote) {
-        return sideOf(metaData, serialize(local, citationKeyPatterns), serialize(remote, citationKeyPatterns));
+    /// Whether the settings differ, leaving aside the groups, which are judged on their own ([#sideOfGroups]).
+    public boolean hasDifferentSettings(MetaData local, MetaData remote) {
+        return !settingsOf(serialize(local, citationKeyPatterns)).equals(settingsOf(serialize(remote, citationKeyPatterns)));
+    }
+
+    /// The metadata without the groups.
+    public Side sideOfSettings(MetaData local, MetaData remote) {
+        return sideOf(settingsOf(metaData), settingsOf(serialize(local, citationKeyPatterns)), settingsOf(serialize(remote, citationKeyPatterns)));
+    }
+
+    public Side sideOfGroups(MetaData local, MetaData remote) {
+        return sideOf(groupsOf(metaData), groupsOf(serialize(local, citationKeyPatterns)), groupsOf(serialize(remote, citationKeyPatterns)));
+    }
+
+    private static Map<String, String> settingsOf(Map<String, String> serialized) {
+        Map<String, String> settings = new HashMap<>(serialized);
+        settings.keySet().removeIf(LibraryBaseline::isGroupKey);
+        return settings;
+    }
+
+    private static Map<String, String> groupsOf(Map<String, String> serialized) {
+        Map<String, String> groups = new HashMap<>(serialized);
+        groups.keySet().removeIf(key -> !isGroupKey(key));
+        return groups;
     }
 
     public Side sideOfPreamble(@Nullable String local, @Nullable String remote) {
@@ -293,21 +339,38 @@ public final class LibraryBaseline {
     /// content match anymore: same type and at most one field besides the citation key differing, and only when
     /// exactly one candidate is that close.
     public Optional<String> closestOf(Collection<String> candidateIds, BibEntry remote) {
-        EntrySnapshot snapshot = EntrySnapshot.view(remote).withoutKey();
-        List<String> close = candidateIds.stream()
-                                         .filter(id -> entriesById.containsKey(id))
-                                         .filter(id -> differingFields(entriesById.get(id).withoutKey(), snapshot) <= 1)
-                                         .toList();
-        return close.size() == 1 ? Optional.of(close.getFirst()) : Optional.empty();
+        EntrySnapshot snapshot = EntrySnapshot.view(remote);
+        Optional<String> closest = Optional.empty();
+        for (String id : candidateIds) {
+            EntrySnapshot candidate = entriesById.get(id);
+            if (candidate == null || !differsInAtMostOneField(candidate, snapshot)) {
+                continue;
+            }
+            if (closest.isPresent()) {
+                return Optional.empty();
+            }
+            closest = Optional.of(id);
+        }
+        return closest;
     }
 
-    private static int differingFields(EntrySnapshot one, EntrySnapshot other) {
+    /// Compares every unmatched addition with every candidate, so it stops at the second difference and copies nothing.
+    private static boolean differsInAtMostOneField(EntrySnapshot one, EntrySnapshot other) {
         if (!one.type().equals(other.type())) {
-            return Integer.MAX_VALUE;
+            return false;
         }
-        Set<Field> fields = new HashSet<>(one.fields().keySet());
-        fields.addAll(other.fields().keySet());
-        return (int) fields.stream().filter(field -> !Objects.equals(one.fields().get(field), other.fields().get(field))).count();
+        int differences = 0;
+        for (Map.Entry<Field, String> field : one.fields().entrySet()) {
+            if (field.getKey() != InternalField.KEY_FIELD && !field.getValue().equals(other.fields().get(field.getKey())) && ++differences > 1) {
+                return false;
+            }
+        }
+        for (Field field : other.fields().keySet()) {
+            if (field != InternalField.KEY_FIELD && !one.fields().containsKey(field) && ++differences > 1) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// `null` stands for "absent" on that side.
@@ -393,14 +456,13 @@ public final class LibraryBaseline {
         }
     }
 
-    /// Keeps the previous baseline of the in-memory entry a disk entry was taken from, if there is one.
-    public void keepEntryFor(LibraryBaseline previous, Lookup previousLookup, BibEntry remote) {
-        previousLookup.baseIdOf(remote).ifPresent(baseId -> entriesById.put(baseId, previous.entriesById.get(baseId)));
+    /// Keeps the previous settings; the groups are kept on their own ([#keepGroups]).
+    public void keepSettings(LibraryBaseline previous) {
+        record(previous.metaData, key -> !isGroupKey(key));
     }
 
-    public void keepMetaData(LibraryBaseline previous) {
-        metaData.clear();
-        metaData.putAll(previous.metaData);
+    public void keepGroups(LibraryBaseline previous) {
+        record(previous.metaData, LibraryBaseline::isGroupKey);
     }
 
     public void keepPreamble(LibraryBaseline previous) {

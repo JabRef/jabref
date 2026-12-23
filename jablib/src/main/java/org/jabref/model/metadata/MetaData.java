@@ -521,11 +521,30 @@ public class MetaData {
         groupsInLegacyFormat = other.groupsInLegacyFormat;
         skippedMigrations = other.skippedMigrations;
 
-        other.getGroups()
-             .map(GroupTreeNode::copySubtree)
-             .ifPresentOrElse(root -> setGroups(root, source), () -> clearGroups(source));
+        // Installing a copy of the tree already held would make the group panel rebuild it, which reruns the query of every search group
+        if (!holdsSameGroups(groupsRoot.getValue(), other.groupsRoot.getValue())) {
+            other.getGroups()
+                 .map(GroupTreeNode::copySubtree)
+                 .ifPresentOrElse(root -> setGroups(root, source), () -> clearGroups(source));
+        }
 
         postChange(source);
+    }
+
+    /// Whether both trees have the same structure and share the very same groups, as a tree and its copy do.
+    /// Equality of the groups is not enough, because it leaves out details such as the color.
+    private static boolean holdsSameGroups(@Nullable GroupTreeNode one, @Nullable GroupTreeNode other) {
+        if (one == null || other == null
+                || one.getGroup() != other.getGroup()
+                || one.getNumberOfChildren() != other.getNumberOfChildren()) {
+            return false;
+        }
+        for (int i = 0; i < one.getNumberOfChildren(); i++) {
+            if (!holdsSameGroups(one.getChildren().get(i), other.getChildren().get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Posts a new [MetaDataChangedEvent] on the [EventBus].

@@ -163,6 +163,12 @@ public class GroupNodeViewModel {
                                      .collect(Collectors.toCollection(FXCollections::observableArrayList));
         } else {
             children = EasyBind.mapBacked(groupNode.getChildren(), this::toViewModel);
+            // A node moved within the tree gets a new view model, so a removed one is never shown again
+            children.addListener((ListChangeListener<GroupNodeViewModel>) change -> {
+                while (change.next()) {
+                    change.getRemoved().forEach(GroupNodeViewModel::dispose);
+                }
+            });
         }
         if (groupNode.getGroup() instanceof TexGroup) {
             databaseContext.getMetaData().groupsBinding().addListener(new WeakInvalidationListener(onInvalidatedGroup));

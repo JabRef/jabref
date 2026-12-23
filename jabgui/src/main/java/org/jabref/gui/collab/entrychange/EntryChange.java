@@ -7,6 +7,7 @@ import java.util.SequencedSet;
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -50,6 +51,20 @@ public final class EntryChange extends DatabaseChange {
         return newEntry;
     }
 
+    /// A new citation key needs a replacement to keep the links in other entries. In a shared library, a replacement
+    /// is published as a single version-checked update, whereas every field edit would be published on its own.
+    private boolean replacesEntry() {
+        return databaseContext.getLocation() == DatabaseLocation.SHARED
+                || !oldEntry.getCitationKey().equals(newEntry.getCitationKey());
+    }
+
+    /// The entry the library holds once this change is applied: the old entry edited in place, or the new entry, which
+    /// has an id of its own.
+    public BibEntry getEntryAfterApplying() {
+        return replacesEntry() ? newEntry : oldEntry;
+    }
+
+    // [impl->req~ux.external-library-changes.refused-changes~1]
     @Override
     protected boolean isOutdated() {
         return !isInLibraryWithContent(oldEntry, oldEntrySnapshot);
@@ -58,7 +73,7 @@ public final class EntryChange extends DatabaseChange {
     // [impl->req~ux.external-library-changes.preserve-entry-links~1]
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        if (!oldEntry.getCitationKey().equals(newEntry.getCitationKey())) {
+        if (replacesEntry()) {
             undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
             return;
         }
@@ -76,7 +91,7 @@ public final class EntryChange extends DatabaseChange {
             }
         }
         if (!oldEntry.getUserComments().equals(newEntry.getUserComments())) {
-            entryEdit.applyEdit(new UndoableCommentsChange(oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
+            entryEdit.applyEdit(new UndoableCommentsChange(databaseContext.getDatabase(), oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
         }
         undoEdit.addEdit(entryEdit);
     }

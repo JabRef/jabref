@@ -15,20 +15,26 @@ import org.jabref.gui.collab.entrychange.EntryChange;
 import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.importer.OpenDatabase;
+import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.BackupFileType;
+import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.BackupFileUtil;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.metadata.MetaData;
+import org.jabref.model.undo.CompoundEdit;
+import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
@@ -47,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -519,6 +526,102 @@ class DatabaseChangeMonitorTest {
 
         assertTrue(undoManager.hasChanged());
         verify(libraryTab, never()).resetChangedProperties();
+    }
+
+    /// Editing the title on both sides offers a review; the file is then reverted before the review is opened.
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void reviewIsWithdrawnWhenTheFileIsReverted(boolean synchronizing, @TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        String original = "@article{Key,\n  title = {Title}\n}\n";
+        Files.writeString(path, original);
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(synchronizing);
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        if (synchronizing) {
+            entry.setField(StandardField.TITLE, "Memory title");
+        }
+
+        Files.writeString(path, original.replace("Title", "Title on disk"));
+        monitor.fileUpdated();
+        assertNotNull(monitor.getActiveNotification());
+
+        Files.writeString(path, original);
+        monitor.fileUpdated();
+
+        assertNull(monitor.getActiveNotification());
+    }
+
+    @Test
+    void overtakenReviewIsNotApplied() {
+        BibEntry entry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "Memory title");
+        BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(entry)));
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        EntryChange change = new EntryChange(entry, new BibEntry(entry).withField(StandardField.TITLE, "Disk title"), context);
+        change.accept();
+        // A save, just as a later scan, makes the reviewed disk version obsolete
+        monitor.markConsistentWithDisk(null);
+
+        monitor.applyReview(0, List.of(change), List.of(change), true);
+
+        assertEquals(Optional.of("Memory title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void unrelatedMetadataChangeKeepsThePendingReview(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        context.getDatabase().getEntryByCitationKey("Key").orElseThrow().setField(StandardField.TITLE, "Memory title");
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        when(libraryTab.isModified()).thenReturn(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, libraryTab, new JabRefUndoManager());
+        // Switched on for a modified library, the differences to the file are offered for review
+        context.getMetaData().setSynchronizeWithFile(true);
+        Object review = monitor.getActiveNotification();
+        assertNotNull(review);
+
+        context.getMetaData().setMode(BibDatabaseMode.BIBLATEX);
+
+        assertSame(review, monitor.getActiveNotification());
+    }
+
+    private static BibDatabaseContext loadLibrary(Path path) throws Exception {
+        GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
+        return OpenDatabase.loadDatabase(path, preferences.getImportFormatPreferences(), new DummyFileUpdateMonitor()).getDatabaseContext();
+    }
+
+    private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager) {
+        GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
+        when(preferences.getCitationKeyPatternPreferences().getKeyPatterns()).thenReturn(GlobalCitationKeyPatterns.fromPattern("[auth][year]"));
+        return new DatabaseChangeMonitor(
+                context,
+                mock(FileUpdateMonitor.class),
+                new CurrentThreadTaskExecutor(),
+                mock(DialogService.class),
+                preferences,
+                new BibEntryTypesManager(),
+                undoManager,
+                mock(StateManager.class),
+                libraryTab,
+                mock(NativeDesktop.class));
+    }
+
+    /// Every field edit would reach the shared database as an update of its own.
+    @Test
+    void changeInASharedLibraryReplacesTheEntryAtOnce() {
+        BibEntry entry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "Title").withField(StandardField.YEAR, "2020");
+        BibDatabase database = new BibDatabase(List.of(entry));
+        BibDatabaseContext context = mock(BibDatabaseContext.class);
+        when(context.getDatabase()).thenReturn(database);
+        when(context.getLocation()).thenReturn(DatabaseLocation.SHARED);
+        BibEntry diskEntry = new BibEntry(entry).withField(StandardField.TITLE, "Disk title").withField(StandardField.YEAR, "2021");
+        CompoundEdit edit = new CompoundEdit("test");
+
+        new EntryChange(entry, diskEntry, context).applyChange(edit);
+
+        assertEquals(List.of(new UndoableReplaceEntry(database, entry, diskEntry)), edit.toChangeSet().changes());
     }
 
     @Test
