@@ -1,9 +1,8 @@
 package org.jabref.model.database;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.ListIterator;
+import java.util.stream.Collectors;
 
 import org.jabref.model.database.event.EntriesRemovedEvent;
 import org.jabref.model.entry.BibEntry;
@@ -66,23 +65,11 @@ public class CitationKeyListener {
     ///
     /// @param newKey the replacement key, or an empty string to remove matching tokens
     private void replaceKeyInMultiplesKeyField(BibEntry entry, Field field, String fieldContent, String oldKey, String newKey) {
-        List<String> keys = new ArrayList<>(Arrays.asList(fieldContent.split(BibEntry.ENTRY_LINK_SEPARATOR, -1)));
-        boolean found = false;
-        for (ListIterator<String> iterator = keys.listIterator(); iterator.hasNext(); ) {
-            String key = iterator.next();
-            if (!key.trim().equals(oldKey)) {
-                continue;
-            }
-            found = true;
-            if (newKey.isEmpty()) {
-                iterator.remove();
-            } else {
-                iterator.set(key.replace(oldKey, newKey));
-            }
-        }
-        if (found) {
-            entry.setField(field, String.join(BibEntry.ENTRY_LINK_SEPARATOR, keys));
-        }
+        String updatedContent = Arrays.stream(fieldContent.split(BibEntry.ENTRY_LINK_SEPARATOR, -1))
+                                      .filter(key -> !newKey.isEmpty() || !key.trim().equals(oldKey))
+                                      .map(key -> key.trim().equals(oldKey) ? key.replace(oldKey, newKey) : key)
+                                      .collect(Collectors.joining(BibEntry.ENTRY_LINK_SEPARATOR));
+        entry.setField(field, updatedContent);
     }
 
     private void replaceSingleKeyInField(String newKey, String oldKey, BibEntry entry, Field field, String fieldContent) {
