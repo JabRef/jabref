@@ -29,7 +29,10 @@ class CommentsBeforeEntryCheckerTest {
                 Arguments.of("%% You should probably cite this.\n"),
                 Arguments.of("  % indented comment\n\n% second comment\n"),
                 Arguments.of("@Comment{This is a valid BibTeX comment {with nested braces}.}\n"),
-                Arguments.of("@comment (Parenthesized comment)\n")
+                Arguments.of("@comment (Parenthesized comment)\n"),
+                Arguments.of("@ Comment{note with space after @}\n"),
+                Arguments.of("@Comment{literal \\} escaped brace}\n"),
+                Arguments.of("% İİİİİİ\n@comment{x}\n")
         );
     }
 
@@ -39,6 +42,8 @@ class CommentsBeforeEntryCheckerTest {
                 Arguments.of("Scopus\nEXPORT DATE: 27 January 2023\n"),
                 Arguments.of("% valid comment\n'\n"),
                 Arguments.of("@Comment{Valid comment}\n'\n"),
+                Arguments.of("% @comment{\n'\n% }\n"),
+                Arguments.of("@Comment{unclosed\n"),
                 Arguments.of("some stray text")
         );
     }
