@@ -56,7 +56,6 @@ import org.jabref.model.metadata.event.MetaDataChangeSource;
 import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.undo.CompoundEdit;
-import org.jabref.model.undo.UndoableGroupTreeChange;
 
 import com.google.common.eventbus.Subscribe;
 import org.junit.jupiter.api.BeforeEach;
@@ -645,20 +644,6 @@ class GroupTreeViewModelTest {
         assertEquals(List.of(selectedGroup), storedSelection);
         assertEquals(List.of("A"), selectedGroupNodes().stream().map(GroupTreeNode::getName).toList());
         verify(stateManager, never()).clearSelectedGroups(databaseContext);
-    }
-
-    @Test
-    void removingAllGroupsKeepsAllEntriesSelected() {
-        setUpLibraryWithGroup(databaseContext, "A");
-        MetaData metaData = databaseContext.getMetaData();
-        when(stateManager.getSelectedGroups(databaseContext))
-                .thenReturn(FXCollections.observableArrayList(metaData.getGroups().orElseThrow()));
-        groupTree = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
-
-        new UndoableGroupTreeChange(metaData, metaData.getGroups(), Optional.empty()).apply();
-        JavaFxExtension.awaitEvents();
-
-        assertEquals(List.of(groupTree.rootGroupProperty().get()), groupTree.selectedGroupsProperty());
     }
 
     private GroupTreeNode setUpLibraryWithGroup(BibDatabaseContext library, String name) {

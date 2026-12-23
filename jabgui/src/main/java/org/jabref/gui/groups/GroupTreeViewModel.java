@@ -44,7 +44,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.groups.AbstractGroup;
-import org.jabref.model.groups.AllEntriesGroup;
 import org.jabref.model.groups.AutomaticKeywordGroup;
 import org.jabref.model.groups.AutomaticPersonsGroup;
 import org.jabref.model.groups.ExplicitGroup;
@@ -230,8 +229,6 @@ public class GroupTreeViewModel extends AbstractViewModel {
             selectedGroups.setAll(
                     stateManager.getSelectedGroups(newDatabase.get()).stream()
                                 .map(selectedGroup -> newRoot.findGroupNodeViewModel(selectedGroup)
-                                                             // A replaced root differs from the new one as soon as their subgroups differ
-                                                             .or(() -> Optional.of(newRoot).filter(_ -> selectedGroup.getGroup() instanceof AllEntriesGroup))
                                                              .orElseGet(() -> new GroupNodeViewModel(newDatabase.get(), stateManager, taskExecutor, selectedGroup, localDragboard, preferences)))
                                 .toList());
         } finally {
