@@ -34,7 +34,6 @@
     -color-match-4-even: derive(-fx-control-inner-background, -60%);
     -color-match-4-text-color: derive(-color-fg-default, -60%);
 
-    -color-ai-message-user: derive(-color-accent-subtle, 10%);
     -color-ai-message-user: derive(-color-accent-subtle, -10%);
     -color-ai-message-user-border: -color-accent;
     -color-ai-message-ai: derive(-color-accent-subtle, 20%);
@@ -42,7 +41,7 @@
     -color-ai-message-ai-border: -color-accent;
     -color-ai-message-error: -color-danger;
     -color-ai-message-error-border: derive(-color-danger, -40%);
-    }
+}
 
 /* ==========================================================================
  * Generic utility classes
