@@ -176,7 +176,7 @@ public class BackupUIManager {
             Optional<ParserResult> reviewed = UiTaskExecutor.runInJavaFXThread(() -> {
                 DatabaseChangesResolverDialog reviewBackupDialog = new DatabaseChangesResolverDialog(
                         changes,
-                        originalDatabase, Localization.lang("Review backup")
+                        originalDatabase, Localization.lang("Review backup"), backupPath
                 );
                 Optional<Boolean> allChangesResolved = showForLibrary(tabContainer, stateManager, originalPath,
                         () -> dialogService.showCustomDialogAndWait(reviewBackupDialog));

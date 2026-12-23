@@ -14,7 +14,7 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.StandardField;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 public class ContentSelectors {
 
@@ -38,16 +38,16 @@ public class ContentSelectors {
         });
     }
 
-    public void addContentSelector(@NonNull ContentSelector contentSelector) {
+    public void addContentSelector(ContentSelector contentSelector) {
         this.contentSelectors.add(contentSelector);
     }
 
-    public void setAll(@NonNull Collection<ContentSelector> selectors) {
+    public void setAll(Collection<ContentSelector> selectors) {
         this.contentSelectors.clear();
         this.contentSelectors.addAll(selectors);
     }
 
-    public static ContentSelector parse(@NonNull Field key, @NonNull String values) {
+    public static ContentSelector parse(Field key, String values) {
         List<String> valueList = Arrays.asList(values.split(";"));
 
         return new ContentSelector(key, valueList);
@@ -68,18 +68,7 @@ public class ContentSelectors {
     }
 
     public void removeSelector(Field field) {
-        ContentSelector toRemove = null;
-
-        for (ContentSelector selector : contentSelectors) {
-            if (selector.getField().equals(field)) {
-                toRemove = selector;
-                break;
-            }
-        }
-
-        if (toRemove != null) {
-            contentSelectors.remove(toRemove);
-        }
+        contentSelectors.removeIf(selector -> selector.getField().equals(field));
     }
 
     public List<Field> getFieldsWithSelectors() {
@@ -93,7 +82,7 @@ public class ContentSelectors {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

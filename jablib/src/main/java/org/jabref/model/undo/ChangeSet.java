@@ -3,7 +3,6 @@ package org.jabref.model.undo;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,7 +20,6 @@ import org.slf4j.LoggerFactory;
 /// [#apply] logs when part of a set fails carries it too. So it is named as the user would
 /// recognise the action — from [org.jabref.gui.actions.Action#getText] where the step comes from
 /// a command, from a localized string otherwise. A developer token here is a defect.
-@NullMarked
 public record ChangeSet(String name, List<BibChange> changes) implements BibChange {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ChangeSet.class);

@@ -6,11 +6,9 @@ import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// A change of one field of one entry. A `null` value means the field is absent.
-@NullMarked
 public record UndoableFieldChange(BibEntry entry, Field field, @Nullable String before, @Nullable String after) implements BibChange {
 
     public UndoableFieldChange(FieldChange change) {
@@ -38,7 +36,7 @@ public record UndoableFieldChange(BibEntry entry, Field field, @Nullable String 
     }
 
     @Override
-    public boolean equals(Object object) {
+    public boolean equals(@Nullable Object object) {
         return (object instanceof UndoableFieldChange other)
                 && ChangeIdentity.same(entry, other.entry)
                 && field.equals(other.field)
