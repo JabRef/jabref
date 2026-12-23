@@ -30,8 +30,11 @@ import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import com.dlsc.gemsfx.infocenter.NotificationGroup;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -296,8 +299,13 @@ class DatabaseChangeMonitorTest {
     }
 
     // [utest->req~ux.external-library-changes.preserve-entry-links~1]
-    @Test
-    void acceptingExternalParentEditPreservesChildLinksAndUpdatesInheritedValues(@TempDir Path tempDir) throws Exception {
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            parent,  New publisher, New publisher
+            renamed, Old publisher,
+            """)
+    void acceptingExternalParentEditPreservesChildLinksAndUpdatesInheritedValues(
+            String diskKey, String diskPublisher, @Nullable String inheritedPublisher, @TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         String original = """
                 @proceedings{parent,
@@ -336,7 +344,8 @@ class DatabaseChangeMonitorTest {
                 preferences, entryTypesManager, undoManager, stateManager, libraryTab, nativeDesktop);
         ChangeScanner scanner = new ChangeScanner(context, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
 
-        Files.writeString(path, original.replace("Old publisher", "New publisher"));
+        Files.writeString(path, original.replace("@proceedings{parent,", "@proceedings{" + diskKey + ",")
+                                        .replace("Old publisher", diskPublisher));
         List<DatabaseChange> changes = scanner.scanForChanges();
         assertEquals(1, changes.size());
         EntryChange parentChange = assertInstanceOf(EntryChange.class, changes.getFirst());
@@ -345,12 +354,13 @@ class DatabaseChangeMonitorTest {
         resolver.acceptChange();
         monitor.applyResolvedChanges(resolver.getResolvedChanges(), resolver.resolvedChangesMatchDisk());
 
+        verify(libraryTab).resetChangedProperties();
+        assertEquals(Optional.of(diskPublisher), database.getEntryByCitationKey(diskKey).orElseThrow().getField(StandardField.PUBLISHER));
         assertEquals(Optional.of("parent"), crossrefChild.getField(StandardField.CROSSREF));
         assertEquals(Optional.of("other, parent"), xdataChild.getField(StandardField.XDATA));
-        assertEquals(Optional.of("New publisher"), crossrefChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
-        assertEquals(Optional.of("New publisher"), xdataChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+        assertEquals(Optional.ofNullable(inheritedPublisher), crossrefChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+        assertEquals(Optional.ofNullable(inheritedPublisher), xdataChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
         assertEquals(List.of(), scanner.scanForChanges());
-        verify(libraryTab).resetChangedProperties();
 
         undoManager.undo().orElseThrow();
         assertEquals(Optional.of("parent"), crossrefChild.getField(StandardField.CROSSREF));

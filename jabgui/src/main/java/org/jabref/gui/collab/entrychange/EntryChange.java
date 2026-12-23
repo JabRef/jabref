@@ -37,14 +37,16 @@ public final class EntryChange extends DatabaseChange {
     }
 
     // [impl->req~ux.external-library-changes.preserve-entry-links~1]
+
+    /// Applies the accepted entry version while preserving citation links in other entries.
+    ///
+    /// A parent-only edit on disk can change the citation key while children still refer to the
+    /// original key. Clearing those links during replacement would let the resolver mark the
+    /// library clean with different child links on disk. The resolver applies child edits
+    /// from disk as separate changes.
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        if (oldEntry.getCitationKey().isPresent() && oldEntry.getCitationKey().equals(newEntry.getCitationKey())) {
-            undoEdit.applyEdit(new UndoableRemoveEntries(databaseContext.getDatabase(), List.of(oldEntry), EntriesEventSource.ENTRY_REPLACEMENT));
-            undoEdit.applyEdit(new UndoableInsertEntries(databaseContext.getDatabase(), List.of(newEntry), EntriesEventSource.ENTRY_REPLACEMENT));
-            return;
-        }
-        undoEdit.applyEdit(new UndoableRemoveEntries(databaseContext.getDatabase(), oldEntry));
-        undoEdit.applyEdit(new UndoableInsertEntries(databaseContext.getDatabase(), newEntry));
+        undoEdit.applyEdit(new UndoableRemoveEntries(databaseContext.getDatabase(), List.of(oldEntry), EntriesEventSource.ENTRY_REPLACEMENT));
+        undoEdit.applyEdit(new UndoableInsertEntries(databaseContext.getDatabase(), List.of(newEntry), EntriesEventSource.ENTRY_REPLACEMENT));
     }
 }

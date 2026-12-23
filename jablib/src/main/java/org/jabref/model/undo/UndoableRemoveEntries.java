@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 /// `reinsertSource` is the event source the inverse change reports when it puts the entries
 /// back. It defaults to [EntriesEventSource#UNDO], because restoring removed entries must not
 /// auto-assign them to the currently selected group. A replacement keeps its event source
-/// in both directions so neither removal clears references to the shared key.
+/// in both directions to preserve other entries’ citation links.
 public record UndoableRemoveEntries(BibDatabase database, List<BibEntry> entries, EntriesEventSource reinsertSource) implements BibChange {
 
     public UndoableRemoveEntries {

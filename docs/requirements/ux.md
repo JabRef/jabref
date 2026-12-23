@@ -185,11 +185,11 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
-## Accepting an external entry edit must preserve links to its unchanged citation key
+## Accepting an external entry edit must preserve links in other entries
 `req~ux.external-library-changes.preserve-entry-links~1`
 
-When accepting, undoing, or redoing an external edit to an entry, preserve links to its unchanged citation key.
-Dependent entries must resolve inherited values from the accepted or restored version.
+When accepting, undoing, or redoing an external entry replacement, preserve links to its original citation key even if the replacement uses a different key.
+When the citation key remains the same, dependent entries must resolve inherited values from the accepted or restored version.
 
 Needs: impl, utest
 
