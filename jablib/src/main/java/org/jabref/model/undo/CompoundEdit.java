@@ -7,8 +7,6 @@ import java.util.Optional;
 
 import org.jabref.model.FieldChange;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Collects the changes of one user action so they undo as one step.
 ///
 /// Usually obtained from [org.jabref.logic.undo.UndoManager#addEdit], which owns the recorder's
@@ -20,7 +18,6 @@ import org.jspecify.annotations.NullMarked;
 /// The overloads taking [FieldChange] exist because that is what the model already returns
 /// from `setField`, `putKeywords`, `setCitationKey` and friends, so recording a change is a
 /// matter of handing the return value over rather than restating it.
-@NullMarked
 public final class CompoundEdit {
 
     private final String name;

@@ -469,11 +469,6 @@ extraJavaModuleInfo {
         requiresTransitive("org.controlsfx.controls")
     }
 
-    module("org.reactfx:reactfx", "reactfx") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.controls")
-    }
     module("io.github.stefanbratanov:jvm-openai", "jvm.openai") {
         exportAllPackages()
         requireAllDefinedDependencies()
