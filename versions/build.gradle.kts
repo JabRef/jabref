@@ -184,9 +184,9 @@ dependencies.constraints {
     api("org.xmlunit:xmlunit-matchers:2.14.1")
     api("org.yaml:snakeyaml:2.7")
     api("tech.units:indriya:2.2.4")
-    api("tools.maran:svg:1.0.0")
-    api("tools.maran:svg-materialdesign:1.0.1")
-    api("tools.maran:svgnode:2.1.0")
+    api("tools.maran:svg:1.0.1")
+    api("tools.maran:svg-materialdesign:1.0.2")
+    api("tools.maran:svgnode:2.1.1")
     api("us.hebi.graalvm:jfx-static-feature:1.5")
     api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
 }

@@ -78,7 +78,7 @@ public class UnabbreviateJournalCleanup implements CleanupJob {
 
         String origText = entry.getField(field).orElse("");
         entry.clearField(AMSField.FJOURNAL);
-        changes.add(new FieldChange(entry, AMSField.FJOURNAL, newText, null));
+        changes.add(new FieldChange(entry, AMSField.FJOURNAL, newText, ""));
 
         entry.setField(field, newText);
         changes.add(new FieldChange(entry, field, origText, newText));
