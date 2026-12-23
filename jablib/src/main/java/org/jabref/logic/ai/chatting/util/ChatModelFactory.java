@@ -6,10 +6,8 @@ import java.net.http.HttpClient;
 import java.nio.channels.UnresolvedAddressException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Supplier;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
@@ -75,8 +73,6 @@ public final class ChatModelFactory {
                                                                                            .connectTimeout(CONNECTION_TIMEOUT)
                                                                                            .executor(executorService));
 
-        @Nullable Supplier<dev.langchain4j.model.chat.ChatModel> fallbackWithoutTemperature = null;
-
         dev.langchain4j.model.chat.ChatModel langchainModel = switch (provider) {
             case OPEN_AI,
                  HUGGING_FACE -> // NOTE: Hugging Face is implemented via OpenAI API.
@@ -105,30 +101,21 @@ public final class ChatModelFactory {
                                            .temperature(temperature)
                                            .logRequestsAndResponses(true)
                                            .build();
-            case ANTHROPIC -> {
-                fallbackWithoutTemperature = () -> AnthropicChatModel.builder()
-                                                                     .apiKey(apiKey)
-                                                                     .modelName(modelName)
-                                                                     .baseUrl(baseUrl)
-                                                                     .httpClientBuilder(httpClientBuilder)
-                                                                     .logRequests(true)
-                                                                     .logResponses(true)
-                                                                     .build();
-                yield AnthropicChatModel.builder()
-                                        .apiKey(apiKey)
-                                        .modelName(modelName)
-                                        .temperature(temperature)
-                                        .baseUrl(baseUrl)
-                                        .httpClientBuilder(httpClientBuilder)
-                                        .logRequests(true)
-                                        .logResponses(true)
-                                        .build();
-            }
+            case ANTHROPIC ->
+                    AnthropicChatModel.builder()
+                                      .apiKey(apiKey)
+                                      .modelName(modelName)
+                                      .temperature(temperature)
+                                      .baseUrl(baseUrl)
+                                      .httpClientBuilder(httpClientBuilder)
+                                      .logRequests(true)
+                                      .logResponses(true)
+                                      .build();
             case DEBUG ->
                     new DebugAiProvider();
         };
 
-        return new ChatModelImpl(langchainModel, fallbackWithoutTemperature, tokenEstimator, provider, modelName, baseUrl, contextWindowSize, executorService);
+        return new ChatModelImpl(langchainModel, tokenEstimator, provider, modelName, baseUrl, contextWindowSize, executorService);
     }
 
     public static ChatModel create(AiPreferences aiPreferences) {
@@ -156,8 +143,7 @@ public final class ChatModelFactory {
     }
 
     private static class ChatModelImpl implements ChatModel {
-        private volatile dev.langchain4j.model.chat.ChatModel delegate;
-        private volatile @Nullable Supplier<dev.langchain4j.model.chat.ChatModel> fallbackWithoutTemperature;
+        private final dev.langchain4j.model.chat.ChatModel delegate;
         private final TokenEstimator tokenEstimator;
         private final AiProvider provider;
         private final String name;
@@ -167,7 +153,6 @@ public final class ChatModelFactory {
 
         ChatModelImpl(
                 dev.langchain4j.model.chat.ChatModel delegate,
-                @Nullable Supplier<dev.langchain4j.model.chat.ChatModel> fallbackWithoutTemperature,
                 TokenEstimator tokenEstimator,
                 AiProvider provider,
                 String name,
@@ -176,7 +161,6 @@ public final class ChatModelFactory {
                 ExecutorService executorService
         ) {
             this.delegate = delegate;
-            this.fallbackWithoutTemperature = fallbackWithoutTemperature;
             this.tokenEstimator = tokenEstimator;
             this.provider = provider;
             this.name = name;
@@ -190,16 +174,6 @@ public final class ChatModelFactory {
             try {
                 return delegate.chat(messages);
             } catch (LangChain4jException | UncheckedIOException e) {
-                if (fallbackWithoutTemperature != null && isTemperatureUnsupportedError(e)) {
-                    LOGGER.debug("Model {} does not support temperature parameter; retrying without temperature", name);
-                    delegate = fallbackWithoutTemperature.get();
-                    fallbackWithoutTemperature = null;
-                    try {
-                        return delegate.chat(messages);
-                    } catch (LangChain4jException | UncheckedIOException retryException) {
-                        throw wrapConnectionFailureIfApplicable(retryException);
-                    }
-                }
                 throw wrapConnectionFailureIfApplicable(e);
             }
         }
@@ -235,11 +209,6 @@ public final class ChatModelFactory {
                 current = current.getCause();
             }
             return null;
-        }
-
-        private static boolean isTemperatureUnsupportedError(Throwable throwable) {
-            String message = throwable.getMessage();
-            return message != null && message.toLowerCase(Locale.ROOT).contains("temperature");
         }
 
         @Override
