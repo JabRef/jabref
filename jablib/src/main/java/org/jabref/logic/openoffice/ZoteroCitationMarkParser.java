@@ -173,8 +173,11 @@ public class ZoteroCitationMarkParser {
     }
 
     private static Optional<Date> parseDate(ZoteroCitationData.DateData date) {
-        List<Object> dateParts = date.dateParts == null || date.dateParts.isEmpty() ? List.of() : date.dateParts.getFirst();
-        if (dateParts == null || dateParts.isEmpty()) {
+        List<Object> dateParts = Optional.ofNullable(date.dateParts)
+                                         .filter(parts -> !parts.isEmpty())
+                                         .map(List::getFirst)
+                                         .orElse(List.of());
+        if (dateParts.isEmpty()) {
             return Optional.ofNullable(date.raw).flatMap(Date::parse);
         }
 
