@@ -563,6 +563,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             // installed: until then, journal() answers for the loading placeholder, whose journal
             // setDatabaseContext then discards.
             journal().markChanged();
+            changeMonitor.ifPresent(DatabaseChangeMonitor::forgetBaseline);
         }
         // Notify listeners that the auto-completer may have changed
         if (autoCompleterChangedListener != null) {
@@ -652,7 +653,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
-            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter);
+            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, this::isMergeReviewPending);
             autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository));
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
@@ -667,6 +668,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 gitHandlerRegistry,
                 this::isModified,
                 nativeDesktop);
+    }
+
+    private boolean isMergeReviewPending() {
+        return changeMonitor.map(DatabaseChangeMonitor::isMergeReviewPending).orElse(false);
     }
 
     private boolean isDatabaseReadyForAutoSave(BibDatabaseContext context) {

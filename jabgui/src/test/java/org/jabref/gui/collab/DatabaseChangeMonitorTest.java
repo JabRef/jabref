@@ -3,7 +3,9 @@ package org.jabref.gui.collab;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
@@ -30,6 +32,7 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.metadata.MetaData;
@@ -553,6 +556,77 @@ class DatabaseChangeMonitorTest {
         assertNull(monitor.getActiveNotification());
     }
 
+    /// The publisher changed on disk only and is merged; the title changed on both sides and needs a review.
+    @Test
+    void mergeReviewIsPendingUntilItIsRemoved(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
+        DialogService dialogService = mock(DialogService.class);
+        doAnswer(invocation -> notifications.getNotifications().add(invocation.getArgument(0)))
+                .when(dialogService).notify(any(Notifications.FileNotification.class));
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), dialogService);
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        entry.setField(StandardField.TITLE, "Memory title");
+        assertFalse(monitor.isMergeReviewPending());
+
+        Files.writeString(path, "@article{Key,\n  title = {Disk title},\n  publisher = {Disk publisher}\n}\n");
+        monitor.fileUpdated();
+
+        assertEquals(Optional.of("Disk publisher"), entry.getField(StandardField.PUBLISHER));
+        assertTrue(monitor.isMergeReviewPending());
+
+        notifications.getNotifications().clear();
+
+        assertFalse(monitor.isMergeReviewPending());
+    }
+
+    @Test
+    void changeMadeWhileLoadingIsNotRevertedByAnExternalChange(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        String original = "@article{Key,\n  title = {Title},\n  year = {2020}\n}\n";
+        Files.writeString(path, original);
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        entry.setField(StandardField.TITLE, "Migrated title");
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        monitor.forgetBaseline();
+
+        Files.writeString(path, original.replace("2020", "2021"));
+        monitor.fileUpdated();
+
+        assertEquals(Optional.of("Migrated title"), entry.getField(StandardField.TITLE));
+        assertNotNull(monitor.getActiveNotification());
+    }
+
+    @Test
+    void stringTakingOverTheContentOfARemovedStringFollowsLaterExternalChanges(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        String original = "@String{alpha = {Alpha Press}}\n@String{beta = {Beta Press}}\n";
+        Files.writeString(path, original);
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        DatabaseChangeMonitor monitor = createMonitor(context, libraryTab, new JabRefUndoManager());
+        doAnswer(_ -> {
+            monitor.markConsistentWithDisk(null);
+            return null;
+        }).when(libraryTab).resetChangedProperties();
+
+        Files.writeString(path, "@String{beta = {Alpha Press}}\n");
+        monitor.fileUpdated();
+        assertNull(monitor.getActiveNotification());
+
+        Files.writeString(path, original);
+        monitor.fileUpdated();
+
+        assertEquals(Map.of("alpha", "Alpha Press", "beta", "Beta Press"),
+                context.getDatabase().getStringValues().stream().collect(Collectors.toMap(BibtexString::getName, BibtexString::getContent)));
+    }
+
     @Test
     void overtakenReviewIsNotApplied() {
         BibEntry entry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "Memory title");
@@ -593,13 +667,17 @@ class DatabaseChangeMonitorTest {
     }
 
     private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager) {
+        return createMonitor(context, libraryTab, undoManager, mock(DialogService.class));
+    }
+
+    private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager, DialogService dialogService) {
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         when(preferences.getCitationKeyPatternPreferences().getKeyPatterns()).thenReturn(GlobalCitationKeyPatterns.fromPattern("[auth][year]"));
         return new DatabaseChangeMonitor(
                 context,
                 mock(FileUpdateMonitor.class),
                 new CurrentThreadTaskExecutor(),
-                mock(DialogService.class),
+                dialogService,
                 preferences,
                 new BibEntryTypesManager(),
                 undoManager,

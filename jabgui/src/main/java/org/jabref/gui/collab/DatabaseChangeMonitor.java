@@ -232,6 +232,28 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
+    /// To be called when the library was changed while loading, for example by a migration. The baseline was taken from
+    /// memory, so it would make the file's older form look like an external change, which would be merged silently.
+    /// Without a baseline, external changes are offered for review until the library is saved or reviewed.
+    public void forgetBaseline() {
+        synchronized (database) {
+            baseline = null;
+        }
+    }
+
+    /// Whether an automatic merge left changes for a review that the user has neither completed nor dismissed. Saving
+    /// now would overwrite the external version of these changes before the user has seen it.
+    ///
+    /// Waits for a merge in progress, which changes the library before it offers the review.
+    public boolean isMergeReviewPending() {
+        synchronized (database) {
+            return synchronizing
+                    && activeNotification != null
+                    && activeNotification.getGroup() != null
+                    && activeNotification.getGroup().getNotifications().contains(activeNotification);
+        }
+    }
+
     /// Synchronizing (silently merging external changes) is decided by the library itself, or, if it does not, by the
     /// global preference.
     private boolean isSynchronizing() {
