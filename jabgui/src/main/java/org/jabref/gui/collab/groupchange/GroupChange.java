@@ -1,5 +1,6 @@
 package org.jabref.gui.collab.groupchange;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.jabref.gui.collab.DatabaseChange;
@@ -40,10 +41,10 @@ public final class GroupChange extends DatabaseChange {
         root.removeAllChildren();
         if (newRoot == null) {
             // I think setting root to null is not possible
-            root.setGroup(GroupsFactory.createAllEntriesGroup(), false, false, null);
+            root.setGroup(GroupsFactory.createAllEntriesGroup(), false, false, List.of());
         } else {
             // change root group, even though it'll be AllEntries anyway
-            root.setGroup(newRoot.getGroup(), false, false, null);
+            root.setGroup(newRoot.getGroup(), false, false, List.of());
             for (GroupTreeNode child : newRoot.getChildren()) {
                 child.copySubtree().moveTo(root);
             }

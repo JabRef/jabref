@@ -203,7 +203,9 @@ class JabRefCliPreferencesTest {
              MockedStatic<Keyring> keyringFactory = Mockito.mockStatic(Keyring.class);
              MockedConstruction<TrustStoreManager> trustStores = Mockito.mockConstruction(TrustStoreManager.class);
              MockedConstruction<SharedDatabasePreferences> sharedDatabases = Mockito.mockConstruction(SharedDatabasePreferences.class)) {
-            preferencesFactory.when(Preferences::userRoot).thenReturn(userRoot);
+            // First call returns the mock (JabRefCliPreferences constructor). Later calls must be real:
+            // the JDK's isUserNode() compares against userRoot(), and a mock makes Windows use the system hive.
+            preferencesFactory.when(Preferences::userRoot).thenReturn(userRoot).thenCallRealMethod();
             keyringFactory.when(Keyring::create).thenReturn(keyring);
             JabRefCliPreferences preferences = new JabRefCliPreferences();
             initializePersistedSecrets(preferences);

@@ -544,9 +544,9 @@ jobs:
           branch="${{ steps.gitversion.outputs.EscapedBranchName }}"
           branch="${branch%-merge}"   # removes suffix only if present
 
-          if [[ "$branch" == tag* ]]; then
-            # tag builds go into a sub folder
-            branch="${{ steps.gitversion.outputs.BranchName }}"
+          # Tag builds go into a sub folder. GitVersion 6 reports the branch containing the tagged commit (e.g. main), so use the ref.
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            branch="tags/$GITHUB_REF_NAME"
           fi
 
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
