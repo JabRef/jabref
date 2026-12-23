@@ -1,6 +1,7 @@
 package org.jabref.gui.fieldeditors;
 
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Optional;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -42,8 +43,9 @@ public class AbstractEditorViewModel extends AbstractViewModel {
 
         this.fieldValidator = new CompositeValidator();
         for (ValueChecker checker : fieldCheckers.getForField(field)) {
+            // The text is null while the bound entry does not have the field
             FunctionBasedValidator<String> validator = new FunctionBasedValidator<>(text, value ->
-                    checker.checkValue(value).map(ValidationMessage::warning).orElse(null));
+                    checker.checkValue(Objects.toString(value, "")).map(ValidationMessage::warning).orElse(null));
             fieldValidator.addValidators(validator);
         }
     }

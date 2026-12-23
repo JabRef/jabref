@@ -8,16 +8,13 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
-
 public class NoteChecker implements ValueChecker {
 
     private static final Predicate<String> FIRST_LETTER_CAPITALIZED = Pattern.compile("^[^a-z]").asPredicate();
 
     private final BibDatabaseContext bibDatabaseContextEdition;
 
-    public NoteChecker(@NonNull BibDatabaseContext bibDatabaseContext) {
+    public NoteChecker(BibDatabaseContext bibDatabaseContext) {
         this.bibDatabaseContextEdition = bibDatabaseContext;
     }
 
@@ -26,7 +23,7 @@ public class NoteChecker implements ValueChecker {
     /// Official BibTeX specification:
     /// note: Any additional information that can help the reader. The first word should be capitalized.
     @Override
-    public Optional<String> checkValue(@Nullable String value) {
+    public Optional<String> checkValue(String value) {
         if (StringUtil.isBlank(value)) {
             return Optional.empty();
         }
