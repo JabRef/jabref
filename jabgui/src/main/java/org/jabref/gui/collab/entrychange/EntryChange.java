@@ -1,16 +1,12 @@
 package org.jabref.gui.collab.entrychange;
 
-import java.util.List;
-
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
-import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.undo.CompoundEdit;
-import org.jabref.model.undo.UndoableInsertEntries;
-import org.jabref.model.undo.UndoableRemoveEntries;
+import org.jabref.model.undo.UndoableReplaceEntry;
 
 public final class EntryChange extends DatabaseChange {
     private final BibEntry oldEntry;
@@ -46,7 +42,6 @@ public final class EntryChange extends DatabaseChange {
     /// from disk as separate changes.
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        undoEdit.applyEdit(new UndoableRemoveEntries(databaseContext.getDatabase(), List.of(oldEntry), EntriesEventSource.ENTRY_REPLACEMENT));
-        undoEdit.applyEdit(new UndoableInsertEntries(databaseContext.getDatabase(), List.of(newEntry), EntriesEventSource.ENTRY_REPLACEMENT));
+        undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
     }
 }

@@ -120,7 +120,8 @@ public class BibEntry {
             StandardField.SORTKEY
     );
 
-    private final SharedBibEntryData sharedBibEntryData;
+    // Volatile: replaced on the model thread, read by the shared database worker
+    private volatile SharedBibEntryData sharedBibEntryData;
 
     /// Map to store the words in every field
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
@@ -963,6 +964,14 @@ public class BibEntry {
 
     public SharedBibEntryData getSharedBibEntryData() {
         return sharedBibEntryData;
+    }
+
+    /// Makes this entry another version of the given entry on the shared database.
+    ///
+    /// The data object itself is shared instead of copied: a write of the other entry that is still
+    /// queued assigns the shared id or increments the version later, and this entry has to see that.
+    public void shareSharedBibEntryDataWith(BibEntry other) {
+        this.sharedBibEntryData = other.sharedBibEntryData;
     }
 
     @Override
