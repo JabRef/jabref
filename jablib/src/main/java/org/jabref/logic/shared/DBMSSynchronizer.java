@@ -1041,6 +1041,7 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
         EntriesEventSource eventSource = event.getEntriesEventSource();
         return (eventSource == EntriesEventSource.LOCAL)
                 || (eventSource == EntriesEventSource.LOCAL_FILE_IMPORT)
+                || (eventSource == EntriesEventSource.ENTRY_REPLACEMENT)
                 || (eventSource == EntriesEventSource.UNDO);
     }
 

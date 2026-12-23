@@ -14,6 +14,7 @@ import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackupFileType;
@@ -24,6 +25,7 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
@@ -34,9 +36,11 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -289,6 +293,73 @@ class DatabaseChangeMonitorTest {
         assertEquals("Disk title", database.getEntryByCitationKey("Key").orElseThrow().getField(StandardField.TITLE).orElseThrow());
         assertTrue(undoManager.hasChanged());
         verify(libraryTab).resetChangedProperties();
+    }
+
+    // [utest->req~ux.external-library-changes.preserve-entry-links~1]
+    @Test
+    void acceptingExternalParentEditPreservesChildLinksAndUpdatesInheritedValues(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        String original = """
+                @proceedings{parent,
+                  title = {Conference},
+                  year = {2026},
+                  publisher = {Old publisher}
+                }
+                @xdata{other,
+                  location = {Berlin}
+                }
+                @inproceedings{crossrefChild,
+                  crossref = {parent}
+                }
+                @inproceedings{xdataChild,
+                  xdata = {other, parent}
+                }
+                """;
+        Files.writeString(path, original);
+        GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
+        BibDatabaseContext context = OpenDatabase.loadDatabase(path, preferences.getImportFormatPreferences(),
+                new DummyFileUpdateMonitor()).getDatabaseContext();
+        BibDatabase database = context.getDatabase();
+        BibEntry crossrefChild = database.getEntryByCitationKey("crossrefChild").orElseThrow();
+        BibEntry xdataChild = database.getEntryByCitationKey("xdataChild").orElseThrow();
+        assertEquals(Optional.of("Old publisher"), crossrefChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+        assertEquals(Optional.of("Old publisher"), xdataChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+
+        DialogService dialogService = mock(DialogService.class);
+        BibEntryTypesManager entryTypesManager = new BibEntryTypesManager();
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        StateManager stateManager = mock(StateManager.class);
+        NativeDesktop nativeDesktop = mock(NativeDesktop.class);
+        DatabaseChangeMonitor monitor = new DatabaseChangeMonitor(
+                context, mock(FileUpdateMonitor.class), mock(TaskExecutor.class), dialogService,
+                preferences, entryTypesManager, undoManager, stateManager, libraryTab, nativeDesktop);
+        ChangeScanner scanner = new ChangeScanner(context, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
+
+        Files.writeString(path, original.replace("Old publisher", "New publisher"));
+        List<DatabaseChange> changes = scanner.scanForChanges();
+        assertEquals(1, changes.size());
+        EntryChange parentChange = assertInstanceOf(EntryChange.class, changes.getFirst());
+        ExternalChangesResolverViewModel resolver = new ExternalChangesResolverViewModel(changes);
+        resolver.selectedChangeProperty().set(parentChange);
+        resolver.acceptChange();
+        monitor.applyResolvedChanges(resolver.getResolvedChanges(), resolver.resolvedChangesMatchDisk());
+
+        assertEquals(Optional.of("parent"), crossrefChild.getField(StandardField.CROSSREF));
+        assertEquals(Optional.of("other, parent"), xdataChild.getField(StandardField.XDATA));
+        assertEquals(Optional.of("New publisher"), crossrefChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+        assertEquals(Optional.of("New publisher"), xdataChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+        assertEquals(List.of(), scanner.scanForChanges());
+        verify(libraryTab).resetChangedProperties();
+
+        undoManager.undo().orElseThrow();
+        assertEquals(Optional.of("parent"), crossrefChild.getField(StandardField.CROSSREF));
+        assertEquals(Optional.of("other, parent"), xdataChild.getField(StandardField.XDATA));
+        assertEquals(Optional.of("Old publisher"), crossrefChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+        assertEquals(Optional.of("Old publisher"), xdataChild.getResolvedFieldOrAlias(StandardField.PUBLISHER, database));
+
+        undoManager.redo().orElseThrow();
+        assertEquals(List.of(), scanner.scanForChanges());
     }
 
     @Test

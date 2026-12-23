@@ -18,10 +18,12 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.stage.Stage;
 
+import org.jabref.gui.collab.entrychange.EntryChange;
 import org.jabref.gui.groups.GroupViewMode;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.logic.search.SearchContext;
+import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabase;
@@ -273,6 +275,18 @@ class MainTableCrossrefTest extends JavaFxTest {
         });
 
         assertYear("2025");
+    }
+
+    @Test
+    void updatesExistingCellWhenExternalEditReplacesParent() {
+        BibEntry editedParent = new BibEntry(parent).withField(StandardField.YEAR, "2025");
+        EntryChange change = new EntryChange(parent, editedParent, new BibDatabaseContext(database));
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+
+        interact(() -> undoManager.addEdit("External parent edit", change::applyChange));
+
+        assertYear("2025");
+        interact(() -> assertSame(yearCell, childRow.getFields(new OrFields(StandardField.YEAR))));
     }
 
     @Test

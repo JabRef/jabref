@@ -185,6 +185,14 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## Accepting an external entry edit must preserve links to its unchanged citation key
+`req~ux.external-library-changes.preserve-entry-links~1`
+
+When accepting, undoing, or redoing an external edit to an entry, preserve links to its unchanged citation key.
+Dependent entries must resolve inherited values from the accepted or restored version.
+
+Needs: impl, utest
+
 ## Library comparison must use customized entry types to match modified entries
 `req~ux.external-library-changes.custom-entry-types~1`
 

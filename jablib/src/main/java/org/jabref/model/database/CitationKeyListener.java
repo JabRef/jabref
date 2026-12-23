@@ -9,6 +9,7 @@ import java.util.Set;
 
 import org.jabref.model.database.event.EntriesRemovedEvent;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
@@ -37,6 +38,9 @@ public class CitationKeyListener {
 
     @Subscribe
     public void listen(EntriesRemovedEvent event) {
+        if (event.getEntriesEventSource() == EntriesEventSource.ENTRY_REPLACEMENT) {
+            return;
+        }
         event.getBibEntries()
              .forEach(entry -> entry.getCitationKey()
                                     .ifPresent(oldkey -> updateEntryLinks(oldkey, null)));

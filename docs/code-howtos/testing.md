@@ -63,12 +63,16 @@ Drain JavaFX events before asserting an inherited update: the table defers inval
 Run the large-library profile explicitly with `./gradlew :jabgui:test -PcrossrefProfile --console=plain`.
 It uses 100,000 entries with either 10,000 parents and 90,000 children or one parent and 99,999 children.
 All children retain eagerly observed year bindings, including off-screen rows, to stress recomputation as well as invalidation.
-Each case measures one edit and a batch of 100 edits to the same parent, with three warmup iterations and 20 measured iterations.
+Each case measures one field edit and a batch of 100 field edits to the same parent, with three warmup iterations and 20 measured iterations.
+Group switching and structural changes such as bulk merges are outside the workload.
 The output reports setup time separately, then median, 95th percentile and maximum update latency through the deferred JavaFX batch.
 Every iteration verifies the final values and exactly one change notification per affected child.
 Dependent rows and their update positions are looked up by entry ID. Structural table changes update the affected row indices.
 These are headless table-model measurements, not rendered-frame timings; record hardware details alongside the output.
 Unmodified `main` does not refresh these bindings, so its shorter update time is not a valid speed comparison.
+
+`DatabaseChangeMonitorTest` verifies that accepting a parent-only edit from disk preserves `crossref` and `xdata` links and refreshes the values they resolve.
+It also checks the links through undo and redo.
 
 ## Legacy library migration profiling
 
