@@ -12,6 +12,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
+- We added groups for ranking, relevance, quality, print status, priority, and read status to "Add JabRef suggested groups". [#16147](https://github.com/JabRef/jabref/issues/16147)
 
 ### Changed
 
@@ -26,6 +27,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
 - We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
+- We fixed an issue where "Add JabRef suggested groups" added the groups again after changing the language. [#16147](https://github.com/JabRef/jabref/issues/16147)
+- We fixed an issue where JabRef asked to migrate the search groups of a library after adding suggested groups to it. [#16147](https://github.com/JabRef/jabref/issues/16147)
 
 ### Removed
 
