@@ -10,7 +10,9 @@ import javafx.css.Styleable;
 import javafx.css.StyleableProperty;
 import javafx.css.converter.PaintConverter;
 import javafx.css.converter.SizeConverter;
+import javafx.geometry.Bounds;
 import javafx.scene.paint.Paint;
+import javafx.scene.shape.SVGPath;
 
 import tools.maran.svgnode.SvgNode;
 
@@ -22,6 +24,8 @@ import tools.maran.svgnode.SvgNode;
 /// - `-fx-icon-color` -> [#setColor(Paint)]
 /// - `-fx-font-size` -> [#setSize(double)], resolved against the root font-size (inherited)
 public class JabRefSvgIcon extends SvgNode {
+
+    private static final double MATERIAL_DESIGN_VIEWPORT_SIZE = 24;
 
     private static final CssMetaData<JabRefSvgIcon, Paint> ICON_COLOR =
             new CssMetaData<>("-fx-icon-color", PaintConverter.getInstance()) {
@@ -65,6 +69,16 @@ public class JabRefSvgIcon extends SvgNode {
     public JabRefSvgIcon(String path, double size) {
         super(path, size);
         getStyleClass().addAll("glyph-icon");
+
+        // SvgNode fits the path bounds to the requested size, which drops the padding from the
+        // 24×24 Material Design viewport. Restore those proportions so the drawing fits the
+        // same CSS-sized box as a font icon. See https://github.com/Maran-Tools/svgnode/issues/8
+        SVGPath outline = new SVGPath();
+        outline.setContent(path);
+        Bounds bounds = outline.getLayoutBounds();
+        double scale = Math.max(bounds.getWidth(), bounds.getHeight()) / MATERIAL_DESIGN_VIEWPORT_SIZE;
+        setScaleX(scale);
+        setScaleY(scale);
     }
 
     public static List<CssMetaData<? extends Styleable, ?>> getClassCssMetaData() {
