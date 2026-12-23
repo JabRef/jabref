@@ -25,7 +25,6 @@ import javafx.scene.input.MouseEvent;
 import javafx.util.Callback;
 
 import com.tobiasdiez.easybind.Subscription;
-import org.reactfx.util.TriConsumer;
 
 public class ViewModelTreeTableRowFactory<S> implements Callback<TreeTableView<S>, TreeTableRow<S>> {
     private BiConsumer<S, ? super MouseEvent> onMouseClickedEvent;

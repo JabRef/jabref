@@ -47,6 +47,14 @@ When creating a backup, a serialization failure must not replace a previous back
 
 Needs: impl, utest
 
+## Backup review must let users reveal the compared file for any change
+`req~jabgui.autosaveandbackup.reveal-reviewed-file~1`
+
+The **On disk** link reveals the backup used for the comparison, regardless of the selected change.
+It uses the platform file browser to select the backup where file selection is supported, including when a custom directory-opening command is configured.
+
+Needs: impl, utest
+
 ## Changes accepted from a backup must be recorded in the undo history of the restored library
 `req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1`
 
