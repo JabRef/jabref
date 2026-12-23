@@ -35,8 +35,10 @@
     -color-match-4-text-color: derive(-color-fg-default, -60%);
 
     -color-ai-message-user: derive(-color-accent-subtle, 10%);
+    -color-ai-message-user: derive(-color-accent-subtle, -10%);
     -color-ai-message-user-border: -color-accent;
     -color-ai-message-ai: derive(-color-accent-subtle, 20%);
+    -color-ai-message-ai: -color-accent-subtle;
     -color-ai-message-ai-border: -color-accent;
     -color-ai-message-error: -color-danger;
     -color-ai-message-error-border: derive(-color-danger, -40%);
@@ -1736,11 +1738,11 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .chat-bubble:ai .markdown-link {
-    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link, 30%) 49%, derive(-color-link, -30%) 50%);
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link, 60%) 49%, derive(-color-link, -60%) 50%);
     -fx-underline: true;
 }
 .chat-bubble:user .markdown-link {
-    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link, 30%) 49%, derive(-color-link, -30%) 50%);
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link, 60%) 49%, derive(-color-link, -60%) 50%);
     -fx-underline: true;
 }
 
