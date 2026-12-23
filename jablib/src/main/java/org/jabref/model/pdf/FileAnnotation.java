@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,9 +58,9 @@ public class FileAnnotation {
     /// @param pageNumber The page of the pdf where the annotation occurs
     /// @param area       Where the annotation sits on that page
     public FileAnnotation(final PDAnnotation annotation, final int pageNumber, final Optional<AnnotationArea> area) {
-        this(annotation.getCOSObject().getString(COSName.T),
+        this(annotation.getCOSObject().getString(COSName.T, ""),
                 extractModifiedTime(annotation.getModifiedDate()),
-                pageNumber, annotation.getContents(), FileAnnotationType.parse(annotation), Optional.empty(), area);
+                pageNumber, annotation.getCOSObject().getString(COSName.CONTENTS, ""), FileAnnotationType.parse(annotation), Optional.empty(), area);
     }
 
     /// For creating a FileAnnotation that has a connection to another FileAnnotation. Needed when creating a text
@@ -71,15 +72,15 @@ public class FileAnnotation {
     /// @param linkedFileAnnotation The corresponding note of a marked text area.
     public FileAnnotation(final PDAnnotation annotation, final int pageNumber, final Optional<AnnotationArea> area,
                           FileAnnotation linkedFileAnnotation) {
-        this(annotation.getCOSObject().getString(COSName.T), extractModifiedTime(annotation.getModifiedDate()),
-                pageNumber, annotation.getContents(), FileAnnotationType.parse(annotation), Optional.of(linkedFileAnnotation), area);
+        this(annotation.getCOSObject().getString(COSName.T, ""), extractModifiedTime(annotation.getModifiedDate()),
+                pageNumber, annotation.getCOSObject().getString(COSName.CONTENTS, ""), FileAnnotationType.parse(annotation), Optional.of(linkedFileAnnotation), area);
     }
 
     /// Parses a String into a LocalDateTime.
     ///
     /// @param dateTimeString In this case of format yyyyMMddHHmmss.
     /// @return a LocalDateTime parsed from the dateTimeString
-    public static LocalDateTime extractModifiedTime(String dateTimeString) {
+    public static LocalDateTime extractModifiedTime(@Nullable String dateTimeString) {
         if (dateTimeString == null) {
             return LocalDateTime.now();
         }
@@ -99,10 +100,6 @@ public class FileAnnotation {
     }
 
     private String parseContent(final String content) {
-        if (content == null) {
-            return "";
-        }
-
         final String unreadableContent = "þÿ";
         if (content.trim().equals(unreadableContent)) {
             return "";
@@ -174,14 +171,8 @@ public class FileAnnotation {
         return area;
     }
 
-    public boolean hasLinkedAnnotation() {
-        return this.linkedFileAnnotation.isPresent();
-    }
-
-    /// Before this getter is called the presence of the linked annotation must be checked via hasLinkedAnnotation()!
-    ///
-    /// @return the note attached to the annotation
-    public FileAnnotation getLinkedFileAnnotation() {
-        return linkedFileAnnotation.get();
+    /// Returns the note attached to the annotation.
+    public Optional<FileAnnotation> getLinkedFileAnnotation() {
+        return linkedFileAnnotation;
     }
 }

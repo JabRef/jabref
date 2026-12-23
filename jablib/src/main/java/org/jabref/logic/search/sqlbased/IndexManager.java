@@ -220,7 +220,6 @@ public class IndexManager {
                 LOGGER.error("Error while searching", e);
             }
         }
-        query.setSearchResults(searchResults);
         return searchResults;
     }
 

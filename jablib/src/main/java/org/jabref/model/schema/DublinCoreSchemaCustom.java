@@ -25,10 +25,6 @@ public class DublinCoreSchemaCustom extends DublinCoreSchema {
     }
 
     public static DublinCoreSchema copyDublinCoreSchema(DublinCoreSchema dcSchema) {
-        if (dcSchema == null) {
-            return null;
-        }
-
         try {
             DublinCoreSchemaCustom dublinCoreSchemaCustom = new DublinCoreSchemaCustom(dcSchema.getMetadata());
             FieldUtils.writeField(dublinCoreSchemaCustom, "container", dcSchema.getContainer(), true);
@@ -56,6 +52,6 @@ public class DublinCoreSchemaCustom extends DublinCoreSchema {
             }
             return property.getElementsAsString();
         }
-        return null;
+        return List.of();
     }
 }

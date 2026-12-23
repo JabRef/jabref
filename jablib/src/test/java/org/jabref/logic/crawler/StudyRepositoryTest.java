@@ -253,7 +253,7 @@ class StudyRepositoryTest {
         Map<String, Integer> limits = studyRepository.getResultLimitsPerCatalog();
         // no study default, no catalog override -> every catalog resolves to the default
         limits.forEach((catalog, limit) ->
-                assertEquals(StudyRepository.DEFAULT_RESULT_LIMIT, limit,
+                assertEquals(Study.DEFAULT_MAX_RESULTS_PER_CATALOG, limit,
                         () -> "Catalog '" + catalog + "' did not resolve to the default"));
     }
 
@@ -365,7 +365,7 @@ class StudyRepositoryTest {
 
         Study lock = parseStudyLock();
         assertEquals(100, lock.getMaxResultsPerCatalog());
-        assertEquals(500, lock.getCatalogs().getFirst().getMaxResults());
+        assertEquals(500, lock.getCatalogs().getFirst().getMaxResultsOrDefault(100));
     }
 
     private Study parseStudyLock() throws IOException {

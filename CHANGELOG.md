@@ -27,6 +27,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
+- We fixed exceptions in the LaTeX citations tab when LaTeX files disappeared while the directory was monitored. [#TODO](https://github.com/JabRef/jabref/pull/TODO)
+- We fixed errors caused by keys without a value in the `study.yml` file of a systematic literature review. [#TODO](https://github.com/JabRef/jabref/pull/TODO)
 
 ### Removed
 

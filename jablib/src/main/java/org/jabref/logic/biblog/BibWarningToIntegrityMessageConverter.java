@@ -8,8 +8,6 @@ import org.jabref.model.biblog.BibWarning;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
-import org.jabref.model.entry.field.FieldFactory;
-import org.jabref.model.entry.field.InternalField;
 
 /// Converts [BibWarning]s into [IntegrityMessage]s for integration with the existing integrity check UI.
 ///
@@ -40,14 +38,10 @@ public class BibWarningToIntegrityMessageConverter {
 
             BibEntry entry = context.getDatabase().getEntryByCitationKey(bibWarning.entryKey()).get();
 
-            Field field = bibWarning.getFieldName()
-                                    .map(FieldFactory::parseField)
-                                    .orElse(InternalField.KEY_FIELD);
-
             IntegrityMessage message = new IntegrityMessage(
                     bibWarning.message(),
                     entry,
-                    field);
+                    bibWarning.field());
             messages.add(message);
         }
         return messages;

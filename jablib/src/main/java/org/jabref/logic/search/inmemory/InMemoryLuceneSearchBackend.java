@@ -39,7 +39,6 @@ public class InMemoryLuceneSearchBackend implements SearchBackend {
         if (query.getSearchFlags().contains(SearchFlags.FULLTEXT)) {
             searchResults.mergeSearchResults(linkedFilesIndexManager.search(query));
         }
-        query.setSearchResults(searchResults);
         return searchResults;
     }
 

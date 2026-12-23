@@ -3,10 +3,12 @@ package org.jabref.model.search.query;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.jabref.model.search.LinkedFilesConstants;
 
+import com.google.common.base.Suppliers;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.highlight.Highlighter;
@@ -19,47 +21,33 @@ public final class SearchResult {
 
     private final boolean hasFulltextResults;
     private final String path;
-    private final String pageContent;
-    private final String annotation;
     private final int pageNumber;
-    private final Query query;
-    private List<String> contentResultStringsHtml;
-    private List<String> annotationsResultStringsHtml;
-
-    private SearchResult(boolean hasFulltextResults,
-                         String path,
-                         String pageContent,
-                         String annotation,
-                         int pageNumber,
-                         Query query) {
-        this.hasFulltextResults = hasFulltextResults;
-        this.path = path;
-        this.pageContent = pageContent;
-        this.annotation = annotation;
-        this.pageNumber = pageNumber;
-        this.query = query;
-    }
+    private final Supplier<List<String>> contentResultStringsHtml;
+    private final Supplier<List<String>> annotationsResultStringsHtml;
 
     public SearchResult() {
-        this(false, "", "", "", -1, null);
+        this.hasFulltextResults = false;
+        this.path = "";
+        this.pageNumber = -1;
+        this.contentResultStringsHtml = List::of;
+        this.annotationsResultStringsHtml = List::of;
     }
 
     public SearchResult(String path, String pageContent, String annotation, int pageNumber, Query query) {
-        this(true, path, pageContent, annotation, pageNumber, query);
+        this.hasFulltextResults = true;
+        this.path = path;
+        this.pageNumber = pageNumber;
+        // Highlighting is expensive and only needed for results that are displayed
+        this.contentResultStringsHtml = Suppliers.memoize(() -> getHighlighterFragments(query, LinkedFilesConstants.CONTENT, pageContent));
+        this.annotationsResultStringsHtml = Suppliers.memoize(() -> getHighlighterFragments(query, LinkedFilesConstants.ANNOTATIONS, annotation));
     }
 
     public List<String> getContentResultStringsHtml() {
-        if (contentResultStringsHtml == null) {
-            return contentResultStringsHtml = getHighlighterFragments(query, LinkedFilesConstants.CONTENT, pageContent);
-        }
-        return contentResultStringsHtml;
+        return contentResultStringsHtml.get();
     }
 
     public List<String> getAnnotationsResultStringsHtml() {
-        if (annotationsResultStringsHtml == null) {
-            annotationsResultStringsHtml = getHighlighterFragments(query, LinkedFilesConstants.ANNOTATIONS, annotation);
-        }
-        return annotationsResultStringsHtml;
+        return annotationsResultStringsHtml.get();
     }
 
     public boolean hasFulltextResults() {
