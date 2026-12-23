@@ -2,7 +2,6 @@ package org.jabref.logic.importer.util;
 
 import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.jabref.logic.database.DatabaseMerger;
 import org.jabref.logic.importer.ImportFormatReader;
@@ -27,18 +26,21 @@ public class ImportResultsMerger {
         BibDatabase resultDatabase = new BibDatabase();
         ParserResult result = new ParserResult(resultDatabase);
 
-        for (ImportFormatReader.ImportResult importResult : imports) {
+        for (int i = 0; i < imports.size(); i++) {
+            ImportFormatReader.ImportResult importResult = imports.get(i);
             if (importResult == null) {
                 continue;
             }
 
             ParserResult parserResult = importResult.parserResult();
             if (parserResult.hasWarnings()) {
-                String warningsForLog = parserResult.warnings().stream()
-                                                    .map(warning -> LOG_CONTROL_CHARACTERS.matcher(warning).replaceAll(" "))
-                                                    .collect(Collectors.joining("; "));
-                LOGGER.warn("Imported library has errors: {}", warningsForLog);
-                parserResult.getWarningsMap().forEach(result::addWarning);
+                // ParserResult deduplicates by range and message, even when two files share a name.
+                String prefix = imports.size() > 1
+                        ? "[%d] ".formatted(i + 1) + parserResult.getPath().map(path -> path.getFileName() + ": ").orElse("")
+                        : "";
+                String warningsForLog = prefix + String.join("; ", parserResult.warnings());
+                LOGGER.warn("Imported library has errors: {}", LOG_CONTROL_CHARACTERS.matcher(warningsForLog).replaceAll(" "));
+                parserResult.getWarningsMap().forEach((range, warning) -> result.addWarning(range, prefix + warning));
             }
 
             resultDatabase.insertEntries(parserResult.getDatabase().getEntries());

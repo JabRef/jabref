@@ -3,6 +3,7 @@ package org.jabref.logic.importer.util;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.jabref.logic.importer.ImportFormatReader;
@@ -23,7 +24,7 @@ import static org.mockito.Mockito.mock;
 class ImportResultsMergerTest {
 
     @Test
-    void mergeImportResultsPreservesWarnings() {
+    void mergeImportResultsPreservesWarningsWithoutFilePaths() {
         ParserResult firstResult = new ParserResult();
         firstResult.addWarning("Missing comma");
 
@@ -41,8 +42,33 @@ class ImportResultsMergerTest {
                 mock(TimestampPreferences.class));
 
         assertEquals(2, mergedResult.warnings().size());
-        assertEquals(List.of("Invalid citation key", "Missing comma"),
+        assertEquals(List.of("[1] Missing comma", "[2] Invalid citation key"),
                 mergedResult.warnings().stream().sorted().toList());
+    }
+
+    @Test
+    void mergeImportResultsPreservesIdenticalWarningsAtTheSamePositionInDifferentFiles() {
+        ParserResult.Range range = new ParserResult.Range(1, 19);
+        String warning = "Missing comma";
+        ParserResult firstResult = new ParserResult();
+        firstResult.setPath(Path.of("first", "refs.bib"));
+        firstResult.addWarning(range, warning);
+        ParserResult secondResult = new ParserResult();
+        secondResult.setPath(Path.of("second", "refs.bib"));
+        secondResult.addWarning(range, warning);
+
+        List<ImportFormatReader.ImportResult> imports = List.of(
+                new ImportFormatReader.ImportResult(ImportFormatReader.BIBTEX_FORMAT, firstResult),
+                new ImportFormatReader.ImportResult(ImportFormatReader.BIBTEX_FORMAT, secondResult));
+
+        ParserResult mergedResult = ImportResultsMerger.mergeImportResults(
+                imports,
+                ',',
+                mock(OwnerPreferences.class),
+                mock(TimestampPreferences.class));
+
+        assertEquals(List.of("[1] refs.bib: Missing comma", "[2] refs.bib: Missing comma"),
+                mergedResult.getWarningsMap().get(range).stream().sorted().toList());
     }
 
     @Test
