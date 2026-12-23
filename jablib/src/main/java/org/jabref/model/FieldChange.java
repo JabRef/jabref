@@ -3,7 +3,6 @@ package org.jabref.model;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// One field of one entry, modified, removed or added: what it held before and what it holds now.
@@ -21,7 +20,6 @@ import org.jspecify.annotations.Nullable;
 /// @param field    the field that changed
 /// @param oldValue what the field held before, or `null` when it had no value
 /// @param newValue what the field holds now, or `null` when it was removed
-@NullMarked
 public record FieldChange(BibEntry entry, Field field, @Nullable String oldValue, @Nullable String newValue) {
     @Override
     public String toString() {
