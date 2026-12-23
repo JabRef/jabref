@@ -1221,12 +1221,12 @@ jobs:
       - uses: ./.github/actions/setup-gradle
         if: needs.conditions.outputs.should-build == 'true'
       # Matches org.graalvm.sdk:nativeimage in versions/build.gradle.kts
-      - name: Set up GraalVM CE 25.4
+      - name: Set up GraalVM CE 25.6
         if: needs.conditions.outputs.should-build == 'true'
         uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173 # v1
         with:
           distribution: 'graalvm-community'
-          version: '25.4'
+          version: '25.6'
           java-version: '25'
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # StaticFX links JavaFX statically, so native-image needs the GTK/X11/GL development libraries.
