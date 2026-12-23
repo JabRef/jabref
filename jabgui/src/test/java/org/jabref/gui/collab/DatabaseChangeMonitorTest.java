@@ -17,6 +17,7 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
+import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.BackupFileType;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.BackupFileUtil;
@@ -24,6 +25,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateListener;
@@ -263,6 +265,52 @@ class DatabaseChangeMonitorTest {
         assertFalse(undoManager.canUndo(), "denying a change recorded a step");
         assertTrue(undoManager.hasChanged(), "the library looks saved although the file holds the denied change");
         verify(libraryTab, never()).resetChangedProperties();
+    }
+
+    // [utest->req~ux.external-library-changes.refused-changes~1]
+    @Test
+    void refusedChangeKeepsLibraryDirtyAndIsOfferedAgain() {
+        BibEntry sharedEntry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "Old title");
+        sharedEntry.getSharedBibEntryData().setSharedId(1);
+        BibDatabase database = new BibDatabase(List.of(sharedEntry));
+        BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        EntryChange staleChange = new EntryChange(sharedEntry, new BibEntry(sharedEntry).withField(StandardField.TITLE, "Disk title"), databaseContext);
+        staleChange.accept();
+        BibEntry addedEntry = new BibEntry().withCitationKey("Added");
+        EntryAdd independentChange = new EntryAdd(addedEntry, databaseContext, null);
+        independentChange.accept();
+        // Another client's edit arrives between the scan and the acceptance
+        sharedEntry.setField(StandardField.TITLE, "Remote title", EntriesEventSource.SHARED);
+
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        undoManager.markUnchanged();
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        DialogService dialogService = mock(DialogService.class);
+        TaskExecutor taskExecutor = mock(TaskExecutor.class);
+        DatabaseChangeMonitor monitor = new DatabaseChangeMonitor(
+                databaseContext,
+                mock(FileUpdateMonitor.class),
+                taskExecutor,
+                dialogService,
+                mock(GuiPreferences.class),
+                mock(BibEntryTypesManager.class),
+                undoManager,
+                mock(StateManager.class),
+                libraryTab,
+                mock(NativeDesktop.class));
+
+        monitor.applyResolvedChanges(List.of(staleChange, independentChange), true);
+
+        assertEquals(List.of(sharedEntry, addedEntry), database.getEntries());
+        assertEquals(Optional.of("Remote title"), sharedEntry.getField(StandardField.TITLE));
+        assertTrue(undoManager.hasChanged());
+        verify(libraryTab, never()).resetChangedProperties();
+        verify(dialogService).notify("Some changes could not be applied because the library was changed in the meantime.");
+        verify(taskExecutor).execute(any(BackgroundTask.class));
+
+        // The independent change is an undo step of its own
+        undoManager.undo().orElseThrow();
+        assertEquals(List.of(sharedEntry), database.getEntries());
     }
 
     @Test

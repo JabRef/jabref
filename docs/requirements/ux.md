@@ -194,6 +194,14 @@ When the citation key remains the same, dependent entries must resolve inherited
 
 Needs: impl, utest
 
+## Refused external changes must be offered for review again
+`req~ux.external-library-changes.refused-changes~1`
+
+An accepted external change is refused if the library no longer holds what the change was compared with, for example because an edit of another client was pulled from the shared database meanwhile.
+The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
+
 ## Library comparison must use customized entry types to match modified entries
 `req~ux.external-library-changes.custom-entry-types~1`
 
