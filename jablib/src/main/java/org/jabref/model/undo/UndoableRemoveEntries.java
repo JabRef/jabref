@@ -7,7 +7,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.event.EntriesEventSource;
 
-import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// Removal of entries from the library. See [UndoableInsertEntries] on why the entry objects are
 /// retained rather than looked up again on undo.
@@ -16,7 +16,6 @@ import org.jspecify.annotations.NullMarked;
 /// back. It defaults to [EntriesEventSource#UNDO], because restoring removed entries must not
 /// auto-assign them to the currently selected group. A replacement keeps its event source
 /// in both directions so neither removal clears references to the shared key.
-@NullMarked
 public record UndoableRemoveEntries(BibDatabase database, List<BibEntry> entries, EntriesEventSource reinsertSource) implements BibChange {
 
     public UndoableRemoveEntries {
@@ -46,7 +45,7 @@ public record UndoableRemoveEntries(BibDatabase database, List<BibEntry> entries
     }
 
     @Override
-    public boolean equals(Object object) {
+    public boolean equals(@Nullable Object object) {
         return (object instanceof UndoableRemoveEntries other)
                 && ChangeIdentity.same(database, other.database)
                 && ChangeIdentity.sameAll(entries, other.entries)
