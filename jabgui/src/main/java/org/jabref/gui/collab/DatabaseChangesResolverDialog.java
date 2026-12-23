@@ -1,15 +1,20 @@
 package org.jabref.gui.collab;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import javafx.beans.property.SimpleStringProperty;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 
 import org.jabref.gui.DialogService;
@@ -17,6 +22,7 @@ import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.util.BaseDialog;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -24,6 +30,7 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +52,7 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
 
     private final List<DatabaseChange> changes;
     private final BibDatabaseContext database;
+    private final @Nullable Path backupPath;
 
     private ExternalChangesResolverViewModel viewModel;
 
@@ -63,6 +71,11 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
     /// @param changes  The list of changes
     /// @param database The database whose current state is compared and previewed
     public DatabaseChangesResolverDialog(List<DatabaseChange> changes, BibDatabaseContext database, String dialogTitle) {
+        this(changes, database, dialogTitle, null);
+    }
+
+    public DatabaseChangesResolverDialog(List<DatabaseChange> changes, BibDatabaseContext database, String dialogTitle, @Nullable Path backupPath) {
+        this.backupPath = backupPath;
         this.changes = changes;
         this.database = database;
 
@@ -104,6 +117,11 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
         previewViewer.setDatabaseContext(database);
         DatabaseChangeDetailsViewFactory databaseChangeDetailsViewFactory = new DatabaseChangeDetailsViewFactory(database, dialogService, preferences, entryTypesManager, previewViewer, taskExecutor, nativeDesktop);
 
+        Path reviewedBackup = backupPath;
+        if (reviewedBackup != null) {
+            addBackupLink(reviewedBackup);
+        }
+
         viewModel = new ExternalChangesResolverViewModel(changes);
 
         changeName.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getName()));
@@ -129,6 +147,22 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
                 close();
             }
         });
+    }
+
+    // [impl->req~jabgui.autosaveandbackup.reveal-reviewed-file~1]
+    private void addBackupLink(Path reviewedBackup) {
+        Hyperlink link = new Hyperlink(Localization.lang("On disk"));
+        link.setTooltip(new Tooltip(reviewedBackup.toString()));
+        link.setOnAction(_ -> {
+            try {
+                nativeDesktop.revealFileInSystemFileBrowser(reviewedBackup);
+            } catch (IOException e) {
+                LOGGER.debug("Could not reveal reviewed backup {}", reviewedBackup, e);
+                dialogService.showErrorDialogAndWait(Localization.lang("Open folder"), e);
+            }
+        });
+        BorderPane.setAlignment(link, Pos.CENTER_RIGHT);
+        changeInfoPane.setTop(link);
     }
 
     @FXML
