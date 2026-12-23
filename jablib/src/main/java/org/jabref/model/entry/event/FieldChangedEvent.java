@@ -6,13 +6,11 @@ import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// `FieldChangedEvent` is fired when a field of `BibEntry` has been modified, removed or added.
 ///
 /// A value is `null` when the field had none: before the field was added, or after it was removed.
-@NullMarked
 public class FieldChangedEvent extends EntryChangedEvent {
 
     private final Field field;

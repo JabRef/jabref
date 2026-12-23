@@ -11,13 +11,11 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
 
-import org.jspecify.annotations.NonNull;
-
 public class EntryLinkChecker implements EntryChecker {
 
     private final BibDatabase database;
 
-    public EntryLinkChecker(@NonNull BibDatabase database) {
+    public EntryLinkChecker(BibDatabase database) {
         this.database = database;
     }
 
