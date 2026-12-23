@@ -7,13 +7,12 @@ import org.jabref.logic.integrity.IntegrityMessage;
 import org.jabref.model.biblog.BibWarning;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
-import org.jabref.model.entry.field.Field;
 
 /// Converts [BibWarning]s into [IntegrityMessage]s for integration with the existing integrity check UI.
 ///
 /// Notes:
 ///
-/// - The current IntegrityMessage interface expects a [BibEntry] and a [Field],
+/// - The current IntegrityMessage interface expects a [BibEntry] and a [org.jabref.model.entry.field.Field],
 ///   but .blg warnings come from a different source and may not include a field.
 /// - For now, we map missing fields to a placeholder (InternalField.KEY_FIELD) to make it compatible with the UI.
 /// - This is a minimal MVP solution to reuse the Integrity tab without changing the UI structure.
