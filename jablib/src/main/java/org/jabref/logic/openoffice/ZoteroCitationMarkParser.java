@@ -144,7 +144,10 @@ public class ZoteroCitationMarkParser {
         List<ZoteroCitationData.AuthorData> authors = itemData.author == null ? List.of() : itemData.author;
         setAuthors(authors).ifPresent(value -> entry.withField(StandardField.AUTHOR, value));
         if (itemData.issued != null) {
-            setDate(entry, itemData.issued);
+            parseDate(itemData.issued).ifPresent(entry::withDate);
+        }
+        if (itemData.originalDate != null) {
+            parseDate(itemData.originalDate).ifPresent(date -> entry.withField(StandardField.ORIGDATE, date.getNormalized()));
         }
         for (Map.Entry<String, Field> fieldMapping : CSLItemTypeDefinitions.getFieldMappings(type, itemData).entrySet()) {
             setField(entry, fieldMapping.getValue(), itemData.getFieldValue(fieldMapping.getKey()));
@@ -169,22 +172,10 @@ public class ZoteroCitationMarkParser {
         return Optional.of(AuthorList.of(authors).getAsLastFirstNamesWithAnd(false));
     }
 
-    private static void setDate(BibEntry entry, ZoteroCitationData.IssuedData issuedData) {
-        if ((issuedData.dateParts == null) || issuedData.dateParts.isEmpty()) {
-            String rawDate = issuedData.raw;
-            if (rawDate != null && !StringUtil.isBlank(rawDate)) {
-                Date.parse(rawDate).ifPresent(entry::withDate);
-            }
-            return;
-        }
-
-        List<Object> dateParts = issuedData.dateParts.getFirst();
-        if ((dateParts == null) || dateParts.isEmpty()) {
-            String rawDate = issuedData.raw;
-            if (rawDate != null && !StringUtil.isBlank(rawDate)) {
-                Date.parse(rawDate).ifPresent(entry::withDate);
-            }
-            return;
+    private static Optional<Date> parseDate(ZoteroCitationData.DateData date) {
+        List<Object> dateParts = date.dateParts == null || date.dateParts.isEmpty() ? List.of() : date.dateParts.getFirst();
+        if (dateParts == null || dateParts.isEmpty()) {
+            return Optional.ofNullable(date.raw).flatMap(Date::parse);
         }
 
         List<String> datePartStrings = new ArrayList<>();
@@ -196,8 +187,7 @@ public class ZoteroCitationMarkParser {
             }
         }
 
-        String dateString = String.join("-", datePartStrings);
-        Date.parse(dateString).ifPresent(entry::withDate);
+        return Date.parse(String.join("-", datePartStrings));
     }
 
     private static void setField(BibEntry entry, Field field, String value) {
