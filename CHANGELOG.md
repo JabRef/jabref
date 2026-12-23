@@ -26,6 +26,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
 - We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
+- We fixed an issue where the introduction of the PDF linking and search walkthroughs was partly hard to read. [#18086](https://github.com/JabRef/jabref/issues/18086)
 
 ### Removed
 

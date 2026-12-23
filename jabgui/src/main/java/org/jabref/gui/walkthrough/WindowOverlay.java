@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.event.EventTarget;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -35,6 +36,8 @@ import org.jabref.gui.walkthrough.utils.WalkthroughUtils;
 
 import com.airhacks.afterburner.injection.Injector;
 import com.sun.javafx.scene.NodeHelper;
+import com.tobiasdiez.easybind.EasyBind;
+import com.tobiasdiez.easybind.Subscription;
 import org.controlsfx.control.PopOver;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.NullMarked;
@@ -225,6 +228,9 @@ class WindowOverlay {
             case BOTTOM -> {
                 StackPane.setAlignment(content, Pos.BOTTOM_CENTER);
                 StackPane.setMargin(content, new Insets(0, 0, 0, 0));
+                if (node != null) {
+                    alignHorizontally(content, node);
+                }
                 if (content instanceof VBox vbox) {
                     vbox.setMaxWidth(Double.MAX_VALUE);
                 }
@@ -240,6 +246,31 @@ class WindowOverlay {
             step.trigger().ifPresent(predicate ->
                     cleanupTasks.add(predicate.attach(node, beforeNavigate, walkthrough::nextStep)));
         }
+    }
+
+    /// Keeps the content between the left and right edge of the node, so that it stays inside the highlighted area.
+    ///
+    /// The node may not be laid out yet when the step is shown (e.g., the table of a library that was just opened),
+    /// and it moves when the window or the side pane is resized. Therefore, the margin follows the node's bounds.
+    private void alignHorizontally(Node content, Node node) {
+        Runnable updateMargin = () -> {
+            Bounds nodeBounds = pane.sceneToLocal(node.localToScene(node.getBoundsInLocal()));
+            if (nodeBounds.getWidth() <= 0) {
+                return;
+            }
+            StackPane.setMargin(content, new Insets(0, pane.getWidth() - nodeBounds.getMaxX(), 0, nodeBounds.getMinX()));
+        };
+        updateMargin.run();
+
+        WalkthroughUtils.DebouncedInvalidationListener debouncedUpdate = WalkthroughUtils.debounced(_ -> updateMargin.run());
+        List<Subscription> subscriptions = List.of(
+                EasyBind.listen(node.localToSceneTransformProperty(), debouncedUpdate),
+                EasyBind.listen(node.boundsInLocalProperty(), debouncedUpdate),
+                EasyBind.listen(pane.widthProperty(), debouncedUpdate));
+        cleanupTasks.add(() -> {
+            subscriptions.forEach(Subscription::unsubscribe);
+            debouncedUpdate.cancel();
+        });
     }
 
     /// Hide the overlay and clean up any resources.

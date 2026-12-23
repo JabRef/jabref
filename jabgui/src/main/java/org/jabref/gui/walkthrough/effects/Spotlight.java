@@ -160,7 +160,7 @@ public final class Spotlight extends BaseWindowEffect {
     private void updateOverlayShape() {
         int oldIndex;
         if (overlayShape == null || !pane.getChildren().contains(overlayShape)) {
-            oldIndex = pane.getChildren().size();
+            oldIndex = 0;
         } else {
             oldIndex = this.pane.getChildren().indexOf(overlayShape);
             this.pane.getChildren().remove(oldIndex);
