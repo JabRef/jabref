@@ -1,6 +1,8 @@
 package org.jabref.logic.importer.util;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.jabref.logic.database.DatabaseMerger;
@@ -33,11 +35,12 @@ public class ImportResultsMerger {
             }
 
             ParserResult parserResult = importResult.parserResult();
+            Optional<String> fileName = parserResult.getPath().map(Path::getFileName).map(Path::toString);
             if (parserResult.hasWarnings()) {
                 // ParserResult deduplicates by range and message, even when two files share a name.
                 String prefix = imports.size() > 1
-                        ? "[%d] ".formatted(i + 1) + parserResult.getPath().map(path -> path.getFileName() + ": ").orElse("")
-                        : "";
+                                ? "[%d] ".formatted(i + 1) + fileName.map(name -> name + ": ").orElse("")
+                                : "";
                 String warningsForLog = prefix + String.join("; ", parserResult.warnings());
                 LOGGER.warn("Imported library has errors: {}", LOG_CONTROL_CHARACTERS.matcher(warningsForLog).replaceAll(" "));
                 parserResult.getWarningsMap().forEach((range, warning) -> result.addWarning(range, prefix + warning));
@@ -50,7 +53,7 @@ public class ImportResultsMerger {
                 new DatabaseMerger(keyWordSeparator).mergeMetaData(
                         result.getMetaData(),
                         parserResult.getMetaData(),
-                        importResult.parserResult().getPath().map(path -> path.getFileName().toString()).orElse("unknown"),
+                        fileName.orElse("unknown"),
                         parserResult.getDatabase().getEntries());
             }
         }

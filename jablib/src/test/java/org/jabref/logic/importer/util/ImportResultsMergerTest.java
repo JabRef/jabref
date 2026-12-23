@@ -72,6 +72,28 @@ class ImportResultsMergerTest {
     }
 
     @Test
+    void mergeBibtexImportsPreservesWarningsWithoutPathOrFileName() {
+        ParserResult withoutPath = new ParserResult();
+        withoutPath.addWarning("Missing comma");
+        ParserResult rootPath = new ParserResult();
+        rootPath.setPath(Path.of("").toAbsolutePath().getRoot());
+        rootPath.addWarning("Missing comma");
+
+        List<ImportFormatReader.ImportResult> imports = List.of(
+                new ImportFormatReader.ImportResult(ImportFormatReader.BIBTEX_FORMAT, withoutPath),
+                new ImportFormatReader.ImportResult(ImportFormatReader.BIBTEX_FORMAT, rootPath));
+
+        ParserResult mergedResult = ImportResultsMerger.mergeImportResults(
+                imports,
+                ',',
+                mock(OwnerPreferences.class),
+                mock(TimestampPreferences.class));
+
+        assertEquals(List.of("[1] Missing comma", "[2] Missing comma"),
+                mergedResult.warnings().stream().sorted().toList());
+    }
+
+    @Test
     @ResourceLock(Resources.SYSTEM_ERR)
     void mergeImportResultsSanitizesOnlyTheLoggedWarning() {
         String warning = "Missing\r\ncomma\tat\u2028line\u20291";
