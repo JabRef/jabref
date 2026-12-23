@@ -7,12 +7,14 @@ import java.util.regex.Pattern;
 
 import org.jabref.logic.database.DatabaseMerger;
 import org.jabref.logic.importer.ImportFormatReader;
+import org.jabref.logic.importer.ImportFormatReader.ImportResult;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.preferences.OwnerPreferences;
 import org.jabref.logic.preferences.TimestampPreferences;
 import org.jabref.logic.util.UpdateField;
 import org.jabref.model.database.BibDatabase;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,7 +23,7 @@ public class ImportResultsMerger {
     private static final Pattern LOG_CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}]+");
 
     public static ParserResult mergeImportResults(
-            List<ImportFormatReader.ImportResult> imports,
+            List<@Nullable ImportResult> imports,
             Character keyWordSeparator,
             OwnerPreferences ownerPreferences,
             TimestampPreferences timestampPreferences) {
@@ -29,7 +31,7 @@ public class ImportResultsMerger {
         ParserResult result = new ParserResult(resultDatabase);
 
         for (int i = 0; i < imports.size(); i++) {
-            ImportFormatReader.ImportResult importResult = imports.get(i);
+            ImportResult importResult = imports.get(i);
             if (importResult == null) {
                 continue;
             }
