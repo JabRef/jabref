@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedSet;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ import org.jabref.gui.util.FileFilterConverter;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.importer.ImportException;
 import org.jabref.logic.importer.ImportFormatReader;
+import org.jabref.logic.importer.ImportFormatReader.ImportResult;
 import org.jabref.logic.importer.Importer;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.fileformat.pdf.PdfGrobidImporter;
@@ -35,6 +37,7 @@ import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.util.FileUpdateMonitor;
 
+import com.google.common.annotations.VisibleForTesting;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -160,8 +163,9 @@ public class ImportCommand extends SimpleCommand {
     }
 
     /// @throws IOException of a specified importer
+    @VisibleForTesting
     @NullMarked
-    private ParserResult doImport(List<Path> files, @Nullable Importer importFormat) throws IOException {
+    ParserResult doImport(List<Path> files, @Nullable Importer importFormat) throws IOException {
         Optional<Importer> importer = Optional.ofNullable(importFormat);
 
         ImportFormatReader importFormatReader = new ImportFormatReader(
@@ -171,7 +175,7 @@ public class ImportCommand extends SimpleCommand {
                 fileUpdateMonitor
         );
 
-        List<ImportFormatReader.ImportResult> imports = new ArrayList<>();
+        List<@Nullable ImportResult> imports = new ArrayList<>();
 
         // We import all files and collect their results
         for (Path filename : files) {
@@ -196,9 +200,11 @@ public class ImportCommand extends SimpleCommand {
                     });
                     // Specific importer
                     ParserResult pr = importer.get().importDatabase(filename);
-                    imports.add(new ImportFormatReader.ImportResult(importer.get().getName(), pr));
+                    imports.add(new ImportResult(importer.get().getName(), pr));
                 }
             } catch (ImportException ex) {
+                // Keep warning numbers aligned with the original file selection.
+                imports.add(null);
                 UiTaskExecutor.runAndWaitInJavaFXThread(
                         () -> dialogService.showWarningDialogAndWait(
                                 Localization.lang("Import error"),
@@ -208,7 +214,7 @@ public class ImportCommand extends SimpleCommand {
             }
         }
 
-        if (imports.isEmpty()) {
+        if (imports.stream().allMatch(Objects::isNull)) {
             UiTaskExecutor.runAndWaitInJavaFXThread(
                     () -> dialogService.showWarningDialogAndWait(
                             Localization.lang("Import error"),
