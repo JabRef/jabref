@@ -436,25 +436,32 @@ class ThemeManagerTest {
     }
 
     @Test
-    void svgToolbarIconUsesFullCssFontSize() {
+    void svgToolbarIconsKeepViewportPaddingWhenFontSizeChanges() {
         var workspacePreferences = WorkspacePreferences.getDefault();
         workspacePreferences.setShouldOverrideDefaultFontSize(true);
         var themeManager = createThemeManager(workspacePreferences);
-        var icon = (JabRefSvgIcon) IconTheme.JabRefIcons.SAVE.getGraphicNode();
-        HBox toolbar = new HBox(icon);
+        var saveIcon = (JabRefSvgIcon) IconTheme.JabRefIcons.SAVE.getGraphicNode();
+        var addIcon = (JabRefSvgIcon) IconTheme.JabRefIcons.ADD_ENTRY_IMMEDIATE.getGraphicNode();
+        HBox toolbar = new HBox(saveIcon, addIcon);
         toolbar.getStyleClass().add("mainToolbar");
         showNode(themeManager, toolbar);
 
         changeFontSize(workspacePreferences, 9);
         JavaFxExtension.invokeAndWait(() -> {
-            toolbar.applyCss();
-            assertEquals(21.0, icon.getSize());
+            toolbar.getScene().getRoot().applyCss();
+            toolbar.getScene().getRoot().layout();
+            assertEquals(21.0, saveIcon.getSize());
+            assertEquals(15.75, saveIcon.getBoundsInParent().getWidth());
+            assertEquals(12.25, addIcon.getBoundsInParent().getWidth());
         });
 
         changeFontSize(workspacePreferences, 12);
         JavaFxExtension.invokeAndWait(() -> {
-            toolbar.applyCss();
-            assertEquals(28.0, icon.getSize());
+            toolbar.getScene().getRoot().applyCss();
+            toolbar.getScene().getRoot().layout();
+            assertEquals(28.0, saveIcon.getSize());
+            assertEquals(21.0, saveIcon.getBoundsInParent().getWidth());
+            assertEquals(49.0 / 3, addIcon.getBoundsInParent().getWidth(), 0.001);
         });
     }
 

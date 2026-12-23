@@ -339,11 +339,6 @@
     -fx-text-fill: -color-fg-default;
 }
 
-.menu-item .glyph-icon,
-.menu-item .ikonli-font-icon {
-    -fx-font-size: 1em;
-}
-
 .column-header .glyph-icon {
     -fx-alignment: baseline-center;
     -fx-text-fill: -fx-text-inner-color;
