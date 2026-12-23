@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.jabref.model.database.event.EntriesRemovedEvent;
 import org.jabref.model.entry.BibEntry;
@@ -42,7 +41,7 @@ public class CitationKeyListener {
     }
 
     private void updateEntryLinks(String oldKey, @Nullable String newKey) {
-        Set<BibEntry> affectedEntries = database.getEntriesForCitationKey(oldKey);
+        List<BibEntry> affectedEntries = database.getEntriesForCitationKey(oldKey);
         for (BibEntry entry : affectedEntries) {
             entry.getFields(field -> field.getProperties().contains(FieldProperty.SINGLE_ENTRY_LINK))
                  .forEach(field -> {
