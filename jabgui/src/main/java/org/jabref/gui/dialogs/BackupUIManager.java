@@ -186,7 +186,7 @@ public class BackupUIManager {
                     // library. Its change monitor is set up when the tab is created. The tab installs this very context once
                     // loading finished, so the merge lands in the journal that drives its modified marker and undo.
                     // [impl->req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1]
-                    if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, stateManager.getUndoManager(originalDatabase)).complete()) {
+                    if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, stateManager.getUndoManager(originalDatabase))) {
                         dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
                     }
 

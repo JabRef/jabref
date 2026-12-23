@@ -2,7 +2,9 @@ package org.jabref.gui.collab;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -23,6 +25,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntry;
 import org.jabref.model.undo.ApplyResult;
 import org.jabref.model.undo.CompoundEdit;
 
@@ -75,21 +78,41 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
         return externalChangeResolver.get();
     }
 
+    /// Tells whether the library no longer holds what the user decided on, so that applying this change would discard
+    /// something the user has not seen.
+    protected boolean isOutdated() {
+        return false;
+    }
+
+    /// @param reviewedContent the content of the entry the user decided on
+    protected final boolean isInLibraryWithContent(BibEntry entry, BibEntry reviewedContent) {
+        return databaseContext.getDatabase().getEntryById(entry.getId())
+                              .filter(current -> current == entry)
+                              .filter(reviewedContent::equals)
+                              .isPresent();
+    }
+
     public abstract void applyChange(CompoundEdit undoEdit);
 
     /// Applies the accepted changes as one undo step. A change is refused if the library no longer holds what the
     /// change was compared with; the other changes are applied nevertheless.
     ///
-    /// @return the refused changes, which the caller has to report to the user
-    public static ApplyResult applyAcceptedChanges(List<DatabaseChange> changes, UndoManager undoManager) {
+    /// @return `true` if all accepted changes were applied; otherwise, the caller has to tell the user
+    public static boolean applyAcceptedChanges(List<DatabaseChange> changes, UndoManager undoManager) {
+        // Checked before anything is applied, because one change can affect the entry of another one:
+        // deleting an entry removes the links to it.
+        Map<Boolean, List<DatabaseChange>> acceptedChanges = changes.stream()
+                                                                    .filter(DatabaseChange::isAccepted)
+                                                                    .collect(Collectors.partitioningBy(DatabaseChange::isOutdated));
+        List<DatabaseChange> outdatedChanges = acceptedChanges.get(true);
+        outdatedChanges.forEach(change -> LOGGER.info("Did not apply outdated external change: {}", change.getName()));
+
         List<ApplyResult.Failure> failures = new ArrayList<>();
         undoManager.addEdit(Localization.lang("Merged external changes"), edit -> {
-            changes.stream()
-                   .filter(DatabaseChange::isAccepted)
-                   .forEach(change -> change.applyChange(edit));
+            acceptedChanges.get(false).forEach(change -> change.applyChange(edit));
             failures.addAll(edit.applyResult().failures());
         });
         failures.forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
-        return new ApplyResult(failures);
+        return outdatedChanges.isEmpty() && failures.isEmpty();
     }
 }

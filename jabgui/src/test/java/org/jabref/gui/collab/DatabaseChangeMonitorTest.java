@@ -12,6 +12,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.autosaveandbackup.BackupManager;
 import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
+import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.importer.OpenDatabase;
@@ -311,6 +312,46 @@ class DatabaseChangeMonitorTest {
         // The independent change is an undo step of its own
         undoManager.undo().orElseThrow();
         assertEquals(List.of(sharedEntry), database.getEntries());
+    }
+
+    // [utest->req~ux.external-library-changes.refused-changes~1]
+    @Test
+    void acceptedChangesKeepLocalEditsMadeAfterTheComparison() {
+        BibEntry changedEntry = new BibEntry().withCitationKey("Changed").withField(StandardField.TITLE, "Old title");
+        BibEntry deletedEntry = new BibEntry().withCitationKey("Deleted").withField(StandardField.TITLE, "Old title");
+        BibDatabase database = new BibDatabase(List.of(changedEntry, deletedEntry));
+        BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        EntryChange change = new EntryChange(changedEntry, new BibEntry(changedEntry).withField(StandardField.TITLE, "Disk title"), databaseContext);
+        change.accept();
+        EntryDelete deletion = new EntryDelete(deletedEntry, databaseContext, null);
+        deletion.accept();
+        changedEntry.setField(StandardField.TITLE, "Local title");
+        deletedEntry.setField(StandardField.TITLE, "Local title");
+
+        assertFalse(DatabaseChange.applyAcceptedChanges(List.of(change, deletion), new JabRefUndoManager()));
+
+        assertEquals(List.of(
+                new BibEntry().withCitationKey("Changed").withField(StandardField.TITLE, "Local title"),
+                new BibEntry().withCitationKey("Deleted").withField(StandardField.TITLE, "Local title")), database.getEntries());
+    }
+
+    /// Deleting the parent removes the child's link to it, which must not make the change of the child look outdated.
+    // [utest->req~ux.external-library-changes.refused-changes~1]
+    @Test
+    void acceptedChangesOfTheSameBatchDoNotRefuseEachOther() {
+        BibEntry parent = new BibEntry().withCitationKey("Parent");
+        BibEntry child = new BibEntry().withCitationKey("Child").withField(StandardField.CROSSREF, "Parent");
+        BibEntry childOnDisk = new BibEntry().withCitationKey("Child").withField(StandardField.TITLE, "Disk title");
+        BibDatabase database = new BibDatabase(List.of(parent, child));
+        BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        EntryDelete deletion = new EntryDelete(parent, databaseContext, null);
+        deletion.accept();
+        EntryChange change = new EntryChange(child, childOnDisk, databaseContext);
+        change.accept();
+
+        assertTrue(DatabaseChange.applyAcceptedChanges(List.of(deletion, change), new JabRefUndoManager()));
+
+        assertEquals(List.of(childOnDisk), database.getEntries());
     }
 
     @Test

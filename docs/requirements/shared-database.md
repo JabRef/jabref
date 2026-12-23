@@ -41,7 +41,7 @@ Needs: impl
 ## Shared database client must write an entry replacement as one version-checked update
 `req~shared-database.atomic-entry-replacement~1`
 
-Accepting an external change replaces the local entry by another version of it. The shared entry keeps its id and is never absent in between. If another client changed it meanwhile, the replacement is refused and offered for merging like any other edit. Undoing or redoing a replacement is refused if a change of another client has been pulled into the entry since.
+Accepting an external change replaces the local entry by another version of it. The shared entry keeps its id and is never absent in between. If another client changed it meanwhile, the replacement is refused and offered for merging like any other edit. Undoing or redoing a replacement is refused if another client has changed or deleted the entry since.
 
 Needs: impl, utest
 

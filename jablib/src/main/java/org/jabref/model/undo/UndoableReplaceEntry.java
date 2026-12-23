@@ -39,6 +39,10 @@ public record UndoableReplaceEntry(
     // [impl->req~shared-database.atomic-entry-replacement~1]
     @Override
     public ApplyResult apply() {
+        // Otherwise, an entry deleted meanwhile, for example by another client, would come back
+        if (database.getEntryById(before.getId()).filter(entry -> entry == before).isEmpty()) {
+            return ApplyResult.of(this, "the entry to replace is no longer in the library");
+        }
         boolean isShared = before.getSharedBibEntryData().getSharedIdAsInt() != -1;
         if (isShared && !before.equals(beforeSnapshot)) {
             return ApplyResult.of(this, "the shared entry was changed since the replacement was recorded");

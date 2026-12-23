@@ -42,6 +42,12 @@ public final class EntryChange extends DatabaseChange {
         return newEntry;
     }
 
+    // [impl->req~ux.external-library-changes.refused-changes~1]
+    @Override
+    protected boolean isOutdated() {
+        return !isInLibraryWithContent(oldEntry, oldEntrySnapshot);
+    }
+
     // [impl->req~ux.external-library-changes.preserve-entry-links~1]
 
     /// Applies the accepted entry version while preserving citation links in other entries.
@@ -52,6 +58,6 @@ public final class EntryChange extends DatabaseChange {
     /// from disk as separate changes.
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry, oldEntrySnapshot, new BibEntry(newEntry)));
+        undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
     }
 }

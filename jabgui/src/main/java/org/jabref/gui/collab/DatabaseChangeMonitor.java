@@ -211,7 +211,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
     /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk, so the library can be marked clean; `false` if the resolved result differs from disk and still needs saving
     void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
-        if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager).complete()) {
+        if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
             // The file still differs from the library in the refused changes. Comparing again offers exactly what is
             // left, based on the current state of the library.
             undoManager.markChanged();

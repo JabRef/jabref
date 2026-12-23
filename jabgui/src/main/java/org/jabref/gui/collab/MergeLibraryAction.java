@@ -97,7 +97,7 @@ public class MergeLibraryAction extends SimpleCommand {
         if (areAllChangesResolved.orElse(false)) {
             List<DatabaseChange> resolvedChanges = databaseChangesResolverDialog.getResolvedChanges();
 
-            if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, stateManager.getUndoManager(activeDatabase)).complete()) {
+            if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, stateManager.getUndoManager(activeDatabase))) {
                 dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
             }
         }
