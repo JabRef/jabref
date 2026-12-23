@@ -694,6 +694,29 @@ class MainTableCrossrefTest extends JavaFxTest {
         assertEquals(0, invalidations.get());
     }
 
+    // [utest->req~maintable.crossref.updates~1]
+    @Test
+    void refreshesAllChildrenSharingAnEntryId() {
+        BibEntry childWithSameId = new BibEntry(StandardEntryType.InBook)
+                .withCitationKey("childWithSameId")
+                .withField(StandardField.CROSSREF, "parent");
+        childWithSameId.setId(child.getId());
+        interact(() -> database.insertEntry(childWithSameId));
+        awaitEvents();
+        List<ObservableValue<String>> yearCells = new ArrayList<>();
+        interact(() -> {
+            tableModel.getEntriesFilteredAndSorted().stream()
+                      .filter(row -> row.getEntry().getId().equals(child.getId()))
+                      .map(row -> row.getFields(new OrFields(StandardField.YEAR)))
+                      .forEach(yearCells::add);
+            assertEquals(List.of("2020", "2020"), yearCells.stream().map(ObservableValue::getValue).toList());
+            parent.setField(StandardField.YEAR, "2025");
+        });
+        awaitEvents();
+
+        interact(() -> assertEquals(List.of("2025", "2025"), yearCells.stream().map(ObservableValue::getValue).toList()));
+    }
+
     private void assertYear(String expected) {
         awaitEvents();
         interact(() -> assertEquals(expected, yearCell.getValue()));

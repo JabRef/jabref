@@ -1,14 +1,16 @@
 package org.jabref.gui.maintable;
 
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.SequencedSet;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
@@ -23,22 +25,24 @@ import org.jspecify.annotations.NullMarked;
 /// A sorted list would then move the row using its old value.
 /// Combining source updates and value invalidations avoids sorting twice for the same edit.
 ///
-/// The entry ID index lets a batch find its affected rows without scanning the source list.
-/// A structural change only marks the index as outdated from the first affected position. The next lookup rebuilds it,
-/// so that consecutive insertions or removals share one rebuild.
+/// The rows by entry ID and the row positions let a batch find its affected rows without scanning the source list.
+/// The library does not enforce unique entry IDs, so an ID can belong to several rows, while a position belongs to one row.
+/// A structural change only marks the positions as outdated from the first affected one. The next lookup determines them
+/// again, so that consecutive insertions or removals share this work.
 /// A field edit leaves row positions intact.
 @NullMarked
 class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, BibEntryTableViewModel> {
 
-    private final Map<String, Integer> rowIndices = new HashMap<>();
-    /// Rows from this position on have no reliable entry in the index. Equals the list size if the index is up to date.
+    private final Map<String, List<BibEntryTableViewModel>> rowsById = new HashMap<>();
+    private final Map<BibEntryTableViewModel, Integer> rowIndices = new IdentityHashMap<>();
+    /// Rows from this position on have no reliable entry in [#rowIndices]. Equals the list size if all positions are up to date.
     private int firstOutdatedIndex;
     private final SequencedSet<BibEntryTableViewModel> changedRows = new LinkedHashSet<>();
     private final Consumer<BibEntryTableViewModel> rowValuesListener = this::onRowValuesChanged;
 
     RowValueUpdatesList(ObservableList<BibEntryTableViewModel> source) {
         super(source);
-        source.forEach(row -> row.addValuesListener(rowValuesListener));
+        source.forEach(this::addRow);
         updateRowIndices();
     }
 
@@ -57,11 +61,8 @@ class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, Bib
                 nextPermutation(change.getFrom(), change.getTo(), permutation);
             } else {
                 firstIndexChanged = Math.min(firstIndexChanged, change.getFrom());
-                for (BibEntryTableViewModel row : change.getRemoved()) {
-                    row.removeValuesListener(rowValuesListener);
-                    rowIndices.remove(row.getEntry().getId());
-                }
-                change.getAddedSubList().forEach(row -> row.addValuesListener(rowValuesListener));
+                change.getRemoved().forEach(this::removeRow);
+                change.getAddedSubList().forEach(this::addRow);
                 nextReplace(change.getFrom(), change.getTo(), change.getRemoved());
             }
         }
@@ -69,33 +70,43 @@ class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, Bib
         endChange();
     }
 
+    private void addRow(BibEntryTableViewModel row) {
+        row.addValuesListener(rowValuesListener);
+        rowsById.merge(row.getEntry().getId(), List.of(row),
+                (rows, added) -> Stream.concat(rows.stream(), added.stream()).toList());
+    }
+
+    private void removeRow(BibEntryTableViewModel removedRow) {
+        removedRow.removeValuesListener(rowValuesListener);
+        rowIndices.remove(removedRow);
+        rowsById.computeIfPresent(removedRow.getEntry().getId(), (_, rows) -> {
+            List<BibEntryTableViewModel> remainingRows = rows.stream().filter(row -> row != removedRow).toList();
+            return remainingRows.isEmpty() ? null : remainingRows;
+        });
+    }
+
     private void updateRowIndices() {
         int size = size();
         for (int index = firstOutdatedIndex; index < size; index++) {
-            rowIndices.put(get(index).getEntry().getId(), index);
+            rowIndices.put(get(index), index);
         }
         firstOutdatedIndex = size;
     }
 
-    /// Returns a snapshot of the requested rows that are present, in source order.
+    /// Returns a snapshot of all present rows having one of the entry IDs, in source order.
     /// Callers can iterate the snapshot even if a listener inserts or removes rows during notification.
     List<BibEntryTableViewModel> getRowsByIdInSourceOrder(Set<String> entryIds) {
-        updateRowIndices();
         return entryIds.stream()
-                       .map(rowIndices::get)
-                       .filter(Objects::nonNull)
-                       .mapToInt(Integer::intValue)
-                       .sorted()
-                       .mapToObj(this::get)
+                       .flatMap(entryId -> rowsById.getOrDefault(entryId, List.of()).stream())
+                       .sorted(Comparator.comparingInt(this::indexOfCurrentRow))
                        .toList();
     }
 
     /// Returns the current source index of this row instance, or `-1` if it was removed or replaced.
-    /// Checking the instance keeps a queued update from being delivered to a replacement with the same entry ID.
+    /// Looking up the instance keeps a queued update from being delivered to a replacement with the same entry ID.
     int indexOfCurrentRow(BibEntryTableViewModel row) {
         updateRowIndices();
-        Integer index = rowIndices.get(row.getEntry().getId());
-        return index != null && get(index) == row ? index : -1;
+        return rowIndices.getOrDefault(row, -1);
     }
 
     private void onRowValuesChanged(BibEntryTableViewModel row) {

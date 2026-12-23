@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
@@ -129,7 +130,7 @@ class RowValueUpdatesListTest {
     }
 
     @Test
-    void sparseUpdateOnlyReadsTheAffectedRow() {
+    void sparseUpdateDoesNotReadTheSource() {
         List<Integer> reads = new ArrayList<>();
         JavaFxExtension.invokeAndWait(() -> {
             List<BibEntryTableViewModel> rows = IntStream.range(0, 100)
@@ -153,14 +154,40 @@ class RowValueUpdatesListTest {
             reads.clear();
 
             assertEquals(List.of(affected), updates.getRowsByIdInSourceOrder(Set.of(affected.getEntry().getId())));
-            assertEquals(List.of(70), reads);
-            reads.clear();
+            assertEquals(List.of(), reads);
 
             affected.getEntry().setField(StandardField.TITLE, "Updated");
         });
         JavaFxExtension.awaitEvents();
         assertEquals(List.of(List.of(70)), batches);
-        assertEquals(List.of(70), reads.stream().distinct().toList());
+        assertEquals(List.of(), reads);
+    }
+
+    @Test
+    void rowsSharingAnEntryIdAreTrackedSeparately() {
+        JavaFxExtension.invokeAndWait(() -> {
+            var first = row("First");
+            var second = row("Second");
+            String entryId = first.getEntry().getId();
+            second.getEntry().setId(entryId);
+            var removed = row("Removed");
+            removed.getEntry().setId(entryId);
+            ObservableList<BibEntryTableViewModel> source = FXCollections.observableArrayList(removed, first, row("Other"));
+            first.getFields(FieldFactory.parseOrFields("title")).getValue();
+            second.getFields(FieldFactory.parseOrFields("title")).getValue();
+            var updates = observe(source);
+
+            source.add(second);
+            source.remove(removed);
+
+            assertEquals(List.of(first, second), updates.getRowsByIdInSourceOrder(Set.of(entryId)));
+            assertEquals(List.of(-1, 0, 2), Stream.of(removed, first, second).map(updates::indexOfCurrentRow).toList());
+
+            first.getEntry().setField(StandardField.TITLE, "First updated");
+            second.getEntry().setField(StandardField.TITLE, "Second updated");
+        });
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of(List.of(0, 2)), batches);
     }
 
     @Test
@@ -202,9 +229,9 @@ class RowValueUpdatesListTest {
             var updates = observe(source);
             reads.clear();
 
-            source.remove(0);
-            source.remove(0);
-            source.remove(0);
+            source.removeFirst();
+            source.removeFirst();
+            source.removeFirst();
 
             assertEquals(List.of(), reads);
             assertEquals(67, updates.indexOfCurrentRow(remaining));
