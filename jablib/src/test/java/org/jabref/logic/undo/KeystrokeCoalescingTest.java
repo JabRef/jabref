@@ -145,6 +145,7 @@ class KeystrokeCoalescingTest {
     }
 
     /// Typing into an empty field and deleting it all again leaves the field as absent as it was.
+    // [utest->req~logic.undo.absent-field-is-empty~1]
     @Test
     void typingAndClearingAnEmptyFieldIsNoStepAtAll() {
         type("R");
@@ -154,6 +155,7 @@ class KeystrokeCoalescingTest {
         assertFalse(journal.canUndo(), "a step that does nothing is on the stack");
     }
 
+    // [utest->req~logic.undo.absent-field-is-empty~1]
     @Test
     void undoRestoresAClearedField() {
         entry.setField(StandardField.TITLE, "R");

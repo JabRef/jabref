@@ -14,8 +14,10 @@ import org.jabref.model.entry.field.Field;
 /// not: a step on the undo stack has to describe *that* entry object, so it compares the entry by
 /// identity. That difference is why the two are not one type.
 ///
-/// A field without a value is recorded as the empty string, because setting a field to the empty
-/// string removes it (see [BibEntry#setField]).
+/// An absent field is recorded as the empty string. [BibEntry] does not distinguish the two: setting
+/// a field to the empty string removes it (see [BibEntry#setField]). Using `null` as well would give
+/// one state two representations, and undo would then refuse a change because `null` does not equal
+/// the empty string.
 ///
 /// @param entry    the entry whose field changed
 /// @param field    the field that changed
