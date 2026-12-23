@@ -112,6 +112,19 @@ class BibDatabaseTest {
     }
 
     @Test
+    void cachedCitationKeyLookupUsesLiveOrderAfterAnEntryChanges() {
+        BibEntry first = new BibEntry().withCitationKey("first");
+        BibEntry second = new BibEntry().withCitationKey("shared");
+        database.insertEntries(List.of(second, first));
+
+        database.withCachedCitationKeyLookups(() -> {
+            assertSame(second, database.getInheritanceSource("shared").orElseThrow());
+            first.setCitationKey("shared");
+            assertSame(first, database.getInheritanceSource("shared").orElseThrow());
+        });
+    }
+
+    @Test
     void containsEntryIdFindsEntry() {
         BibEntry entry = new BibEntry();
         assertFalse(database.containsEntryWithId(entry.getId()));

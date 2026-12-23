@@ -62,6 +62,7 @@ Drain JavaFX events before asserting an inherited update: the table defers inval
 
 Run the large-library profile explicitly with `./gradlew :jabgui:test -PcrossrefProfile --console=plain`.
 It uses 100,000 entries with either 10,000 parents and 90,000 children or one parent and 99,999 children.
+The sparse workload edits the last entry in database order, a parent with nine children.
 All children retain eagerly observed year bindings, including off-screen rows, to stress recomputation as well as invalidation.
 Each case measures one field edit and a batch of 100 field edits to the same parent, with three warmup iterations and 20 measured iterations.
 Group switching and structural changes such as bulk merges are outside the workload.

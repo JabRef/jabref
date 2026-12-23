@@ -17,10 +17,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import javafx.beans.InvalidationListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -68,6 +71,9 @@ public class BibDatabase {
     // Reverse index for citation links
     private final Map<String, Set<BibEntry>> citationIndex = new ConcurrentHashMap<>();
 
+    private final AtomicLong entryRevision = new AtomicLong();
+    private final ScopedValue<Function<String, Optional<BibEntry>>> citationKeyLookup = ScopedValue.newInstance();
+
     private String preamble = "";
 
     // All file contents below the last entry in the file
@@ -88,6 +94,7 @@ public class BibDatabase {
     }
 
     public BibDatabase() {
+        entries.addListener((InvalidationListener) _ -> entryRevision.incrementAndGet());
         this.registerListener(new CitationKeyListener(this));
     }
 
@@ -138,6 +145,21 @@ public class BibDatabase {
     /// Returns the entry with the given citation key.
     public synchronized Optional<BibEntry> getEntryByCitationKey(String key) {
         return entries.stream().filter(entry -> entry.getCitationKey().filter(key::equals).isPresent()).findFirst();
+    }
+
+    /// Resolves an inheritance source, reusing lookups within a batch when available.
+    public Optional<BibEntry> getInheritanceSource(String key) {
+        return citationKeyLookup.isBound() ? citationKeyLookup.get().apply(key) : getEntryByCitationKey(key);
+    }
+
+    /// Reuses citation key lookups during a synchronous refresh. After an entry notification,
+    /// subsequent lookups read the live list so a listener can change entries during the refresh.
+    public void withCachedCitationKeyLookups(Runnable refresh) {
+        long revision = entryRevision.get();
+        Map<String, Optional<BibEntry>> lookups = new HashMap<>();
+        ScopedValue.where(citationKeyLookup, key -> revision == entryRevision.get()
+                                                    ? lookups.computeIfAbsent(key, this::getEntryByCitationKey)
+                                                    : getEntryByCitationKey(key)).run(refresh);
     }
 
     /// Collects entries having the specified citation key and returns these entries as list.
@@ -670,7 +692,7 @@ public class BibDatabase {
     }
 
     public Optional<BibEntry> getReferencedEntry(BibEntry entry) {
-        return entry.getField(StandardField.CROSSREF).flatMap(this::getEntryByCitationKey);
+        return entry.getField(StandardField.CROSSREF).flatMap(this::getInheritanceSource);
     }
 
     public Optional<String> getSharedDatabaseID() {

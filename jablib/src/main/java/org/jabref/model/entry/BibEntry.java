@@ -393,7 +393,7 @@ public class BibEntry {
             if (!visitedKeys.add(key)) {
                 continue;
             }
-            Optional<BibEntry> xdataEntry = database.getEntryByCitationKey(key);
+            Optional<BibEntry> xdataEntry = database.getInheritanceSource(key);
             Optional<String> directValue = xdataEntry.flatMap(target -> getInheritableFieldOrAlias(target, field, getFieldOrAlias));
             if (directValue.isPresent()) {
                 return directValue;

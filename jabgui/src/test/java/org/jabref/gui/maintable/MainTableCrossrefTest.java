@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -16,6 +17,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleSetProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.stage.Stage;
 
 import org.jabref.gui.collab.entrychange.EntryChange;
@@ -640,6 +642,42 @@ class MainTableCrossrefTest extends JavaFxTest {
 
         assertEquals(0, invalidations.get());
         assertYear("2025");
+    }
+
+    // [utest->req~maintable.crossref.updates~1]
+    @Test
+    void bulkDeletingUnrelatedEntriesDoesNotInvalidateInheritedValues() {
+        List<BibEntry> unrelatedEntries = IntStream.range(0, 11)
+                                                   .mapToObj(index -> new BibEntry().withCitationKey("unrelated" + index))
+                                                   .toList();
+        AtomicInteger invalidations = new AtomicInteger();
+        AtomicInteger replacements = new AtomicInteger();
+        interact(() -> database.insertEntries(unrelatedEntries));
+        awaitEvents();
+        interact(() -> {
+            ListChangeListener<BibEntry> observeReplacement = change -> {
+                while (change.next()) {
+                    if (change.wasReplaced()) {
+                        replacements.incrementAndGet();
+                        yearCell = tableModel.getViewModelByIndex(database.indexOf(child)).orElseThrow()
+                                             .getFields(new OrFields(StandardField.YEAR));
+                        assertEquals("2020", yearCell.getValue());
+                        yearCell.addListener((InvalidationListener) _ -> invalidations.incrementAndGet());
+                    }
+                }
+            };
+            database.getEntries().addListener(observeReplacement);
+            try {
+                database.removeEntries(unrelatedEntries);
+            } finally {
+                database.getEntries().removeListener(observeReplacement);
+            }
+        });
+        awaitEvents();
+
+        assertEquals(1, replacements.get());
+        assertEquals(0, invalidations.get());
+        assertYear("2020");
     }
 
     @Test

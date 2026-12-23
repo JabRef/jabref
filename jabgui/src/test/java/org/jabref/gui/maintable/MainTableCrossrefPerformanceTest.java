@@ -89,18 +89,35 @@ class MainTableCrossrefPerformanceTest extends JavaFxTest {
 
     private Fixture createFixture(int parentCount) {
         List<BibEntry> entries = new ArrayList<>(ENTRY_COUNT);
-        for (int i = 0; i < parentCount; i++) {
+        int editedParentIndex = parentCount - 1;
+        for (int i = 0; i < editedParentIndex; i++) {
             entries.add(new BibEntry(StandardEntryType.Book)
                     .withCitationKey("parent" + i)
                     .withField(StandardField.YEAR, "2020"));
         }
+        if (parentCount == 1) {
+            // Keep the shared parent first in the dense workload.
+            entries.add(new BibEntry(StandardEntryType.Book)
+                    .withCitationKey("parent0")
+                    .withField(StandardField.YEAR, "2020"));
+        }
+        int firstChildIndex = entries.size();
         for (int i = 0; i < ENTRY_COUNT - parentCount; i++) {
             entries.add(new BibEntry(StandardEntryType.InBook)
                     .withCitationKey("child" + i)
                     .withField(StandardField.CROSSREF, "parent" + i % parentCount));
         }
+        if (parentCount > 1) {
+            BibEntry editedParent = new BibEntry(StandardEntryType.Book)
+                    .withCitationKey("parent" + editedParentIndex)
+                    .withField(StandardField.YEAR, "2020");
+            entries.add(editedParent);
+        }
         BibDatabase database = new BibDatabase(entries);
         assertEquals(ENTRY_COUNT, database.getEntryCount());
+        int parentIndex = parentCount == 1 ? 0 : ENTRY_COUNT - 1;
+        BibEntry editedParent = entries.get(parentIndex);
+        assertEquals(parentIndex, database.indexOf(editedParent));
 
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         var groupsPreferences = preferences.getGroupsPreferences();
@@ -119,16 +136,16 @@ class MainTableCrossrefPerformanceTest extends JavaFxTest {
         AtomicInteger changes = new AtomicInteger();
         ChangeListener<String> listener = (_, _, _) -> changes.incrementAndGet();
         List<ObservableValue<String>> affectedYears = new ArrayList<>();
-        for (int i = parentCount; i < ENTRY_COUNT; i++) {
-            ObservableValue<String> year = table.getViewModelByIndex(i).orElseThrow().getFields(new OrFields(StandardField.YEAR));
+        for (int i = 0; i < ENTRY_COUNT - parentCount; i++) {
+            ObservableValue<String> year = table.getViewModelByIndex(firstChildIndex + i).orElseThrow().getFields(new OrFields(StandardField.YEAR));
             assertEquals("2020", year.getValue());
             // Eager listeners exercise recomputation as well as invalidation, even for off-screen rows.
             year.addListener(listener);
-            if ((i - parentCount) % parentCount == 0) {
+            if (i % parentCount == editedParentIndex) {
                 affectedYears.add(year);
             }
         }
-        return new Fixture(table, entries.getFirst(), affectedYears, changes, new AtomicInteger(2020));
+        return new Fixture(table, editedParent, affectedYears, changes, new AtomicInteger(2020));
     }
 
     private long measureUpdate(Fixture fixture, int edits) {

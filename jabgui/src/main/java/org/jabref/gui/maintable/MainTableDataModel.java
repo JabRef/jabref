@@ -2,10 +2,12 @@ package org.jabref.gui.maintable;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -138,11 +140,23 @@ public class MainTableDataModel {
     private void updateReferencingEntries(ListChangeListener.Change<? extends BibEntry> change) {
         boolean updateScheduled = !pendingReferencedEntryUpdates.isEmpty();
         while (change.next()) {
+            if (change.wasReplaced()) {
+                // A bulk deletion can publish all survivors again as part of a list replacement.
+                Set<BibEntry> added = Collections.newSetFromMap(new IdentityHashMap<>());
+                added.addAll(change.getAddedSubList());
+                for (BibEntry entry : change.getRemoved()) {
+                    if (!added.remove(entry)) {
+                        queueReferencedEntryUpdate(entry);
+                    }
+                }
+                added.forEach(this::queueReferencedEntryUpdate);
+                continue;
+            }
             if (change.wasAdded() || change.wasUpdated()) {
                 change.getList().subList(change.getFrom(), change.getTo())
-                      .forEach(entry -> entry.getCitationKey().ifPresent(pendingReferencedEntryUpdates::add));
+                      .forEach(this::queueReferencedEntryUpdate);
             }
-            change.getRemoved().forEach(entry -> entry.getCitationKey().ifPresent(pendingReferencedEntryUpdates::add));
+            change.getRemoved().forEach(this::queueReferencedEntryUpdate);
         }
         if (updateScheduled || pendingReferencedEntryUpdates.isEmpty()) {
             return;
@@ -155,6 +169,10 @@ public class MainTableDataModel {
                 invalidateReferencingEntries(citationKeys);
             }
         });
+    }
+
+    private void queueReferencedEntryUpdate(BibEntry entry) {
+        entry.getCitationKey().ifPresent(pendingReferencedEntryUpdates::add);
     }
 
     /// Resolves affected rows through the reverse citation index.
@@ -184,12 +202,14 @@ public class MainTableDataModel {
         if (affectedEntries.isEmpty()) {
             return;
         }
-        // A cell listener can remove or replace rows while their bindings are being invalidated.
-        for (BibEntryTableViewModel row : rowValueUpdates.getRowsByIdInSourceOrder(affectedEntries)) {
-            if (rowValueUpdates.indexOfCurrentRow(row) >= 0) {
-                row.invalidateResolvedFieldValues();
+        bibDatabaseContext.getDatabase().withCachedCitationKeyLookups(() -> {
+            // A cell listener can remove or replace rows while their bindings are being invalidated.
+            for (BibEntryTableViewModel row : rowValueUpdates.getRowsByIdInSourceOrder(affectedEntries)) {
+                if (rowValueUpdates.indexOfCurrentRow(row) >= 0) {
+                    row.invalidateResolvedFieldValues();
+                }
             }
-        }
+        });
     }
 
     // [impl->req~jabgui.search.fulltext.entry-editor-results~1]

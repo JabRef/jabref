@@ -58,6 +58,7 @@ Updates include parent field changes and a previously missing parent becoming av
 Changing a child's `crossref` must make subsequent updates follow its new parent.
 Inherited values must also update through `xdata` chains, including a cross-referenced parent's `xdata` and renamed sources in comma-separated lists.
 Updates must terminate even when `xdata` references form cycles.
+Bulk deletion must refresh inherited values only for parents whose entries changed or were removed.
 See <https://github.com/JabRef/jabref/issues/7730>.
 
 Needs: impl, utest
