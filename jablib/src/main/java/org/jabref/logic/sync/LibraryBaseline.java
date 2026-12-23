@@ -327,12 +327,14 @@ public final class LibraryBaseline {
         return deletedWithSameContent == 1 ? Side.BOTH : Side.DISK;
     }
 
-    /// A string renamed on disk is taken over only if memory neither touched the old string nor already uses the new name.
+    /// A string renamed on disk is taken over only if memory neither touched the old string, nor already uses the new
+    /// name, nor deleted a string of that name.
     ///
     /// @param existsInMemory whether memory has a string of the given name
     public Side sideOfStringRename(String oldName, String oldContent, String newName, Predicate<String> existsInMemory) {
         boolean oldUntouchedInMemory = Objects.equals(strings.get(oldName), oldContent);
-        return oldUntouchedInMemory && !existsInMemory.test(newName) ? Side.DISK : Side.BOTH;
+        boolean newNameUnused = !strings.containsKey(newName) && !existsInMemory.test(newName);
+        return oldUntouchedInMemory && newNameUnused ? Side.DISK : Side.BOTH;
     }
 
     /// Among the given baseline entries, the one a disk entry most likely was taken from when neither key nor exact

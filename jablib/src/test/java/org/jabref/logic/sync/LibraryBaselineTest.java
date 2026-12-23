@@ -203,6 +203,16 @@ class LibraryBaselineTest {
     }
 
     @Test
+    void stringRenamedOnDiskToANameDeletedInMemoryIsAConflict() {
+        BibDatabase database = new BibDatabase(List.of(local));
+        database.addString(new BibtexString("jan", "January"));
+        database.addString(new BibtexString("january", "Januar"));
+        baseline = LibraryBaseline.of(new BibDatabaseContext(database), PATTERNS);
+
+        assertEquals(Side.BOTH, baseline.sideOfStringRename("jan", "January", "january", "jan"::equals));
+    }
+
+    @Test
     void ambiguousRenameSourceIsNotAConflict() {
         BibDatabase database = new BibDatabase(List.of(local));
         database.addString(new BibtexString("jan", "January"));
