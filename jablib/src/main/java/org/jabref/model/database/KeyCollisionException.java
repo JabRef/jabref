@@ -1,8 +1,5 @@
 package org.jabref.model.database;
 
-import org.jspecify.annotations.NullMarked;
-
-@NullMarked
 public class KeyCollisionException extends RuntimeException {
 
     private final String id;

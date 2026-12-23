@@ -1,14 +1,14 @@
 package org.jabref.gui.git;
 
-import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
 import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffHighlighter;
+import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffTextArea;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.SplitDiffHighlighter;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
@@ -17,7 +17,6 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 
-import org.fxmisc.richtext.StyleClassedTextArea;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
@@ -37,14 +36,14 @@ public final class GitEntryChangeDetailsView extends AnchorPane {
         Label savedFile = new Label(newVersionLabel);
         savedFile.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
 
-        StyleClassedTextArea oldSourceArea = createConfiguredTextArea(oldEntry, oldDatabaseContext, preferences, entryTypesManager);
-        StyleClassedTextArea newSourceArea = createConfiguredTextArea(newEntry, newDatabaseContext, preferences, entryTypesManager);
+        DiffTextArea oldSourceArea = createConfiguredTextArea(oldEntry, oldDatabaseContext, preferences, entryTypesManager);
+        DiffTextArea newSourceArea = createConfiguredTextArea(newEntry, newDatabaseContext, preferences, entryTypesManager);
         new SplitDiffHighlighter(oldSourceArea, newSourceArea, diffMethod).highlight();
 
-        ScrollPane leftScrollPane = createScrollPane(oldSourceArea);
-        ScrollPane rightScrollPane = createScrollPane(newSourceArea);
-        VBox leftContainer = new VBox(5, committedVersion, leftScrollPane);
-        VBox rightContainer = new VBox(5, savedFile, rightScrollPane);
+        VBox leftContainer = new VBox(5, committedVersion, oldSourceArea);
+        VBox rightContainer = new VBox(5, savedFile, newSourceArea);
+        VBox.setVgrow(oldSourceArea, Priority.ALWAYS);
+        VBox.setVgrow(newSourceArea, Priority.ALWAYS);
         SplitPane splitPane = new SplitPane(leftContainer, rightContainer);
         splitPane.setOrientation(Orientation.HORIZONTAL);
         splitPane.setDividerPositions(0.5);
@@ -53,36 +52,18 @@ public final class GitEntryChangeDetailsView extends AnchorPane {
         legendLabel.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_LEGEND);
 
         VBox resultContainer = new VBox(4, splitPane, legendLabel);
+        VBox.setVgrow(splitPane, Priority.ALWAYS);
         setAllAnchorsAndAttachChild(resultContainer);
     }
 
-    private StyleClassedTextArea createConfiguredTextArea(BibEntry entry,
-                                                          BibDatabaseContext databaseContext,
-                                                          GuiPreferences preferences,
-                                                          BibEntryTypesManager entryTypesManager) {
-        StyleClassedTextArea textArea = new StyleClassedTextArea();
-        textArea.setEditable(false);
-        textArea.setWrapText(false);
-        textArea.setAutoHeight(true);
+    private DiffTextArea createConfiguredTextArea(BibEntry entry,
+                                                  BibDatabaseContext databaseContext,
+                                                  GuiPreferences preferences,
+                                                  BibEntryTypesManager entryTypesManager) {
+        DiffTextArea textArea = new DiffTextArea();
         textArea.getStyleClass().add("lib-change-text-area");
-        textArea.replaceText(entry.getStringRepresentation(entry, databaseContext.getMode(), entryTypesManager, preferences.getFieldPreferences()));
-        textArea.moveTo(0, 0);
-        textArea.showParagraphAtTop(0);
+        textArea.setText(entry.getStringRepresentation(entry, databaseContext.getMode(), entryTypesManager, preferences.getFieldPreferences()));
         return textArea;
-    }
-
-    private ScrollPane createScrollPane(StyleClassedTextArea textArea) {
-        ScrollPane scrollPane = new ScrollPane(textArea);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setFitToHeight(true);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.getStyleClass().add("lib-change-scroll-pane");
-        Platform.runLater(() -> {
-            scrollPane.setHvalue(0);
-            scrollPane.setVvalue(0);
-        });
-        return scrollPane;
     }
 
     private void setAllAnchorsAndAttachChild(javafx.scene.Node child) {

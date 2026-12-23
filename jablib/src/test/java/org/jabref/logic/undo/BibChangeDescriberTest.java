@@ -59,7 +59,7 @@ class BibChangeDescriberTest {
                         Optional.empty(),
                         Optional.of(GroupTreeNode.fromGroup(new ExplicitGroup("Books", GroupHierarchyType.INDEPENDENT, ','))))),
                 Arguments.of("Change library settings", new UndoableMetaDataChange(new BibDatabaseContext(), new MetaData(), new MetaData())),
-                Arguments.of("Change preamble", new UndoablePreambleChange(database, null, "preamble")),
+                Arguments.of("Change preamble", new UndoablePreambleChange(database, "", "preamble")),
                 Arguments.of("Change string name", new UndoableStringChange(string, UndoableStringChange.Part.CONTENT, "content", "other")),
                 Arguments.of("Insert string name", new UndoableInsertString(database, string)),
                 Arguments.of("Remove string name", new UndoableRemoveString(database, string)));
