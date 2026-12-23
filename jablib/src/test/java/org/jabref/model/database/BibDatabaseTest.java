@@ -746,6 +746,23 @@ class BibDatabaseTest {
     }
 
     @Test
+    void renamingXdataSourcePreservesWhitespaceAndUpdatesEveryMatchingKey() {
+        BibEntry source = new BibEntry().withCitationKey("old").withField(StandardField.YEAR, "2024");
+        BibEntry child = new BibEntry().withField(StandardField.XDATA, "other, old , old");
+        BibDatabase database = new BibDatabase(List.of(source, child));
+
+        source.setCitationKey("renamed");
+
+        assertEquals(Optional.of("other, renamed , renamed"), child.getField(StandardField.XDATA));
+        assertEquals(Set.of(child), database.getEntriesForCitationKey("renamed"));
+        assertEquals(Optional.of("2024"), child.getResolvedFieldOrAlias(StandardField.YEAR, database));
+
+        source.setCitationKey("renamedAgain");
+
+        assertEquals(Optional.of("other, renamedAgain , renamedAgain"), child.getField(StandardField.XDATA));
+    }
+
+    @Test
     void changingOneKeyInCommaSeparatedFieldUpdatesIndex() {
         BibDatabase database = new BibDatabase();
         BibEntry child = new BibEntry(StandardEntryType.Article);

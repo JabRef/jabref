@@ -65,6 +65,7 @@ import static org.jabref.model.search.PostgresConstants.ENTRY_ID;
 public class MainTableDataModel {
     private final Logger LOGGER = LoggerFactory.getLogger(MainTableDataModel.class);
     private final ObservableList<BibEntryTableViewModel> entriesViewModel;
+    private final RowValueUpdatesList rowValueUpdates;
     private final FilteredList<BibEntryTableViewModel> entriesFiltered;
     private final SortedList<BibEntryTableViewModel> entriesFilteredAndSorted;
     private final ObjectProperty<MainTableFieldValueFormatter> fieldValueFormatter = new SimpleObjectProperty<>();
@@ -114,7 +115,8 @@ public class MainTableDataModel {
 
         ObservableList<BibEntry> allEntries = BindingsHelper.forUI(context.getDatabase().getEntries());
         entriesViewModel = EasyBind.mapBacked(allEntries, entry -> new BibEntryTableViewModel(entry, bibDatabaseContext, fieldValueFormatter), false);
-        entriesFiltered = new FilteredList<>(new RowValueUpdatesList(entriesViewModel), BibEntryTableViewModel::isVisible);
+        rowValueUpdates = new RowValueUpdatesList(entriesViewModel);
+        entriesFiltered = new FilteredList<>(rowValueUpdates, BibEntryTableViewModel::isVisible);
 
         searchQuerySubscription = EasyBind.listen(searchQueryProperty, (_, _, newValue) -> updateSearchMatches(newValue));
         searchDisplayModeSubscription = EasyBind.listen(searchPreferences.searchDisplayModeProperty(), (_, _, newValue) -> updateSearchDisplayMode(newValue));
@@ -130,6 +132,9 @@ public class MainTableDataModel {
     }
 
     // [impl->req~maintable.crossref.updates~1]
+
+    /// Batches citation keys from added, removed, and edited entries into a single JavaFX refresh.
+    /// Deferring the refresh lets the citation index and mapped rows finish processing changes to the entry list.
     private void updateReferencingEntries(ListChangeListener.Change<? extends BibEntry> change) {
         boolean updateScheduled = !pendingReferencedEntryUpdates.isEmpty();
         while (change.next()) {
@@ -143,7 +148,6 @@ public class MainTableDataModel {
             return;
         }
 
-        // The entry list changes before citation indices and mapped table rows have finished updating.
         Platform.runLater(() -> {
             Set<String> citationKeys = Set.copyOf(pendingReferencedEntryUpdates);
             pendingReferencedEntryUpdates.clear();
@@ -153,6 +157,9 @@ public class MainTableDataModel {
         });
     }
 
+    /// Resolves affected rows through the reverse citation index.
+    /// Traversal follows transitive `xdata` links and stops at `crossref` links, which resolve only one parent.
+    /// A visited-key set bounds traversal when `xdata` links form a cycle.
     private void invalidateReferencingEntries(Set<String> citationKeys) {
         Deque<String> pendingKeys = new ArrayDeque<>(citationKeys);
         Set<String> visitedKeys = new HashSet<>();
@@ -166,7 +173,6 @@ public class MainTableDataModel {
                 boolean inheritsXdata = entry.getField(StandardField.XDATA).stream()
                                              .flatMap(value -> Arrays.stream(value.split(BibEntry.ENTRY_LINK_SEPARATOR)))
                                              .map(String::trim).anyMatch(citationKey::equals);
-                // Xdata can form chains; crossref resolves only one parent, including that parent's xdata.
                 if (inheritsXdata) {
                     entry.getCitationKey().ifPresent(pendingKeys::addLast);
                 }
@@ -178,13 +184,12 @@ public class MainTableDataModel {
         if (affectedEntries.isEmpty()) {
             return;
         }
-        // Snapshot rows before notifying bindings: a cell listener can remove entries.
-        entriesViewModel.stream()
-                        .filter(row -> affectedEntries.contains(row.getEntry().getId()))
-                        .toList()
-                        .forEach(row -> bibDatabaseContext.getDatabase().getEntryById(row.getEntry().getId())
-                                                          .filter(entry -> entry == row.getEntry())
-                                                          .ifPresent(_ -> row.invalidateResolvedFieldValues()));
+        // A cell listener can remove or replace rows while their bindings are being invalidated.
+        for (BibEntryTableViewModel row : rowValueUpdates.getRowsByIdInSourceOrder(affectedEntries)) {
+            if (rowValueUpdates.indexOfCurrentRow(row) >= 0) {
+                row.invalidateResolvedFieldValues();
+            }
+        }
     }
 
     // [impl->req~jabgui.search.fulltext.entry-editor-results~1]

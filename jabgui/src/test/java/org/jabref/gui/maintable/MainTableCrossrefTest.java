@@ -450,11 +450,12 @@ class MainTableCrossrefTest extends JavaFxTest {
         assertYear("");
     }
 
-    @Test
-    void followsRenamedXdataSource() {
+    @ParameterizedTest
+    @ValueSource(strings = {"other", "missing, other"})
+    void followsRenamedXdataSource(String references) {
         interact(() -> {
             parent.clearField(StandardField.YEAR);
-            parent.setField(StandardField.XDATA, "other");
+            parent.setField(StandardField.XDATA, references);
         });
         assertYear("2030");
         interact(() -> otherParent.setCitationKey("renamed"));

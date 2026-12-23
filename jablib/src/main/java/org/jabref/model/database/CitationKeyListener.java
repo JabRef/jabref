@@ -3,6 +3,7 @@ package org.jabref.model.database;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.Optional;
 import java.util.Set;
 
@@ -57,16 +58,27 @@ public class CitationKeyListener {
         }
     }
 
-    /// @param newKey The new key. If null, the key is removed.
+    /// Updates every occurrence of the old key in a comma-separated link field.
+    /// Citation lookup ignores whitespace around each key. Matching the trimmed token gives renames the same
+    /// behavior while preserving the original spacing of the field.
+    ///
+    /// @param newKey the replacement key, or `null` to remove matching tokens
     private void replaceKeyInMultiplesKeyField(BibEntry entry, Field field, String fieldContent, String oldKey, @Nullable String newKey) {
-        List<String> keys = new ArrayList<>(Arrays.asList(fieldContent.split(BibEntry.ENTRY_LINK_SEPARATOR)));
-        int index = keys.indexOf(oldKey);
-        if (index != -1) {
-            if (newKey == null) {
-                keys.remove(index);
-            } else {
-                keys.set(index, newKey);
+        List<String> keys = new ArrayList<>(Arrays.asList(fieldContent.split(BibEntry.ENTRY_LINK_SEPARATOR, -1)));
+        boolean found = false;
+        for (ListIterator<String> iterator = keys.listIterator(); iterator.hasNext(); ) {
+            String key = iterator.next();
+            if (!key.trim().equals(oldKey)) {
+                continue;
             }
+            found = true;
+            if (newKey == null) {
+                iterator.remove();
+            } else {
+                iterator.set(key.replace(oldKey, newKey));
+            }
+        }
+        if (found) {
             entry.setField(field, String.join(BibEntry.ENTRY_LINK_SEPARATOR, keys));
         }
     }

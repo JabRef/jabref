@@ -139,8 +139,8 @@ class MainTableCrossrefPerformanceTest extends JavaFxTest {
             for (int i = 0; i < edits; i++) {
                 fixture.parent().setField(StandardField.YEAR, Integer.toString(fixture.year().incrementAndGet()));
             }
-            // This marker runs after the queued invalidation batch and its cell change listeners.
-            Platform.runLater(() -> elapsed.set(System.nanoTime() - started));
+            // Invalidation can queue a second callback to publish row changes.
+            Platform.runLater(() -> Platform.runLater(() -> elapsed.set(System.nanoTime() - started)));
         });
         awaitEvents();
         interact(() -> {

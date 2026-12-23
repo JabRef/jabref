@@ -66,7 +66,7 @@ All children retain eagerly observed year bindings, including off-screen rows, t
 Each case measures one edit and a batch of 100 edits to the same parent, with three warmup iterations and 20 measured iterations.
 The output reports setup time separately, then median, 95th percentile and maximum update latency through the deferred JavaFX batch.
 Every iteration verifies the final values and exactly one change notification per affected child.
-Dependent rows are selected in one pass per batch, avoiding repeated index lookups on a JavaFX list without `RandomAccess`.
+Dependent rows and their update positions are looked up by entry ID. Structural table changes update the affected row indices.
 These are headless table-model measurements, not rendered-frame timings; record hardware details alongside the output.
 Unmodified `main` does not refresh these bindings, so its shorter update time is not a valid speed comparison.
 

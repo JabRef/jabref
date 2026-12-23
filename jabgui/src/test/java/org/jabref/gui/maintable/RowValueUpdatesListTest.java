@@ -3,6 +3,7 @@ package org.jabref.gui.maintable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
@@ -11,6 +12,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.collections.ObservableListBase;
 import javafx.collections.transformation.SortedList;
 
 import org.jabref.gui.testutils.JavaFxExtension;
@@ -37,8 +39,9 @@ class RowValueUpdatesListTest {
         return new BibEntryTableViewModel(new BibEntry().withField(StandardField.TITLE, title), context, formatter);
     }
 
-    private void observe(ObservableList<BibEntryTableViewModel> source) {
-        new RowValueUpdatesList(source).addListener((ListChangeListener<BibEntryTableViewModel>) change -> {
+    private RowValueUpdatesList observe(ObservableList<BibEntryTableViewModel> source) {
+        var updates = new RowValueUpdatesList(source);
+        updates.addListener((ListChangeListener<BibEntryTableViewModel>) change -> {
             List<Integer> indices = new ArrayList<>();
             while (change.next()) {
                 if (change.wasUpdated()) {
@@ -49,6 +52,7 @@ class RowValueUpdatesListTest {
                 batches.add(indices);
             }
         });
+        return updates;
     }
 
     @Test
@@ -103,6 +107,59 @@ class RowValueUpdatesListTest {
             source.add(second);
             assertEquals(List.of(second, third), List.copyOf(sorted));
         });
+    }
+
+    @Test
+    void queuedUpdatesUseCurrentIndicesAfterInsertionAndPermutation() {
+        JavaFxExtension.invokeAndWait(() -> {
+            var first = row("A");
+            var second = row("B");
+            var inserted = row("C");
+            ObservableList<BibEntryTableViewModel> source = FXCollections.observableArrayList(first, second);
+            first.getFields(FieldFactory.parseOrFields("title")).getValue();
+            observe(source);
+
+            first.getEntry().setField(StandardField.TITLE, "Updated");
+            source.addFirst(inserted);
+            FXCollections.sort(source, Comparator.comparing(value -> value.getEntry().getField(StandardField.TITLE).orElseThrow()));
+        });
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of(List.of(2)), batches);
+    }
+
+    @Test
+    void sparseUpdateOnlyReadsTheAffectedRow() {
+        List<Integer> reads = new ArrayList<>();
+        JavaFxExtension.invokeAndWait(() -> {
+            List<BibEntryTableViewModel> rows = IntStream.range(0, 100)
+                                                         .mapToObj(index -> row("Title " + index))
+                                                         .toList();
+            var source = new ObservableListBase<BibEntryTableViewModel>() {
+                @Override
+                public BibEntryTableViewModel get(int index) {
+                    reads.add(index);
+                    return rows.get(index);
+                }
+
+                @Override
+                public int size() {
+                    return rows.size();
+                }
+            };
+            var affected = rows.get(70);
+            affected.getFields(FieldFactory.parseOrFields("title")).getValue();
+            var updates = observe(source);
+            reads.clear();
+
+            assertEquals(List.of(affected), updates.getRowsByIdInSourceOrder(Set.of(affected.getEntry().getId())));
+            assertEquals(List.of(70), reads);
+            reads.clear();
+
+            affected.getEntry().setField(StandardField.TITLE, "Updated");
+        });
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of(List.of(70)), batches);
+        assertEquals(List.of(70), reads.stream().distinct().toList());
     }
 
     @Test
