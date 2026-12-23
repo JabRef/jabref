@@ -4,12 +4,12 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.VBox?>
-<DialogPane prefWidth="300" xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1"
+<DialogPane prefWidth="450" xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.jabref.gui.entryeditor.JumpToFieldDialog">
     <content>
         <VBox spacing="4">
-            <TextField fx:id="searchField" promptText="%Type a field name"/>
             <Label fx:id="newFieldHint" text="%Field will be created"/>
+            <TextField fx:id="searchField" promptText="%Type a field name"/>
         </VBox>
     </content>
 </DialogPane>

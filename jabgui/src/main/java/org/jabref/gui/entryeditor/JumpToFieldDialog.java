@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -63,9 +64,12 @@ public class JumpToFieldDialog extends BaseDialog<Void> {
         // completion event instead. This also makes clicking a suggestion jump right away.
         autoCompletion.setOnAutoCompleted(_ -> confirm());
 
-        newFieldHint.managedProperty().bind(newFieldHint.visibleProperty());
+        // While the popup is open, confirming takes one of its suggestions, which are all existing fields.
+        // The hint stays managed when hidden, so that toggling it does not move the buttons out of the dialog.
+        ReadOnlyBooleanProperty suggestionsShowing = autoCompletion.getAutoCompletionPopup().showingProperty();
         newFieldHint.visibleProperty().bind(Bindings.createBooleanBinding(
-                () -> viewModel.isNewField(searchField.getText()), searchField.textProperty()));
+                () -> !suggestionsShowing.get() && viewModel.isNewField(searchField.getText()),
+                suggestionsShowing, searchField.textProperty()));
 
         searchField.setOnAction(event -> {
             confirm();
