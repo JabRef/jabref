@@ -413,8 +413,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         List<DatabaseChange> unresolved = new ArrayList<>(triage.bothSides());
         unresolved.addAll(triage.memoryOnly());
         if (!triage.diskOnly().isEmpty()) {
-            applyResolvedChanges(triage.diskOnly(), unresolved.isEmpty());
+            boolean markedClean = applyResolvedChanges(triage.diskOnly(), unresolved.isEmpty());
             dialogService.notify(Localization.lang("Merged %0 change(s) from the library file", String.valueOf(triage.diskOnly().size())));
+            if (markedClean) {
+                // Resetting the changed properties already captured the baseline for the matching library.
+                return;
+            }
         }
         synchronized (database) {
             LibraryBaseline updated = captureBaseline();
@@ -449,22 +453,24 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     ///
     /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
     /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk for the resolved items, so the library can be marked clean unless it was modified elsewhere; `false` if the resolved result differs from disk and still needs saving
-    void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
+    /// @return whether the library was marked clean and its baseline refreshed
+    boolean applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
         boolean matchesDisk = resolvedChangesMatchDisk && !libraryTab.isModified();
         if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
             undoManager.markChanged();
             dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
             scanForChanges();
-            return;
+            return false;
         }
 
         if (matchesDisk) {
             libraryTab.resetChangedProperties();
-        } else {
-            // Nothing on the stack describes a denied change - denying one records nothing - but the
-            // file no longer matches what the user chose to keep, so the library still needs saving.
-            undoManager.markChanged();
+            return true;
         }
+        // Nothing on the stack describes a denied change - denying one records nothing - but the
+        // file no longer matches what the user chose to keep, so the library still needs saving.
+        undoManager.markChanged();
+        return false;
     }
 
     public void addListener(DatabaseChangeListener listener) {

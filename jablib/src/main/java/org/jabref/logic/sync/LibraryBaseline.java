@@ -124,20 +124,27 @@ public final class LibraryBaseline {
                 citationKeyPatterns);
     }
 
-    /// Lookup tables over the baseline entries for disk entries without in-memory counterpart. Built once per pass
-    /// over a set of changes, so that each lookup is O(1) instead of a scan over the library; the in-memory entries
-    /// must not change during the pass.
+    /// Lookup tables over the baseline entries for disk entries without an in-memory counterpart. They are built on
+    /// the first lookup of each pass. The in-memory entries must not change during the pass.
     public final class Lookup {
         private final Map<String, List<Map.Entry<String, EntrySnapshot>>> byKey = new HashMap<>();
         private final Map<EntrySnapshot, List<Map.Entry<String, EntrySnapshot>>> byContentExceptKey = new HashMap<>();
+        private boolean indexed;
         /// The baseline entries gone from memory, the same for every disk entry of a pass; collected on first use
         private @Nullable List<String> goneFromMemory;
 
         private Lookup() {
+        }
+
+        private void ensureIndexed() {
+            if (indexed) {
+                return;
+            }
             for (Map.Entry<String, EntrySnapshot> entry : entriesById.entrySet()) {
                 entry.getValue().citationKey().ifPresent(key -> byKey.computeIfAbsent(key, _ -> new ArrayList<>()).add(entry));
                 byContentExceptKey.computeIfAbsent(entry.getValue().withoutKey(), _ -> new ArrayList<>()).add(entry);
             }
+            indexed = true;
         }
 
         /// The id of the in-memory entry the given disk entry was taken from: by citation key, or else by the
@@ -169,6 +176,7 @@ public final class LibraryBaseline {
         /// Identical content under the same key is the entry itself; identical content under another key is the entry
         /// renamed; only then does a same-key entry with other content count, and each only when unambiguous.
         private Optional<Map.Entry<String, EntrySnapshot>> find(BibEntry remote) {
+            ensureIndexed();
             EntrySnapshot snapshot = EntrySnapshot.view(remote);
             List<Map.Entry<String, EntrySnapshot>> byKeyCandidates = snapshot.citationKey().map(key -> byKey.getOrDefault(key, List.of())).orElse(List.of());
             List<Map.Entry<String, EntrySnapshot>> identicalWithKey = byKeyCandidates.stream().filter(entry -> entry.getValue().equals(snapshot)).toList();

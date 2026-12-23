@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
@@ -62,7 +61,6 @@ public final class ChangeTriage {
         // A group change is always accompanied by the metadata change it is part of, which precedes it in the list
         Side metaDataSide = Side.BOTH;
         LibraryBaseline.Lookup lookup = baseline.lookup();
-        Set<String> idsInMemory = local.getDatabase().getEntries().stream().map(BibEntry::getId).collect(Collectors.toSet());
         Set<DatabaseChange> pairedBySimilarity = Collections.newSetFromMap(new IdentityHashMap<>());
         for (DatabaseChange change : pairSplitEntries(baseline, lookup, changes, local, resolverFactory, pairedBySimilarity)) {
             Side side = switch (change) {
@@ -82,7 +80,7 @@ public final class ChangeTriage {
                     yield entrySide;
                 }
                 case EntryAdd entryAdd ->
-                        lookup.sideOfAddedEntry(entryAdd.getAddedEntry(), idsInMemory::contains);
+                        lookup.sideOfAddedEntry(entryAdd.getAddedEntry(), id -> local.getDatabase().getEntryById(id).isPresent());
                 case EntryDelete entryDelete ->
                         baseline.sideOfDeletedEntry(entryDelete.getDeletedEntry());
                 case MetadataChange metadataChange -> {
