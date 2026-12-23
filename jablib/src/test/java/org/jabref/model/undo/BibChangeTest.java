@@ -273,6 +273,22 @@ class BibChangeTest {
         assertEquals("Curie", untouched.getField(StandardField.AUTHOR).orElseThrow());
     }
 
+    @Test
+    void nestedRecorderReportsTheRefusedChangeToItsParent() {
+        BibEntry entry = entry();
+        UndoableFieldChange refused = new UndoableFieldChange(entry, StandardField.AUTHOR, "Planck", "Bohr");
+        UndoableFieldChange applied = new UndoableFieldChange(entry, StandardField.TITLE, "Relativity", "New title");
+        CompoundEdit entryEdit = new CompoundEdit("Entry edit");
+        entryEdit.applyEdit(refused);
+        entryEdit.applyEdit(applied);
+
+        CompoundEdit merge = new CompoundEdit("Merge");
+        merge.addEdit(entryEdit);
+
+        assertEquals(List.of(refused), merge.applyResult().failures().stream().map(ApplyResult.Failure::change).toList());
+        assertEquals(new ChangeSet("Merge", List.of(new ChangeSet("Entry edit", List.of(applied)))), merge.toChangeSet());
+    }
+
     /// Undo and redo are the ordinary case, and must not be mistaken for staleness.
     @Test
     void aChangeAppliesInBothDirectionsWhenNothingMovedOn() {

@@ -9,9 +9,8 @@ import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
-import org.jabref.model.undo.CompoundEdit;
-
 import org.jabref.model.entry.field.Field;
+import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableChangeType;
 import org.jabref.model.undo.UndoableCommentsChange;
 import org.jabref.model.undo.UndoableFieldChange;
@@ -56,6 +55,7 @@ public final class EntryChange extends DatabaseChange {
         return !isInLibraryWithContent(oldEntry, oldEntrySnapshot);
     }
 
+    // [impl->req~ux.external-library-changes.preserve-entry-links~1]
     @Override
     public void applyChange(CompoundEdit undoEdit) {
         if (!oldEntry.getCitationKey().equals(newEntry.getCitationKey())) {
@@ -69,9 +69,9 @@ public final class EntryChange extends DatabaseChange {
         SequencedSet<Field> fields = new LinkedHashSet<>(oldEntry.getFields());
         fields.addAll(newEntry.getFields());
         for (Field field : fields) {
-            String before = oldEntry.getField(field).orElse(null);
-            String after = newEntry.getField(field).orElse(null);
-            if (!Objects.equals(before, after)) {
+            String before = oldEntry.getField(field).orElse("");
+            String after = newEntry.getField(field).orElse("");
+            if (!before.equals(after)) {
                 entryEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before, after));
             }
         }

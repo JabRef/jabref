@@ -344,13 +344,15 @@ public final class LibraryBaseline {
         record(serialize(disk, citationKeyPatterns), key -> !isGroupKey(key));
     }
 
-    /// The given group tree, as found on disk, becomes the ancestor of the groups; `null` when disk has no groups.
-    public void recordGroups(@Nullable GroupTreeNode diskRoot) {
+    /// The given group tree, as found on disk, becomes the ancestor of the groups.
+    public void recordGroups(GroupTreeNode diskRoot) {
         MetaData groupsOnly = new MetaData();
-        if (diskRoot != null) {
-            groupsOnly.setGroups(diskRoot);
-        }
+        groupsOnly.setGroups(diskRoot);
         record(serialize(groupsOnly, citationKeyPatterns), LibraryBaseline::isGroupKey);
+    }
+
+    public void forgetGroups() {
+        metaData.keySet().removeIf(LibraryBaseline::isGroupKey);
     }
 
     private void record(Map<String, String> serialized, Predicate<String> keys) {

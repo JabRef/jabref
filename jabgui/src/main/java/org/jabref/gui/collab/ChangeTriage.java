@@ -175,7 +175,7 @@ public final class ChangeTriage {
                 case MetadataChange metadataChange ->
                         baseline.recordMetaData(metadataChange.getMetaDataDiff().getNewMetaData());
                 case GroupChange groupChange ->
-                        baseline.recordGroups(groupChange.getGroupDiff().getNewGroupRoot());
+                        groupChange.getGroupDiff().newGroupRoot().ifPresentOrElse(baseline::recordGroups, baseline::forgetGroups);
                 case PreambleChange preambleChange ->
                         baseline.recordPreamble(preambleChange.getPreambleDiff().getNewPreamble());
                 case BibTexStringAdd stringAdd ->
