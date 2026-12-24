@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
@@ -24,6 +25,7 @@ import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableRemoveString;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +50,7 @@ class JabRefUndoManagerTest {
     }
 
     private UndoableFieldChange setField(Field field, String value) {
-        String before = entry.getField(field).orElse(null);
+        String before = entry.getField(field).orElse("");
         entry.setField(field, value);
         return new UndoableFieldChange(entry, field, before, value);
     }
@@ -101,6 +103,117 @@ class JabRefUndoManagerTest {
 
         assertFalse(undoRedoManager.canUndo());
         assertFalse(undoRedoManager.canRedo());
+    }
+
+    @Test
+    void largeCallbackGroupUndoesAndRedoesInOrderAsOneStep() {
+        int callbackCount = 10_000;
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        for (int callback = 1; callback <= callbackCount; callback++) {
+            String author = "Author " + callback;
+            group.accept(() -> undoRedoManager.addEdit(setAuthor(author)));
+        }
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.undo());
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.redo());
+        assertEquals(Optional.of("Author " + callbackCount), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.redo());
+    }
+
+    @Test
+    void groupedCallbacksPreserveTheSavedPosition() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        undoRedoManager.markUnchanged();
+
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+        assertFalse(undoRedoManager.hasChanged());
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void saveDuringSuspendedImportKeepsCallbacksInOneUndoStep() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        try (UndoSuspension suspended = undoRedoManager.suspendUndo("import")) {
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+            undoRedoManager.markUnchanged();
+            assertTrue(undoRedoManager.hasChanged());
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        }
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.undo());
+        assertTrue(undoRedoManager.hasChanged());
+    }
+
+    @Test
+    void unrecordedChangeBreaksTheCallbackGroup() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        try (UndoSuspension suspended = undoRedoManager.suspendUndo("import")) {
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+            entry.setField(StandardField.TITLE, "Shared title");
+            undoRedoManager.markChanged();
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        }
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of("Shared title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void groupedCallbacksStaySeparateAfterInterveningEditIsUndone() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        undoRedoManager.addEdit(setAuthor("Planck"));
+        undoRedoManager.undo();
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.of(new UndoStep("import", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void groupedCallbackJoinsEnclosingUndoBlock() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        undoRedoManager.addEdit("outer", outer -> {
+            outer.addEdit(entry.setField(StandardField.AUTHOR, "Bohr"));
+            group.accept(() -> undoRedoManager.addEdit(setAuthor("Planck")));
+        });
+
+        assertEquals(Optional.of(new UndoStep("outer", true)), undoRedoManager.undo());
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
+        assertEquals(Optional.empty(), undoRedoManager.undo());
+        assertEquals(Optional.of(new UndoStep("outer", true)), undoRedoManager.redo());
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void groupedCallbacksPreserveTheOrderOfInterveningEdits() {
+        Consumer<Runnable> group = undoRedoManager.groupEdits("import");
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Bohr")));
+        undoRedoManager.addEdit(setAuthor("Planck"));
+        group.accept(() -> undoRedoManager.addEdit(setAuthor("Curie")));
+
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Planck"), entry.getField(StandardField.AUTHOR));
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
+        undoRedoManager.undo();
+        assertEquals(Optional.of("Einstein"), entry.getField(StandardField.AUTHOR));
     }
 
     @Test
@@ -159,7 +272,7 @@ class JabRefUndoManagerTest {
     void applyingThroughTheManagerInsideABlockJoinsIt() {
         undoRedoManager.addEdit("two fields", _ -> {
             undoRedoManager.applyEdit(new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"));
-            undoRedoManager.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, null, "On the quantum theory"));
+            undoRedoManager.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "", "On the quantum theory"));
         });
 
         assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
@@ -196,7 +309,7 @@ class JabRefUndoManagerTest {
     void applyInsideABlockJoinsIt() {
         undoRedoManager.addEdit("both", edit -> {
             edit.applyEdit(new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"));
-            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, null, "On the quantum theory"));
+            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "", "On the quantum theory"));
         });
         assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
         assertEquals(Optional.of("On the quantum theory"), entry.getField(StandardField.TITLE));
@@ -751,7 +864,7 @@ class JabRefUndoManagerTest {
         }
 
         @Override
-        public Optional<FieldChange> setField(Field field, @Nullable String newValue) {
+        public @NonNull Optional<FieldChange> setField(@NonNull Field field, @Nullable String newValue) {
             Optional<FieldChange> change = super.setField(field, newValue);
             if (value.equals(newValue)) {
                 probe.run();
@@ -775,7 +888,7 @@ class JabRefUndoManagerTest {
         BibEntry probingEntry = new ProbingEntry("Bohr",
                 () -> lockedWhileApplying.set(Thread.holdsLock(undoRedoManager)));
 
-        undoRedoManager.applyEdit(new UndoableFieldChange(probingEntry, StandardField.AUTHOR, null, "Bohr"));
+        undoRedoManager.applyEdit(new UndoableFieldChange(probingEntry, StandardField.AUTHOR, "", "Bohr"));
 
         assertTrue(lockedWhileApplying.get(),
                 "the library was written before the journal was locked, so an undo could have run in between");
@@ -789,7 +902,7 @@ class JabRefUndoManagerTest {
     void applyingInsideABlockRecordsIntoThatStep() {
         undoRedoManager.addEdit("two fields", edit -> {
             edit.applyEdit(new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"));
-            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, null, "On the constitution of atoms"));
+            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "", "On the constitution of atoms"));
         });
 
         assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
