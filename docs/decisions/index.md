@@ -33,4 +33,4 @@ AI decisions:
 - [ADR-0058: Use Deep Java Library for embeddings in AI features](0058-use-djl-for-embeddings.md).
 - [ADR-0059: Use CUID2 for `aiLibraryId`](0059-use-cuid2-for-ai-library-id.md).
 - [ADR-0060: Use JSON to serialize AI chat messages](0060-use-json-to-serialize-ai-messages.md).
-- [ADR-0086: Offer JabRef to external AI agents via an HTTP endpoint with a skill and via MCP](0086-offer-jabref-to-external-ai-agents-via-http-skill-and-mcp.md).
+- [ADR-0087: Offer JabRef to external AI agents via an HTTP endpoint with a skill and via MCP](0087-offer-jabref-to-external-ai-agents-via-http-skill-and-mcp.md).
