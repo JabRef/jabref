@@ -25,8 +25,8 @@ import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.preferences.ai.AiTabViewModel.ConnectionTestState;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
+import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.BindingsHelper;
-import org.jabref.gui.util.ControlHelper;
 import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.embedding.EmbeddingModelMetadataService;
@@ -37,7 +37,6 @@ import org.jabref.model.ai.llm.AiProvider;
 
 import com.airhacks.afterburner.injection.Injector;
 import com.dlsc.unitfx.IntegerInputField;
-import org.controlsfx.control.textfield.CustomTextField;
 
 import static org.jabref.gui.preferences.forms.FormMetrics.GAP;
 
@@ -117,9 +116,10 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                 .checkbox(Localization.lang("Customize expert settings"), viewModel.customizeExpertSettingsProperty(),
                                         customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty()))
                                 .group(expert -> expert
-                                                .field(Localization.lang("API base URL (used only for LLM)"), buildApiBaseUrlField(),
+                                                .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
                                                         baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
-                                                                          .validate(viewModel.getApiBaseUrlValidationStatus()))
+                                                                          .validate(viewModel.getApiBaseUrlValidationStatus())
+                                                                          .attach(buildResetApiBaseUrlButton()))
                                                 .searchableCombo(Localization.lang("Embedding model"),
                                                         viewModel.embeddingModelsProperty(),
                                                         viewModel.selectedEmbeddingModelProperty(),
@@ -293,16 +293,13 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         return field;
     }
 
-    private CustomTextField buildApiBaseUrlField() {
-        CustomTextField field = new CustomTextField();
-        field.textProperty().bindBidirectional(viewModel.apiBaseUrlProperty());
-
-        Button resetButton = ControlHelper.iconButton(IconTheme.JabRefIcons.REFRESH);
+    private Button buildResetApiBaseUrlButton() {
+        Button resetButton = new Button();
+        resetButton.setGraphic(IconTheme.JabRefIcons.REFRESH.getGraphicNode());
+        resetButton.getStyleClass().addAll(StyleClasses.NARROW_ICON_BUTTON);
         resetButton.setTooltip(new Tooltip(Localization.lang("Reset to default")));
-        resetButton.disableProperty().bind(field.disableProperty());
         resetButton.setOnAction(_ -> viewModel.resetApiBaseUrl());
-        field.setLeft(resetButton);
-        return field;
+        return resetButton;
     }
 
     /// One tab per prompt template, plus the two reset buttons underneath.
