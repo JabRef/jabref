@@ -630,6 +630,56 @@ class DatabaseChangeMonitorTest {
         assertEquals(List.of(), fixture.notifications().getNotifications());
     }
 
+    /// The tab can be closed while a save is still running.
+    @Test
+    void saveFinishingAfterUnregisteringDoesNotResumeMonitoring(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.monitor().suspendChangeDetection();
+        fixture.monitor().unregister();
+
+        fixture.monitor().markConsistentWithDisk(snapshot(fixture.path()));
+        fixture.write("Disk edit");
+        fixture.monitor().resumeChangeDetection();
+        fixture.monitor().fileUpdated();
+
+        assertEquals(0, fixture.executor().pending.size());
+    }
+
+    // [utest->req~ux.external-library-changes.later-edits~1]
+    @Test
+    void comparisonStartedBeforeAnEditIsReplacedByTheLaterOneOfTheSameFileVersion(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.monitor().markConsistentWithDisk(null);
+        fixture.undoManager().markChanged();
+        fixture.monitor().fileUpdated();
+
+        fixture.executor().runNext();
+        assertEquals(List.of(), fixture.comparisons());
+        fixture.executor().runNext();
+        assertEquals(1, fixture.comparisons().size());
+    }
+
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    @Test
+    void recheckDueDuringASaveDoesNotPreventLaterRechecks(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.write("Another disk edit");
+        fixture.executor().runNext();
+        assertEquals(1, fixture.executor().pending.size());
+
+        fixture.monitor().suspendChangeDetection();
+        fixture.executor().runNext();
+        assertEquals(0, fixture.executor().pending.size());
+        fixture.monitor().resumeChangeDetection();
+        fixture.executor().runNext();
+
+        assertEquals(1, fixture.comparisons().size());
+    }
+
     // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
     @Test
     void scanInvalidatedByAnotherWriteIsRetriedWithoutAnotherWatcherEvent(@TempDir Path tempDir) throws IOException {
