@@ -50,7 +50,7 @@ public class AiPreferences {
             AiProvider.OPEN_AI, PredefinedChatModel.GPT_4O_MINI,
             AiProvider.MISTRAL_AI, PredefinedChatModel.OPEN_MIXTRAL_8X22B,
             AiProvider.GEMINI, PredefinedChatModel.GEMINI_1_5_FLASH,
-            AiProvider.ANTHROPIC, PredefinedChatModel.CLAUDE_SONNET_4_6,
+            AiProvider.ANTHROPIC, PredefinedChatModel.CLAUDE_SONNET_5_6,
             AiProvider.HUGGING_FACE, PredefinedChatModel.BLANK_HUGGING_FACE,
             AiProvider.DEBUG, PredefinedChatModel.DEBUG
     );

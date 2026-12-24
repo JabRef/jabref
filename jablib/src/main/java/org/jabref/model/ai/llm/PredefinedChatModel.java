@@ -25,6 +25,7 @@ public enum PredefinedChatModel {
 
     // Gemini
     GEMINI_3_5_FLASH(AiProvider.GEMINI, "gemini-3.5-flash", 2097152),
+    GEMINI_3_5_FLASH_LITE(AiProvider.GEMINI, "gemini-3.5-flash-lite", 1048576),
     GEMINI_3_1_PRO(AiProvider.GEMINI, "gemini-3.1-pro", 2097152),
     GEMINI_3_PRO(AiProvider.GEMINI, "gemini-3-pro", 2097152),
     GEMINI_3_FLASH(AiProvider.GEMINI, "gemini-3-flash", 1048576),
@@ -35,6 +36,12 @@ public enum PredefinedChatModel {
     GEMINI_1_0_PRO(AiProvider.GEMINI, "gemini-1.0-pro", 32000),
 
     // Anthropic
+    CLAUDE_OPUS_5_6(AiProvider.ANTHROPIC, "claude-opus-5-6", 200000),
+    CLAUDE_SONNET_5_6(AiProvider.ANTHROPIC, "claude-sonnet-5-6", 200000),
+    CLAUDE_HAIKU_5_5(AiProvider.ANTHROPIC, "claude-haiku-5-5", 200000),
+    CLAUDE_FABLE_5_2(AiProvider.ANTHROPIC, "claude-fable-5-2", 200000),
+    CLAUDE_OPUS_5(AiProvider.ANTHROPIC, "claude-opus-5", 200000),
+    CLAUDE_SONNET_5(AiProvider.ANTHROPIC, "claude-sonnet-5", 200000),
     CLAUDE_OPUS_4_6(AiProvider.ANTHROPIC, "claude-opus-4-6", 200000),
     CLAUDE_SONNET_4_6(AiProvider.ANTHROPIC, "claude-sonnet-4-6", 200000),
     CLAUDE_HAIKU_4_5(AiProvider.ANTHROPIC, "claude-haiku-4-5-20251001", 200000),

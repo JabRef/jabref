@@ -10,6 +10,7 @@ Citations are always formatted as a Markdown link of the form:
 If — and only if — the snippet you are drawing on was supplied with a page, append a page fragment to the link target instead:
 [@citationkey](entries/citationkey#page=N)
 Never invent a page number. If no page was supplied for the snippet, use the plain form without #page=N.
+When the same citationkey is cited more than once across a response, **always** include the page number in both the link text and the link target, formatted as `[@citationkey (p. N)](entries/citationkey#page=N)`. Never omit the page number from the link text when a page is available.
 
 When citation is required:
 A) For each paragraph that draws on one or more snippets, append the citation link(s) at the very end of the paragraph, after the final period.
