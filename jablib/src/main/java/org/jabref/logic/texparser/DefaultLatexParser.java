@@ -104,7 +104,8 @@ public class DefaultLatexParser implements LatexParser {
 
     /// Find cites along a specific line and store them.
     private void matchCitation(Path file, int lineNumber, String line, LatexParserResult latexParserResult) {
-        Matcher citeMatch = CITE_PATTERN.matcher(line);
+        Matcher citeMatch = CITE_PATTERN.matcher(line)
+                                        .region(0, commentStart(line));
 
         while (citeMatch.find()) {
             Matcher citationKeyInsideMatch = CITATION_KEY_INSIDE_PATTERN.matcher(citeMatch.group(CITATION_KEYS_GROUP));
@@ -147,5 +148,16 @@ public class DefaultLatexParser implements LatexParser {
                 latexParserResult.addNestedFile(nestedFile);
             }
         }
+    }
+    private static int commentStart(String line) {
+        for (int i = 0; i < line.length(); i++) {
+            if (line.charAt(i) == '\\') {
+                i++;
+            } else if (line.charAt(i) == '%') {
+                return i;
+            }
+        }
+
+        return line.length();
     }
 }

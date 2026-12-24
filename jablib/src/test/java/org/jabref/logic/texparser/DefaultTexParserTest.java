@@ -266,4 +266,22 @@ class DefaultTexParserTest {
 
         assertEquals(expectedParserResult, parserResult);
     }
+
+    @Test
+    void ignoresInlineCommentedCitations() {
+        String line = "\\cite{Old} % \\cite{Old}";
+
+        var result = new DefaultLatexParser().parse(line);
+
+        assertEquals(1, result.getCitationsByKey("Old").size());
+    }
+
+    @Test
+    void preservesCitationAfterEscapedPercent() {
+        String line = "50\\% of references \\cite{Old}";
+
+        var result = new DefaultLatexParser().parse(line);
+
+        assertEquals(1, result.getCitationsByKey("Old").size());
+    }
 }
