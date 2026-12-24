@@ -342,18 +342,15 @@ public final class LibraryBaseline {
     /// exactly one candidate is that close.
     public Optional<String> closestOf(Collection<String> candidateIds, BibEntry remote) {
         EntrySnapshot snapshot = EntrySnapshot.view(remote);
-        Optional<String> closest = Optional.empty();
-        for (String id : candidateIds) {
-            EntrySnapshot candidate = entriesById.get(id);
-            if (candidate == null || !differsInAtMostOneField(candidate, snapshot)) {
-                continue;
-            }
-            if (closest.isPresent()) {
-                return Optional.empty();
-            }
-            closest = Optional.of(id);
-        }
-        return closest;
+        List<String> closest = candidateIds.stream()
+                                           .filter(id -> isClose(entriesById.get(id), snapshot))
+                                           .limit(2)
+                                           .toList();
+        return closest.size() == 1 ? Optional.of(closest.getFirst()) : Optional.empty();
+    }
+
+    private static boolean isClose(@Nullable EntrySnapshot candidate, EntrySnapshot snapshot) {
+        return candidate != null && differsInAtMostOneField(candidate, snapshot);
     }
 
     /// Compares every unmatched addition with every candidate, so it stops at the second difference and copies nothing.
