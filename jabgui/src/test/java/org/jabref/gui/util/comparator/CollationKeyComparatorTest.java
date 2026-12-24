@@ -9,6 +9,8 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class CollationKeyComparatorTest {
 
@@ -41,6 +43,16 @@ class CollationKeyComparatorTest {
         String sameTitleOtherInstance = "Tit".concat("le");
 
         assertEquals(0, comparator.compare(title, sameTitleOtherInstance));
+    }
+
+    @Test
+    void identicalValuesDoNotComputeCollationKeys() {
+        Collator collator = mock(Collator.class);
+        var comparator = new CollationKeyComparator(collator);
+        String title = "Title";
+
+        assertEquals(0, comparator.compare(title, title));
+        verifyNoInteractions(collator);
     }
 
     @Test

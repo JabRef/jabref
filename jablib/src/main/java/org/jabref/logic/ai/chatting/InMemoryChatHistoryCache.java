@@ -230,11 +230,12 @@ public class InMemoryChatHistoryCache {
             return CompletableFuture.completedFuture(FXCollections.observableArrayList());
         }
         libraryListeners.computeIfAbsent(databaseContext, LibraryListener::new);
+        // [impl->req~ai.chat.groups.separator-migration-preserves-history~1]
         CachedChat cached = groupChats.asMap().compute(group, (_, existing) -> Optional.ofNullable(existing)
                                                                                        .filter(chat -> !chat.removed)
                                                                                        .orElseGet(() -> createChat(databaseContext, ChatType.WITH_GROUP,
                                                                                                () -> ChatIdentifier.from(databaseContext, group),
-                                                                                               () -> databaseContext.getMetaData().getGroups().map(root -> root.containsGroup(group.getGroup())).orElse(false))));
+                                                                                               () -> databaseContext.getMetaData().getGroups().filter(root -> root == group.getRoot()).isPresent())));
         retainChat(cached);
         return cached.loaded.copy();
     }

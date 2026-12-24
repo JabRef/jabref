@@ -85,7 +85,7 @@ import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.EasyObservableList;
 import com.tobiasdiez.easybind.Subscription;
-import org.fxmisc.richtext.CodeArea;
+import jfx.incubator.scene.control.richtext.CodeArea;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -186,7 +186,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryTypesManager,
                 fileUpdateMonitor,
                 clipBoardManager,
-                taskExecutor);
+                taskExecutor,
+                nativeDesktop);
         Injector.setModelOrService(UiMessageHandler.class, this);
 
         FrameDndHandler frameDndHandler = new FrameDndHandler(
@@ -263,7 +264,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryTypesManager,
                 clipBoardManager,
                 journalAbbreviationRepository,
-                gitHandlerRegistry);
+                gitHandlerRegistry,
+                nativeDesktop);
 
         MainMenu mainMenu = new MainMenu(
                 this,
@@ -634,7 +636,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 gitHandlerRegistry,
                 fileHistory,
                 Injector.instantiateModelOrService(BuildInfo.class),
-                preferences.getWorkspacePreferences());
+                nativeDesktop);
         tabbedPane.getTabs().add(welcomeTab);
         tabbedPane.getSelectionModel().select(welcomeTab);
     }
@@ -692,12 +694,12 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 factory.createMenuItem(StandardActions.LIBRARY_PROPERTIES,
                         new LibraryPropertiesAction(tab::getBibDatabaseContext, stateManager)),
                 factory.createMenuItem(StandardActions.OPEN_DATABASE_FOLDER,
-                        new OpenDatabaseFolder(dialogService, stateManager, preferences, tab::getBibDatabaseContext)),
+                        new OpenDatabaseFolder(dialogService, stateManager, nativeDesktop, tab::getBibDatabaseContext)),
                 factory.createMenuItem(StandardActions.OPEN_CONSOLE,
                         new OpenConsoleAction(() -> {
                             LibraryTab currentTab = getCurrentLibraryTab();
                             return (currentTab == null) ? null : currentTab.getBibDatabaseContext();
-                        }, stateManager, preferences, dialogService)),
+                        }, stateManager, preferences, dialogService, nativeDesktop)),
                 factory.createMenuItem(StandardActions.SORT_TABS_ALPHABETICALLY, new SimpleCommand() {
                     @Override
                     public void execute() {
@@ -726,6 +728,17 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         return closeTabs(List.of(tab), true);
     }
 
+    /// Asks each library whether it can be closed. If one of them stays open, all of them do.
+    static boolean requestCloseOfAll(List<LibraryTab> libraryTabs) {
+        for (LibraryTab libraryTab : libraryTabs) {
+            if (!libraryTab.requestClose()) {
+                libraryTabs.forEach(LibraryTab::cancelClose);
+                return false;
+            }
+        }
+        return true;
+    }
+
     public boolean closeTabs(@NonNull List<LibraryTab> tabs, boolean showWelcomeTab) {
         // Only accept library tabs that are shown in the tab container
         List<LibraryTab> toClose = tabs.stream()
@@ -739,10 +752,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         }
 
         // Ask before closing any tab, if any tab has changes
-        for (LibraryTab libraryTab : toClose) {
-            if (!libraryTab.requestClose()) {
-                return false;
-            }
+        if (!requestCloseOfAll(toClose)) {
+            return false;
         }
 
         // Close after checking for changes and saving all databases
@@ -773,7 +784,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryTypesManager,
                 clipBoardManager,
                 taskExecutor,
-                gitHandlerRegistry);
+                gitHandlerRegistry,
+                nativeDesktop);
     }
 
     /// Refreshes the ui after preferences changes
@@ -803,7 +815,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
             showLibraryTab(existingTab.orElseThrow());
             return;
         }
-        SharedDatabaseUIManager manager = new SharedDatabaseUIManager(this, dialogService, preferences, aiService, stateManager, entryTypesManager, fileUpdateMonitor, clipBoardManager, taskExecutor, gitHandlerRegistry);
+        SharedDatabaseUIManager manager = new SharedDatabaseUIManager(this, dialogService, preferences, aiService, stateManager, entryTypesManager, fileUpdateMonitor, clipBoardManager, taskExecutor, gitHandlerRegistry, nativeDesktop);
         // Connecting blocks on the network; on the JavaFX thread an unreachable server would stall the whole startup.
         // The callbacks check the stage so a connection that completes during shutdown is closed with its loading tab.
         BibDatabaseContext dummyContext = manager.createDummyContext(reconnection.connectionProperties());
@@ -991,11 +1003,11 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
 
         private final Supplier<BibDatabaseContext> databaseContext;
         private final DialogService dialogService;
-        private final GuiPreferences preferences;
+        private final NativeDesktop nativeDesktop;
 
-        public OpenDatabaseFolder(DialogService dialogService, StateManager stateManager, GuiPreferences preferences, Supplier<BibDatabaseContext> databaseContext) {
+        public OpenDatabaseFolder(DialogService dialogService, StateManager stateManager, NativeDesktop nativeDesktop, Supplier<BibDatabaseContext> databaseContext) {
             this.dialogService = dialogService;
-            this.preferences = preferences;
+            this.nativeDesktop = nativeDesktop;
             this.databaseContext = databaseContext;
             this.executable.bind(needsSavedLocalDatabase(stateManager));
         }
@@ -1004,7 +1016,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         public void execute() {
             Optional.of(databaseContext.get()).flatMap(BibDatabaseContext::getDatabasePath).ifPresent(path -> {
                 try {
-                    NativeDesktop.openFolderAndSelectFile(path, preferences.getExternalApplicationsPreferences(), dialogService);
+                    nativeDesktop.openFolderAndSelectFile(path, dialogService);
                 } catch (IOException e) {
                     LOGGER.info("Could not open folder", e);
                 }

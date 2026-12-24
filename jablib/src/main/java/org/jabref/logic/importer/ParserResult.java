@@ -22,7 +22,6 @@ import org.jabref.model.metadata.MetaData;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 public class ParserResult {
     private final Set<BibEntryType> entryTypes;
@@ -101,7 +100,7 @@ public class ParserResult {
         return databaseContext.getDatabasePath();
     }
 
-    public void setPath(@Nullable Path path) {
+    public void setPath(Path path) {
         databaseContext.setDatabasePath(path);
     }
 

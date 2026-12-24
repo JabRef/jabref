@@ -66,6 +66,14 @@ When automatic linked-file indexing is disabled, queued work must not start, and
 
 Needs: impl, utest
 
+## Closing a library must save its full-text index without forcing a segment merge
+`req~search.fulltext.close-without-forced-merge~1`
+
+Completed indexing work must be available when the library is reopened.
+Lucene's normal merge policy manages segment compaction. [#17958](https://github.com/JabRef/jabref/issues/17958)
+
+Needs: impl, utest
+
 ## Full-text search results must reflect the active library in the entry editor
 `req~jabgui.search.fulltext.entry-editor-results~1`
 
@@ -99,6 +107,16 @@ Needs: impl, utest
 Issue: [#17348](https://github.com/JabRef/jabref/issues/17348)
 
 When the entire search expression is a DOI resolver URL, a `doi.org/` link, or a `doi:` identifier, the search must extract the DOI identifier and use it for matching. The search matches entries with decoded DOIs as well as entries storing percent-encoded DOI links. The original URL must be preserved as the visible search expression. Normalization must not apply to regular expression searches (to prevent parsing from altering regex syntax or stripping escape characters) or multi-term queries.
+
+Needs: impl, utest
+
+## Literal search must match equivalent LaTeX and Unicode spellings
+`req~search.latex-unicode-equivalence~1`
+
+A literal query for `D{\"{u}}sseldorf` must match an address containing `Düsseldorf`, and the reverse spelling must also match.
+This applies to unqualified and field-qualified queries.
+The decoded query spelling is used only for fields that support LaTeX.
+Regular expression patterns retain their original syntax. [#18140](https://github.com/JabRef/jabref/issues/18140)
 
 Needs: impl, utest
 

@@ -7,8 +7,6 @@ import java.util.Optional;
 
 import org.jabref.model.FieldChange;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Collects the changes of one user action so they undo as one step.
 ///
 /// Usually obtained from [org.jabref.logic.undo.UndoManager#addEdit], which owns the recorder's
@@ -20,11 +18,11 @@ import org.jspecify.annotations.NullMarked;
 /// The overloads taking [FieldChange] exist because that is what the model already returns
 /// from `setField`, `putKeywords`, `setCitationKey` and friends, so recording a change is a
 /// matter of handing the return value over rather than restating it.
-@NullMarked
 public final class CompoundEdit {
 
     private final String name;
     private final List<BibChange> changes = new ArrayList<>();
+    private final List<ApplyResult.Failure> failures = new ArrayList<>();
 
     /// @param name what the user did, as they would recognise it — see [ChangeSet]. It travels
     ///             unchanged into the set that [#toChangeSet] builds, so whatever is passed here
@@ -47,11 +45,18 @@ public final class CompoundEdit {
     /// @return what was applied, and what was not — see [BibChange#apply]
     public ApplyResult applyEdit(BibChange change) {
         ApplyResult result = change.apply();
+        failures.addAll(result.failures());
         // Only what happened: see the same rule in the journal's applyEdit.
         if (result.complete() || (change instanceof ChangeSet)) {
             addEdit(change);
         }
         return result;
+    }
+
+    /// What could not be applied by any [#applyEdit] of this step. Lets the owner of the step find out about a
+    /// refused change without every command in between having to pass the result on.
+    public ApplyResult applyResult() {
+        return new ApplyResult(failures);
     }
 
     /// Records a field change if one happened. An empty [Optional] means the model rejected
