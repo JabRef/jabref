@@ -47,6 +47,7 @@ import org.apache.commons.io.filefilter.IOFileFilter;
 import org.apache.commons.io.monitor.FileAlterationListener;
 import org.apache.commons.io.monitor.FileAlterationObserver;
 import org.apache.commons.io.monitor.FileEntry;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -261,7 +262,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         }
     }
 
-    public void previewCitationUpdate(Citation citation) {
+    public void previewCitationUpdate(@Nullable Citation citation) {
         if (citation == null) {
             return;
         }
@@ -320,7 +321,8 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         Path root = directory.get();
         if (root == null || library.isEmpty() || status.get() != Status.CITATIONS_FOUND
                 || !citationList.contains(citation) || entry.getCitationKey().filter(oldKey::equals).isEmpty()) {
-            dialogService.showErrorDialogAndWait("Save the library and select a current citation.");
+            dialogService.showErrorDialogAndWait(
+                    Localization.lang("Save the library and select a current citation."));
             return;
         }
 
@@ -328,12 +330,17 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         try {
             var batch = LatexCitationKeyBatch.create(root, paths, oldKey, newKey);
             if (batch.previews().isEmpty()) {
-                dialogService.showInformationDialogAndWait("Preview", "No changes found.");
+                dialogService.showInformationDialogAndWait(
+                        Localization.lang("Preview"),
+                        Localization.lang("No changes found."));
                 return;
             }
-            var message = new StringBuilder("Rename ").append(oldKey).append(" to ").append(newKey)
-                                                      .append(" in the open library and these ").append(batch.previews().size())
-                                                      .append(" TeX file(s)?\nSave the library separately. Undo only affects the library.\n");
+            var message = new StringBuilder(
+                    Localization.lang("Rename %0 to %1 in the open library and these %2 TeX file(s)?",
+                            oldKey, newKey, batch.previews().size()));
+            message.append("\n")
+                   .append(Localization.lang("Save the library separately. Undo only affects the library."))
+                   .append("\n");
             for (var preview : batch.previews()) {
                 message.append("\n").append(preview.file()).append("\n");
                 var before = preview.originalContent().lines().toList();
@@ -345,7 +352,8 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                     }
                 }
             }
-            if (!dialogService.showConfirmationDialogAndWait("Preview", message.toString(), "Apply")) {
+            if (!dialogService.showConfirmationDialogAndWait(
+                    Localization.lang("Preview"), message.toString(), Localization.lang("Apply"))) {
                 return;
             }
             if (entry != currentEntry || database != currentDatabaseContext.getDatabase()
@@ -355,7 +363,8 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                     || database.getEntryByCitationKey(newKey).isPresent()
                     || !root.equals(directory.get()) || !paths.equals(citationPaths())
                     || status.get() != Status.CITATIONS_FOUND || !citationList.contains(citation)) {
-                dialogService.showErrorDialogAndWait("Library or selection changed. Preview again.");
+                dialogService.showErrorDialogAndWait(
+                        Localization.lang("Library or selection changed. Preview again."));
                 return;
             }
             batch.save();

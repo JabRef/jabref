@@ -134,7 +134,6 @@ public class LatexCitationsTab extends EntryEditorTab {
         VBox citationsBox = new VBox(12, citationsDisplay, previewButton);
         VBox.setVgrow(citationsDisplay, Priority.ALWAYS);
         citationsBox.getStyleClass().add("padding-0");
-
         return citationsBox;
     }
 
