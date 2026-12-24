@@ -3,13 +3,11 @@ package org.jabref.model.entry;
 import java.util.Locale;
 import java.util.Objects;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// This class models a BibTex String ("@String")
-@NullMarked
 public class BibtexString implements Cloneable {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexString.class);
@@ -118,6 +116,11 @@ public class BibtexString implements Cloneable {
     /// Returns the name/label of the string
     public String getName() {
         return name;
+    }
+
+    /// BibTeX and Biber reserve ASCII digits at the start of a string name.
+    public static boolean startsWithAsciiDigit(String name) {
+        return !name.isEmpty() && name.charAt(0) >= '0' && name.charAt(0) <= '9';
     }
 
     public void setName(String name) {

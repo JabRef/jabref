@@ -30,6 +30,12 @@ public interface UndoManager {
     /// @return whether anything was recorded, for callers that report the outcome to the user
     boolean addEdit(String name, Consumer<CompoundEdit> mutations);
 
+    /// Returns a recorder for a command that applies changes in successive callbacks.
+    /// Invoke it once per callback. Inside another recording block, it joins that block.
+    /// Contiguous callbacks undo together. An intervening change, undo, redo, or saved
+    /// history position starts a new step. Saving while undo is suspended leaves the group open.
+    Consumer<Runnable> groupEdits(String name);
+
     /// Performs `change` and records it in one go, as one user action.
     ///
     /// @return what was applied, and what was not — see [BibChange#apply]

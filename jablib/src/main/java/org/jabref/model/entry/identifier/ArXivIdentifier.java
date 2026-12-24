@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.util.strings.StringUtil;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,14 +60,8 @@ public class ArXivIdentifier extends EprintIdentifier {
 
     private static Optional<ArXivIdentifier> getArXivIdentifier(Matcher matcher) {
         String id = matcher.group("id");
-        String classification = matcher.group("classification");
-        if (classification == null) {
-            classification = "";
-        }
-        String version = matcher.group("version");
-        if (version == null) {
-            version = "";
-        }
+        String classification = Objects.requireNonNullElse(matcher.group("classification"), "");
+        String version = Objects.requireNonNullElse(matcher.group("version"), "");
         return Optional.of(new ArXivIdentifier(id, version, classification));
     }
 
@@ -100,7 +95,7 @@ public class ArXivIdentifier extends EprintIdentifier {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
