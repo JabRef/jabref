@@ -53,6 +53,28 @@ void convertsToUpperCamelCase(String input, String expected) {
 
 See [Profiling Gradle test memory with JFR](profiling-gradle-tests.md) for test-worker recordings, allocation analysis, live heap capture, and VisualVM retention analysis.
 
+## Cross-referenced values in the main table
+
+`MainTableCrossrefTest` covers inherited cell updates through `MainTableDataModel`.
+It retains the original cell bindings while changing parent fields or references.
+Coverage includes `xdata` chains, cycles, and coalescing repeated changes before refreshing dependent rows.
+Drain JavaFX events before asserting an inherited update: the table defers invalidation until the entry list and citation indices have finished updating.
+
+Run the large-library profile explicitly with `./gradlew :jabgui:test -PcrossrefProfile --console=plain`.
+It uses 100,000 entries with either 10,000 parents and 90,000 children or one parent and 99,999 children.
+The sparse workload edits the last entry in database order, a parent with nine children.
+All children retain eagerly observed year bindings, including off-screen rows, to stress recomputation as well as invalidation.
+Each case measures one field edit and a batch of 100 field edits to the same parent, with three warmup iterations and 20 measured iterations.
+Group switching and structural changes such as bulk merges are outside the workload.
+The output reports setup time separately, then median, 95th percentile and maximum update latency through the deferred JavaFX batch.
+Every iteration verifies the final values and exactly one change notification per affected child.
+Dependent rows and their update positions are looked up by entry ID. Structural table changes mark the row indices as outdated, and the next lookup rebuilds them once.
+These are headless table-model measurements, not rendered-frame timings; record hardware details alongside the output.
+Unmodified `main` does not refresh these bindings, so its shorter update time is not a valid speed comparison.
+
+`DatabaseChangeMonitorTest` verifies that accepting a parent-only edit from disk preserves `crossref` and `xdata` links and refreshes the values they resolve.
+It also checks the links through undo and redo.
+
 ## Legacy library migration profiling
 
 Generate a deterministic 100,000-entry migration fixture from the repository root:
@@ -67,9 +89,8 @@ The fixture contains large and overlapping explicit groups, nested hierarchy mod
 It also includes keyword, regular-expression, search, automatic, and legacy smart groups.
 
 Measure parsing separately from `PerformLoadDatabaseMigrations` with a JVM flight recording.
-Migration runs before GUI attachment: only conversions with remaining legacy content run, using temporarily detached entries and a single citation-key index.
+Migration runs before GUI attachment, after the user confirmed the migration dialog: only conversions with remaining legacy content run, using temporarily detached entries and a single citation-key index.
 Entries are reinserted in a batch to restore observation and database indices, and the library is marked modified so the converted representation can be saved.
-A localized notification announces migration when legacy content is found.
 Save and reopen the fixture to verify that no conversion runs again; the content checks still run to detect legacy data in mixed-format libraries.
 
 ## Coverage
