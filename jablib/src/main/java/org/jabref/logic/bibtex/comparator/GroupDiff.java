@@ -1,5 +1,6 @@
 package org.jabref.logic.bibtex.comparator;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.jabref.logic.exporter.GroupSerializer;
@@ -17,7 +18,7 @@ public record GroupDiff(Optional<GroupTreeNode> originalGroupRoot, Optional<Grou
         final Optional<GroupTreeNode> originalGroups = originalMetaData.getGroups();
         final Optional<GroupTreeNode> newGroups = newMetaData.getGroups();
 
-        if (originalGroups.equals(newGroups) && isWrittenAlike(originalGroups, newGroups)) {
+        if (originalGroups.equals(newGroups) && serializedGroups(originalMetaData).equals(serializedGroups(newMetaData))) {
             return Optional.empty();
         } else {
             return Optional.of(new GroupDiff(originalGroups, newGroups));
@@ -25,8 +26,7 @@ public record GroupDiff(Optional<GroupTreeNode> originalGroupRoot, Optional<Grou
     }
 
     /// Equality leaves out details such as the color for some types of groups, but the library file holds them.
-    private static boolean isWrittenAlike(Optional<GroupTreeNode> originalGroups, Optional<GroupTreeNode> newGroups) {
-        GroupSerializer serializer = new GroupSerializer();
-        return originalGroups.map(serializer::serializeTree).equals(newGroups.map(serializer::serializeTree));
+    private static List<String> serializedGroups(MetaData metaData) {
+        return metaData.getGroups().map(new GroupSerializer()::serializeTree).orElse(List.of());
     }
 }
