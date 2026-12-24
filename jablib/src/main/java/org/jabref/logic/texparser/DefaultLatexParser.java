@@ -149,6 +149,7 @@ public class DefaultLatexParser implements LatexParser {
             }
         }
     }
+
     private static int commentStart(String line) {
         for (int i = 0; i < line.length(); i++) {
             if (line.charAt(i) == '\\') {

@@ -60,6 +60,7 @@ class LatexCitationKeyUpdaterTest {
 
         assertEquals(line, result);
     }
+
     @Test
     void updatesCitationUsingParser() {
         String line = "Reference \\cite{Smith2020}.";
@@ -89,6 +90,7 @@ class LatexCitationKeyUpdaterTest {
 
         assertEquals("\\cite{NewKey} and \\citep{NewKey}", result);
     }
+
     @Test
     void ignoresCommentedCitation() {
         String line = "% \\cite{Old}";
@@ -112,6 +114,7 @@ class LatexCitationKeyUpdaterTest {
         assertEquals("50\\% of references \\cite{New}",
                 updater.updateCitationKey(line, "Old", "New"));
     }
+
     @Test
     void updatesKeyWithLeadingWhitespace() {
         String line = "\\cite{Smith2020, Jones2021}";
@@ -135,6 +138,7 @@ class LatexCitationKeyUpdaterTest {
         assertEquals(line,
                 updater.updateCitationKey(line, "Smith2020", "Smith2024"));
     }
+
     @Test
     void ignoresVerbatimCitation() {
         String line = "\\verb|\\cite{Old}| and \\cite{Old}";
@@ -150,6 +154,7 @@ class LatexCitationKeyUpdaterTest {
         assertEquals(line,
                 updater.updateCitationKey(line, "Old", "New"));
     }
+
     @Test
     void preservesMultilineVerbatimEnvironment() {
         for (String eol : List.of("\n", "\r\n")) {

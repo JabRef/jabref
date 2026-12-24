@@ -50,8 +50,6 @@ import org.apache.commons.io.monitor.FileEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-
-
 public class LatexCitationsTabViewModel extends AbstractViewModel {
 
     public enum Status {
@@ -262,6 +260,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         public void onDirectoryDelete(File directory) {
         }
     }
+
     public void previewCitationUpdate(Citation citation) {
         if (citation == null) {
             return;
@@ -306,9 +305,9 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
     private static List<Citation> matching(Collection<java.util.Map.Entry<String, Citation>> citations, String key) {
         return citations.stream()
-                .filter(item -> item.getKey().strip().equals(key))
-                .map(item -> item.getValue())
-                .toList();
+                        .filter(item -> item.getKey().strip().equals(key))
+                        .map(item -> item.getValue())
+                        .toList();
     }
 
     private List<Path> citationPaths() {
@@ -334,8 +333,8 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                 return;
             }
             var message = new StringBuilder("Rename ").append(oldKey).append(" to ").append(newKey)
-                    .append(" in the open library and these ").append(batch.previews().size())
-                    .append(" TeX file(s)?\nSave the library separately. Undo only affects the library.\n");
+                                                      .append(" in the open library and these ").append(batch.previews().size())
+                                                      .append(" TeX file(s)?\nSave the library separately. Undo only affects the library.\n");
             for (var preview : batch.previews()) {
                 message.append("\n").append(preview.file()).append("\n");
                 var before = preview.originalContent().lines().toList();
@@ -343,7 +342,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                 for (int i = 0; i < before.size(); i++) {
                     if (!before.get(i).equals(after.get(i))) {
                         message.append(i + 1).append("  - ").append(before.get(i))
-                                .append("\n   + ").append(after.get(i)).append("\n");
+                               .append("\n   + ").append(after.get(i)).append("\n");
                     }
                 }
             }

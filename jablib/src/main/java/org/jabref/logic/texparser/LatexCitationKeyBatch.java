@@ -19,7 +19,7 @@ public final class LatexCitationKeyBatch {
     }
 
     public static LatexCitationKeyBatch create(Path directory, Collection<Path> paths,
-                                                String oldKey, String newKey) throws IOException {
+                                               String oldKey, String newKey) throws IOException {
         Path root = directory.toRealPath();
         var files = new TreeSet<Path>();
         for (Path path : paths) {
