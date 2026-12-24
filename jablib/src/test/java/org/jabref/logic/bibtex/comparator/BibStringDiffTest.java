@@ -92,6 +92,18 @@ class BibStringDiffTest {
     }
 
     @Test
+    void removedStringIsNotRenamedToAStringMatchedByName() {
+        BibtexString removed = new BibtexString("alpha", "Alpha Press");
+        BibtexString original = new BibtexString("beta", "Beta Press");
+        BibtexString changed = new BibtexString("beta", "Alpha Press");
+        when(originalDataBase.getStringValues()).thenReturn(List.of(removed, original));
+        when(newDataBase.getStringValues()).thenReturn(List.of(changed));
+
+        List<BibStringDiff> result = BibStringDiff.compare(originalDataBase, newDataBase);
+        assertEquals(List.of(new BibStringDiff(original, changed), new BibStringDiff(removed, null)), result);
+    }
+
+    @Test
     void compareNoDiff() {
         when(originalDataBase.getStringValues()).thenReturn(List.of(new BibtexString("name", "content")));
         when(newDataBase.getStringValues()).thenReturn(List.of(new BibtexString("name", "content")));

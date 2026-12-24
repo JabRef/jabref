@@ -1,9 +1,13 @@
 package org.jabref.model;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+
+import javafx.collections.ListChangeListener;
 
 import org.jabref.support.TreeNodeTestData;
 
@@ -538,6 +542,26 @@ class TreeNodeTest {
 
         root.sortChildren((o1, o2) -> o1.getName().compareToIgnoreCase(o2.getName()), false);
         assertEquals(Arrays.asList(child1, child2, child3), root.getChildren());
+    }
+
+    @Test
+    void reorderChildrenReportsAPermutationOnly() {
+        TreeNodeTestData.TreeNodeMock root = new TreeNodeTestData.TreeNodeMock();
+        TreeNodeTestData.TreeNodeMock child1 = new TreeNodeTestData.TreeNodeMock("a");
+        TreeNodeTestData.TreeNodeMock child2 = new TreeNodeTestData.TreeNodeMock("b");
+        root.addChild(child2);
+        root.addChild(child1);
+        List<Boolean> permutations = new ArrayList<>();
+        root.getChildren().addListener((ListChangeListener<TreeNodeTestData.TreeNodeMock>) change -> {
+            while (change.next()) {
+                permutations.add(change.wasPermutated());
+            }
+        });
+
+        root.reorderChildren(Comparator.comparing(TreeNodeTestData.TreeNodeMock::getName));
+
+        assertEquals(List.of(child1, child2), root.getChildren());
+        assertEquals(List.of(true), permutations);
     }
 
     @Test

@@ -51,6 +51,18 @@ Headers use Title Case, as an exception to the sentence-case rule for UI text, s
 
 Needs: impl
 
+## Main table must update inherited values when cross-referenced entries change
+`req~maintable.crossref.updates~1`
+
+Updates include parent field changes and a previously missing parent becoming available.
+Changing a child's `crossref` must make subsequent updates follow its new parent.
+Inherited values must also update through `xdata` chains, including a cross-referenced parent's `xdata` and renamed sources in comma-separated lists.
+Updates must terminate even when `xdata` references form cycles.
+Bulk deletion must refresh inherited values only for parents whose entries changed or were removed.
+See <https://github.com/JabRef/jabref/issues/7730>.
+
+Needs: impl, utest
+
 ## GUI must display error dialog upon critical startup failure
 `req~ux.startup.critical-error-dialog~1`
 
@@ -172,16 +184,50 @@ The enclosing dialog must remain open ([#16596](https://github.com/JabRef/jabref
 When JabRef saves a library, it must keep observing filesystem changes, defer change detection until the save has finished, and then inspect the resulting file for external changes that require conflict resolution.
 Since inspecting a library file means parsing it completely, the inspection is skipped when the file's size and modification time show that it has not changed since the last state known to match the in-memory library.
 
-Needs: impl
+A comparison with the file that finishes while a save is running must not change the library; it is repeated after the save, unless the save succeeded.
+
+Needs: impl, utest
 
 ## Automatically merging external changes into a library
 `req~ux.external-library-changes.automatic-merge~1`
 
 While a local library is set to automatically merge external changes (a per-library setting with a global default, off unless enabled), changes made to its file outside JabRef must be merged into the in-memory library without asking, and unsaved in-memory changes must not be reported as external changes.
-A review is only required for an item (entry field, entry type, metadata, preamble, string) that was changed differently in memory and in the file, or that was deleted on one side and changed on the other.
+A review is only required for an item (entry field, entry type, metadata, groups, preamble, string) that was changed differently in memory and in the file, or that was deleted on one side and changed on the other.
 Fields changed only in the file are taken over even when other fields of the same entry were changed in memory.
 
 Needs: impl
+
+## Automatic library synchronization must merge changes to underscore-prefixed fields
+`req~ux.external-library-changes.underscore-fields~1`
+
+In a local library, automatic synchronization must take over a field addition, edit, or removal made only on disk even if the field name begins with an underscore and another field of the same entry was edited in memory.
+
+Needs: impl, utest
+
+## Accepting an external entry edit must preserve links in other entries
+`req~ux.external-library-changes.preserve-entry-links~1`
+
+When accepting, undoing, or redoing an external entry replacement, preserve links to its original citation key even if the replacement uses a different key.
+When the citation key remains the same, dependent entries must resolve inherited values from the accepted or restored version.
+
+Needs: impl, utest
+
+## Saving must not silently overwrite unreviewed external changes
+`req~ux.external-library-changes.save-with-pending-review~1`
+
+While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
+This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
+Autosave must wait until the review is completed or dismissed.
+
+Needs: impl, utest
+
+## Refused external changes must be offered for review again
+`req~ux.external-library-changes.refused-changes~1`
+
+An accepted external change is refused if the library no longer holds what the change was compared with, for example because the user edited the entry meanwhile, or an edit of another client was pulled from the shared database.
+The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
 
 ## Conflicted copies left by sync clients are merged
 `req~ux.external-library-changes.conflicted-copies~1`
@@ -229,6 +275,16 @@ Needs: impl, utest
 Saving the entry types in the preferences must take effect for libraries that are already open, without restarting JabRef.
 
 See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
+## Links must follow every change of the linked entry's citation key
+`req~ux.entry-links.follow-linked-entry~1`
+
+When the citation key of an entry changes, all entries linking to it, for example with `crossref`, link to the new key.
+When the entry is deleted, these links are removed.
+This also applies to linking entries with identical content.
+See <https://github.com/JabRef/jabref/issues/18199>.
 
 Needs: impl, utest
 

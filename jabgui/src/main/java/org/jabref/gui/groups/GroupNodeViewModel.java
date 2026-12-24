@@ -2,8 +2,10 @@ package org.jabref.gui.groups;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Future;
@@ -61,14 +63,14 @@ import org.jabref.model.groups.RegexKeywordGroup;
 import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.groups.TexGroup;
 import org.jabref.model.search.event.IndexAddedOrUpdatedEvent;
-import org.jabref.model.search.event.IndexClosedEvent;
 import org.jabref.model.search.event.IndexRemovedEvent;
 import org.jabref.model.search.event.IndexStartedEvent;
+import org.jabref.model.search.event.SearchMetadataChangedEvent;
 
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.EasyBind;
-import com.tobiasdiez.easybind.EasyObservableList;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -99,6 +101,9 @@ public class GroupNodeViewModel {
     private final SimpleBooleanProperty expandedProperty = new SimpleBooleanProperty();
     private final BooleanBinding anySelectedEntriesMatched;
     private final BooleanBinding allSelectedEntriesMatched;
+    private final SelectedEntryUpdates databaseEntryUpdates;
+    private final SelectedEntryUpdates matchUpdates;
+    private final boolean ownsDatabaseEntryUpdates;
     private final TaskExecutor taskExecutor;
     private final CustomLocalDragboard localDragBoard;
     private final GuiPreferences preferences;
@@ -122,12 +127,31 @@ public class GroupNodeViewModel {
                               @NonNull GroupTreeNode groupNode,
                               @NonNull CustomLocalDragboard localDragBoard,
                               @NonNull GuiPreferences preferences) {
+        this(databaseContext, stateManager, taskExecutor, groupNode, localDragBoard, preferences, null);
+    }
+
+    private GroupNodeViewModel(BibDatabaseContext databaseContext,
+                               StateManager stateManager,
+                               TaskExecutor taskExecutor,
+                               GroupTreeNode groupNode,
+                               CustomLocalDragboard localDragBoard,
+                               GuiPreferences preferences,
+                               @Nullable SelectedEntryUpdates sharedDatabaseEntryUpdates) {
         this.databaseContext = databaseContext;
         this.taskExecutor = taskExecutor;
         this.stateManager = stateManager;
         this.groupNode = groupNode;
         this.localDragBoard = localDragBoard;
         this.preferences = preferences;
+        ObservableList<BibEntry> selectedEntries = stateManager.getSelectedEntries();
+        ownsDatabaseEntryUpdates = sharedDatabaseEntryUpdates == null;
+        databaseEntryUpdates = sharedDatabaseEntryUpdates == null
+                               ? new SelectedEntryUpdates(selectedEntries)
+                               : sharedDatabaseEntryUpdates;
+        // Search groups refresh when their search backend updates their membership.
+        matchUpdates = groupNode.getGroup() instanceof SearchGroup
+                       ? new SelectedEntryUpdates(selectedEntries)
+                       : databaseEntryUpdates;
 
         displayName = new SimpleObjectProperty<>(new LatexToUnicodeFormatter().format(localizedName(groupNode.getGroup())));
         isRoot = groupNode.isRoot();
@@ -139,6 +163,12 @@ public class GroupNodeViewModel {
                                      .collect(Collectors.toCollection(FXCollections::observableArrayList));
         } else {
             children = EasyBind.mapBacked(groupNode.getChildren(), this::toViewModel);
+            // A node moved within the tree gets a new view model, so a removed one is never shown again
+            children.addListener((ListChangeListener<GroupNodeViewModel>) change -> {
+                while (change.next()) {
+                    change.getRemoved().forEach(GroupNodeViewModel::dispose);
+                }
+            });
         }
         if (groupNode.getGroup() instanceof TexGroup) {
             databaseContext.getMetaData().groupsBinding().addListener(new WeakInvalidationListener(onInvalidatedGroup));
@@ -158,11 +188,17 @@ public class GroupNodeViewModel {
         // The wrapper created by the FXCollections will set a weak listener on the wrapped list. This weak listener gets garbage collected. Hence, we need to maintain a reference to this list.
         entriesList = databaseContext.getDatabase().getEntries();
         entriesList.addListener(databaseChangeListener);
+        if (ownsDatabaseEntryUpdates) {
+            entriesList.addListener(databaseEntryUpdates);
+        }
 
-        EasyObservableList<Boolean> selectedEntriesMatchStatus = EasyBind.map(stateManager.getSelectedEntries(), groupNode::matches);
-        anySelectedEntriesMatched = selectedEntriesMatchStatus.anyMatch(matched -> matched);
-        // 'all' returns 'true' for empty streams, so this has to be checked explicitly
-        allSelectedEntriesMatched = selectedEntriesMatchStatus.isEmptyBinding().not().and(selectedEntriesMatchStatus.allMatch(matched -> matched));
+        anySelectedEntriesMatched = Bindings.createBooleanBinding(
+                () -> selectedEntries.stream().anyMatch(groupNode::matches),
+                selectedEntries, matchUpdates.revisionProperty());
+        // 'allMatch' returns 'true' for empty streams, so this has to be checked explicitly
+        allSelectedEntriesMatched = Bindings.createBooleanBinding(
+                () -> !selectedEntries.isEmpty() && selectedEntries.stream().allMatch(groupNode::matches),
+                selectedEntries, matchUpdates.revisionProperty());
 
         this.databaseContext.getDatabase().registerListener(searchIndexListener);
 
@@ -189,7 +225,7 @@ public class GroupNodeViewModel {
     }
 
     private GroupNodeViewModel toViewModel(GroupTreeNode child) {
-        return new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, child, localDragBoard, preferences);
+        return new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, child, localDragBoard, preferences, databaseEntryUpdates);
     }
 
     /// @return what the assignment changed, for the caller to record — this does not touch the
@@ -199,13 +235,8 @@ public class GroupNodeViewModel {
     /// TODO: warn before assigning to a group whose membership is written to a field other than
     ///  `keywords`, since that edits the entries in a way the user may not expect.
     public List<FieldChange> addEntriesToGroup(List<BibEntry> entries) {
-        List<FieldChange> changes = groupNode.addEntriesToGroup(entries);
-
-        // Update appearance of group
-        anySelectedEntriesMatched.invalidate();
-        allSelectedEntriesMatched.invalidate();
-
-        return changes;
+        // The database listener sees the changed entries and refreshes the selection match status
+        return groupNode.addEntriesToGroup(entries);
     }
 
     public SimpleBooleanProperty expandedProperty() {
@@ -331,6 +362,11 @@ public class GroupNodeViewModel {
             searchIndexFutures.clear();
         }
         entriesList.removeListener(databaseChangeListener);
+        if (ownsDatabaseEntryUpdates) {
+            entriesList.removeListener(databaseEntryUpdates);
+        }
+        anySelectedEntriesMatched.dispose();
+        allSelectedEntriesMatched.dispose();
         databaseContext.getDatabase().unregisterListener(searchIndexListener);
         children.forEach(GroupNodeViewModel::dispose);
     }
@@ -352,10 +388,10 @@ public class GroupNodeViewModel {
             return;
         }
         while (change.next()) {
-            /// A replacement represents a bulk mutation, so recompute on the background executor
+            /// A replacement or a large addition represents a bulk mutation, so recompute on the background executor
             /// instead of matching every added entry on the JavaFX thread.
             // [impl->req~ux.large-library.bulk-entry-removal~1]
-            if (change.wasReplaced() || change.getRemovedSize() > BULK_CHANGE_THRESHOLD) {
+            if (change.wasReplaced() || change.getRemovedSize() > BULK_CHANGE_THRESHOLD || change.getAddedSize() > BULK_CHANGE_THRESHOLD) {
                 updateMatchedEntries();
             } else if (change.wasPermutated()) {
                 // Nothing to do, as permutation doesn't change matched entries
@@ -843,12 +879,16 @@ public class GroupNodeViewModel {
     }
 
     class SearchIndexListener {
+        private final Map<String, Long> pendingMatches = new HashMap<>();
+        private long matchRevision;
+
         @Subscribe
         public void listen(IndexStartedEvent event) {
             if (disposed) {
                 return;
             }
             if (groupNode.getGroup() instanceof SearchGroup searchGroup) {
+                pendingMatches.clear();
                 SearchContext searchContext = stateManager.getSearchContext(databaseContext);
                 searchGroup.setMatchedEntries(searchContext.search(searchGroup.getSearchQuery()).getMatchedEntries());
                 refreshGroup();
@@ -858,67 +898,94 @@ public class GroupNodeViewModel {
 
         @Subscribe
         public void listen(IndexAddedOrUpdatedEvent event) {
+            updateSearchGroupMatches(event.entries());
+        }
+
+        @Subscribe
+        public void listen(SearchMetadataChangedEvent event) {
+            removeSearchGroupMatches(event.removedEntries());
+            updateSearchGroupMatches(event.updatedEntries());
+        }
+
+        private void updateSearchGroupMatches(List<BibEntry> entries) {
+            if (disposed || entries.isEmpty() || !(groupNode.getGroup() instanceof SearchGroup searchGroup)) {
+                return;
+            }
+            long revision = ++matchRevision;
+            entries.forEach(entry -> pendingMatches.put(entry.getId(), revision));
+            SearchContext searchContext = stateManager.getSearchContext(databaseContext);
+            BackgroundTask<List<SearchGroupMatch>> indexTask = BackgroundTask.wrap(() -> {
+                List<SearchGroupMatch> matches = new ArrayList<>(entries.size());
+                for (BibEntry entry : entries) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        break;
+                    }
+                    matches.add(new SearchGroupMatch(entry, searchContext.isEntryMatched(entry, searchGroup.getSearchQuery())));
+                }
+                return matches;
+            });
+            indexTask.onSuccess(matches -> applySearchGroupMatches(searchGroup, matches, revision));
+            indexTask.onFailure(exception -> {
+                entries.forEach(entry -> pendingMatches.remove(entry.getId(), revision));
+                LOGGER.warn("Could not update matched entries for search group {}", groupNode.getName(), exception);
+            });
+            indexTask.onFinished(() -> searchIndexFutures.removeIf(Future::isDone));
+            Future<?> future = indexTask.executeWith(taskExecutor);
+            if (future != null) {
+                if (disposed) {
+                    future.cancel(true);
+                } else if (!future.isDone()) {
+                    searchIndexFutures.add(future);
+                }
+            }
+        }
+
+        private void applySearchGroupMatches(SearchGroup searchGroup, List<SearchGroupMatch> matches, long revision) {
             if (disposed) {
                 return;
             }
-            if (groupNode.getGroup() instanceof SearchGroup searchGroup) {
-                SearchContext searchContext = stateManager.getSearchContext(databaseContext);
-                BackgroundTask<Void> indexTask = BackgroundTask.wrap(() -> {
-                    if (disposed || Thread.currentThread().isInterrupted()) {
-                        return null;
-                    }
-                    for (BibEntry entry : event.entries()) {
-                        if (disposed || Thread.currentThread().isInterrupted()) {
-                            return null;
-                        }
-                        searchGroup.updateMatches(entry, searchContext.isEntryMatched(entry, searchGroup.getSearchQuery()));
-                    }
-                    return null;
-                });
-                indexTask.onFinished(() -> {
-                    if (disposed) {
-                        return;
-                    }
-                    for (BibEntry entry : event.entries()) {
-                        if (GroupNodeViewModel.this.isMatchEffective(GroupNodeViewModel.this, entry)) {
-                            addMatchedEntry(entry.getId());
-                        } else {
-                            removeMatchedEntry(entry.getId());
-                        }
-                    }
-                    databaseContext.getMetaData().groupsBinding().invalidate();
-                });
-                Future<?> future = indexTask.executeWith(taskExecutor);
-                if (future != null) {
-                    if (disposed) {
-                        future.cancel(true);
-                    } else {
-                        searchIndexFutures.add(future);
-                        indexTask.onFinished(() -> searchIndexFutures.remove(future));
-                    }
+            List<BibEntry> updatedEntries = new ArrayList<>(matches.size());
+            for (SearchGroupMatch match : matches) {
+                BibEntry entry = match.entry();
+                if (!pendingMatches.remove(entry.getId(), revision) || groupNode.getGroup() != searchGroup
+                        || databaseContext.getDatabase().getEntryById(entry.getId()).filter(current -> current == entry).isEmpty()) {
+                    continue;
                 }
+                searchGroup.updateMatches(entry, match.matched());
+                if (isMatchEffective(GroupNodeViewModel.this, entry)) {
+                    addMatchedEntry(entry.getId());
+                } else {
+                    removeMatchedEntry(entry.getId());
+                }
+                updatedEntries.add(entry);
+            }
+            if (!updatedEntries.isEmpty()) {
+                matchUpdates.scheduleRefresh(updatedEntries);
+                databaseContext.getMetaData().groupsBinding().invalidate();
+                databaseContext.getDatabase().postEvent(new SearchGroupMembershipUpdatedEvent(List.copyOf(updatedEntries)));
             }
         }
 
         @Subscribe
         public void listen(IndexRemovedEvent event) {
-            if (disposed) {
-                return;
-            }
-            if (groupNode.getGroup() instanceof SearchGroup searchGroup) {
-                for (BibEntry entry : event.entries()) {
-                    searchGroup.updateMatches(entry, false);
-                    removeMatchedEntry(entry.getId());
-                }
-                databaseContext.getMetaData().groupsBinding().invalidate();
-            }
+            removeSearchGroupMatches(event.entries());
         }
 
-        @Subscribe
-        public void listen(IndexClosedEvent event) {
-            if (groupNode.getGroup() instanceof SearchGroup _) {
-                databaseContext.getDatabase().unregisterListener(this);
+        private void removeSearchGroupMatches(List<BibEntry> entries) {
+            if (disposed || entries.isEmpty() || !(groupNode.getGroup() instanceof SearchGroup searchGroup)) {
+                return;
             }
+            for (BibEntry entry : entries) {
+                pendingMatches.remove(entry.getId());
+                searchGroup.updateMatches(entry, false);
+                removeMatchedEntry(entry.getId());
+            }
+            matchUpdates.scheduleRefresh(entries);
+            databaseContext.getMetaData().groupsBinding().invalidate();
         }
+    }
+
+    @NullMarked
+    private record SearchGroupMatch(BibEntry entry, boolean matched) {
     }
 }

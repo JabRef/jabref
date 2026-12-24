@@ -1,7 +1,5 @@
 package org.jabref.gui.collab.metedatachange;
 
-import java.util.Optional;
-
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.bibtex.comparator.MetaDataDiff;
@@ -23,11 +21,11 @@ public final class MetadataChange extends DatabaseChange {
     @Override
     public void applyChange(CompoundEdit undoEdit) {
         MetaData newMetaData = metaDataDiff.getNewMetaData();
-        // group change is handled by GroupChange, so the groups root keeps its original value
-        // to prevent any inconsistency - a library without groups stays without groups
-        metaDataDiff.getGroupDifferences()
-                    .ifPresent(groupDiff -> Optional.ofNullable(groupDiff.getOriginalGroupRoot())
-                                                    .ifPresentOrElse(newMetaData::setGroups, newMetaData::clearGroups));
+        // group change is handled by GroupChange, so the library keeps the groups it has now (GroupChange may already
+        // have been applied) to prevent any inconsistency - a library without groups stays without groups
+        if (metaDataDiff.getGroupDifferences().isPresent()) {
+            databaseContext.getMetaData().getGroups().ifPresentOrElse(newMetaData::setGroups, newMetaData::clearGroups);
+        }
 
         undoEdit.applyEdit(new UndoableMetaDataChange(databaseContext, databaseContext.getMetaData(), newMetaData));
     }

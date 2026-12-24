@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import javafx.beans.property.ListProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.importer.ImporterViewModel;
@@ -78,14 +79,14 @@ public class CustomImporterTabViewModel implements PreferenceTabViewModel {
         return className;
     }
 
-    public void addImporter() {
+    public void addImporter(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.CLASS, StandardFileType.JAR, StandardFileType.ZIP)
                 .withDefaultExtension(StandardFileType.CLASS)
                 .withInitialDirectory(filePreferences.getWorkingDirectory())
                 .build();
 
-        Optional<Path> selectedFile = dialogService.showFileOpenDialog(fileDialogConfiguration);
+        Optional<Path> selectedFile = dialogService.showFileOpenDialog(fileDialogConfiguration, owner);
 
         if (selectedFile.isPresent() && (selectedFile.get().getParent() != null)) {
             boolean isArchive = FileUtil.getFileExtension(selectedFile.get())
@@ -94,7 +95,7 @@ public class CustomImporterTabViewModel implements PreferenceTabViewModel {
 
             if (isArchive) {
                 try {
-                    Optional<Path> selectedFileInArchive = dialogService.showFileOpenFromArchiveDialog(selectedFile.get());
+                    Optional<Path> selectedFileInArchive = dialogService.showFileOpenFromArchiveDialog(selectedFile.get(), owner);
                     if (selectedFileInArchive.isPresent()) {
                         String className = selectedFileInArchive.get().toString().substring(0, selectedFileInArchive.get().toString().lastIndexOf('.')).replace(
                                 "/", ".");

@@ -2,14 +2,15 @@ package org.jabref.model.groups;
 
 import java.util.Collection;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,7 +20,7 @@ public class SearchGroup extends AbstractGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger(SearchGroup.class);
 
     // [impl->adr~use-entryid-for-bibentries~1]
-    private final Set<String> matchedEntries = new HashSet<>();
+    private volatile Set<String> matchedEntries = ConcurrentHashMap.newKeySet();
 
     private SearchQuery searchQuery;
 
@@ -48,8 +49,9 @@ public class SearchGroup extends AbstractGroup {
     }
 
     public void setMatchedEntries(Collection<String> entriesId) {
-        matchedEntries.clear();
-        matchedEntries.addAll(entriesId);
+        Set<String> matches = ConcurrentHashMap.newKeySet(entriesId.size());
+        matches.addAll(entriesId);
+        matchedEntries = matches;
     }
 
     public void updateMatches(BibEntry entry, boolean matched) {
@@ -61,7 +63,7 @@ public class SearchGroup extends AbstractGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
@@ -46,23 +45,30 @@ public final class ChangeTriage {
 
     /// Outcome of comparing external changes against the baseline.
     ///
-    /// @param diskOnly    changes to items untouched in memory; already accepted, to be applied without asking
-    /// @param bothSides   changes to items that were modified in memory as well, in a way that cannot be merged automatically; need a review
-    /// @param memoryOnly  not external changes at all: differences caused by unsaved in-memory edits; to be dropped
-    /// @param diskEntries the disk version of every entry changed in `diskOnly`, by in-memory entry id: its ancestor once the change is applied, which for a merged entry is not what memory holds then
-    public record Triage(List<DatabaseChange> diskOnly, List<DatabaseChange> bothSides, List<DatabaseChange> memoryOnly, Map<String, BibEntry> diskEntries) {
+    /// @param diskOnly       changes to items untouched in memory; already accepted, to be applied without asking
+    /// @param bothSides      changes to items that were modified in memory as well, in a way that cannot be merged automatically; need a review
+    /// @param memoryOnly     not external changes at all: differences caused by unsaved in-memory edits; to be dropped
+    /// @param ancestors      the ancestor of every entry changed in `diskOnly` once that change is applied, which for a merged entry is not what memory holds then
+    /// @param partialMerges  for changes in `bothSides` of which a part could be merged, the change in `diskOnly` that applies this part
+    /// @param deletedOrigins for entries that are only on disk because they were deleted in memory, the id of the deleted entry
+    public record Triage(List<DatabaseChange> diskOnly,
+                         List<DatabaseChange> bothSides,
+                         List<DatabaseChange> memoryOnly,
+                         Map<EntryChange, BibEntry> ancestors,
+                         Map<EntryChange, EntryChange> partialMerges,
+                         Map<EntryAdd, String> deletedOrigins) {
     }
 
     private ChangeTriage() {
     }
 
-    /// Entries modified on both sides in different fields are merged field by field into a new, accepted [EntryChange].
+    /// Entries modified on both sides are merged field by field into a new, accepted [EntryChange]. If some fields
+    /// conflict, the others are merged nevertheless, and the original change is left for review as well.
     public static Triage triage(LibraryBaseline baseline, List<DatabaseChange> changes, BibDatabaseContext local, @Nullable DatabaseChangeResolverFactory resolverFactory) {
-        Triage triage = new Triage(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>());
+        Triage triage = new Triage(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
         // A group change is always accompanied by the metadata change it is part of, which precedes it in the list
-        Side metaDataSide = Side.BOTH;
+        Side groupsSide = Side.BOTH;
         LibraryBaseline.Lookup lookup = baseline.lookup();
-        Set<String> idsInMemory = local.getDatabase().getEntries().stream().map(BibEntry::getId).collect(Collectors.toSet());
         Set<DatabaseChange> pairedBySimilarity = Collections.newSetFromMap(new IdentityHashMap<>());
         for (DatabaseChange change : pairSplitEntries(baseline, lookup, changes, local, resolverFactory, pairedBySimilarity)) {
             Side side = switch (change) {
@@ -71,27 +77,45 @@ public final class ChangeTriage {
                         Side.BOTH;
                 case EntryChange entryChange -> {
                     Side entrySide = baseline.sideOfEntry(entryChange.getOldEntry(), entryChange.getNewEntry());
-                    if (entrySide == Side.BOTH) {
-                        BibEntryMerge merge = mergeEntry(baseline, entryChange, local, resolverFactory);
-                        change = merge.change();
-                        entrySide = merge.side();
-                    }
                     if (entrySide == Side.DISK) {
-                        triage.diskEntries().put(entryChange.getOldEntry().getId(), entryChange.getNewEntry());
+                        triage.ancestors().put(entryChange, entryChange.getNewEntry());
                     }
-                    yield entrySide;
+                    if (entrySide != Side.BOTH) {
+                        yield entrySide;
+                    }
+                    LibraryBaseline.EntryMerge merge = baseline.mergeEntry(entryChange.getOldEntry(), entryChange.getNewEntry());
+                    if (merge.conflicting() && merge.merged().equals(entryChange.getOldEntry())) {
+                        yield Side.BOTH;
+                    }
+                    EntryChange mergedChange = new EntryChange(entryChange.getOldEntry(), merge.merged(), local, resolverFactory);
+                    triage.ancestors().put(mergedChange, merge.ancestor());
+                    if (merge.conflicting()) {
+                        mergedChange.accept();
+                        triage.diskOnly().add(mergedChange);
+                        triage.partialMerges().put(entryChange, mergedChange);
+                        yield Side.BOTH;
+                    }
+                    change = mergedChange;
+                    yield Side.DISK;
                 }
-                case EntryAdd entryAdd ->
-                        lookup.sideOfAddedEntry(entryAdd.getAddedEntry(), idsInMemory::contains);
+                case EntryAdd entryAdd -> {
+                    Optional<String> deletedOrigin = lookup.deletedOriginOf(entryAdd.getAddedEntry(), id -> local.getDatabase().getEntryById(id).isPresent());
+                    deletedOrigin.ifPresent(id -> triage.deletedOrigins().put(entryAdd, id));
+                    yield deletedOrigin.map(id -> baseline.sideOfEntryDeletedInMemory(id, entryAdd.getAddedEntry())).orElse(Side.DISK);
+                }
                 case EntryDelete entryDelete ->
                         baseline.sideOfDeletedEntry(entryDelete.getDeletedEntry());
                 case MetadataChange metadataChange -> {
-                    keepLocalSettings(local.getMetaData(), metadataChange.getMetaDataDiff().getNewMetaData());
-                    metaDataSide = baseline.sideOfMetaData(local.getMetaData(), metadataChange.getMetaDataDiff().getNewMetaData());
-                    yield metaDataSide;
+                    MetaData onDisk = metadataChange.getMetaDataDiff().getNewMetaData();
+                    keepSynchronizationSetting(local.getMetaData(), onDisk);
+                    groupsSide = baseline.sideOfGroups(local.getMetaData(), onDisk);
+                    // With nothing but the groups differing, the metadata change only accompanies the group change
+                    yield baseline.hasDifferentSettings(local.getMetaData(), onDisk)
+                          ? baseline.sideOfSettings(local.getMetaData(), onDisk)
+                          : groupsSide;
                 }
                 case GroupChange _ ->
-                        metaDataSide;
+                        groupsSide;
                 case PreambleChange preambleChange ->
                         baseline.sideOfPreamble(local.getDatabase().getPreamble().orElse(null), preambleChange.getPreambleDiff().getNewPreamble());
                 case BibTexStringAdd stringAdd ->
@@ -119,10 +143,26 @@ public final class ChangeTriage {
         return triage;
     }
 
+    /// What is left to be reviewed once [Triage#diskOnly] has been applied. A partly merged entry is compared with
+    /// the file again, because the library now holds a version of it the original change does not know.
+    public static List<DatabaseChange> changesToReview(Triage triage, BibDatabaseContext local, @Nullable DatabaseChangeResolverFactory resolverFactory) {
+        List<DatabaseChange> toReview = new ArrayList<>();
+        for (DatabaseChange change : triage.bothSides()) {
+            if (change instanceof EntryChange entryChange && triage.partialMerges().containsKey(entryChange)) {
+                BibEntry merged = triage.partialMerges().get(entryChange).getEntryAfterApplying();
+                toReview.add(new EntryChange(merged, entryChange.getNewEntry(), local, resolverFactory));
+            } else {
+                toReview.add(change);
+            }
+        }
+        return toReview;
+    }
+
     /// Carries over the baseline of every item whose external change was not applied, so that the next scan sees
     /// the same divergence again instead of mistaking the current in-memory version for the common ancestor.
-    public static void keepUnresolved(LibraryBaseline updated, LibraryBaseline previous, List<DatabaseChange> unresolved) {
-        LibraryBaseline.Lookup previousLookup = previous.lookup();
+    ///
+    /// @param deletedOrigins see [Triage#deletedOrigins]
+    public static void keepUnresolved(LibraryBaseline updated, LibraryBaseline previous, List<DatabaseChange> unresolved, Map<EntryAdd, String> deletedOrigins) {
         for (DatabaseChange change : unresolved) {
             switch (change) {
                 case EntryChange entryChange ->
@@ -130,10 +170,11 @@ public final class ChangeTriage {
                 case EntryDelete entryDelete ->
                         updated.keepEntry(previous, entryDelete.getDeletedEntry().getId());
                 case EntryAdd entryAdd ->
-                        updated.keepEntryFor(previous, previousLookup, entryAdd.getAddedEntry());
-                case MetadataChange _,
-                     GroupChange _ ->
-                        updated.keepMetaData(previous);
+                        Optional.ofNullable(deletedOrigins.get(entryAdd)).ifPresent(id -> updated.keepEntry(previous, id));
+                case MetadataChange _ ->
+                        updated.keepSettings(previous);
+                case GroupChange _ ->
+                        updated.keepGroups(previous);
                 case PreambleChange _ ->
                         updated.keepPreamble(previous);
                 case BibTexStringAdd stringAdd ->
@@ -168,7 +209,13 @@ public final class ChangeTriage {
             switch (change) {
                 case EntryChange entryChange -> {
                     String id = entryChange.getOldEntry().getId();
-                    baseline.recordEntry(id, diskEntries.getOrDefault(id, entryChange.getNewEntry()));
+                    BibEntry diskEntry = diskEntries.getOrDefault(id, entryChange.getNewEntry());
+                    if (entryChange.isAccepted()) {
+                        // The entry may have been replaced by one with another id
+                        baseline.forgetEntry(id);
+                        id = entryChange.getEntryAfterApplying().getId();
+                    }
+                    baseline.recordEntry(id, diskEntry);
                 }
                 case EntryAdd entryAdd ->
                         baseline.recordEntry(entryAdd.getAddedEntry().getId(), entryAdd.getAddedEntry());
@@ -177,7 +224,7 @@ public final class ChangeTriage {
                 case MetadataChange metadataChange ->
                         baseline.recordMetaData(metadataChange.getMetaDataDiff().getNewMetaData());
                 case GroupChange groupChange ->
-                        baseline.recordGroups(groupChange.getGroupDiff().getNewGroupRoot());
+                        groupChange.getGroupDiff().newGroupRoot().ifPresentOrElse(baseline::recordGroups, baseline::forgetGroups);
                 case PreambleChange preambleChange ->
                         baseline.recordPreamble(preambleChange.getPreambleDiff().getNewPreamble());
                 case BibTexStringAdd stringAdd ->
@@ -202,20 +249,19 @@ public final class ChangeTriage {
                 && metadataChange.getMetaDataDiff().getGroupDifferences().isEmpty());
     }
 
-    /// Applying a metadata change installs the parsed metadata as a whole, so the settings that are never synchronized
-    /// from the file are carried over from memory first.
-    private static void keepLocalSettings(MetaData local, MetaData fromDisk) {
+    /// Applying a metadata change installs the parsed metadata as a whole, so the synchronization setting, which is
+    /// never taken from the file, is carried over from memory first.
+    static void keepSynchronizationSetting(List<DatabaseChange> changes, MetaData local) {
+        for (DatabaseChange change : changes) {
+            if (change instanceof MetadataChange metadataChange) {
+                keepSynchronizationSetting(local, metadataChange.getMetaDataDiff().getNewMetaData());
+            }
+        }
+    }
+
+    private static void keepSynchronizationSetting(MetaData local, MetaData fromDisk) {
         local.getSynchronizeWithFile().ifPresentOrElse(fromDisk::setSynchronizeWithFile, fromDisk::clearSynchronizeWithFile);
         local.getMergeConflictedCopies().ifPresentOrElse(fromDisk::setMergeConflictedCopies, fromDisk::clearMergeConflictedCopies);
-    }
-
-    private record BibEntryMerge(Side side, DatabaseChange change) {
-    }
-
-    private static BibEntryMerge mergeEntry(LibraryBaseline baseline, EntryChange entryChange, BibDatabaseContext local, @Nullable DatabaseChangeResolverFactory resolverFactory) {
-        return baseline.mergeEntry(entryChange.getOldEntry(), entryChange.getNewEntry())
-                       .map(merged -> new BibEntryMerge(Side.DISK, new EntryChange(entryChange.getOldEntry(), merged, local, resolverFactory)))
-                       .orElse(new BibEntryMerge(Side.BOTH, entryChange));
     }
 
     /// The two-way diff pairs entries by similarity, so an entry whose citation key changed on one side while fields

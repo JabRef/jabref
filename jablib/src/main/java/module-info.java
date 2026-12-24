@@ -318,6 +318,7 @@ open module org.jabref.jablib {
     // endregion
 
     // region: jgit
+    requires /*runtime*/ org.bouncycastle.provider;
     requires transitive org.eclipse.jgit;
     requires transitive org.eclipse.jgit.ssh.apache;
     // ssh-agent / Pageant / Windows OpenSSH agent support, discovered by ssh.apache as a service

@@ -82,6 +82,11 @@ public class ChangeScanner {
         return ChangeTriage.triage(baseline, changes, database, databaseChangeResolverFactory);
     }
 
+    /// @return what is left to be reviewed, see [ChangeTriage#changesToReview]
+    public List<DatabaseChange> changesToReview(ChangeTriage.Triage triage) {
+        return ChangeTriage.changesToReview(triage, database, databaseChangeResolverFactory);
+    }
+
     public List<DatabaseChange> getDatabaseChanges(Path fileToCompare) throws IOException {
         ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
         ParserResult result = OpenDatabase.loadDatabase(fileToCompare, importFormatPreferences, new DummyFileUpdateMonitor());

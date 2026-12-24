@@ -9,14 +9,18 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibtexString;
+import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+@NullMarked
 class LibraryBaselineTest {
 
     private static final GlobalCitationKeyPatterns PATTERNS = GlobalCitationKeyPatterns.fromPattern("[auth][year]");
@@ -60,17 +64,54 @@ class LibraryBaselineTest {
         local.setField(StandardField.TITLE, "Memory title");
         remote.setField(StandardField.YEAR, "2021");
 
-        Optional<BibEntry> merged = baseline.mergeEntry(local, remote);
+        assertEquals(new LibraryBaseline.EntryMerge(
+                        new BibEntry(StandardEntryType.Article).withCitationKey("Key").withField(StandardField.TITLE, "Memory title").withField(StandardField.YEAR, "2021"),
+                        remote,
+                        false),
+                baseline.mergeEntry(local, remote));
+    }
 
-        assertEquals(Optional.of(new BibEntry(StandardEntryType.Article).withCitationKey("Key").withField(StandardField.TITLE, "Memory title").withField(StandardField.YEAR, "2021")), merged);
+    // [utest->req~ux.external-library-changes.underscore-fields~1]
+    @Test
+    void underscoreFieldsChangedOnDiskAreMergedWithAnUnsavedTitleEdit() {
+        Field rating = FieldFactory.parseField("_rating");
+        Field obsoleteTag = FieldFactory.parseField("_oldtag");
+        Field newTag = FieldFactory.parseField("_newtag");
+        local.setField(rating, "3");
+        local.setField(obsoleteTag, "Old");
+        remote = new BibEntry(local);
+        baseline = LibraryBaseline.of(new BibDatabaseContext(new BibDatabase(List.of(local))), PATTERNS);
+
+        local.setField(StandardField.TITLE, "Memory title");
+        remote.setField(rating, "5");
+        remote.clearField(obsoleteTag);
+        remote.setField(newTag, "New");
+
+        BibEntry expected = new BibEntry(remote).withField(StandardField.TITLE, "Memory title");
+        assertEquals(new LibraryBaseline.EntryMerge(expected, remote, false), baseline.mergeEntry(local, remote));
     }
 
     @Test
     void sameFieldChangedDifferentlyIsNotMerged() {
+        BibEntry original = new BibEntry(local);
         local.setField(StandardField.TITLE, "Memory title");
         remote.setField(StandardField.TITLE, "Disk title");
 
-        assertEquals(Optional.empty(), baseline.mergeEntry(local, remote));
+        assertEquals(new LibraryBaseline.EntryMerge(local, original, true), baseline.mergeEntry(local, remote));
+    }
+
+    @Test
+    void fieldChangedOnDiskOnlyIsMergedDespiteAConflictElsewhere() {
+        local.setField(StandardField.TITLE, "Memory title");
+        remote.setField(StandardField.TITLE, "Disk title");
+        remote.setField(StandardField.PUBLISHER, "Disk publisher");
+
+        // The conflicting title keeps its ancestor, the merged publisher has the disk version as its ancestor
+        assertEquals(new LibraryBaseline.EntryMerge(
+                        new BibEntry(StandardEntryType.Article).withCitationKey("Key").withField(StandardField.TITLE, "Memory title").withField(StandardField.YEAR, "2020").withField(StandardField.PUBLISHER, "Disk publisher"),
+                        new BibEntry(StandardEntryType.Article).withCitationKey("Key").withField(StandardField.TITLE, "Title").withField(StandardField.YEAR, "2020").withField(StandardField.PUBLISHER, "Disk publisher"),
+                        true),
+                baseline.mergeEntry(local, remote));
     }
 
     @Test
@@ -89,12 +130,13 @@ class LibraryBaselineTest {
     void addedEntryUnknownToBaselineIsNewOnDisk() {
         BibEntry added = new BibEntry(StandardEntryType.Misc).withCitationKey("New");
 
-        assertEquals(Side.DISK, baseline.lookup().sideOfAddedEntry(added, _ -> true));
+        assertEquals(Optional.empty(), baseline.lookup().deletedOriginOf(added, _ -> true));
     }
 
     @Test
     void addedEntryEqualToBaselineWasDeletedInMemory() {
-        assertEquals(Side.MEMORY, baseline.lookup().sideOfAddedEntry(remote, _ -> false));
+        assertEquals(Optional.of(local.getId()), baseline.lookup().deletedOriginOf(remote, _ -> false));
+        assertEquals(Side.MEMORY, baseline.sideOfEntryDeletedInMemory(local.getId(), remote));
     }
 
     @Test
@@ -139,10 +181,10 @@ class LibraryBaselineTest {
         local.setField(StandardField.TITLE, "Memory title");
         remote.setCommentsBeforeEntry("% new comment");
 
-        Optional<BibEntry> merged = baseline.mergeEntry(local, remote);
+        BibEntry merged = baseline.mergeEntry(local, remote).merged();
 
-        assertEquals(Optional.of("% new comment"), merged.map(BibEntry::getUserComments));
-        assertEquals(Optional.of("Memory title"), merged.flatMap(entry -> entry.getField(StandardField.TITLE)));
+        assertEquals("% new comment", merged.getUserComments());
+        assertEquals(Optional.of("Memory title"), merged.getField(StandardField.TITLE));
     }
 
     @Test
@@ -167,10 +209,11 @@ class LibraryBaselineTest {
 
     @Test
     void commentsChangedDifferentlyOnBothSidesAreAConflict() {
+        BibEntry original = new BibEntry(local);
         local.setCommentsBeforeEntry("% memory");
         remote.setCommentsBeforeEntry("% disk");
 
-        assertEquals(Optional.empty(), baseline.mergeEntry(local, remote));
+        assertEquals(new LibraryBaseline.EntryMerge(local, original, true), baseline.mergeEntry(local, remote));
     }
 
     @Test
@@ -181,6 +224,16 @@ class LibraryBaselineTest {
 
         assertEquals(Side.DISK, baseline.sideOfStringRename("jan", "January", "january", _ -> false));
         assertEquals(Side.BOTH, baseline.sideOfStringRename("jan", "January", "january", "january"::equals));
+    }
+
+    @Test
+    void stringRenamedOnDiskToANameDeletedInMemoryIsAConflict() {
+        BibDatabase database = new BibDatabase(List.of(local));
+        database.addString(new BibtexString("jan", "January"));
+        database.addString(new BibtexString("january", "Januar"));
+        baseline = LibraryBaseline.of(new BibDatabaseContext(database), PATTERNS);
+
+        assertEquals(Side.BOTH, baseline.sideOfStringRename("jan", "January", "january", "jan"::equals));
     }
 
     @Test
@@ -214,8 +267,18 @@ class LibraryBaselineTest {
     }
 
     @Test
+    void closestEntryIsNotGuessedAmongTwoCandidates() {
+        BibEntry similar = new BibEntry(local).withCitationKey("Similar").withField(StandardField.YEAR, "2019");
+        baseline = LibraryBaseline.of(new BibDatabaseContext(new BibDatabase(List.of(local, similar))), PATTERNS);
+        remote.setCitationKey("Renamed");
+        remote.setField(StandardField.YEAR, "2021");
+
+        assertEquals(Optional.empty(), baseline.closestOf(List.of(local.getId(), similar.getId()), remote));
+    }
+
+    @Test
     void duplicateAddedOnDiskWhileTheOriginalStaysInMemoryIsAnAddition() {
-        assertEquals(Side.DISK, baseline.lookup().sideOfAddedEntry(remote, _ -> true));
+        assertEquals(Optional.empty(), baseline.lookup().deletedOriginOf(remote, _ -> true));
     }
 
     @Test
@@ -223,10 +286,10 @@ class LibraryBaselineTest {
         BibEntry newLocal = new BibEntry(StandardEntryType.Article).withCitationKey("New").withField(StandardField.TITLE, "New");
         BibEntry newRemote = new BibEntry(StandardEntryType.Misc).withCitationKey("New").withField(StandardField.TITLE, "New").withField(StandardField.YEAR, "2022");
 
-        Optional<BibEntry> merged = baseline.mergeEntry(newLocal, newRemote);
+        BibEntry merged = baseline.mergeEntry(newLocal, newRemote).merged();
 
-        assertEquals(Optional.of(StandardEntryType.Article), merged.map(BibEntry::getType));
-        assertEquals(Optional.of("2022"), merged.flatMap(entry -> entry.getField(StandardField.YEAR)));
+        assertEquals(StandardEntryType.Article, merged.getType());
+        assertEquals(Optional.of("2022"), merged.getField(StandardField.YEAR));
     }
 
     @Test
@@ -234,15 +297,16 @@ class LibraryBaselineTest {
         local.setField(StandardField.TITLE, "Memory title");
         remote.setType(StandardEntryType.Book);
 
-        assertEquals(Optional.of(StandardEntryType.Book), baseline.mergeEntry(local, remote).map(BibEntry::getType));
+        assertEquals(StandardEntryType.Book, baseline.mergeEntry(local, remote).merged().getType());
     }
 
     @Test
     void typeChangedDifferentlyOnBothSidesIsAConflict() {
+        BibEntry original = new BibEntry(local);
         local.setType(StandardEntryType.Misc);
         remote.setType(StandardEntryType.Book);
 
-        assertEquals(Optional.empty(), baseline.mergeEntry(local, remote));
+        assertEquals(new LibraryBaseline.EntryMerge(local, original, true), baseline.mergeEntry(local, remote));
     }
 
     @Test
@@ -250,8 +314,9 @@ class LibraryBaselineTest {
         remote.setCitationKey("Renamed");
         remote.setField(StandardField.YEAR, "2021");
 
-        assertEquals(Side.BOTH, baseline.lookup().sideOfAddedEntry(remote, _ -> false));
-        assertEquals(Side.DISK, baseline.lookup().sideOfAddedEntry(remote, _ -> true));
+        assertEquals(Optional.of(local.getId()), baseline.lookup().deletedOriginOf(remote, _ -> false));
+        assertEquals(Side.BOTH, baseline.sideOfEntryDeletedInMemory(local.getId(), remote));
+        assertEquals(Optional.empty(), baseline.lookup().deletedOriginOf(remote, _ -> true));
     }
 
     @Test

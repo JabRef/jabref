@@ -1,6 +1,7 @@
 package org.jabref.model.undo;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -11,6 +12,7 @@ import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.event.EntriesEventSource;
+import org.jabref.model.entry.event.EntryChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.entry.types.UnknownEntryType;
@@ -19,6 +21,7 @@ import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.MetaData;
 
+import com.google.common.eventbus.Subscribe;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -43,13 +46,14 @@ class BibChangeTest {
         BibtexString string = new BibtexString("name", "content");
         return Stream.of(
                 new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"),
-                new UndoableFieldChange(entry, StandardField.YEAR, null, "1905"),
-                new UndoableFieldChange(entry, StandardField.YEAR, "1905", null),
+                new UndoableFieldChange(entry, StandardField.YEAR, "", "1905"),
+                new UndoableFieldChange(entry, StandardField.YEAR, "1905", ""),
                 new UndoableChangeType(entry, StandardEntryType.Article, StandardEntryType.Book),
-                new UndoableCommentsChange(entry, "", "% comment"),
+                new UndoableCommentsChange(database, entry, "", "% comment"),
                 new UndoableInsertEntries(database, entry),
                 new UndoableRemoveEntries(database, entry),
-                new UndoablePreambleChange(database, null, "preamble"),
+                new UndoableReplaceEntry(database, entry, entry()),
+                new UndoablePreambleChange(database, "", "preamble"),
                 new UndoableInsertString(database, string),
                 new UndoableRemoveString(database, string),
                 new UndoableStringChange(string, UndoableStringChange.Part.CONTENT, "content", "other"),
@@ -272,6 +276,22 @@ class BibChangeTest {
         assertEquals("Curie", untouched.getField(StandardField.AUTHOR).orElseThrow());
     }
 
+    @Test
+    void nestedRecorderReportsTheRefusedChangeToItsParent() {
+        BibEntry entry = entry();
+        UndoableFieldChange refused = new UndoableFieldChange(entry, StandardField.AUTHOR, "Planck", "Bohr");
+        UndoableFieldChange applied = new UndoableFieldChange(entry, StandardField.TITLE, "Relativity", "New title");
+        CompoundEdit entryEdit = new CompoundEdit("Entry edit");
+        entryEdit.applyEdit(refused);
+        entryEdit.applyEdit(applied);
+
+        CompoundEdit merge = new CompoundEdit("Merge");
+        merge.addEdit(entryEdit);
+
+        assertEquals(List.of(refused), merge.applyResult().failures().stream().map(ApplyResult.Failure::change).toList());
+        assertEquals(new ChangeSet("Merge", List.of(new ChangeSet("Entry edit", List.of(applied)))), merge.toChangeSet());
+    }
+
     /// Undo and redo are the ordinary case, and must not be mistaken for staleness.
     @Test
     void aChangeAppliesInBothDirectionsWhenNothingMovedOn() {
@@ -396,12 +416,24 @@ class BibChangeTest {
     @Test
     void hashIsStableWhileTheDatabaseChanges() {
         BibDatabase database = new BibDatabase();
-        UndoablePreambleChange change = new UndoablePreambleChange(database, null, "preamble");
+        UndoablePreambleChange change = new UndoablePreambleChange(database, "", "preamble");
         int before = change.hashCode();
 
         database.insertEntries(List.of(entry()));
 
         assertEquals(before, change.hashCode());
+    }
+
+    @Test
+    void clearingThePreambleCanBeUndone() {
+        BibDatabase database = new BibDatabase();
+        database.setPreamble("preamble");
+        UndoablePreambleChange change = new UndoablePreambleChange(database, "preamble", "");
+
+        change.apply();
+        change.inverted().apply();
+
+        assertEquals(Optional.of("preamble"), database.getPreamble());
     }
 
     private static GroupTreeNode group(String name) {
@@ -441,5 +473,25 @@ class BibChangeTest {
         UndoableFieldChange onSecond = new UndoableFieldChange(entry(), StandardField.AUTHOR, "Einstein", "Bohr");
 
         assertNotEquals(onFirst, onSecond);
+    }
+
+    /// The autosave only runs when the library reports a change
+    @Test
+    void undoingACommentsChangeIsReportedByTheLibrary() {
+        BibEntry entry = entry();
+        BibDatabase database = new BibDatabase(List.of(entry));
+        UndoableCommentsChange change = new UndoableCommentsChange(database, entry, "", "% comment");
+        change.apply();
+        List<BibEntry> changedEntries = new ArrayList<>();
+        database.registerListener(new Object() {
+            @Subscribe
+            public void listen(EntryChangedEvent event) {
+                changedEntries.add(event.getBibEntry());
+            }
+        });
+
+        change.inverted().apply();
+
+        assertEquals(List.of(entry), changedEntries);
     }
 }

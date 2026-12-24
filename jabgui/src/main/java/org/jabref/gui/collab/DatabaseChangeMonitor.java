@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 import javafx.beans.value.ChangeListener;
 
@@ -48,6 +48,16 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// A writer pausing between two chunks must not pass as finished: the file has to look the same this many times in a row
     private static final int STABLE_FILE_CONFIRMATIONS = 2;
 
+    /// What became of the accepted changes, see [#applyResolvedChanges].
+    enum ApplyOutcome {
+        /// Library and file match: the library was marked clean and its baseline refreshed
+        MATCHES_DISK,
+        /// All accepted changes were applied, but the library differs from the file and needs saving
+        NEEDS_SAVING,
+        /// At least one change was refused; the file is scanned again
+        REFUSED
+    }
+
     private final BibDatabaseContext database;
     private final FileUpdateMonitor fileMonitor;
     private final List<DatabaseChangeListener> listeners;
@@ -60,12 +70,20 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private final StateManager stateManager;
     private final LibraryTab libraryTab;
     private final Optional<Path> monitoredPath;
+
+    /// Guards the state of this monitor. Deliberately not the [BibDatabaseContext]: a background save holds that lock
+    /// while it waits for the JavaFX thread to apply save actions, so the JavaFX thread must never wait for it.
+    /// For the same reason, no thread may wait for the JavaFX thread while holding this lock.
+    private final Object lock = new Object();
+
+    /// Whether a save is running. Guarded by [#lock]; the library must not be merged into meanwhile.
     private boolean changeDetectionSuspended;
+
     @Nullable private ExternalLibraryChangeNotification activeNotification;
 
     /// State of the monitored file as of the last scan or the last point where the in-memory library was known to
     /// match the disk (library load, successful save, all external changes merged). Guarded by
-    /// `synchronized (database)`; `null` when unknown, in which case the next event triggers a full scan.
+    /// [#lock]; `null` when unknown, in which case the next event triggers a full scan.
     @Nullable private FileSnapshot knownDiskState;
 
     /// The library as of the last point where it was known to match the disk, for telling external changes apart
@@ -73,12 +91,16 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// every external change is offered for review.
     @Nullable private LibraryBaseline baseline;
 
+    /// The last known value of [#isSynchronizing], for telling a change of this setting from other metadata changes.
+    /// Guarded like [#knownDiskState].
+    private boolean synchronizing;
+
     /// Counts started scans and invalidations, so that a scan overtaken by a later one (whose result reflects the
     /// newer file state), by a save, by switching synchronization off, or by closing the tab discards its result
     /// instead of applying stale content.
     private volatile int scanGeneration;
 
-    private final ChangeListener<Boolean> synchronizingListener = (_, _, _) -> onSynchronizingChanged(isSynchronizing());
+    private final ChangeListener<Boolean> synchronizingListener = (_, _, _) -> updateSynchronizing();
     private final ChangeListener<Boolean> mergingCopiesListener = (_, _, _) -> mergeConflictedCopies(baseline);
 
     /// Conflicted copies already merged, with the state they had at that time; a copy is written once by the sync
@@ -111,6 +133,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
         monitoredPath.ifPresent(path -> {
             knownDiskState = FileSnapshot.read(path);
+            synchronizing = isSynchronizing();
             baseline = captureBaseline();
             try {
                 fileMonitor.addListenerForFile(path, this);
@@ -131,15 +154,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     void notifyExternalChanges(List<DatabaseChange> changes) {
-        notifyExternalChanges(changes, Localization.lang("The library has been modified by another program.") + "\n" +
-                database.getDatabasePath().map(Path::toString).orElse(""));
-    }
-
-    private void notifyExternalChanges(List<DatabaseChange> changes, String description) {
         withdrawActiveNotification();
 
-        ExternalLibraryChangeNotification notification = new ExternalLibraryChangeNotification(changes, description, true, _ -> {
-        });
+        ExternalLibraryChangeNotification notification = new ExternalLibraryChangeNotification(changes,
+                Localization.lang("The library has been modified by another program.") + "\n" +
+                        database.getDatabasePath().map(Path::toString).orElse(""),
+                null);
         dialogService.notify(notification);
         activeNotification = notification;
     }
@@ -151,10 +171,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private class ExternalLibraryChangeNotification extends Notifications.FileNotification {
-        /// @param fromLibraryFile whether the changes come from the library file itself; only then can a fully accepted review leave the library matching its file and therefore clean
-        /// @param afterReview     run once all changes have been reviewed and applied, with whether every change was accepted
-        public ExternalLibraryChangeNotification(List<DatabaseChange> changes, String description, boolean fromLibraryFile, Consumer<Boolean> afterReview) {
+        /// The scan the changes stem from, which may be overtaken while the notification or the dialog is open
+        private final int generation = scanGeneration;
+        private final List<DatabaseChange> changes;
+        @Nullable private final Path conflictedCopy;
+        /// Whether the review is over, so that the notification has to go
+        private boolean closed;
+
+        /// @param conflictedCopy the file the changes come from when it is a conflicted copy rather than the library file itself
+        public ExternalLibraryChangeNotification(List<DatabaseChange> changes, String description, @Nullable Path conflictedCopy) {
             super(Localization.lang("External changes detected"), description);
+            this.changes = changes;
+            this.conflictedCopy = conflictedCopy;
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
@@ -163,29 +191,45 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             });
 
             NotificationAction<Path> reviewAction = new NotificationAction<>(Localization.lang("Review changes"), _ -> {
-                DatabaseChangesResolverDialog databaseChangesResolverDialog = new DatabaseChangesResolverDialog(
-                        changes,
-                        database,
-                        Localization.lang("External Changes Resolver"));
-                Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
-                if (areAllChangesResolved.orElse(false)) {
-                    completeReview(changes, databaseChangesResolverDialog.getResolvedChanges(), fromLibraryFile,
-                            databaseChangesResolverDialog.resolvedChangesMatchDisk(), afterReview);
-
-                    clearActiveNotification(this);
-                    return OnClickBehaviour.REMOVE;
-                }
-
-                return OnClickBehaviour.NONE;
+                review();
+                // The review of a conflicted copy is shown next to the active notification, and never is the active one
+                boolean stays = conflictedCopy == null ? activeNotification == this : !closed;
+                return stays ? OnClickBehaviour.NONE : OnClickBehaviour.REMOVE;
             });
 
             getActions().addAll(dismissAction, reviewAction);
+        }
+
+        /// @return whether the user decided on all changes and the decisions were applied
+        private boolean review() {
+            // The changes of a conflicted copy do not depend on the state of the library file
+            if (conflictedCopy == null && generation != scanGeneration) {
+                LOGGER.debug("Not opening a review overtaken by a newer state of the library file");
+                clearActiveNotification(this);
+                scanForChanges();
+                return false;
+            }
+            DatabaseChangesResolverDialog databaseChangesResolverDialog = new DatabaseChangesResolverDialog(
+                    changes,
+                    database,
+                    Localization.lang("External Changes Resolver"));
+            Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
+            if (!areAllChangesResolved.orElse(false)) {
+                return false;
+            }
+            // Before applying, which may offer a new review
+            clearActiveNotification(this);
+            closed = true;
+            if (conflictedCopy != null) {
+                return applyCopyReview(conflictedCopy, databaseChangesResolverDialog.getResolvedChanges());
+            }
+            return applyReview(generation, changes, databaseChangesResolverDialog.getResolvedChanges(), databaseChangesResolverDialog.resolvedChangesMatchDisk());
         }
     }
 
     @Override
     public void fileUpdated() {
-        synchronized (database) {
+        synchronized (lock) {
             if (changeDetectionSuspended) {
                 return;
             }
@@ -196,14 +240,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// Defers handling of file events while keeping the watcher registered, so that events arriving during JabRef's
     /// own save are neither acted upon (the file may be half-written) nor lost.
     public void suspendChangeDetection() {
-        synchronized (database) {
+        synchronized (lock) {
             changeDetectionSuspended = true;
         }
     }
 
     // [impl->req~ux.external-library-changes.after-save~1]
     public void resumeChangeDetection() {
-        synchronized (database) {
+        synchronized (lock) {
             changeDetectionSuspended = false;
             scanIfFileChanged();
         }
@@ -215,7 +259,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     ///
     /// @param diskState the matching on-disk state, ideally as reported by the writer that committed it (captured right after the commit, this leaves no window in which a concurrent write could be mistaken for the consistent state); `null` to read the current state from the file instead, which is subject to such a window — its worst case is a delayed notification, never a lost update, since lost-update protection lives in [org.jabref.logic.exporter.AtomicFileOutputStream]
     public void markConsistentWithDisk(@Nullable FileSnapshot diskState) {
-        synchronized (database) {
+        synchronized (lock) {
             if (diskState != null) {
                 knownDiskState = diskState;
             } else {
@@ -224,6 +268,47 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             baseline = captureBaseline();
             scanGeneration++;
         }
+    }
+
+    /// To be called when the library was changed while loading, for example by a migration. The baseline was taken from
+    /// memory, so it would make the file's older form look like an external change, which would be merged silently.
+    /// Without a baseline, external changes are offered for review until the library is saved or reviewed.
+    public void forgetBaseline() {
+        synchronized (lock) {
+            baseline = null;
+        }
+    }
+
+    /// Whether external changes were offered for a review that the user has neither completed nor dismissed. Saving
+    /// now would overwrite the external version of these changes before the user has seen it.
+    ///
+    /// Waits for a merge in progress, which changes the library before it offers the review.
+    public boolean isReviewPending() {
+        synchronized (lock) {
+            return activeNotification != null
+                    && activeNotification.getGroup() != null
+                    && activeNotification.getGroup().getNotifications().contains(activeNotification);
+        }
+    }
+
+    /// Opens the pending review, as the notification offering it does.
+    ///
+    /// @return whether nothing is left to review: the user decided on all changes, and the decisions were applied
+    public boolean reviewPendingChanges() {
+        ExternalLibraryChangeNotification notification = activeNotification;
+        if (notification == null) {
+            return true;
+        }
+        boolean completed = notification.review();
+        if (activeNotification != notification && notification.getGroup() != null) {
+            notification.remove();
+        }
+        return completed;
+    }
+
+    /// To be called when the user chose to overwrite the external changes: afterward, there is nothing left to review.
+    public void withdrawReview() {
+        withdrawActiveNotification();
     }
 
     /// Synchronizing (silently merging external changes) is decided by the library itself, or, if it does not, by the
@@ -242,7 +327,20 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// The library's own setting is part of its metadata, which the library properties dialog changes.
     @Subscribe
     public void listen(MetaDataChangedEvent event) {
-        onSynchronizingChanged(isSynchronizing());
+        updateSynchronizing();
+    }
+
+    /// Most metadata changes do not concern the synchronization setting, and must neither withdraw a pending review
+    /// nor start a scan.
+    private void updateSynchronizing() {
+        boolean enabled = isSynchronizing();
+        synchronized (lock) {
+            if (enabled == synchronizing) {
+                return;
+            }
+            synchronizing = enabled;
+        }
+        onSynchronizingChanged(enabled);
     }
 
     /// Synchronization switched on for an open library needs a baseline right away. An unmodified library still
@@ -253,7 +351,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private void onSynchronizingChanged(boolean enabled) {
         boolean captured = false;
         boolean verify = false;
-        synchronized (database) {
+        synchronized (lock) {
             if (!enabled) {
                 if (baseline != null) {
                     baseline = null;
@@ -272,8 +370,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             // A review offered while synchronization was off holds changes computed against an older state; from now
             // on the scan decides, so the pending review is withdrawn and the file is looked at again
             withdrawActiveNotification();
-            activeNotification = null;
-            synchronized (database) {
+            synchronized (lock) {
                 if (verify) {
                     scanToVerifyMatch();
                 } else {
@@ -301,8 +398,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private void captureIfCurrent(int generation) {
-        synchronized (database) {
-            if (generation == scanGeneration && baseline == null) {
+        synchronized (lock) {
+            if (!isOvertaken(generation) && baseline == null) {
                 baseline = captureBaseline();
             }
         }
@@ -342,17 +439,28 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             return;
         }
         BackgroundTask.wrap(() -> scanner.scanForChanges(() -> awaitStableLibraryFile(generation)))
-                      .onSuccess(changes -> changes.filter(scanned -> !scanned.isEmpty())
-                                                   .ifPresent(scanned -> offerReview(generation, scanned)))
+                      .onSuccess(changes -> changes.ifPresent(scanned -> offerReview(generation, scanned)))
                       .onFailure(e -> forgetDiskState("Error while watching for changes", e))
                       .executeWith(taskExecutor);
+    }
+
+    /// Whether the result of a scan must not be used anymore, because of a later scan or a save. A running save is
+    /// writing the library, so nothing may be merged into it: the disk state is forgotten instead, which makes
+    /// [#resumeChangeDetection] look at the file again unless the save succeeds. To be called while holding [#lock].
+    // [impl->req~ux.external-library-changes.after-save~1]
+    private boolean isOvertaken(int generation) {
+        if (changeDetectionSuspended) {
+            knownDiskState = null;
+            return true;
+        }
+        return generation != scanGeneration;
     }
 
     /// A scan that failed to read the file must not leave its state recorded as handled: forgetting it makes the next
     /// file event scan again.
     private void forgetDiskState(String message, Exception exception) {
         LOGGER.error(message, exception);
-        synchronized (database) {
+        synchronized (lock) {
             knownDiskState = null;
         }
     }
@@ -362,6 +470,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         if (activeNotification != null && activeNotification.getGroup() != null) {
             activeNotification.remove();
         }
+        activeNotification = null;
     }
 
     @Nullable ExternalLibraryChangeNotification getActiveNotification() {
@@ -369,13 +478,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     /// A scan overtaken by a newer file change, a save, or the tab closing must not replace the current review either.
+    /// A current one replaces it even without any changes: then the file was reverted, and there is nothing to review.
     private void offerReview(int generation, List<DatabaseChange> changes) {
-        synchronized (database) {
-            if (generation != scanGeneration) {
+        synchronized (lock) {
+            if (isOvertaken(generation)) {
                 LOGGER.debug("Discarding review of a scan overtaken by a newer file change");
                 return;
             }
-            listeners.forEach(listener -> listener.databaseChanged(changes));
+            withdrawActiveNotification();
+            if (!changes.isEmpty()) {
+                ChangeTriage.keepSynchronizationSetting(changes, database.getMetaData());
+                listeners.forEach(listener -> listener.databaseChanged(changes));
+            }
         }
     }
 
@@ -383,12 +497,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// between classification and application.
     private void onScannedForSynchronization(int generation, ChangeScanner scanner, LibraryBaseline scannedBaseline, List<DatabaseChange> changes) {
         // The lock keeps a file event from starting a newer scan between the check and the application
-        synchronized (database) {
-            if (generation != scanGeneration) {
+        synchronized (lock) {
+            if (isOvertaken(generation)) {
                 LOGGER.debug("Discarding result of a scan overtaken by a newer file change");
                 return;
             }
-            synchronize(scannedBaseline, scanner.triage(scannedBaseline, changes));
+            // A pending review holds an older disk version; what is still in conflict is offered again
+            withdrawActiveNotification();
+            synchronize(scannedBaseline, scanner, scanner.triage(scannedBaseline, changes));
+            mergeConflictedCopies(scannedBaseline);
         }
     }
 
@@ -396,19 +513,25 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// half of a library parses fine and would look like every later entry had been deleted. Waits (bounded) until
     /// size and modification time have stopped changing for a while.
     ///
-    /// @return the settled state, or empty when the file kept changing for the whole wait or its attributes could
-    /// not be read; either way it must not be parsed. The writer's next events start a fresh scan.
+    /// @param isAbandoned consulted between the samples; `true` ends the wait
+    /// @return the settled state, or empty when the wait was abandoned, the file kept changing for the whole wait, or
+    /// its attributes could not be read; either way it must not be parsed. The writer's next events start a fresh scan.
     /// @throws InterruptedException when the wait was interrupted; the file may still be incomplete, so the caller must not parse it
-    private static Optional<FileSnapshot> awaitStableFile(Path path) throws InterruptedException {
+    private static Optional<FileSnapshot> awaitStableFile(Path path, BooleanSupplier isAbandoned) throws InterruptedException {
         FileSnapshot last = FileSnapshot.read(path);
         int unchanged = 0;
         for (int attempt = 0; attempt < STABLE_FILE_ATTEMPTS && unchanged < STABLE_FILE_CONFIRMATIONS; attempt++) {
             Thread.sleep(STABLE_FILE_INTERVAL_MILLIS);
+            if (isAbandoned.getAsBoolean()) {
+                LOGGER.debug("Abandoning a scan of {} overtaken by a later one", path);
+                return Optional.empty();
+            }
             FileSnapshot current = FileSnapshot.read(path);
             unchanged = Objects.equals(current, last) ? unchanged + 1 : 0;
             last = current;
         }
         if (unchanged < STABLE_FILE_CONFIRMATIONS) {
+            // Still being written when the budget ran out
             LOGGER.debug("{} kept changing; the scan is abandoned", path);
             return Optional.empty();
         }
@@ -419,72 +542,61 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// another scan; only for the current scan, since a scan already overtaken will not apply what it sees, and
     /// recording it would make the next event look handled.
     ///
-    /// @return `false` when the wait was interrupted or the file did not settle; the scan must not go on
+    /// @return `false` when the wait was interrupted, the file did not settle and may still be incomplete, or a later scan has taken over; the scan must not go on then
     private boolean awaitStableLibraryFile(int generation) {
         Path path = monitoredPath.orElse(null);
         if (path == null) {
             return true;
         }
+        Optional<FileSnapshot> state;
         try {
-            Optional<FileSnapshot> state = awaitStableFile(path);
-            if (state.isEmpty()) {
-                return false;
-            }
-            synchronized (database) {
-                if (generation == scanGeneration) {
-                    knownDiskState = state.get();
-                }
-            }
-            return true;
+            state = awaitStableFile(path, () -> generation != scanGeneration);
         } catch (InterruptedException e) {
             LOGGER.debug("Interrupted while waiting for {} to stop changing; the scan is abandoned", path, e);
             Thread.currentThread().interrupt();
             return false;
         }
+        if (state.isEmpty()) {
+            return false;
+        }
+        synchronized (lock) {
+            if (generation != scanGeneration) {
+                return false;
+            }
+            knownDiskState = state.get();
+        }
+        return true;
     }
 
     /// Applies what changed on disk only, and offers the review for what changed on both sides.
-    private void synchronize(LibraryBaseline scannedBaseline, ChangeTriage.Triage triage) {
-        synchronize(scannedBaseline, triage, Localization.lang("Merged %0 change(s) from the library file", String.valueOf(triage.diskOnly().size())), null);
-    }
-
-    /// @param conflictedCopy the merged file when it is a conflicted copy rather than the library file itself; its changes needing review are announced as such, and the copy is offered for deletion once nothing of it is left to review
-    private void synchronize(LibraryBaseline scannedBaseline, ChangeTriage.Triage triage, String mergedMessage, @Nullable Path conflictedCopy) {
-        List<DatabaseChange> unresolved = new ArrayList<>(triage.bothSides());
-        unresolved.addAll(triage.memoryOnly());
-        // A conflicted copy is never the file the library must match, so the library stays marked as changed
-        boolean matchesDisk = conflictedCopy == null && unresolved.isEmpty();
+    private void synchronize(LibraryBaseline scannedBaseline, ChangeScanner scanner, ChangeTriage.Triage triage) {
         if (!triage.diskOnly().isEmpty()) {
-            applyResolvedChanges(triage.diskOnly(), matchesDisk);
-            dialogService.notify(mergedMessage);
-        }
-        // Nor does a conflicted copy move the baseline: relative to the library file, what was taken over from the
-        // copy is an unsaved edit until the library is saved, and the next scan of the file must see it as such
-        if (conflictedCopy == null) {
-            synchronized (database) {
-                LibraryBaseline updated = captureBaseline();
-                if (updated != null) {
-                    ChangeTriage.keepUnresolved(updated, scannedBaseline, unresolved);
-                    // A merged entry holds more than the file: what it holds beyond is an unsaved edit, not the ancestor
-                    triage.diskEntries().forEach(updated::recordEntry);
-                }
-                baseline = updated;
+            ApplyOutcome outcome = applyResolvedChanges(triage.diskOnly(), triage.bothSides().isEmpty() && triage.memoryOnly().isEmpty());
+            if (outcome == ApplyOutcome.REFUSED) {
+                // The baseline must not advance past a change that was not applied; the scan just started sorts it out
+                return;
+            }
+            dialogService.notify(Localization.lang("Merged %0 change(s) from the library file", String.valueOf(triage.diskOnly().size())));
+            if (outcome == ApplyOutcome.MATCHES_DISK) {
+                // Resetting the changed properties already captured the baseline for the matching library.
+                return;
             }
         }
-        if (conflictedCopy == null) {
-            if (!triage.bothSides().isEmpty()) {
-                listeners.forEach(listener -> listener.databaseChanged(triage.bothSides()));
+        List<DatabaseChange> toReview = scanner.changesToReview(triage);
+        List<DatabaseChange> unresolved = new ArrayList<>(toReview);
+        unresolved.addAll(triage.memoryOnly());
+        synchronized (lock) {
+            LibraryBaseline updated = captureBaseline();
+            if (updated != null) {
+                ChangeTriage.keepUnresolved(updated, scannedBaseline, unresolved, triage.deletedOrigins());
+                // A merged entry holds more than the file: what it holds beyond is an unsaved edit, not the ancestor
+                triage.ancestors().forEach((change, ancestor) -> updated.recordEntry(change.getEntryAfterApplying().getId(), ancestor));
             }
-        } else if (!triage.bothSides().isEmpty()) {
-            // Shown next to, not instead of, a pending review of the library file itself
-            dialogService.notify(new ExternalLibraryChangeNotification(triage.bothSides(),
-                    Localization.lang("The conflicted copy '%0' contains changes that need review.", conflictedCopy.getFileName().toString()),
-                    false,
-                    everythingAccepted -> dialogService.notify(new ConflictedCopyMergedNotification(conflictedCopy, everythingAccepted))));
-        } else {
-            dialogService.notify(new ConflictedCopyMergedNotification(conflictedCopy, true));
+            baseline = updated;
         }
-        mergeConflictedCopies(scannedBaseline);
+        if (!toReview.isEmpty()) {
+            listeners.forEach(listener -> listener.databaseChanged(toReview));
+        }
     }
 
     /// Merges the copies a sync client left next to the library file (see [ConflictedCopies]) the same way as the
@@ -517,17 +629,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         int generation = scanGeneration;
         BackgroundTask.wrap(() -> scanCopy(scanner, copy))
                       .onSuccess(scanned -> {
-                          synchronized (database) {
-                              if (scanned.isEmpty() || generation != scanGeneration || !isMergingConflictedCopies()) {
+                          synchronized (lock) {
+                              if (scanned.isEmpty() || isOvertaken(generation) || !isMergingConflictedCopies()) {
                                   mergedConflictedCopies.remove(copy);
                                   return;
                               }
                               // The state that was parsed, so that the copy is neither merged again nor deleted in another state
                               mergedConflictedCopies.put(copy, scanned.get().state());
-                              ChangeTriage.Triage triage = scanner.triage(scannedBaseline, scanned.get().changes());
-                              synchronize(scannedBaseline, triage,
-                                      Localization.lang("Merged %0 change(s) from the conflicted copy '%1'", String.valueOf(triage.diskOnly().size()), copy.getFileName().toString()),
-                                      copy);
+                              mergeCopy(scannedBaseline, scanner, scanner.triage(scannedBaseline, scanned.get().changes()), copy);
                           }
                       })
                       .onFailure(e -> {
@@ -538,6 +647,33 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
+    /// Applies what changed in the conflicted copy only, and offers the review for what changed on both sides; the
+    /// copy is offered for deletion once nothing of it is left to review.
+    ///
+    /// A conflicted copy is never the file the library must match, so the library stays marked as changed. Nor does
+    /// it move the baseline: relative to the library file, what was taken over from the copy is an unsaved edit until
+    /// the library is saved, and the next scan of the file must see it as such.
+    private void mergeCopy(LibraryBaseline scannedBaseline, ChangeScanner scanner, ChangeTriage.Triage triage, Path copy) {
+        if (!triage.diskOnly().isEmpty()) {
+            if (applyResolvedChanges(triage.diskOnly(), false) == ApplyOutcome.REFUSED) {
+                // What is left of the copy is merged again after the scan just started
+                mergedConflictedCopies.remove(copy);
+                return;
+            }
+            dialogService.notify(Localization.lang("Merged %0 change(s) from the conflicted copy '%1'", String.valueOf(triage.diskOnly().size()), copy.getFileName().toString()));
+        }
+        List<DatabaseChange> toReview = scanner.changesToReview(triage);
+        if (toReview.isEmpty()) {
+            dialogService.notify(new ConflictedCopyMergedNotification(copy, true));
+        } else {
+            // Shown next to, not instead of, a pending review of the library file itself
+            dialogService.notify(new ExternalLibraryChangeNotification(toReview,
+                    Localization.lang("The conflicted copy '%0' contains changes that need review.", copy.getFileName().toString()),
+                    copy));
+        }
+        mergeConflictedCopies(scannedBaseline);
+    }
+
     private record ScannedCopy(FileSnapshot state, List<DatabaseChange> changes) {
     }
 
@@ -546,7 +682,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private static Optional<ScannedCopy> scanCopy(ChangeScanner scanner, Path copy) throws IOException {
         Optional<FileSnapshot> settled;
         try {
-            settled = awaitStableFile(copy);
+            settled = awaitStableFile(copy, () -> false);
         } catch (InterruptedException e) {
             LOGGER.debug("Interrupted while waiting for {} to stop changing; the merge is abandoned", copy, e);
             Thread.currentThread().interrupt();
@@ -595,19 +731,44 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         return baseline;
     }
 
-    /// Applies what the review accepted, moves the baseline on for the library file's own changes, and tells the
-    /// caller whether everything was accepted.
+    /// Applies the decisions of the review of a conflicted copy and offers the copy for deletion. As in [#mergeCopy],
+    /// the library is not marked clean, and the baseline stays.
     ///
-    /// @param scanned                  the changes as offered for review
-    /// @param resolved                 the reviewed changes, accepted or not
-    /// @param fromLibraryFile          whether the changes come from the library file; those of a conflicted copy leave the baseline alone, as what was taken over from a copy is an unsaved edit relative to the library file
-    /// @param resolvedChangesMatchDisk whether the accepted result matches the reviewed file, see [#applyResolvedChanges]
-    void completeReview(List<DatabaseChange> scanned, List<DatabaseChange> resolved, boolean fromLibraryFile, boolean resolvedChangesMatchDisk, Consumer<Boolean> afterReview) {
-        applyResolvedChanges(resolved, fromLibraryFile && resolvedChangesMatchDisk);
-        if (fromLibraryFile) {
-            rebaseAfterReview(scanned, resolved);
+    /// @param resolved the reviewed changes, accepted or not
+    /// @return whether the decisions were applied
+    boolean applyCopyReview(Path copy, List<DatabaseChange> resolved) {
+        synchronized (lock) {
+            if (applyResolvedChanges(resolved, false) == ApplyOutcome.REFUSED) {
+                // What is left of the copy is merged again after the scan just started
+                mergedConflictedCopies.remove(copy);
+                return false;
+            }
         }
-        afterReview.accept(resolved.stream().allMatch(DatabaseChange::isAccepted));
+        dialogService.notify(new ConflictedCopyMergedNotification(copy, resolved.stream().allMatch(DatabaseChange::isAccepted)));
+        return true;
+    }
+
+    /// Applies the decisions of a review, unless the file was scanned or saved since: they were made about an older
+    /// disk version then, so the file is looked at again instead.
+    ///
+    /// @param generation the scan the reviewed changes stem from
+    /// @return whether the decisions were applied
+    boolean applyReview(int generation, List<DatabaseChange> scanned, List<DatabaseChange> resolved, boolean resolvedChangesMatchDisk) {
+        synchronized (lock) {
+            if (isOvertaken(generation)) {
+                LOGGER.debug("Discarding a review overtaken by a newer state of the library file");
+                dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                if (!changeDetectionSuspended) {
+                    scanForChanges();
+                }
+                return false;
+            }
+            if (applyResolvedChanges(resolved, resolvedChangesMatchDisk) == ApplyOutcome.REFUSED) {
+                return false;
+            }
+            rebaseAfterReview(scanned, resolved);
+            return true;
+        }
     }
 
     /// After a review, every judged item has the disk version as its ancestor ([ChangeTriage#advance]); everything
@@ -615,7 +776,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// (synchronization switched on while the library was modified, the review settling the difference), the library
     /// is taken as the ancestor first.
     private void rebaseAfterReview(List<DatabaseChange> scanned, List<DatabaseChange> resolved) {
-        synchronized (database) {
+        synchronized (lock) {
             LibraryBaseline updated = baseline == null ? captureBaseline() : baseline.copy();
             if (updated != null) {
                 ChangeTriage.advance(updated, scanned, resolved);
@@ -625,25 +786,35 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     /// Applies the accepted external changes and updates the library's dirty state.
+    /// If a change is refused, the library stays dirty and the remaining differences are offered for review again.
     ///
     /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
     /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk for the resolved items, so the library can be marked clean unless it was modified elsewhere; `false` if the resolved result differs from disk and still needs saving
-    void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
-        // Decided before applying: the changes cover the differences to the file only, an unsaved edit elsewhere
-        // (not an external change, so never part of them) keeps the library modified
+    // [impl->req~ux.external-library-changes.refused-changes~1]
+    ApplyOutcome applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
         boolean matchesDisk = resolvedChangesMatchDisk && !libraryTab.isModified();
-        undoManager.addEdit(Localization.lang("Merged external changes"), edit ->
-                resolvedChanges.stream()
-                               .filter(DatabaseChange::isAccepted)
-                               .forEach(change -> change.applyChange(edit)));
+        boolean allApplied;
+        libraryTab.suspendSelectionUpdates();
+        try {
+            allApplied = DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager);
+        } finally {
+            libraryTab.resumeSelectionUpdates();
+        }
+        if (!allApplied) {
+            undoManager.markChanged();
+            dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+            scanForChanges();
+            return ApplyOutcome.REFUSED;
+        }
 
         if (matchesDisk) {
             libraryTab.resetChangedProperties();
-        } else {
-            // Nothing on the stack describes a denied change - denying one records nothing - but the
-            // file no longer matches what the user chose to keep, so the library still needs saving.
-            undoManager.markChanged();
+            return ApplyOutcome.MATCHES_DISK;
         }
+        // Nothing on the stack describes a denied change - denying one records nothing - but the
+        // file no longer matches what the user chose to keep, so the library still needs saving.
+        undoManager.markChanged();
+        return ApplyOutcome.NEEDS_SAVING;
     }
 
     public void addListener(DatabaseChangeListener listener) {
@@ -651,12 +822,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     public void unregister() {
-        synchronized (database) {
+        synchronized (lock) {
             scanGeneration++;
         }
         // A review offered by this monitor must not outlive it: its changes belong to the file it watched
         withdrawActiveNotification();
-        activeNotification = null;
         monitoredPath.ifPresent(path -> {
             fileMonitor.removeListener(path, this);
             // Unconditionally: the library may have been converted to a shared one since the listener was added,

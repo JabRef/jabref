@@ -85,7 +85,7 @@ import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.EasyObservableList;
 import com.tobiasdiez.easybind.Subscription;
-import org.fxmisc.richtext.CodeArea;
+import jfx.incubator.scene.control.richtext.CodeArea;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -636,7 +636,6 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 gitHandlerRegistry,
                 fileHistory,
                 Injector.instantiateModelOrService(BuildInfo.class),
-                preferences.getWorkspacePreferences(),
                 nativeDesktop);
         tabbedPane.getTabs().add(welcomeTab);
         tabbedPane.getSelectionModel().select(welcomeTab);
@@ -729,6 +728,17 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         return closeTabs(List.of(tab), true);
     }
 
+    /// Asks each library whether it can be closed. If one of them stays open, all of them do.
+    static boolean requestCloseOfAll(List<LibraryTab> libraryTabs) {
+        for (LibraryTab libraryTab : libraryTabs) {
+            if (!libraryTab.requestClose()) {
+                libraryTabs.forEach(LibraryTab::cancelClose);
+                return false;
+            }
+        }
+        return true;
+    }
+
     public boolean closeTabs(@NonNull List<LibraryTab> tabs, boolean showWelcomeTab) {
         // Only accept library tabs that are shown in the tab container
         List<LibraryTab> toClose = tabs.stream()
@@ -742,10 +752,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         }
 
         // Ask before closing any tab, if any tab has changes
-        for (LibraryTab libraryTab : toClose) {
-            if (!libraryTab.requestClose()) {
-                return false;
-            }
+        if (!requestCloseOfAll(toClose)) {
+            return false;
         }
 
         // Close after checking for changes and saving all databases

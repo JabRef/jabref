@@ -16,6 +16,8 @@ import javafx.scene.control.ButtonType;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.collab.DatabaseChange;
+import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.gui.maintable.BibEntryTableViewModel;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
@@ -55,6 +57,8 @@ import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangeSource;
 import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import org.jabref.model.search.SearchFlags;
+import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.search.query.SearchResults;
 import org.jabref.model.undo.CompoundEdit;
 
 import com.google.common.eventbus.Subscribe;
@@ -155,6 +159,40 @@ class GroupTreeViewModelTest {
         });
 
         assertEquals(List.of("a"), childNames());
+    }
+
+    /// An external edit of one group definition must not rerun the queries of the others.
+    @Test
+    void externalChangeOfOneSearchGroupRerunsOnlyItsQuery() {
+        SearchContext searchContext = mock(SearchContext.class);
+        when(searchContext.search(any())).thenReturn(new SearchResults());
+        when(stateManager.getSearchContext(databaseContext)).thenReturn(searchContext);
+        BibDatabaseContext onDisk = new BibDatabaseContext();
+        onDisk.getMetaData().setGroups(searchGroups("year = 2025"));
+        JavaFxExtension.invokeAndWait(() -> databaseContext.getMetaData().setGroups(searchGroups("year = 1995")));
+        // Lets the queued rebuild of the group panel finish
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+        clearInvocations(searchContext);
+
+        JavaFxExtension.invokeAndWait(() -> {
+            List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(databaseContext, onDisk, new BibEntryTypesManager(), null);
+            changes.forEach(DatabaseChange::accept);
+            DatabaseChange.applyAcceptedChanges(changes, journal);
+        });
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        verify(searchContext).search(any());
+        verify(searchContext).search(new SearchQuery("year = 2025", EnumSet.noneOf(SearchFlags.class)));
+        assertEquals(List.of("changed", "unchanged"), childNames());
+    }
+
+    private static GroupTreeNode searchGroups(String changedQuery) {
+        GroupTreeNode root = new GroupTreeNode(GroupsFactory.createAllEntriesGroup());
+        root.addSubgroup(new SearchGroup("changed", GroupHierarchyType.INDEPENDENT, changedQuery, EnumSet.noneOf(SearchFlags.class)));
+        root.addSubgroup(new SearchGroup("unchanged", GroupHierarchyType.INDEPENDENT, "title = any", EnumSet.noneOf(SearchFlags.class)));
+        return root;
     }
 
     @Test

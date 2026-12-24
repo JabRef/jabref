@@ -13,6 +13,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
+import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
@@ -274,12 +275,41 @@ public class SaveDatabaseAction {
         return save(databasePath.get(), mode, mayAutoCommit);
     }
 
+    /// Saving over external changes the user has not reviewed yet would lose them, so the user decides first.
+    ///
+    /// @return whether to go on with saving
+    // [impl->req~ux.external-library-changes.save-with-pending-review~1]
+    private boolean confirmSavingWithPendingReview() {
+        ButtonType review = new ButtonType(Localization.lang("Review changes"), ButtonBar.ButtonData.YES);
+        ButtonType overwrite = new ButtonType(Localization.lang("Overwrite"), ButtonBar.ButtonData.NO);
+        Optional<ButtonType> choice = dialogService.showCustomButtonDialogAndWait(
+                Alert.AlertType.WARNING,
+                Localization.lang("External changes detected"),
+                Localization.lang("Another program changed the library file. Saving now overwrites changes that you have not reviewed yet."),
+                review, overwrite, ButtonType.CANCEL);
+        if (choice.filter(review::equals).isPresent()) {
+            return libraryTab.reviewPendingChanges();
+        }
+        return choice.filter(overwrite::equals).isPresent();
+    }
+
     private SaveResult save(Path targetPath, SaveDatabaseMode mode, boolean mayAutoCommit) {
+        // Autosave is silent and waits for the review by itself; saving to another file does not touch the changes
+        boolean overwritesMonitoredFile = libraryTab.getBibDatabaseContext().getDatabasePath().filter(targetPath::equals).isPresent();
+        if (mode == SaveDatabaseMode.NORMAL && overwritesMonitoredFile && libraryTab.isReviewPending() && !confirmSavingWithPendingReview()) {
+            return SaveResult.FAILURE;
+        }
+
         if (mode == SaveDatabaseMode.NORMAL && libraryTab.getBibDatabaseContext().getEntries().size() > 2_000) {
             dialogService.notify("%s...".formatted(Localization.lang("Saving library")));
         }
 
         synchronized (libraryTab) {
+            if (mode == SaveDatabaseMode.SILENT && libraryTab.isClosingOrClosed()) {
+                // The user may discard the changes, or has already done so
+                LOGGER.debug("Not autosaving {}, because its tab is being closed", targetPath);
+                return SaveResult.FAILURE;
+            }
             if (libraryTab.isSaving()) {
                 // Another thread is already writing this library; that save is still in flight.
                 return SaveResult.ALREADY_SAVING;
@@ -303,6 +333,9 @@ public class SaveDatabaseAction {
 
             stateManager.getUndoManager(libraryTab.getBibDatabaseContext()).markUnchanged();
             libraryTab.resetChangedProperties(committedState);
+            if (mode == SaveDatabaseMode.NORMAL && overwritesMonitoredFile) {
+                libraryTab.withdrawReview();
+            }
             if (mayAutoCommit) {
                 commitToGit(targetPath);
             }

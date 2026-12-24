@@ -293,8 +293,8 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
                 jStyleBookPreviewViewer = initializePreviewViewer(TestEntry.getTestEntryBook());
                 jStylePreviewBox.getChildren().addAll(jStyleArticlePreviewViewer, jStyleBookPreviewViewer);
             }
-            jStyleArticlePreviewViewer.setLayout(new TextBasedPreviewLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Article)));
-            jStyleBookPreviewViewer.setLayout(new TextBasedPreviewLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Book)));
+            jStyleArticlePreviewViewer.setLayout(TextBasedPreviewLayout.fromLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Article)));
+            jStyleBookPreviewViewer.setLayout(TextBasedPreviewLayout.fromLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Book)));
         });
     }
 
@@ -344,12 +344,12 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
 
     @FXML
     private void addCslStyleFile() {
-        viewModel.addCslStyleFile();
+        viewModel.addCslStyleFile(getDialogPane().getScene().getWindow());
     }
 
     @FXML
     private void addJStyleFile() {
-        viewModel.addJStyleFile();
+        viewModel.addJStyleFile(getDialogPane().getScene().getWindow());
     }
 
     @FXML
@@ -441,7 +441,7 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
 
     @FXML
     private void addBstStyleFile() {
-        viewModel.addBstStyleFile();
+        viewModel.addBstStyleFile(getDialogPane().getScene().getWindow());
     }
 
     @NullMarked
