@@ -21,7 +21,18 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 - We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
 - We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
+- We fixed a crash when creating a blank entry with the `[authorsAlpha]` citation key pattern. [#11877](https://github.com/JabRef/jabref/issues/11877)
+- We fixed crashes when citation key patterns used out-of-range numbers. [#18183](https://github.com/JabRef/jabref/pull/18183)
+- We fixed an issue where renaming or deleting an entry did not update the links in all identical entries. [#18199](https://github.com/JabRef/jabref/issues/18199)
+- We fixed inherited table values staying outdated after changes to cross-referenced or `xdata` entries. [#7730](https://github.com/JabRef/jabref/issues/7730)
+- We fixed links to referenced entries disappearing when accepting external edits to those entries. [#18016](https://github.com/JabRef/jabref/pull/18016)
+- We fixed an issue where accepting external changes could overwrite edits made meanwhile in JabRef or by other users. [#18016](https://github.com/JabRef/jabref/pull/18016)
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
+- We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
+- We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
+- We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
+- We fixed missing warnings and incomplete error messages when importing multiple files. [#18160](https://github.com/JabRef/jabref/issues/18160)
+- We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
 
 ### Removed
 
@@ -103,6 +114,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added support for displaying and sorting BibLaTeX extended names. [#4558](https://github.com/JabRef/jabref/issues/4558)
 - We added a hint showing the effective file directory to empty directory fields in the library properties. [#17572](https://github.com/JabRef/jabref/issues/17572)
 - We added Markdown publication exports with recent papers, grouped sections, and DOI, URL, and PDF links. [#12729](https://github.com/JabRef/jabref/issues/12729)
+- We added a link to reveal the backup file from the review dialog. [#17686](https://github.com/JabRef/jabref/issues/17686)
 - We added support for multiple customized preview styles in the entry preview preferences. [#16075](https://github.com/JabRef/jabref/issues/16075)
 - We added checkboxes to enable or disable individual journal abbreviation lists without removing them. [#12468](https://github.com/JabRef/jabref/issues/12468)
 - We added support for resolving BibLaTeX `xdata` field references in entry previews. [#10865](https://github.com/JabRef/jabref/issues/10865)
