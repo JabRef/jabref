@@ -149,6 +149,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private class ExternalLibraryChangeNotification extends Notifications.FileNotification {
         /// The scan the changes stem from, which may be overtaken while the notification or the dialog is open
         private final int generation = scanGeneration;
+        private final List<DatabaseChange> changes;
 
         public ExternalLibraryChangeNotification(List<DatabaseChange> changes) {
             super(Localization.lang("External changes detected"),
@@ -156,6 +157,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                             database.getDatabasePath()
                                     .map(Path::toString)
                                     .orElse(""));
+            this.changes = changes;
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
@@ -164,28 +166,32 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             });
 
             NotificationAction<Path> reviewAction = new NotificationAction<>(Localization.lang("Review changes"), _ -> {
-                if (generation != scanGeneration) {
-                    LOGGER.debug("Not opening a review overtaken by a newer state of the library file");
-                    clearActiveNotification(this);
-                    scanForChanges();
-                    return OnClickBehaviour.REMOVE;
-                }
-                DatabaseChangesResolverDialog databaseChangesResolverDialog = new DatabaseChangesResolverDialog(
-                        changes,
-                        database,
-                        Localization.lang("External Changes Resolver"));
-                Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
-                if (areAllChangesResolved.orElse(false)) {
-                    // Before applying, which may offer a new review
-                    clearActiveNotification(this);
-                    applyReview(generation, changes, databaseChangesResolverDialog.getResolvedChanges(), databaseChangesResolverDialog.resolvedChangesMatchDisk());
-                    return OnClickBehaviour.REMOVE;
-                }
-
-                return OnClickBehaviour.NONE;
+                review();
+                return activeNotification == this ? OnClickBehaviour.NONE : OnClickBehaviour.REMOVE;
             });
 
             getActions().addAll(dismissAction, reviewAction);
+        }
+
+        /// @return whether the user decided on all changes and the decisions were applied
+        private boolean review() {
+            if (generation != scanGeneration) {
+                LOGGER.debug("Not opening a review overtaken by a newer state of the library file");
+                clearActiveNotification(this);
+                scanForChanges();
+                return false;
+            }
+            DatabaseChangesResolverDialog databaseChangesResolverDialog = new DatabaseChangesResolverDialog(
+                    changes,
+                    database,
+                    Localization.lang("External Changes Resolver"));
+            Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
+            if (!areAllChangesResolved.orElse(false)) {
+                return false;
+            }
+            // Before applying, which may offer a new review
+            clearActiveNotification(this);
+            return applyReview(generation, changes, databaseChangesResolverDialog.getResolvedChanges(), databaseChangesResolverDialog.resolvedChangesMatchDisk());
         }
     }
 
@@ -241,17 +247,36 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    /// Whether an automatic merge left changes for a review that the user has neither completed nor dismissed. Saving
+    /// Whether external changes were offered for a review that the user has neither completed nor dismissed. Saving
     /// now would overwrite the external version of these changes before the user has seen it.
     ///
     /// Waits for a merge in progress, which changes the library before it offers the review.
-    public boolean isMergeReviewPending() {
+    public boolean isReviewPending() {
         synchronized (database) {
-            return synchronizing
-                    && activeNotification != null
+            return activeNotification != null
                     && activeNotification.getGroup() != null
                     && activeNotification.getGroup().getNotifications().contains(activeNotification);
         }
+    }
+
+    /// Opens the pending review, as the notification offering it does.
+    ///
+    /// @return whether nothing is left to review: the user decided on all changes, and the decisions were applied
+    public boolean reviewPendingChanges() {
+        ExternalLibraryChangeNotification notification = activeNotification;
+        if (notification == null) {
+            return true;
+        }
+        boolean completed = notification.review();
+        if (activeNotification != notification && notification.getGroup() != null) {
+            notification.remove();
+        }
+        return completed;
+    }
+
+    /// To be called when the user chose to overwrite the external changes: afterward, there is nothing left to review.
+    public void withdrawReview() {
+        withdrawActiveNotification();
     }
 
     /// Synchronizing (silently merging external changes) is decided by the library itself, or, if it does not, by the
@@ -511,17 +536,20 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// disk version then, so the file is looked at again instead.
     ///
     /// @param generation the scan the reviewed changes stem from
-    void applyReview(int generation, List<DatabaseChange> scanned, List<DatabaseChange> resolved, boolean resolvedChangesMatchDisk) {
+    /// @return whether the decisions were applied
+    boolean applyReview(int generation, List<DatabaseChange> scanned, List<DatabaseChange> resolved, boolean resolvedChangesMatchDisk) {
         synchronized (database) {
             if (generation != scanGeneration) {
                 LOGGER.debug("Discarding a review overtaken by a newer state of the library file");
                 dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
                 scanForChanges();
-                return;
+                return false;
             }
-            if (applyResolvedChanges(resolved, resolvedChangesMatchDisk) != ApplyOutcome.REFUSED) {
-                rebaseAfterReview(scanned, resolved);
+            if (applyResolvedChanges(resolved, resolvedChangesMatchDisk) == ApplyOutcome.REFUSED) {
+                return false;
             }
+            rebaseAfterReview(scanned, resolved);
+            return true;
         }
     }
 

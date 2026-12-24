@@ -655,7 +655,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
-            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, this::isMergeReviewPending);
+            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, this::isReviewPending);
             autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository));
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
@@ -672,8 +672,19 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 nativeDesktop);
     }
 
-    private boolean isMergeReviewPending() {
-        return changeMonitor.map(DatabaseChangeMonitor::isMergeReviewPending).orElse(false);
+    /// See [DatabaseChangeMonitor#isReviewPending].
+    public boolean isReviewPending() {
+        return changeMonitor.map(DatabaseChangeMonitor::isReviewPending).orElse(false);
+    }
+
+    /// See [DatabaseChangeMonitor#reviewPendingChanges].
+    public boolean reviewPendingChanges() {
+        return changeMonitor.map(DatabaseChangeMonitor::reviewPendingChanges).orElse(true);
+    }
+
+    /// See [DatabaseChangeMonitor#withdrawReview].
+    public void withdrawReview() {
+        changeMonitor.ifPresent(DatabaseChangeMonitor::withdrawReview);
     }
 
     private boolean isDatabaseReadyForAutoSave(BibDatabaseContext context) {

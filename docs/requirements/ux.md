@@ -203,6 +203,15 @@ When the citation key remains the same, dependent entries must resolve inherited
 
 Needs: impl, utest
 
+## Saving must not silently overwrite unreviewed external changes
+`req~ux.external-library-changes.save-with-pending-review~1`
+
+While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
+This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
+Autosave must wait until the review is completed or dismissed.
+
+Needs: impl, utest
+
 ## Refused external changes must be offered for review again
 `req~ux.external-library-changes.refused-changes~1`
 

@@ -642,7 +642,7 @@ class DatabaseChangeMonitorTest {
 
     /// The publisher changed on disk only and is merged; the title changed on both sides and needs a review.
     @Test
-    void mergeReviewIsPendingUntilItIsRemoved(@TempDir Path tempDir) throws Exception {
+    void reviewIsPendingUntilItIsRemoved(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
@@ -654,17 +654,39 @@ class DatabaseChangeMonitorTest {
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), dialogService);
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
         entry.setField(StandardField.TITLE, "Memory title");
-        assertFalse(monitor.isMergeReviewPending());
+        assertFalse(monitor.isReviewPending());
 
         Files.writeString(path, "@article{Key,\n  title = {Disk title},\n  publisher = {Disk publisher}\n}\n");
         monitor.fileUpdated();
 
         assertEquals(Optional.of("Disk publisher"), entry.getField(StandardField.PUBLISHER));
-        assertTrue(monitor.isMergeReviewPending());
+        assertTrue(monitor.isReviewPending());
 
         notifications.getNotifications().clear();
 
-        assertFalse(monitor.isMergeReviewPending());
+        assertFalse(monitor.isReviewPending());
+    }
+
+    /// Saving must be able to tell, also if external changes are not merged automatically.
+    @Test
+    void reviewIsPendingWithoutAutomaticMergingUntilItIsWithdrawn(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(false);
+        NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
+        DialogService dialogService = mock(DialogService.class);
+        doAnswer(invocation -> notifications.getNotifications().add(invocation.getArgument(0)))
+                .when(dialogService).notify(any(Notifications.FileNotification.class));
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), dialogService);
+        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        monitor.fileUpdated();
+        assertTrue(monitor.isReviewPending());
+
+        monitor.withdrawReview();
+
+        assertFalse(monitor.isReviewPending());
+        assertEquals(List.of(), notifications.getNotifications());
     }
 
     @Test
@@ -841,7 +863,7 @@ class DatabaseChangeMonitorTest {
         // A save, just as a later scan, makes the reviewed disk version obsolete
         monitor.markConsistentWithDisk(null);
 
-        monitor.applyReview(0, List.of(change), List.of(change), true);
+        assertFalse(monitor.applyReview(0, List.of(change), List.of(change), true));
 
         assertEquals(Optional.of("Memory title"), entry.getField(StandardField.TITLE));
     }
