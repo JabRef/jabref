@@ -297,13 +297,12 @@ public class SaveDatabaseAction {
             libraryTab.setSaving(true);
         }
 
-        libraryTab.suspendChangeMonitor();
-
         boolean fileChangedDuringSave = false;
-        boolean autosavingOriginal = mode == SaveDatabaseMode.SILENT
-                && libraryTab.getBibDatabaseContext().getDatabasePath().filter(targetPath::equals).isPresent();
+        boolean savingOriginal = libraryTab.getBibDatabaseContext().getDatabasePath().filter(targetPath::equals).isPresent();
+        boolean autosavingOriginal = mode == SaveDatabaseMode.SILENT && savingOriginal;
         try {
-            FileSnapshot expectedState = null;
+            Optional<FileSnapshot> reviewState = libraryTab.suspendChangeMonitor();
+            FileSnapshot expectedState = savingOriginal ? reviewState.orElse(null) : null;
             if (autosavingOriginal) {
                 expectedState = libraryTab.getAutosaveFileState().orElse(null);
                 if (expectedState == null || !expectedState.matches(targetPath)) {

@@ -1329,8 +1329,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changeMonitor.flatMap(DatabaseChangeMonitor::getAutosaveFileState);
     }
 
-    public void suspendChangeMonitor() {
-        changeMonitor.ifPresent(DatabaseChangeMonitor::suspendChangeDetection);
+    public Optional<FileSnapshot> suspendChangeMonitor() {
+        return changeMonitor.flatMap(DatabaseChangeMonitor::suspendChangeDetection);
     }
 
     /// Resuming also scans for external changes that arrived while the monitor was suspended, e.g. a concurrent write

@@ -58,6 +58,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private boolean lastScanFailed;
     private boolean scanFailureReported;
     @Nullable private ExternalLibraryChangeNotification activeNotification;
+    @Nullable private ExternalLibraryChangeNotification reviewAtSaveStart;
     private Notifications.@Nullable FileNotification scanFailureNotification;
 
     /// The latest snapshot seen by the watcher, including snapshots still being compared. Guarded by [#lock].
@@ -158,10 +159,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     class ExternalLibraryChangeNotification extends Notifications.FileNotification {
+        private final FileSnapshot scannedState;
+        @Nullable private FileSnapshot replacementState;
+
         public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState) {
             super(Localization.lang("External changes detected"),
                     Localization.lang("The library has been modified by another program.") + "\n" +
                             monitoredPath.map(Path::toString).orElse(""));
+            this.scannedState = scannedState;
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
@@ -233,13 +238,16 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
                 return false;
             }
-            if (isReviewedVersionOverwrittenByOwnSave() && monitoredPath.stream().anyMatch(knownDiskState::matches)) {
-                // The file does not contain these changes anymore, so this review is the last chance to keep them
-                if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
-                    dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+            if (activeNotification != null && activeNotification.scannedState.equals(scannedState)) {
+                FileSnapshot replacementState = activeNotification.replacementState;
+                if (replacementState != null && replacementState.equals(knownDiskState)
+                        && monitoredPath.stream().anyMatch(replacementState::matches)) {
+                    // The save replaced the reviewed version, so the review holds the remaining copy of those edits.
+                    if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
+                        dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                    }
+                    return true;
                 }
-                undoManager.markChanged();
-                return true;
             }
             if (!scannedState.equals(knownDiskState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
                 dialogService.notify(Localization.lang("No changes were applied because the file was changed again in the meantime."));
@@ -249,11 +257,6 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             applyResolvedChanges(resolvedChanges, resolvedChangesMatchDisk, scannedState);
             return true;
         }
-    }
-
-    /// A comparison without differences also accounts for the file, but it withdraws the review.
-    private boolean isReviewedVersionOverwrittenByOwnSave() {
-        return activeNotification != null && knownDiskState != null && knownDiskState.equals(autosaveFileState);
     }
 
     @Override
@@ -271,9 +274,23 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     /// Defers handling of file events while keeping the watcher registered, so that events arriving during JabRef's
     /// own save are neither acted upon (the file may be half-written) nor lost.
-    public void suspendChangeDetection() {
+    ///
+    /// @return the file version the writer must replace to keep the current review actionable, if one is pending
+    public Optional<FileSnapshot> suspendChangeDetection() {
         synchronized (lock) {
             changeDetectionSuspended = true;
+            reviewAtSaveStart = null;
+            if (closed || activeNotification == null) {
+                return Optional.empty();
+            }
+            FileSnapshot expectedState = activeNotification.replacementState == null
+                                         ? activeNotification.scannedState
+                                         : activeNotification.replacementState;
+            if (expectedState.equals(knownDiskState) && monitoredPath.stream().anyMatch(expectedState::matches)) {
+                reviewAtSaveStart = activeNotification;
+                return Optional.of(expectedState);
+            }
+            return Optional.empty();
         }
     }
 
@@ -281,6 +298,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     public void resumeChangeDetection() {
         synchronized (lock) {
             changeDetectionSuspended = false;
+            reviewAtSaveStart = null;
             scanIfFileChanged();
         }
     }
@@ -289,6 +307,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// An unknown snapshot forces the next file event or save attempt to check the file again.
     public void markConsistentWithDisk(@Nullable FileSnapshot diskState) {
         synchronized (lock) {
+            if (changeDetectionSuspended && activeNotification != null) {
+                activeNotification.replacementState = activeNotification == reviewAtSaveStart ? diskState : null;
+            }
             knownDiskState = diskState;
             autosaveFileState = diskState;
             lastScanFailed = false;
@@ -491,6 +512,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     public void unregister() {
         synchronized (lock) {
             closed = true;
+            reviewAtSaveStart = null;
             clearScanFailure();
         }
         // A closed monitor does not apply decisions anymore, so it must not keep offering the review
