@@ -12,9 +12,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We added support for previewing and updating citation keys across multiple LaTeX files. [#8992](https://github.com/JabRef/jabref/issues/8992)
-
-### Added
-
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 
 ### Changed
