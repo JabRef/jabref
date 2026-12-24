@@ -36,6 +36,7 @@ import javafx.stage.Stage;
 import org.jabref.gui.WorkspacePreferences;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.IkonliIcon;
+import org.jabref.gui.icon.JabRefSvgIcon;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
 import org.jabref.model.util.DummyFileUpdateMonitor;
@@ -432,6 +433,36 @@ class ThemeManagerTest {
         changeFontSize(workSpacePreferences, 9);
 
         assertEquals(15, applyCssAndGetIconSize(icon)); // 1.25em at 9pt (12px)
+    }
+
+    @Test
+    void svgToolbarIconsKeepViewportPaddingWhenFontSizeChanges() {
+        var workspacePreferences = WorkspacePreferences.getDefault();
+        workspacePreferences.setShouldOverrideDefaultFontSize(true);
+        var themeManager = createThemeManager(workspacePreferences);
+        var saveIcon = (JabRefSvgIcon) IconTheme.JabRefIcons.SAVE.getGraphicNode();
+        var addIcon = (JabRefSvgIcon) IconTheme.JabRefIcons.ADD_ENTRY_IMMEDIATE.getGraphicNode();
+        HBox toolbar = new HBox(saveIcon, addIcon);
+        toolbar.getStyleClass().add("mainToolbar");
+        showNode(themeManager, toolbar);
+
+        changeFontSize(workspacePreferences, 9);
+        JavaFxExtension.invokeAndWait(() -> {
+            toolbar.getScene().getRoot().applyCss();
+            toolbar.getScene().getRoot().layout();
+            assertEquals(21.0, saveIcon.getSize());
+            assertEquals(15.75, saveIcon.getBoundsInParent().getWidth());
+            assertEquals(12.25, addIcon.getBoundsInParent().getWidth());
+        });
+
+        changeFontSize(workspacePreferences, 12);
+        JavaFxExtension.invokeAndWait(() -> {
+            toolbar.getScene().getRoot().applyCss();
+            toolbar.getScene().getRoot().layout();
+            assertEquals(28.0, saveIcon.getSize());
+            assertEquals(21.0, saveIcon.getBoundsInParent().getWidth());
+            assertEquals(49.0 / 3, addIcon.getBoundsInParent().getWidth(), 0.001);
+        });
     }
 
     @Test

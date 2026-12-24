@@ -17,6 +17,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.WorkspacePreferences;
@@ -378,7 +379,7 @@ public class ManageStudyDefinitionViewModel {
         return catalogsValidationMessage;
     }
 
-    public void shareOnSearchRxiv(Path initialDirectory) {
+    public void shareOnSearchRxiv(Path initialDirectory, Window owner) {
         Study study = buildStudy();
         if (study.getCatalogs().isEmpty()) {
             dialogService.notify(Localization.lang("Please select at least one catalog."));
@@ -389,7 +390,7 @@ public class ManageStudyDefinitionViewModel {
                 .withInitialDirectory(initialDirectory)
                 .build();
 
-        dialogService.showDirectorySelectionDialog(config).ifPresent(exportDirectory -> {
+        dialogService.showDirectorySelectionDialog(config, owner).ifPresent(exportDirectory -> {
             try {
                 new SearchRxivExporter().export(study, exportDirectory);
                 dialogService.notify(Localization.lang("Exported search queries for SearchRxiv."));

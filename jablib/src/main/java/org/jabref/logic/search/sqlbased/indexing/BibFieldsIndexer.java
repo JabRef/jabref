@@ -20,7 +20,9 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryPreferences;
 import org.jabref.model.entry.KeywordList;
 import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.FieldProperty;
+import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.PostgresConstants;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
@@ -32,6 +34,7 @@ import org.slf4j.LoggerFactory;
 import static org.jabref.model.entry.field.InternalField.TYPE_HEADER;
 import static org.jabref.model.search.PostgresConstants.ENTRY_ID;
 import static org.jabref.model.search.PostgresConstants.FIELD_NAME;
+import static org.jabref.model.search.PostgresConstants.FIELD_SUPPORTS_LATEX;
 import static org.jabref.model.search.PostgresConstants.FIELD_VALUE_LITERAL;
 import static org.jabref.model.search.PostgresConstants.FIELD_VALUE_TRANSFORMED;
 import static org.jabref.model.search.PostgresConstants.SPLIT_TABLE_SUFFIX;
@@ -75,6 +78,7 @@ public class BibFieldsIndexer {
                         %s TEXT NOT NULL,
                         %s TEXT,
                         %s TEXT,
+                        %s BOOLEAN NOT NULL,
                         PRIMARY KEY (%s, %s)
                     )
                     """.formatted(
@@ -83,6 +87,7 @@ public class BibFieldsIndexer {
                     FIELD_NAME,
                     FIELD_VALUE_LITERAL,
                     FIELD_VALUE_TRANSFORMED,
+                    FIELD_SUPPORTS_LATEX,
                     ENTRY_ID, FIELD_NAME));
 
             connection.createStatement().executeUpdate("""
@@ -184,23 +189,27 @@ public class BibFieldsIndexer {
         LOGGER.debug("Added {} entries to index in {} ms", count, System.currentTimeMillis() - startTime);
     }
 
-    private void addToIndex(BibEntry bibEntry) {
-        String insertFieldQuery = """
-                INSERT INTO %s ("%s", "%s", "%s", "%s")
-                VALUES (?, ?, ?, ?)
+    private String mainFieldUpsertQuery() {
+        return """
+                INSERT INTO %s ("%s", "%s", "%s", "%s", "%s")
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT ("%s", "%s")
-                DO UPDATE SET "%s" = EXCLUDED."%s", "%s" = EXCLUDED."%s"
+                DO UPDATE SET "%s" = EXCLUDED."%s", "%s" = EXCLUDED."%s", "%s" = EXCLUDED."%s"
                 """.formatted(
                 schemaMainTableReference,
                 ENTRY_ID,
                 FIELD_NAME,
                 FIELD_VALUE_LITERAL,
                 FIELD_VALUE_TRANSFORMED,
+                FIELD_SUPPORTS_LATEX,
                 ENTRY_ID, FIELD_NAME,
                 FIELD_VALUE_LITERAL, FIELD_VALUE_LITERAL,
-                FIELD_VALUE_TRANSFORMED, FIELD_VALUE_TRANSFORMED);
+                FIELD_VALUE_TRANSFORMED, FIELD_VALUE_TRANSFORMED,
+                FIELD_SUPPORTS_LATEX, FIELD_SUPPORTS_LATEX);
+    }
 
-        String insertIntoSplitTable = """
+    private String splitFieldInsertQuery() {
+        return """
                 INSERT INTO %s ("%s", "%s", "%s", "%s")
                 VALUES (?, ?, ?, ?)
                 """.formatted(
@@ -209,9 +218,11 @@ public class BibFieldsIndexer {
                 FIELD_NAME,
                 FIELD_VALUE_LITERAL,
                 FIELD_VALUE_TRANSFORMED);
+    }
 
-        try (PreparedStatement preparedStatement = connection.prepareStatement(insertFieldQuery);
-             PreparedStatement preparedStatementSplitValues = connection.prepareStatement(insertIntoSplitTable)) {
+    private void addToIndex(BibEntry bibEntry) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(mainFieldUpsertQuery());
+             PreparedStatement preparedStatementSplitValues = connection.prepareStatement(splitFieldInsertQuery())) {
             String entryId = bibEntry.getId();
             LOGGER.atTrace().setMessage("Adding entry {}").addArgument(bibEntry::getKeyAuthorTitleYear).log();
             for (Map.Entry<Field, String> fieldPair : bibEntry.getFieldMap().entrySet()) {
@@ -225,7 +236,7 @@ public class BibFieldsIndexer {
                     String resolvedFieldLatexFree = bibEntry.getResolvedFieldOrAliasLatexFree(field, this.databaseContext.getDatabase()).orElse("");
 
                     // One potential future flaw is that the bibEntry is modified concurrently and the field being deleted.
-                    addBatch(preparedStatement, entryId, field, value, resolvedFieldLatexFree);
+                    addMainFieldBatch(preparedStatement, entryId, field, value, resolvedFieldLatexFree);
                 }
 
                 // region Handling of known multi-value fields
@@ -251,10 +262,11 @@ public class BibFieldsIndexer {
             // ensure all date-related fields are indexed.
             for (Field dateField : DATE_FIELDS) {
                 Optional<String> resolvedDateValue = bibEntry.getResolvedFieldOrAlias(dateField, this.databaseContext.getDatabase());
-                resolvedDateValue.ifPresent(dateValue -> addBatch(preparedStatement, entryId, dateField, dateValue));
+                resolvedDateValue.ifPresent(dateValue -> addMainFieldBatch(preparedStatement, entryId, dateField, dateValue, LatexToUnicodeAdapter.format(dateValue)));
             }
             // add entry type
-            addBatch(preparedStatement, entryId, TYPE_HEADER, bibEntry.getType().getName());
+            String entryType = bibEntry.getType().getName();
+            addMainFieldBatch(preparedStatement, entryId, TYPE_HEADER, entryType, LatexToUnicodeAdapter.format(entryType));
 
             preparedStatement.executeBatch();
             preparedStatementSplitValues.executeBatch();
@@ -314,24 +326,10 @@ public class BibFieldsIndexer {
             // Inserts or updates date-related fields (e.g., date, year, month, day) into the index.
             // If a conflict occurs (e.g., the same ENTRY_ID and FIELD_NAME already exist),
             // the existing values are overwritten with the new ones to ensure the latest data is stored.
-            String insertDateFieldQuery = """
-                    INSERT INTO %s ("%s", "%s", "%s", "%s")
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT ("%s", "%s")
-                    DO UPDATE SET "%s" = EXCLUDED."%s", "%s" = EXCLUDED."%s"
-                    """.formatted(
-                    schemaMainTableReference,
-                    ENTRY_ID,
-                    FIELD_NAME,
-                    FIELD_VALUE_LITERAL,
-                    FIELD_VALUE_TRANSFORMED,
-                    ENTRY_ID, FIELD_NAME,
-                    FIELD_VALUE_LITERAL, FIELD_VALUE_LITERAL,
-                    FIELD_VALUE_TRANSFORMED, FIELD_VALUE_TRANSFORMED);
-            try (PreparedStatement preparedStatement = connection.prepareStatement(insertDateFieldQuery)) {
+            try (PreparedStatement preparedStatement = connection.prepareStatement(mainFieldUpsertQuery())) {
                 for (Field dateField : DATE_FIELDS) {
                     Optional<String> resolvedDateValue = entry.getResolvedFieldOrAlias(dateField, this.databaseContext.getDatabase());
-                    resolvedDateValue.ifPresent(dateValue -> addBatch(preparedStatement, entryId, dateField, dateValue));
+                    resolvedDateValue.ifPresent(dateValue -> addMainFieldBatch(preparedStatement, entryId, dateField, dateValue, LatexToUnicodeAdapter.format(dateValue)));
                 }
                 preparedStatement.executeBatch();
             } catch (SQLException e) {
@@ -339,45 +337,20 @@ public class BibFieldsIndexer {
             }
         } else {
             // Use upsert for all non-date fields to avoid duplicate key errors when the same field is inserted multiple times quickly
-            String upsertFieldQuery = """
-                    INSERT INTO %s ("%s", "%s", "%s", "%s")
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT ("%s", "%s")
-                    DO UPDATE SET "%s" = EXCLUDED."%s", "%s" = EXCLUDED."%s"
-                    """.formatted(
-                    schemaMainTableReference,
-                    ENTRY_ID,
-                    FIELD_NAME,
-                    FIELD_VALUE_LITERAL,
-                    FIELD_VALUE_TRANSFORMED,
-                    ENTRY_ID, FIELD_NAME,
-                    FIELD_VALUE_LITERAL, FIELD_VALUE_LITERAL,
-                    FIELD_VALUE_TRANSFORMED, FIELD_VALUE_TRANSFORMED);
-
-            try (PreparedStatement preparedStatement = connection.prepareStatement(upsertFieldQuery)) {
+            try (PreparedStatement preparedStatement = connection.prepareStatement(mainFieldUpsertQuery())) {
                 String value = entry.getField(field).orElse("");
                 Optional<String> resolvedFieldLatexFree = entry.getResolvedFieldOrAliasLatexFree(field, this.databaseContext.getDatabase());
                 if (resolvedFieldLatexFree.isEmpty()) {
                     LOGGER.warn("Could not resolve field at entry {} for field {} - current value '{}'", entry.getCitationKey().orElseGet(() -> entry.getAuthorTitleYear()), field.getName(), value);
                 }
-                addBatch(preparedStatement, entryId, field, value, resolvedFieldLatexFree.orElse(""));
+                addMainFieldBatch(preparedStatement, entryId, field, value, resolvedFieldLatexFree.orElse(""));
                 preparedStatement.executeBatch();
             } catch (SQLException e) {
                 LOGGER.error("Could not add an entry to the index.", e);
             }
         }
 
-        String insertIntoSplitTable = """
-                INSERT INTO %s ("%s", "%s", "%s", "%s")
-                VALUES (?, ?, ?, ?)
-                """.formatted(
-                schemaSplitValuesTableReference,
-                ENTRY_ID,
-                FIELD_NAME,
-                FIELD_VALUE_LITERAL,
-                FIELD_VALUE_TRANSFORMED);
-
-        try (PreparedStatement preparedStatement = connection.prepareStatement(insertIntoSplitTable)) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(splitFieldInsertQuery())) {
             String value = entry.getField(field).orElse("");
 
             if (field.getProperties().contains(FieldProperty.PERSON_NAMES)) {
@@ -477,11 +450,22 @@ public class BibFieldsIndexer {
 
     /// The values are passed as they should be inserted into the database table
     private static void addBatch(PreparedStatement preparedStatement, String entryId, Field field, String value, String normalized) {
+        addBatch(preparedStatement, entryId, field, value, normalized, false);
+    }
+
+    private static void addMainFieldBatch(PreparedStatement preparedStatement, String entryId, Field field, String value, String normalized) {
+        addBatch(preparedStatement, entryId, field, value, normalized, true);
+    }
+
+    private static void addBatch(PreparedStatement preparedStatement, String entryId, Field field, String value, String normalized, boolean mainTable) {
         try {
             preparedStatement.setString(1, entryId);
             preparedStatement.setString(2, field.getName());
             preparedStatement.setString(3, value);
             preparedStatement.setString(4, normalized);
+            if (mainTable) {
+                preparedStatement.setBoolean(5, field != InternalField.KEY_FIELD && field != TYPE_HEADER && FieldFactory.isLatexField(field));
+            }
             preparedStatement.addBatch();
         } catch (SQLException e) {
             LOGGER.error("Could not add field {} having value {} of entry {} to the index.", field.getName(), value, entryId, e);

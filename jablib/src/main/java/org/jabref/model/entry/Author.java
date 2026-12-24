@@ -16,7 +16,6 @@ import org.jabref.logic.formatter.bibtexfields.RemoveWordEnclosingAndOuterEnclos
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /// This is an immutable class that keeps information regarding single author. It is just a container for the information, with very simple methods to access it.
@@ -25,10 +24,22 @@ import org.jspecify.annotations.Nullable;
 @AllowedToUseLogic("because it needs to use formatter")
 public class Author {
 
+    /// The BibLaTeX `useprefix` option. Display and sorting treat an unspecified option differently
+    /// (see [#includesPrefixInDisplay()] and [#includesPrefixInSorting()]), so it must stay distinguishable from `EXCLUDE`.
+    public enum UsePrefix {
+        INCLUDE,
+        EXCLUDE,
+        UNSPECIFIED;
+
+        public static UsePrefix of(boolean usePrefix) {
+            return usePrefix ? INCLUDE : EXCLUDE;
+        }
+    }
+
     /// Object indicating the `others` author. This is a BibTeX feature mostly rendered in "et al." in LaTeX.
     /// Example: `authors = {Oliver Kopp and others}`. This is then appearing as "Oliver Kopp et al.".
     /// In the context of BibTeX key generation, this is "Kopp+" (`+` for "et al.") and not "KO".
-    public static final Author OTHERS = new Author("", "", null, "others", null);
+    public static final Author OTHERS = new Author(null, null, null, "others", null);
 
     public static final RemoveWordEnclosingAndOuterEnclosingBracesFormatter FORMATTER = new RemoveWordEnclosingAndOuterEnclosingBracesFormatter();
 
@@ -37,16 +48,18 @@ public class Author {
 
     private static final RemoveEnclosingBracesFormatter ENCLOSING_BRACES_FORMATTER = new RemoveEnclosingBracesFormatter();
 
-    private final String givenName;
-    private final String givenNameAbbreviated;
-    private final String namePrefix;
-    private final String familyName;
-    private final String nameSuffix;
+    private final @Nullable String givenName;
+    private final @Nullable String givenNameWithOriginalPunctuation;
+    private final @Nullable String givenNameAbbreviated;
+    private final @Nullable String namePrefix;
+    private final @Nullable String familyName;
+    private final @Nullable String nameSuffix;
     private final Map<String, String> extendedNameParts;
-    private final Optional<String> extendedNameSource;
-    private final Optional<Boolean> nameUsePrefix;
-    private final Optional<Boolean> listUsePrefix;
-    private Author latexFreeAuthor;
+    private final @Nullable String extendedNameSource;
+    private final UsePrefix nameUsePrefix;
+    private final UsePrefix listUsePrefix;
+    private final boolean latexFree;
+    private @Nullable Author latexFreeAuthor;
 
     /// Creates the Author object. If any part of the name is absent, `null` must be passed; otherwise other methods may return erroneous results.
     ///
@@ -57,7 +70,7 @@ public class Author {
     /// @param namePrefix           the von part of the author's name (may consist of several tokens, like "de la" in "Charles Louis Xavier Joseph de la Vall{\'e}e Poussin")
     /// @param familyName           the last name of the author (may consist of several tokens, like "Vall{\'e}e Poussin" in "Charles Louis Xavier Joseph de la Vall{\'e}e Poussin")
     /// @param nameSuffix           the junior part of the author's name (may consist of several tokens, like "Jr. III" in "Smith, Jr. III, John")
-    public Author(String givenName, String givenNameAbbreviated, String namePrefix, String familyName, String nameSuffix) {
+    public Author(@Nullable String givenName, @Nullable String givenNameAbbreviated, @Nullable String namePrefix, @Nullable String familyName, @Nullable String nameSuffix) {
         this(givenName, givenNameAbbreviated, namePrefix, familyName, nameSuffix, Map.of());
     }
 
@@ -65,63 +78,42 @@ public class Author {
     /// separately from the normalized name parts used for display.
     public Author(@Nullable String givenName, @Nullable String givenNameAbbreviated,
                   @Nullable String namePrefix, @Nullable String familyName, @Nullable String nameSuffix,
-                  @NonNull Map<String, String> extendedNameParts) {
-        this(givenName, givenNameAbbreviated, namePrefix, familyName, nameSuffix, extendedNameParts, Optional.empty());
+                  Map<String, String> extendedNameParts) {
+        this(givenName, givenNameAbbreviated, namePrefix, familyName, nameSuffix, extendedNameParts, null);
     }
 
     public Author(@Nullable String givenName, @Nullable String givenNameAbbreviated,
                   @Nullable String namePrefix, @Nullable String familyName, @Nullable String nameSuffix,
-                  @NonNull Map<String, String> extendedNameParts, @NonNull Optional<String> extendedNameSource) {
-        this(givenName, givenNameAbbreviated, namePrefix, familyName, nameSuffix, extendedNameParts, extendedNameSource, Optional.empty());
+                  Map<String, String> extendedNameParts, @Nullable String extendedNameSource) {
+        this(givenName, givenNameAbbreviated, namePrefix, familyName, nameSuffix, extendedNameParts, extendedNameSource, UsePrefix.UNSPECIFIED, false);
     }
 
     private Author(@Nullable String givenName, @Nullable String givenNameAbbreviated,
                    @Nullable String namePrefix, @Nullable String familyName, @Nullable String nameSuffix,
-                   @NonNull Map<String, String> extendedNameParts, @NonNull Optional<String> extendedNameSource,
-                   @NonNull Optional<Boolean> listUsePrefix) {
+                   Map<String, String> extendedNameParts, @Nullable String extendedNameSource,
+                   UsePrefix listUsePrefix, boolean latexFree) {
         this.extendedNameParts = Map.copyOf(extendedNameParts);
         this.extendedNameSource = extendedNameSource;
         this.nameUsePrefix = extendedNameParts.containsKey("useprefix")
-                             ? getExtendedNameValue("useprefix").flatMap(Author::parseUsePrefix)
-                             : Optional.empty();
+                             ? getExtendedNameValue("useprefix").map(Author::parseUsePrefix).orElse(UsePrefix.UNSPECIFIED)
+                             : UsePrefix.UNSPECIFIED;
         this.listUsePrefix = listUsePrefix;
+        this.latexFree = latexFree;
         boolean keepBracesAtLastPart = StringUtil.isBlank(givenName) && StringUtil.isBlank(givenNameAbbreviated) && StringUtil.isBlank(namePrefix) && !StringUtil.isBlank(familyName) && StringUtil.isBlank(nameSuffix);
 
-        if (!StringUtil.isBlank(givenName)) {
-            this.givenName = addDotIfAbbreviation(FORMATTER.format(givenName));
-        } else {
-            this.givenName = null;
-        }
-        if (!StringUtil.isBlank(givenNameAbbreviated)) {
-            this.givenNameAbbreviated = FORMATTER.format(givenNameAbbreviated);
-        } else {
-            this.givenNameAbbreviated = null;
-        }
-        if (!StringUtil.isBlank(namePrefix)) {
-            this.namePrefix = FORMATTER.format(namePrefix);
-        } else {
-            this.namePrefix = null;
-        }
-        if (keepBracesAtLastPart) {
-            // We do not remove braces here to keep institutions protected
-            // https://github.com/JabRef/jabref/issues/10031
-            this.familyName = familyName;
-        } else {
-            if (!StringUtil.isBlank(familyName)) {
-                this.familyName = FORMATTER.format(familyName);
-            } else {
-                this.familyName = null;
-            }
-        }
-        if (!StringUtil.isBlank(nameSuffix)) {
-            this.nameSuffix = FORMATTER.format(nameSuffix);
-        } else {
-            this.nameSuffix = null;
-        }
+        this.givenNameWithOriginalPunctuation = formatUnlessBlank(givenName);
+        this.givenName = addDotIfAbbreviation(givenNameWithOriginalPunctuation);
+        this.givenNameAbbreviated = formatUnlessBlank(givenNameAbbreviated);
+        this.namePrefix = formatUnlessBlank(namePrefix);
+        // We do not remove braces here to keep institutions protected
+        // https://github.com/JabRef/jabref/issues/10031
+        this.familyName = keepBracesAtLastPart ? familyName : formatUnlessBlank(familyName);
+        this.nameSuffix = formatUnlessBlank(nameSuffix);
     }
 
-    private Author(Author author, Optional<Boolean> listUsePrefix) {
+    private Author(Author author, UsePrefix listUsePrefix) {
         this.givenName = author.givenName;
+        this.givenNameWithOriginalPunctuation = author.givenNameWithOriginalPunctuation;
         this.givenNameAbbreviated = author.givenNameAbbreviated;
         this.namePrefix = author.namePrefix;
         this.familyName = author.familyName;
@@ -130,14 +122,19 @@ public class Author {
         this.extendedNameSource = author.extendedNameSource;
         this.nameUsePrefix = author.nameUsePrefix;
         this.listUsePrefix = listUsePrefix;
+        this.latexFree = author.latexFree;
     }
 
     /// Applies the list option as a default while preserving the name's original storage representation.
-    public Author withListUsePrefix(Optional<Boolean> usePrefix) {
+    public Author withListUsePrefix(UsePrefix usePrefix) {
         return equals(OTHERS) ? this : new Author(this, usePrefix);
     }
 
-    public static String addDotIfAbbreviation(String name) {
+    private static @Nullable String formatUnlessBlank(@Nullable String namePart) {
+        return ((namePart == null) || namePart.isBlank()) ? null : FORMATTER.format(namePart);
+    }
+
+    public static @Nullable String addDotIfAbbreviation(@Nullable String name) {
         if ((name == null) || name.isEmpty()) {
             return name;
         }
@@ -230,7 +227,7 @@ public class Author {
     ///
     /// @return `true` iff the other object is an Author and all fields are `Objects.equals`.
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;
         }
@@ -242,43 +239,54 @@ public class Author {
                     && Objects.equals(familyName, that.familyName)
                     && Objects.equals(nameSuffix, that.nameSuffix)
                     && extendedNameParts.equals(that.extendedNameParts)
-                    && listUsePrefix.equals(that.listUsePrefix);
+                    && listUsePrefix == that.listUsePrefix;
         }
 
         return false;
     }
 
     /// Returns immutable labeled BibLaTeX values; conventional names have no labeled values.
-    public @NonNull Map<String, String> getExtendedNameParts() {
+    public Map<String, String> getExtendedNameParts() {
         return extendedNameParts;
     }
 
     /// Returns the name-level prefix option, falling back to the name-list option.
-    public @NonNull Optional<Boolean> getUsePrefix() {
-        return nameUsePrefix.isPresent() ? nameUsePrefix : listUsePrefix;
+    public UsePrefix getUsePrefix() {
+        return nameUsePrefix != UsePrefix.UNSPECIFIED ? nameUsePrefix : listUsePrefix;
     }
 
-    private static Optional<Boolean> parseUsePrefix(String value) {
+    /// Unspecified keeps JabRef's display convention of showing the prefix.
+    public boolean includesPrefixInDisplay() {
+        return getUsePrefix() != UsePrefix.EXCLUDE;
+    }
+
+    /// Unspecified follows BibLaTeX, which sorts without the prefix.
+    public boolean includesPrefixInSorting() {
+        return getUsePrefix() == UsePrefix.INCLUDE;
+    }
+
+    /// Maps values outside the BibLaTeX boolean vocabulary to `UNSPECIFIED`, keeping them detectable via [#getInvalidUsePrefix()].
+    private static UsePrefix parseUsePrefix(String value) {
         return switch (value.toLowerCase(Locale.ROOT)) {
             case "true",
                  "1" ->
-                    Optional.of(true);
+                    UsePrefix.INCLUDE;
             case "false",
                  "0" ->
-                    Optional.of(false);
+                    UsePrefix.EXCLUDE;
             default ->
-                    Optional.empty();
+                    UsePrefix.UNSPECIFIED;
         };
     }
 
     /// Returns the original invalid value so validation can report it without losing source data.
-    public @NonNull Optional<String> getInvalidUsePrefix() {
+    public Optional<String> getInvalidUsePrefix() {
         return Optional.ofNullable(extendedNameParts.get("useprefix"))
-                       .filter(_ -> nameUsePrefix.isEmpty());
+                       .filter(_ -> nameUsePrefix == UsePrefix.UNSPECIFIED);
     }
 
     /// Returns explicitly supplied initials, without generating initials or changing punctuation.
-    public @NonNull Optional<String> getExplicitGivenNameInitials() {
+    public Optional<String> getExplicitGivenNameInitials() {
         return getExtendedNameValue("given-i");
     }
 
@@ -291,11 +299,11 @@ public class Author {
 
     /// Serializes a name without discarding BibLaTeX options, explicit initials or protected values.
     /// Display formatters should continue to use [#getFamilyGiven(boolean)] or [#getGivenFamily(boolean)].
-    public @NonNull String getAsBibtex() {
-        return extendedNameSource.orElseGet(this::formatBibtex);
+    public String getAsBibtex() {
+        return Objects.requireNonNullElseGet(extendedNameSource, this::formatBibtex);
     }
 
-    private @NonNull String formatBibtex() {
+    private String formatBibtex() {
         if (extendedNameParts.isEmpty()) {
             return getConventionalFamilyGiven(false);
         }
@@ -312,6 +320,11 @@ public class Author {
     /// @return first name of the author (may consist of several tokens)
     public Optional<String> getGivenName() {
         return Optional.ofNullable(givenName);
+    }
+
+    /// Returns the given name before normalizing punctuation and spacing between initials.
+    public Optional<String> getGivenNameWithOriginalPunctuation() {
+        return Optional.ofNullable(givenNameWithOriginalPunctuation);
     }
 
     /// Returns the abbreviated first name of the author stored in this object ("F.").
@@ -346,24 +359,24 @@ public class Author {
     ///
     /// @return 'von Last'
     public String getNamePrefixAndFamilyName() {
-        if (namePrefix == null || namePrefix.isEmpty()) {
-            return getFamilyName().orElse("");
-        } else {
-            return familyName == null ? namePrefix : namePrefix + ' ' + familyName;
+        if (namePrefix == null) {
+            return Objects.requireNonNullElse(familyName, "");
         }
+        return familyName == null ? namePrefix : namePrefix + ' ' + familyName;
     }
 
     /// Returns the family-name label for display. Explicit `useprefix=false` excludes the prefix;
     /// absent or invalid options retain the existing prefix-inclusive display convention.
     // [impl->req~ui.names.display-extended~1]
     public String getFamilyNameForDisplay() {
-        if (!getUsePrefix().orElse(true)) {
+        if (!includesPrefixInDisplay()) {
             return getFamilyName().orElse("");
         }
-        return getFullFamilyNameForDisplay();
+        return getNamePrefixAndFamilyNameForDisplay();
     }
 
-    private String getFullFamilyNameForDisplay() {
+    /// Returns the family name with its prefix, respecting punctuation that attaches the two parts.
+    public String getNamePrefixAndFamilyNameForDisplay() {
         if (extendedNameParts.isEmpty()) {
             return getNamePrefixAndFamilyName();
         }
@@ -379,7 +392,7 @@ public class Author {
         }
         // A latexFree Author keeps the original metadata for serialization; decode only the display value.
         return getExplicitGivenNameInitials()
-                .map(initials -> latexFreeAuthor == this ? LatexToUnicodeAdapter.format(initials) : initials)
+                .map(initials -> latexFree ? LatexToUnicodeAdapter.format(initials) : initials)
                 .or(this::getGivenNameAbbreviated);
     }
 
@@ -393,7 +406,7 @@ public class Author {
     /// @param abbr `true` - abbreviate first name, `false` - do not abbreviate
     /// @return 'von Last, Jr., First' (if `abbr==false`) or 'von Last, Jr., F.' (if `abbr==true`)
     public String getFamilyGiven(boolean abbr) {
-        if (!extendedNameParts.isEmpty() || listUsePrefix.isPresent()) {
+        if (!extendedNameParts.isEmpty() || listUsePrefix != UsePrefix.UNSPECIFIED) {
             StringJoiner result = new StringJoiner(", ");
             String family = getFamilyNameForDisplay();
             if (!family.isEmpty()) {
@@ -401,7 +414,7 @@ public class Author {
             }
             getNameSuffix().ifPresent(result::add);
             String given = getGivenNameForDisplay(abbr).orElse("");
-            if (!getUsePrefix().orElse(true)) {
+            if (!includesPrefixInDisplay()) {
                 given = joinDisplayParts(given, getNamePrefix().orElse(""));
             }
             if (!given.isEmpty()) {
@@ -431,7 +444,7 @@ public class Author {
     public String getGivenFamily(boolean abbr) {
         if (!extendedNameParts.isEmpty()) {
             StringJoiner result = new StringJoiner(", ");
-            String name = joinDisplayParts(getGivenNameForDisplay(abbr).orElse(""), getFullFamilyNameForDisplay());
+            String name = joinDisplayParts(getGivenNameForDisplay(abbr).orElse(""), getNamePrefixAndFamilyNameForDisplay());
             if (!name.isEmpty()) {
                 result.add(name);
             }
@@ -464,8 +477,8 @@ public class Author {
     /// @return "Last, Jr, F." as described above or "" if all these parts are empty.
     public String getNameForAlphabetization() {
         StringBuilder res = new StringBuilder();
-        if (getUsePrefix().orElse(false)) {
-            res.append(getFullFamilyNameForDisplay());
+        if (includesPrefixInSorting()) {
+            res.append(getNamePrefixAndFamilyNameForDisplay());
         } else {
             getFamilyName().ifPresent(res::append);
         }
@@ -479,14 +492,16 @@ public class Author {
 
     /// Returns a LaTeX-free version of this `Author`.
     public Author latexFree() {
+        if (latexFree) {
+            return this;
+        }
         if (latexFreeAuthor == null) {
-            String first = getGivenName().map(LatexToUnicodeAdapter::format).orElse(null);
+            String first = getGivenNameWithOriginalPunctuation().map(LatexToUnicodeAdapter::format).orElse(null);
             String givenNameAbbreviated = getGivenNameAbbreviated().map(LatexToUnicodeAdapter::format).orElse(null);
             String von = getNamePrefix().map(LatexToUnicodeAdapter::format).orElse(null);
             String last = getFamilyName().map(LatexToUnicodeAdapter::format).orElse(null);
             String jr = getNameSuffix().map(LatexToUnicodeAdapter::format).orElse(null);
-            latexFreeAuthor = new Author(first, givenNameAbbreviated, von, last, jr, extendedNameParts, extendedNameSource, listUsePrefix);
-            latexFreeAuthor.latexFreeAuthor = latexFreeAuthor;
+            latexFreeAuthor = new Author(first, givenNameAbbreviated, von, last, jr, extendedNameParts, extendedNameSource, listUsePrefix, true);
         }
         return latexFreeAuthor;
     }

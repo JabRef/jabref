@@ -19,14 +19,12 @@ import org.jabref.logic.util.URLUtil;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Class for working with <a href="https://en.wikipedia.org/wiki/Digital_object_identifier">Digital object identifiers (DOIs)</a> and <a href="http://shortdoi.org">Short DOIs</a>
 @AllowedToUseLogic("because we want to have this class 'smart' an be able to parse obscure DOIs, too. For this, we need the LatexToUnicodeformatter.")
-@NullMarked
 public class DOI implements Identifier {
 
     public static final URI AGENCY_RESOLVER = URLUtil.createUri("https://doi.org/doiRA");
@@ -115,7 +113,6 @@ public class DOI implements Identifier {
     /// Creates a DOI from various schemes including URL, URN, and plain DOIs/Short DOIs.
     ///
     /// @param doi the DOI/Short DOI string
-    /// @throws NullPointerException     if DOI/Short DOI is null
     /// @throws IllegalArgumentException if doi does not include a valid DOI/Short DOI
     public DOI(String doi) {
         // Remove whitespace
