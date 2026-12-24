@@ -13,6 +13,7 @@ import javafx.scene.control.MenuItem;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.fieldeditors.LinkedFileViewModel;
 import org.jabref.gui.fieldeditors.LinkedFilesEditorViewModel;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Answers;
 
+import static org.jabref.gui.testutils.JavaFxExtension.invokeAndWait;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -87,71 +89,82 @@ class ContextMenuFactoryTest {
                 mock(TaskExecutor.class),
                 mock(FileUpdateMonitor.class),
                 mock(UndoManager.class),
-                mock(StateManager.class)
+                mock(StateManager.class),
+                mock(NativeDesktop.class)
         );
     }
 
     @Test
     void createMenuForSelectionNull() {
-        assertThrows(NullPointerException.class, () -> factory.createMenuForSelection(null),
-                "Factory should reject null selection");
+        invokeAndWait(() -> {
+            assertThrows(NullPointerException.class, () -> factory.createMenuForSelection(null),
+                    "Factory should reject null selection");
+        });
     }
 
     @Test
     void createMenuForSelectionEmpty() {
-        ObservableList<LinkedFileViewModel> emptySelection = FXCollections.observableArrayList();
-        ContextMenu contextMenu = factory.createMenuForSelection(emptySelection);
+        invokeAndWait(() -> {
+            ObservableList<LinkedFileViewModel> emptySelection = FXCollections.observableArrayList();
+            ContextMenu contextMenu = factory.createMenuForSelection(emptySelection);
 
-        assertNotNull(contextMenu);
-        assertTrue(contextMenu.getItems().isEmpty(), "Menu should be empty for empty selection");
+            assertNotNull(contextMenu);
+            assertTrue(contextMenu.getItems().isEmpty(), "Menu should be empty for empty selection");
+        });
     }
 
     @Test
     void createMenuForSingleOfflineFile() {
-        LinkedFileViewModel offlineExistingFileViewModel = mockOfflineExistingFileViewModel(
-                bibDatabaseContext, filePreferences, ""
-        );
+        invokeAndWait(() -> {
+            LinkedFileViewModel offlineExistingFileViewModel = mockOfflineExistingFileViewModel(
+                    bibDatabaseContext, filePreferences, ""
+            );
 
-        ObservableList<LinkedFileViewModel> singleSelection = FXCollections.observableArrayList(offlineExistingFileViewModel);
+            ObservableList<LinkedFileViewModel> singleSelection = FXCollections.observableArrayList(offlineExistingFileViewModel);
 
-        ContextMenu contextMenu = factory.createMenuForSelection(singleSelection);
+            ContextMenu contextMenu = factory.createMenuForSelection(singleSelection);
 
-        assertNotNull(contextMenu);
-        assertFalse(contextMenu.getItems().isEmpty(), "Single-selection menu should not be empty");
+            assertNotNull(contextMenu);
+            assertFalse(contextMenu.getItems().isEmpty(), "Single-selection menu should not be empty");
+        });
     }
 
     @Test
     void autoFoundFileOffersLinkInsteadOfRemoveLink() {
-        LinkedFileViewModel autoFoundFileViewModel = mockOfflineExistingFileViewModel(bibDatabaseContext, filePreferences, "");
-        when(autoFoundFileViewModel.isAutomaticallyFound()).thenReturn(true);
+        invokeAndWait(() -> {
+            LinkedFileViewModel autoFoundFileViewModel = mockOfflineExistingFileViewModel(bibDatabaseContext, filePreferences, "");
+            when(autoFoundFileViewModel.isAutomaticallyFound()).thenReturn(true);
 
-        ContextMenu contextMenu = factory.createMenuForSelection(FXCollections.observableArrayList(autoFoundFileViewModel));
+            ContextMenu contextMenu = factory.createMenuForSelection(FXCollections.observableArrayList(autoFoundFileViewModel));
 
-        List<String> texts = contextMenu.getItems().stream().map(MenuItem::getText).toList();
-        assertTrue(texts.contains(Localization.lang("Link file")));
-        assertFalse(texts.contains(Localization.lang("Remove link")));
+            List<String> texts = contextMenu.getItems().stream().map(MenuItem::getText).toList();
+            assertTrue(texts.contains(Localization.lang("Link file")));
+            assertFalse(texts.contains(Localization.lang("Remove link")));
+        });
     }
 
     @Test
     void createMenuForOfflineAndOnlineFilesMixed() {
-        LinkedFileViewModel offlineExistingFileViewModel = mockOfflineExistingFileViewModel(
-                bibDatabaseContext, filePreferences, "https://example.com/file.pdf"
-        );
-        LinkedFileViewModel onlineFileViewModel = mockOnlineFileViewModel();
+        invokeAndWait(() -> {
+            LinkedFileViewModel offlineExistingFileViewModel = mockOfflineExistingFileViewModel(
+                    bibDatabaseContext, filePreferences, "https://example.com/file.pdf"
+            );
+            LinkedFileViewModel onlineFileViewModel = mockOnlineFileViewModel();
 
-        ObservableList<LinkedFileViewModel> multiSelection = FXCollections.observableArrayList(
-                List.of(offlineExistingFileViewModel, onlineFileViewModel)
-        );
+            ObservableList<LinkedFileViewModel> multiSelection = FXCollections.observableArrayList(
+                    List.of(offlineExistingFileViewModel, onlineFileViewModel)
+            );
 
-        ContextMenu contextMenu = factory.createMenuForSelection(multiSelection);
+            ContextMenu contextMenu = factory.createMenuForSelection(multiSelection);
 
-        assertNotNull(contextMenu);
-        assertFalse(contextMenu.getItems().isEmpty(),
-                "Multi-selection menu should not be empty");
-        assertTrue(containsMenuItemWithText(contextMenu, "Remove link"),
-                "Menu should contain 'Remove link' in multi-selection");
-        assertTrue(containsMenuItemWithText(contextMenu, "Copy linked file"),
-                "Menu should contain 'Copy linked file' item");
+            assertNotNull(contextMenu);
+            assertFalse(contextMenu.getItems().isEmpty(),
+                    "Multi-selection menu should not be empty");
+            assertTrue(containsMenuItemWithText(contextMenu, "Remove link"),
+                    "Menu should contain 'Remove link' in multi-selection");
+            assertTrue(containsMenuItemWithText(contextMenu, "Copy linked file"),
+                    "Menu should contain 'Copy linked file' item");
+        });
     }
 
     private static boolean containsMenuItemWithText(ContextMenu contextMenu, String expectedFragment) {

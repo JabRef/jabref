@@ -7,6 +7,8 @@ import java.util.stream.Collectors;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
+import org.jspecify.annotations.Nullable;
+
 public class AutomaticPersonsGroup extends AutomaticGroup {
 
     private final Field field;
@@ -17,7 +19,7 @@ public class AutomaticPersonsGroup extends AutomaticGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

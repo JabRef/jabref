@@ -46,6 +46,7 @@ import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.groups.event.GroupUpdatedEvent;
 import org.jabref.model.metadata.MetaData;
+import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.support.DatabaseTest;
 
@@ -56,6 +57,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -114,12 +117,13 @@ class DBMSSynchronizerTest {
         connectorTest.close();
     }
 
-    @Test
-    void entryAddedEventListener() throws SQLException {
+    @ParameterizedTest
+    @EnumSource(value = EntriesEventSource.class, names = {"LOCAL", "LOCAL_FILE_IMPORT"})
+    void entryAddedEventListener(EntriesEventSource source) throws SQLException {
         BibEntry expectedEntry = createExampleBibEntry(1);
         BibEntry furtherEntry = createExampleBibEntry(1);
 
-        bibDatabase.insertEntry(expectedEntry);
+        bibDatabase.insertEntry(expectedEntry, source);
         // should not add into shared database.
         bibDatabase.insertEntry(furtherEntry, EntriesEventSource.SHARED);
 
@@ -552,6 +556,98 @@ class DBMSSynchronizerTest {
         assertEquals(bibEntry, actualEntries.getFirst());
     }
 
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntryUpdatesTheExistingSharedEntry() throws SQLException {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        int sharedId = entry.getSharedBibEntryData().getSharedIdAsInt();
+        BibEntry original = new BibEntry(entry);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+        UndoableReplaceEntry change = new UndoableReplaceEntry(bibDatabase, entry, replacement);
+
+        change.apply();
+        assertEquals(List.of(replacement), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 2), dbmsProcessor.getSharedIDVersionMapping());
+
+        change.inverted().apply();
+        assertEquals(List.of(original), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 3), dbmsProcessor.getSharedIDVersionMapping());
+
+        change.apply();
+        assertEquals(List.of(replacement), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 4), dbmsProcessor.getSharedIDVersionMapping());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntryWithOutdatedVersionIsReportedAsConflict() throws Exception {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        BibEntry remoteEntry = dbmsProcessor.getSharedEntries().getFirst();
+        remoteEntry.setField(StandardField.TITLE, "Changed by another client");
+        dbmsProcessor.updateEntry(remoteEntry);
+        SynchronizationEventListenerTest events = new SynchronizationEventListenerTest();
+        dbmsSynchronizer.registerListener(events);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+
+        new UndoableReplaceEntry(bibDatabase, entry, replacement).apply();
+
+        assertEquals(List.of(remoteEntry), dbmsProcessor.getSharedEntries());
+        assertEquals(List.of(replacement), bibDatabase.getEntries());
+        assertNotNull(events.getUpdateRefusedEvent());
+        assertEquals(replacement, events.getUpdateRefusedEvent().localBibEntry());
+        assertEquals(remoteEntry, events.getUpdateRefusedEvent().sharedBibEntry());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void undoingReplacementKeepsPulledChangeOfAnotherClient() throws Exception {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+        UndoableReplaceEntry change = new UndoableReplaceEntry(bibDatabase, entry, replacement);
+        change.apply();
+        BibEntry remoteEntry = dbmsProcessor.getSharedEntries().getFirst();
+        remoteEntry.setField(StandardField.TITLE, "Changed by another client");
+        dbmsProcessor.updateEntry(remoteEntry);
+        dbmsSynchronizer.synchronizeLocalDatabase();
+
+        assertFalse(change.inverted().apply().complete());
+
+        assertEquals(List.of(remoteEntry), bibDatabase.getEntries());
+        assertEquals(List.of(remoteEntry), dbmsProcessor.getSharedEntries());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntriesWhileDisconnectedIsSynchronizedAfterReconnect() throws Exception {
+        BibDatabase database = new BibDatabase();
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database));
+        DBMSConnection connection = connectorTest.getTestDBMSConnection();
+        synchronizer.openSharedDatabase(connection);
+        try {
+            BibEntry sharedEntry = createExampleBibEntry(1);
+            database.insertEntry(sharedEntry);
+            int sharedId = sharedEntry.getSharedBibEntryData().getSharedIdAsInt();
+            connection.getConnection().close();
+            BibEntry unsharedEntry = new BibEntry(StandardEntryType.Book).withField(StandardField.TITLE, "Added offline");
+            database.insertEntry(unsharedEntry);
+
+            BibEntry sharedReplacement = new BibEntry(sharedEntry).withField(StandardField.TITLE, "Accepted title");
+            BibEntry unsharedReplacement = new BibEntry(unsharedEntry).withField(StandardField.TITLE, "Accepted offline title");
+            new UndoableReplaceEntry(database, sharedEntry, sharedReplacement).apply();
+            new UndoableReplaceEntry(database, unsharedEntry, unsharedReplacement).apply();
+
+            waitUntil(() -> OfflineChanges.load(offlineChangesDirectory, connection.getProperties()).isEmpty());
+            assertEquals(List.of(sharedReplacement, unsharedReplacement), dbmsProcessor.getSharedEntries());
+            assertEquals(Optional.of(sharedReplacement), dbmsProcessor.getSharedEntry(sharedId));
+            assertEquals(List.of(sharedReplacement, unsharedReplacement), database.getEntries());
+        } finally {
+            synchronizer.closeSharedDatabase();
+        }
+    }
+
     @Test
     void metaDataChangedEventListener() throws SQLException {
         MetaData testMetaData = new MetaData();
@@ -826,11 +922,12 @@ class DBMSSynchronizerTest {
     }
 
     @Test
-    void remoteGroupDeletionBeforeRestartIsAppliedLocally() throws Exception {
+    void remoteGroupAndMigrationChoiceDeletionBeforeRestartIsAppliedLocally() throws Exception {
         GroupTreeNode groupRoot = new GroupTreeNode(new ExplicitGroup("All entries", GroupHierarchyType.INDEPENDENT, ','));
         groupRoot.addSubgroup(new ExplicitGroup("Group A", GroupHierarchyType.INDEPENDENT, ','));
         MetaData groupedMetaData = new MetaData();
         groupedMetaData.setGroups(groupRoot);
+        groupedMetaData.setSkippedMigrations(List.of("markings"));
         Map<String, String> groupedSnapshot = MetaDataSerializer.getSerializedStringMap(groupedMetaData, pattern);
         dbmsProcessor.setSharedMetaData(groupedSnapshot);
 
@@ -843,6 +940,7 @@ class DBMSSynchronizerTest {
 
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase());
         context.getMetaData().setGroups(groupRoot);
+        context.getMetaData().setSkippedMigrations(List.of("markings"));
         // Another client deletes the groups while this library is closed.
         dbmsProcessor.setSharedMetaData(Map.of("databaseType", "bibtex;"));
 
@@ -851,6 +949,7 @@ class DBMSSynchronizerTest {
         synchronizer.openSharedDatabase(connection);
         try {
             assertEquals(Optional.empty(), context.getMetaData().getGroups());
+            assertEquals(List.of(), context.getMetaData().getSkippedMigrations());
         } finally {
             synchronizer.closeSharedDatabase();
         }

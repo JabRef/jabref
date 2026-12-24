@@ -10,6 +10,7 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.Notifications;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.undo.UndoManager;
@@ -17,6 +18,7 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
@@ -35,6 +37,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private final TaskExecutor taskExecutor;
     private final DialogService dialogService;
     private final GuiPreferences preferences;
+    private final BibEntryTypesManager entryTypesManager;
+    private final NativeDesktop nativeDesktop;
     private final UndoManager undoManager;
     private final StateManager stateManager;
     private final LibraryTab libraryTab;
@@ -52,14 +56,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                                  TaskExecutor taskExecutor,
                                  DialogService dialogService,
                                  GuiPreferences preferences,
+                                 BibEntryTypesManager entryTypesManager,
                                  UndoManager undoManager,
                                  StateManager stateManager,
-                                 LibraryTab libraryTab) {
+                                 LibraryTab libraryTab,
+                                 NativeDesktop nativeDesktop) {
         this.database = database;
         this.fileMonitor = fileMonitor;
         this.taskExecutor = taskExecutor;
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.entryTypesManager = entryTypesManager;
+        this.nativeDesktop = nativeDesktop;
         this.undoManager = undoManager;
         this.stateManager = stateManager;
         this.libraryTab = libraryTab;
@@ -184,7 +192,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// Looks for notable changes of the file on disk compared to the in-memory library and notifies listeners in case
     /// there are such changes.
     private void scanForChanges() {
-        ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, stateManager);
+        ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
         BackgroundTask.wrap(scanner::scanForChanges)
                       .onSuccess(changes -> {
                           if (!changes.isEmpty()) {
@@ -195,15 +203,22 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
+    // [impl->req~ux.external-library-changes.refused-changes~1]
+
     /// Applies the accepted external changes and updates the library's dirty state.
+    /// If a change is refused, the library stays dirty and the remaining differences are offered for review again.
     ///
     /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
     /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk, so the library can be marked clean; `false` if the resolved result differs from disk and still needs saving
     void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
-        undoManager.addEdit(Localization.lang("Merged external changes"), edit ->
-                resolvedChanges.stream()
-                               .filter(DatabaseChange::isAccepted)
-                               .forEach(change -> change.applyChange(edit)));
+        if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
+            // The file still differs from the library in the refused changes. Comparing again offers exactly what is
+            // left, based on the current state of the library.
+            undoManager.markChanged();
+            dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+            scanForChanges();
+            return;
+        }
 
         if (resolvedChangesMatchDisk) {
             libraryTab.resetChangedProperties();

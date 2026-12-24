@@ -47,6 +47,14 @@ When creating a backup, a serialization failure must not replace a previous back
 
 Needs: impl, utest
 
+## Backup review must let users reveal the compared file for any change
+`req~jabgui.autosaveandbackup.reveal-reviewed-file~1`
+
+The **On disk** link reveals the backup used for the comparison, regardless of the selected change.
+It uses the platform file browser to select the backup where file selection is supported, including when a custom directory-opening command is configured.
+
+Needs: impl, utest
+
 ## Changes accepted from a backup must be recorded in the undo history of the restored library
 `req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1`
 
@@ -90,6 +98,16 @@ While autosave is enabled for a library, every change to the library must lead t
 Entry mutations made by save actions must run on the JavaFX event thread, while formatting and file writing remain in the background.
 
 When the autosave manager is shut down, its periodic task must stop and pending callbacks must not post further autosave events.
+
+Needs: impl, utest
+
+## Closing a library must not wait for a running autosave
+`req~jabgui.autosaveandbackup.autosave-shutdown~1`
+
+Shutting down autosave, when a library is closed or saved to another file, must neither wait for a running autosave nor interrupt it, because the autosave may itself wait for the JavaFX thread.
+An autosave that has not started writing when JabRef asks whether to save the changes, or when the library is closed, must not write the library anymore, because the user may discard the changes.
+If the library stays open after all, the autosave must be made up for.
+If the user chooses to save the changes while closing and the library is still being saved, the library must stay open and the user must be asked to try again.
 
 Needs: impl, utest
 

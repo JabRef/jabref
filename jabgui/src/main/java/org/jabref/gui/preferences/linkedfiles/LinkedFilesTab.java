@@ -3,13 +3,10 @@ package org.jabref.gui.preferences.linkedfiles;
 import javafx.beans.property.SimpleBooleanProperty;
 
 import org.jabref.gui.actions.StandardActions;
-import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.walkthrough.declarative.WalkthroughNodeIds;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
-
-import com.airhacks.afterburner.injection.Injector;
 
 public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabViewModel> {
 
@@ -35,7 +32,7 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
                                         mainDir -> mainDir
                                                 .configure(radio -> radio.setId(WalkthroughNodeIds.MAIN_FILE_DIRECTORY_RADIO))
                                                 .attachField(viewModel.mainFileDirectoryProperty(),
-                                                        path -> path.browse(viewModel::mainFileDirBrowse)
+                                                        path -> path.browse(() -> viewModel.mainFileDirBrowse(this.getContent().getScene().getWindow()))
                                                                     .disableWhen(viewModel.useBibLocationAsPrimaryProperty())
                                                                     .validate(viewModel.mainFileDirValidationStatus())))
                                 .radio(Localization.lang("Search and store files relative to library file location"),
@@ -72,7 +69,7 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
                         .checkbox(Localization.lang("Show confirmation dialog when deleting attached files"), viewModel.confirmLinkedFileDeleteProperty())
                         .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"), viewModel.moveToTrashProperty(),
                                 // Hidden instead of disabled: a disabled checkbox would still show the preference's default "checked"
-                                trash -> trash.visibleWhen(new SimpleBooleanProperty(Injector.instantiateModelOrService(NativeDesktop.class).moveToTrashSupported())))
+                                trash -> trash.visibleWhen(new SimpleBooleanProperty(nativeDesktop.moveToTrashSupported())))
                         .checkbox(Localization.lang("Update linked file paths during entry transfer if the files are accessible"), viewModel.adjustLinkedFilesOnTransferProperty())
                         .checkbox(Localization.lang("Copy linked files on entry transfer when they would otherwise be inaccessible"), viewModel.copyLinkedFilesOnTransferProperty(),
                                 copy -> copy.disableWhen(viewModel.adjustLinkedFilesOnTransferProperty().not()))
