@@ -1,5 +1,5 @@
 ---
-nav_order: 86
+nav_order: 87
 parent: Decision Records
 status: accepted
 date: 2026-08-28
