@@ -643,16 +643,16 @@ class DatabaseChangeMonitorTest {
 
     static Stream<Arguments> externalGroupChangesAreMerged() {
         return Stream.of(
-                Arguments.argumentSet("added", List.of(GROUPS.get(0), GROUPS.get(1), staticGroup(2, "Poems", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
-                Arguments.argumentSet("renamed", List.of(GROUPS.get(0), staticGroup(2, "Fiction", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
-                Arguments.argumentSet("recolored", List.of(GROUPS.get(0), GROUPS.get(1), staticGroup(1, "Papers", "0xff0000ff"), GROUPS.get(3), GROUPS.get(4))),
-                Arguments.argumentSet("moved to another parent", List.of(GROUPS.get(0), GROUPS.get(2), GROUPS.get(1), GROUPS.get(3), GROUPS.get(4))),
-                Arguments.argumentSet("moved to the top level", List.of(GROUPS.get(0), staticGroup(1, "Novels", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
-                Arguments.argumentSet("reordered", List.of(GROUPS.get(2), GROUPS.get(3), GROUPS.get(0), GROUPS.get(1), GROUPS.get(4))),
+                Arguments.argumentSet("added", List.of(GROUPS.getFirst(), GROUPS.get(1), staticGroup(2, "Poems", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("renamed", List.of(GROUPS.getFirst(), staticGroup(2, "Fiction", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("recolored", List.of(GROUPS.getFirst(), GROUPS.get(1), staticGroup(1, "Papers", "0xff0000ff"), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("moved to another parent", List.of(GROUPS.getFirst(), GROUPS.get(2), GROUPS.get(1), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("moved to the top level", List.of(GROUPS.getFirst(), staticGroup(1, "Novels", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("reordered", List.of(GROUPS.get(2), GROUPS.get(3), GROUPS.getFirst(), GROUPS.get(1), GROUPS.get(4))),
                 Arguments.argumentSet("deleted with subgroup", List.of(GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
-                Arguments.argumentSet("search query changed", List.of(GROUPS.get(0), GROUPS.get(1), GROUPS.get(2), searchGroup("Recent", "year > 2010", ""), GROUPS.get(4))),
-                Arguments.argumentSet("search group recolored", List.of(GROUPS.get(0), GROUPS.get(1), GROUPS.get(2), searchGroup("Recent", "year > 2000", "0xff0000ff"), GROUPS.get(4))),
-                Arguments.argumentSet("keyword group recolored", List.of(GROUPS.get(0), GROUPS.get(1), GROUPS.get(2), GROUPS.get(3), keywordGroup("Physics", "0xff0000ff"))));
+                Arguments.argumentSet("search query changed", List.of(GROUPS.getFirst(), GROUPS.get(1), GROUPS.get(2), searchGroup("Recent", "year > 2010", ""), GROUPS.get(4))),
+                Arguments.argumentSet("search group recolored", List.of(GROUPS.getFirst(), GROUPS.get(1), GROUPS.get(2), searchGroup("Recent", "year > 2000", "0xff0000ff"), GROUPS.get(4))),
+                Arguments.argumentSet("keyword group recolored", List.of(GROUPS.getFirst(), GROUPS.get(1), GROUPS.get(2), GROUPS.get(3), keywordGroup("Physics", "0xff0000ff"))));
     }
 
     @ParameterizedTest
@@ -684,7 +684,7 @@ class DatabaseChangeMonitorTest {
         context.getMetaData().setSynchronizeWithFile(true);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
 
-        Files.writeString(path, libraryWithGroups("Articles", List.of(GROUPS.get(0), GROUPS.get(1), staticGroup(1, "Articles", ""), GROUPS.get(3), GROUPS.get(4))));
+        Files.writeString(path, libraryWithGroups("Articles", List.of(GROUPS.getFirst(), GROUPS.get(1), staticGroup(1, "Articles", ""), GROUPS.get(3), GROUPS.get(4))));
         monitor.fileUpdated();
 
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
