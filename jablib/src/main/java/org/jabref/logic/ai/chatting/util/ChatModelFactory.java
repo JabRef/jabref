@@ -86,9 +86,11 @@ public final class ChatModelFactory {
                 .httpClientBuilder(httpClientBuilder)
                 .logRequests(true)
                 .logResponses(true);
+
         if (temperature != null) {
             builder.temperature(temperature);
         }
+
         return builder.build();
     }
 
@@ -104,9 +106,11 @@ public final class ChatModelFactory {
                 .baseUrl(baseUrl)
                 .logRequests(true)
                 .logResponses(true);
+
         if (temperature != null) {
             builder.temperature(temperature);
         }
+
         return builder.build();
     }
 
@@ -120,9 +124,11 @@ public final class ChatModelFactory {
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .logRequestsAndResponses(true);
+
         if (temperature != null) {
             builder.temperature(temperature);
         }
+
         return builder.build();
     }
 
@@ -140,9 +146,11 @@ public final class ChatModelFactory {
                 .httpClientBuilder(httpClientBuilder)
                 .logRequests(true)
                 .logResponses(true);
+
         if (temperature != null) {
             builder.temperature(temperature);
         }
+
         return builder.build();
     }
 
