@@ -177,7 +177,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final SimpleBooleanProperty loading = new SimpleBooleanProperty(false);
 
     // initially, the dialog is loading, not saving
-    private boolean saving = false;
+    private volatile boolean saving = false;
 
     private PersonNameSuggestionProvider searchAutoCompleter;
 
@@ -197,8 +197,13 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
-    /// A plain field suffices: it is only written and read on the JavaFX application thread.
-    private boolean closed;
+    /// Written on the JavaFX application thread while holding the lock of this tab, like [#saving], so that a save
+    /// in the background either starts before the tab is closed or not at all.
+    private volatile boolean closed;
+
+    /// Set while the user decides whether to discard the changes, and from then on until the tab is closed.
+    /// Guarded like [#closed].
+    private volatile boolean closing;
 
     private ListProperty<GroupTreeNode> selectedGroupsProperty;
     private final OptionalObjectProperty<SearchQuery> searchQueryProperty = OptionalObjectProperty.empty();
@@ -939,10 +944,35 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     public boolean requestClose() {
         if (bibDatabaseContext.getLocation() == DatabaseLocation.LOCAL) {
             if (isModified()) {
-                return confirmClose();
+                synchronized (this) {
+                    closing = true;
+                }
+                boolean confirmed = false;
+                try {
+                    confirmed = confirmClose();
+                } finally {
+                    if (!confirmed) {
+                        cancelClose();
+                    }
+                }
+                return confirmed;
             }
         }
         return true;
+    }
+
+    /// To be called if the tab stays open after all, although [#requestClose] may have agreed to closing it.
+    public void cancelClose() {
+        synchronized (this) {
+            if (!closing) {
+                return;
+            }
+            closing = false;
+        }
+        if (isModified()) {
+            // Makes up for an autosave refused in the meantime
+            AutosaveManager.requestSave(bibDatabaseContext);
+        }
     }
 
     /// Ask if the user really wants to close the given database.
@@ -995,8 +1025,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (buttonType.equals(saveChanges)) {
             try {
                 SaveDatabaseAction saveAction = new SaveDatabaseAction(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
-                if (saveAction.save() != SaveDatabaseAction.SaveResult.FAILURE) {
+                SaveDatabaseAction.SaveResult saveResult = saveAction.save();
+                if (saveResult == SaveDatabaseAction.SaveResult.SUCCESS) {
                     return true;
+                }
+                if (saveResult == SaveDatabaseAction.SaveResult.ALREADY_SAVING) {
+                    // Closing now could end JabRef before the running autosave has written the file
+                    dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
+                    return false;
                 }
                 // The action was either canceled or unsuccessful.
                 dialogService.notify(Localization.lang("Unable to save library"));
@@ -1071,7 +1107,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// has vanished under a running JVM) aborts the tab close, leaving JabRef unclosable behind a recurring
     /// uncaught-exception dialog. Closing must always succeed, so even fatal errors are only logged here.
     private void onClosed(Event event) {
-        closed = true;
+        synchronized (this) {
+            closed = true;
+        }
         boolean wasLoading = dataLoadingTask != null;
         if (dataLoadingTask != null) {
             dataLoadingTask.cancel();
@@ -1208,7 +1246,20 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     public void setSaving(boolean saving) {
-        this.saving = saving;
+        boolean finishedAfterClosing;
+        synchronized (this) {
+            this.saving = saving;
+            finishedAfterClosing = closed && !saving;
+        }
+        if (finishedAfterClosing) {
+            // Recording the save has brought back the undo manager that closing the tab had removed
+            stateManager.removeUndoManager(bibDatabaseContext);
+        }
+    }
+
+    /// Whether the user may have discarded the changes, so that they must not be saved automatically anymore.
+    public boolean isClosingOrClosed() {
+        return closing || closed;
     }
 
     public ObservableBooleanValue getLoading() {
@@ -1273,7 +1324,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// Resuming also scans for external changes that arrived while the monitor was suspended, e.g. a concurrent write
     /// that aborted the suspended save — the standard external-changes review flow is offered for them.
     public void resumeChangeMonitor() {
-        changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
+        // Resuming only starts a scan in the background, so closing the tab hardly has to wait for the lock
+        synchronized (this) {
+            if (closed) {
+                // The save outlived the tab: there is no library left to offer external changes for
+                return;
+            }
+            changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
+        }
     }
 
     public void insertEntry(final BibEntry bibEntry) {
@@ -1651,9 +1709,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         @Subscribe
         public void listen(EntriesAddedEvent addedEntriesEvent) {
-            // Dropped files assign their captured selection. Undo restores existing membership.
+            // Dropped files assign their captured selection. Undo and replacements preserve existing membership.
             EntriesEventSource source = addedEntriesEvent.getEntriesEventSource();
-            if ((source == EntriesEventSource.UNDO) || (source == EntriesEventSource.LOCAL_FILE_IMPORT)) {
+            if ((source == EntriesEventSource.UNDO) || (source == EntriesEventSource.LOCAL_FILE_IMPORT) || (source == EntriesEventSource.ENTRY_REPLACEMENT)) {
                 return;
             }
 

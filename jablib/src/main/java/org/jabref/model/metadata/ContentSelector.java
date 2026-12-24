@@ -7,6 +7,8 @@ import java.util.Objects;
 
 import org.jabref.model.entry.field.Field;
 
+import org.jspecify.annotations.Nullable;
+
 public class ContentSelector {
 
     private final Field field;
@@ -22,7 +24,7 @@ public class ContentSelector {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

@@ -34,8 +34,8 @@ public final class GroupChangeDetailsView extends DatabaseChangeDetailsView {
         label.setWrapText(true);
 
         SplitPane diffPane = createGroupDiffSplitPane(
-                Optional.ofNullable(groupChange.getGroupDiff().getOriginalGroupRoot()),
-                Optional.ofNullable(groupChange.getGroupDiff().getNewGroupRoot()),
+                groupChange.getGroupDiff().originalGroupRoot(),
+                groupChange.getGroupDiff().newGroupRoot(),
                 leftLabelText, rightLabelText, diffMethod);
         VBox container = new VBox(12, label, diffPane);
         VBox.setVgrow(diffPane, Priority.ALWAYS);

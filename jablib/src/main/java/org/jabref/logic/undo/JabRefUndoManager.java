@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -289,7 +288,7 @@ public class JabRefUndoManager implements UndoManager {
     /// Whether a merged run ended where it started.
     private static boolean isNoOp(BibChange change) {
         return (change instanceof UndoableFieldChange fieldChange)
-                && Objects.equals(fieldChange.before(), fieldChange.after());
+                && fieldChange.before().equals(fieldChange.after());
     }
 
     /// Ends the step being collected, so that the next change starts one of its own.

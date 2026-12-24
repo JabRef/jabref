@@ -1,7 +1,7 @@
 package org.jabref.gui.fieldeditors;
 
 import java.util.Collection;
-import java.util.Optional;
+import java.util.Objects;
 
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
@@ -42,8 +42,9 @@ public class AbstractEditorViewModel extends AbstractViewModel {
 
         this.fieldValidator = new CompositeValidator();
         for (ValueChecker checker : fieldCheckers.getForField(field)) {
+            // The text is null while the bound entry does not have the field
             FunctionBasedValidator<String> validator = new FunctionBasedValidator<>(text, value ->
-                    checker.checkValue(value).map(ValidationMessage::warning).orElse(null));
+                    checker.checkValue(Objects.toString(value, "")).map(ValidationMessage::warning).orElse(null));
             fieldValidator.addValidators(validator);
         }
     }
@@ -71,13 +72,13 @@ public class AbstractEditorViewModel extends AbstractViewModel {
                         // A file may be loaded using CRLF. ControlsFX uses hardcoded \n for multiline fields.
                         // Thus, we need to normalize the line endings.
                         // Note: Normalizing for the .bib file is done during writing of the .bib file (see org.jabref.logic.exporter.BibWriter.BibWriter).
-                        Optional<String> stored = entry.getField(field);
+                        String stored = entry.getField(field).orElse("");
                         // Normalised for the comparison only: the change has to record the value the
                         // entry actually holds, or it describes a state the library was never in -
                         // and a change that does not match the library refuses to apply.
-                        String comparable = stored.map(value -> StringUtil.unifyLineBreaks(value, "\n")).orElse(null);
+                        String comparable = StringUtil.unifyLineBreaks(stored, "\n");
                         if (!newValue.equals(comparable)) {
-                            undoManager.applyEdit(new UndoableFieldChange(entry, field, stored.orElse(null), newValue),
+                            undoManager.applyEdit(new UndoableFieldChange(entry, field, stored, newValue),
                                     EditSource.TYPING);
                         }
                     }

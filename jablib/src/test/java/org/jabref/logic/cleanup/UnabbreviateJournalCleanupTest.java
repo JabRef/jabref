@@ -147,7 +147,7 @@ public class UnabbreviateJournalCleanupTest {
 
         List<FieldChange> changes = cleanup.cleanup(entry);
         List<FieldChange> expected = List.of(
-                new FieldChange(entry, AMSField.FJOURNAL, "Journal of Foo", null),
+                new FieldChange(entry, AMSField.FJOURNAL, "Journal of Foo", ""),
                 new FieldChange(entry, StandardField.JOURNAL, "J. Foo", "Journal of Foo")
         );
         assertEquals(expected, changes);

@@ -203,15 +203,22 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
+    // [impl->req~ux.external-library-changes.refused-changes~1]
+
     /// Applies the accepted external changes and updates the library's dirty state.
+    /// If a change is refused, the library stays dirty and the remaining differences are offered for review again.
     ///
     /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
     /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk, so the library can be marked clean; `false` if the resolved result differs from disk and still needs saving
     void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
-        undoManager.addEdit(Localization.lang("Merged external changes"), edit ->
-                resolvedChanges.stream()
-                               .filter(DatabaseChange::isAccepted)
-                               .forEach(change -> change.applyChange(edit)));
+        if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
+            // The file still differs from the library in the refused changes. Comparing again offers exactly what is
+            // left, based on the current state of the library.
+            undoManager.markChanged();
+            dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+            scanForChanges();
+            return;
+        }
 
         if (resolvedChangesMatchDisk) {
             libraryTab.resetChangedProperties();
