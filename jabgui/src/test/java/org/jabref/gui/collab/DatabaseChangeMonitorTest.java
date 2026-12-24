@@ -699,7 +699,7 @@ class DatabaseChangeMonitorTest {
         assertTrue(fixture.monitor().applyReview(changes, true, diskState));
 
         assertEquals(List.of("Key", "Later"), fixture.context().getEntries().stream()
-                                                    .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
+                                                     .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
         assertTrue(fixture.undoManager().hasChanged());
         verify(fixture.libraryTab(), never()).resetChangedProperties(nullable(FileSnapshot.class));
         assertEquals(Optional.of(diskState), fixture.monitor().getAutosaveFileState());
