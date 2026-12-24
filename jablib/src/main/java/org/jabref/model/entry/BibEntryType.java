@@ -18,6 +18,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.EntryType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 public class BibEntryType implements Comparable<BibEntryType> {
 
@@ -121,7 +122,7 @@ public class BibEntryType implements Comparable<BibEntryType> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

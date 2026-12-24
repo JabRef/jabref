@@ -25,6 +25,7 @@ import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableRemoveString;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,7 @@ class JabRefUndoManagerTest {
     }
 
     private UndoableFieldChange setField(Field field, String value) {
-        String before = entry.getField(field).orElse(null);
+        String before = entry.getField(field).orElse("");
         entry.setField(field, value);
         return new UndoableFieldChange(entry, field, before, value);
     }
@@ -271,7 +272,7 @@ class JabRefUndoManagerTest {
     void applyingThroughTheManagerInsideABlockJoinsIt() {
         undoRedoManager.addEdit("two fields", _ -> {
             undoRedoManager.applyEdit(new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"));
-            undoRedoManager.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, null, "On the quantum theory"));
+            undoRedoManager.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "", "On the quantum theory"));
         });
 
         assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
@@ -308,7 +309,7 @@ class JabRefUndoManagerTest {
     void applyInsideABlockJoinsIt() {
         undoRedoManager.addEdit("both", edit -> {
             edit.applyEdit(new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"));
-            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, null, "On the quantum theory"));
+            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "", "On the quantum theory"));
         });
         assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));
         assertEquals(Optional.of("On the quantum theory"), entry.getField(StandardField.TITLE));
@@ -863,7 +864,7 @@ class JabRefUndoManagerTest {
         }
 
         @Override
-        public Optional<FieldChange> setField(Field field, @Nullable String newValue) {
+        public @NonNull Optional<FieldChange> setField(@NonNull Field field, @Nullable String newValue) {
             Optional<FieldChange> change = super.setField(field, newValue);
             if (value.equals(newValue)) {
                 probe.run();
@@ -887,7 +888,7 @@ class JabRefUndoManagerTest {
         BibEntry probingEntry = new ProbingEntry("Bohr",
                 () -> lockedWhileApplying.set(Thread.holdsLock(undoRedoManager)));
 
-        undoRedoManager.applyEdit(new UndoableFieldChange(probingEntry, StandardField.AUTHOR, null, "Bohr"));
+        undoRedoManager.applyEdit(new UndoableFieldChange(probingEntry, StandardField.AUTHOR, "", "Bohr"));
 
         assertTrue(lockedWhileApplying.get(),
                 "the library was written before the journal was locked, so an undo could have run in between");
@@ -901,7 +902,7 @@ class JabRefUndoManagerTest {
     void applyingInsideABlockRecordsIntoThatStep() {
         undoRedoManager.addEdit("two fields", edit -> {
             edit.applyEdit(new UndoableFieldChange(entry, StandardField.AUTHOR, "Einstein", "Bohr"));
-            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, null, "On the constitution of atoms"));
+            edit.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "", "On the constitution of atoms"));
         });
 
         assertEquals(Optional.of("Bohr"), entry.getField(StandardField.AUTHOR));

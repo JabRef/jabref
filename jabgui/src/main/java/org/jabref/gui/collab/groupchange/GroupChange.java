@@ -1,5 +1,6 @@
 package org.jabref.gui.collab.groupchange;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.jabref.gui.collab.DatabaseChange;
@@ -19,14 +20,12 @@ public final class GroupChange extends DatabaseChange {
     public GroupChange(GroupDiff groupDiff, BibDatabaseContext databaseContext, DatabaseChangeResolverFactory databaseChangeResolverFactory) {
         super(databaseContext, databaseChangeResolverFactory);
         this.groupDiff = groupDiff;
-        setChangeName(groupDiff.getOriginalGroupRoot() == null ? Localization.lang("Removed all groups")
-                                                               : Localization.lang("Modified groups tree"));
+        setChangeName(groupDiff.originalGroupRoot().isEmpty() ? Localization.lang("Removed all groups")
+                                                              : Localization.lang("Modified groups tree"));
     }
 
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        GroupTreeNode newRoot = groupDiff.getNewGroupRoot();
-
         // Before the root below is installed: a library that had no groups has to end up with none
         // again when this change is undone, not with the empty root accepting it created.
         Optional<GroupTreeNode> before = databaseContext.getMetaData().getGroups().map(GroupTreeNode::copySubtree);
@@ -38,16 +37,13 @@ public final class GroupChange extends DatabaseChange {
         });
 
         root.removeAllChildren();
-        if (newRoot == null) {
-            // I think setting root to null is not possible
-            root.setGroup(GroupsFactory.createAllEntriesGroup(), false, false, null);
-        } else {
+        groupDiff.newGroupRoot().ifPresentOrElse(newRoot -> {
             // change root group, even though it'll be AllEntries anyway
-            root.setGroup(newRoot.getGroup(), false, false, null);
+            root.setGroup(newRoot.getGroup(), false, false, List.of());
             for (GroupTreeNode child : newRoot.getChildren()) {
                 child.copySubtree().moveTo(root);
             }
-        }
+        }, () -> root.setGroup(GroupsFactory.createAllEntriesGroup(), false, false, List.of()));
         // Recorded as the whole tree, like every other group operation: a record that holds nodes
         // is undone silently once a later operation installs a fresh tree, and those nodes are then
         // no longer the ones the library holds.
