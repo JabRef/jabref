@@ -24,8 +24,11 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryTypeFactory;
 
+import org.apache.xmpbox.XmpConstants;
 import org.apache.xmpbox.schema.DublinCoreSchema;
+import org.apache.xmpbox.type.Attribute;
 import org.apache.xmpbox.type.BadFieldValueException;
+import org.apache.xmpbox.type.TextType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,6 +41,9 @@ public class DublinCoreExtractor {
     public static final String DC_RIGHTS = "rights";
     public static final String DC_SOURCE = "source";
 
+    /// Qualified name, because xmpbox otherwise generates a prefix for the RDF namespace
+    private static final String RDF_RESOURCE = XmpConstants.DEFAULT_RDF_PREFIX + ":resource";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(DublinCoreExtractor.class);
 
     private final DublinCoreSchema dcSchema;
@@ -45,14 +51,25 @@ public class DublinCoreExtractor {
 
     private final BibEntry bibEntry;
 
+    private final List<String> relationResources;
+
     private final UnprotectTermsFormatter unprotectTermsFormatter = new UnprotectTermsFormatter();
 
     /// @param dcSchema      Metadata in DublinCore format.
     /// @param resolvedEntry The BibEntry object, which is filled during metadata extraction.
     public DublinCoreExtractor(DublinCoreSchema dcSchema, XmpPreferences xmpPreferences, BibEntry resolvedEntry) {
+        this(dcSchema, xmpPreferences, resolvedEntry, List.of());
+    }
+
+    /// @param dcSchema          Metadata in DublinCore format.
+    /// @param resolvedEntry     The BibEntry object, which is filled during metadata extraction.
+    /// @param relationResources The `rdf:resource` values of the `dc:relation` items, see [XmpRelationResourceReader].
+    ///                          They are passed separately, because `dcSchema` does not contain them.
+    public DublinCoreExtractor(DublinCoreSchema dcSchema, XmpPreferences xmpPreferences, BibEntry resolvedEntry, List<String> relationResources) {
         this.dcSchema = dcSchema;
         this.xmpPreferences = xmpPreferences;
         this.bibEntry = resolvedEntry;
+        this.relationResources = relationResources;
     }
 
     /// Editor in BibTeX - Contributor in DublinCore
@@ -155,6 +172,18 @@ public class DublinCoreExtractor {
         }
     }
 
+    /// URL in BibTeX - `rdf:resource` of a `dc:relation` item in DublinCore
+    ///
+    /// Older JabRef versions wrote the URL as `bibtex/url/...` literal, which is still read by [#extractBibTexFields()].
+    /// JabRef writes at most one resource. Other tools may add several related resources, which cannot be told apart from the URL.
+    /// In that case, no resource is used, so that a legacy URL is kept.
+    // [impl->req~import.pdf.xmp-url-from-rdf-resource~1]
+    private void extractUrl() {
+        if (relationResources.size() == 1) {
+            bibEntry.setField(StandardField.URL, relationResources.getFirst());
+        }
+    }
+
     /// Rights are equivalent in both formats (BibTeX and DublinCore)
     private void extractRights() {
         String rights = null;
@@ -242,6 +271,8 @@ public class DublinCoreExtractor {
     public Optional<BibEntry> extractBibtexEntry() {
         // first extract "bibtex/" entries
         this.extractBibTexFields();
+        // the RDF resource takes precedence over a legacy "bibtex/url/" entry
+        this.extractUrl();
 
         // then extract all "standard" dublin core entries
         this.extractType();
@@ -269,7 +300,7 @@ public class DublinCoreExtractor {
     private void fillContributor(String authors) {
         AuthorList list = AuthorList.parse(authors);
         for (Author author : list.getAuthors()) {
-            dcSchema.addContributor(author.getGivenFamily(false));
+            dcSchema.addContributor(XmpUtilShared.toPlainText(author.getGivenFamily(false)));
         }
     }
 
@@ -277,7 +308,7 @@ public class DublinCoreExtractor {
     private void fillCreator(String creators) {
         AuthorList list = AuthorList.parse(creators);
         for (Author author : list.getAuthors()) {
-            dcSchema.addCreator(author.getGivenFamily(false));
+            dcSchema.addCreator(XmpUtilShared.toPlainText(author.getGivenFamily(false)));
         }
     }
 
@@ -289,51 +320,64 @@ public class DublinCoreExtractor {
 
     /// BibTeX: abstract; DC: 'dc:description'
     private void fillDescription(String description) {
-        dcSchema.setDescription(description);
+        dcSchema.setDescription(XmpUtilShared.toPlainText(description));
     }
 
     /// BibTeX:doi; DC: 'dc:identifier'
     private void fillIdentifier(String identifier) {
-        dcSchema.setIdentifier(identifier);
+        dcSchema.setIdentifier(XmpUtilShared.toPlainText(identifier));
     }
 
     /// BibTeX: publisher, DC: dc:publisher
     private void fillPublisher(String publisher) {
-        dcSchema.addPublisher(publisher);
+        dcSchema.addPublisher(XmpUtilShared.toPlainText(publisher));
     }
 
     /// BibTeX: keywords; DC: 'dc:subject'
     private void fillKeywords(String value) {
         String[] keywords = value.split(xmpPreferences.getKeywordSeparator().toString());
         for (String keyword : keywords) {
-            dcSchema.addSubject(keyword.trim());
+            dcSchema.addSubject(XmpUtilShared.toPlainText(keyword.trim()));
         }
     }
 
     /// BibTeX: title; DC: 'dc:title'
     private void fillTitle(String title) {
-        dcSchema.setTitle(title);
+        dcSchema.setTitle(XmpUtilShared.toPlainText(title));
     }
 
     /// BibTeX: Coverage (Custom Field); DC Field : Coverage
     private void fillCoverage(String coverage) {
-        dcSchema.setCoverage(coverage);
+        dcSchema.setCoverage(XmpUtilShared.toPlainText(coverage));
     }
 
     /// BibTeX: language; DC: dc:language
     private void fillLanguages(String languages) {
-        Arrays.stream(languages.split(","))
+        Arrays.stream(unprotectTermsFormatter.format(languages).split(","))
               .forEach(dcSchema::addLanguage);
     }
 
     /// BibTeX: Rights (Custom Field); DC: dc:rights
     private void fillRights(String rights) {
-        dcSchema.addRights(null, rights.split(",")[0]);
+        dcSchema.addRights(null, XmpUtilShared.toPlainText(rights.split(",")[0]));
     }
 
     /// BibTeX: Source (Custom Field); DC: Source
     private void fillSource(String source) {
-        dcSchema.setSource(source);
+        dcSchema.setSource(XmpUtilShared.toPlainText(source));
+    }
+
+    /// BibTeX: url; DC: `dc:relation` item with an `rdf:resource` attribute
+    ///
+    /// RDF serializes a URL as a resource (`<rdf:li rdf:resource="https://..."/>`) and not as a literal,
+    /// see <https://www.w3.org/TR/rdf-syntax-grammar/#section-Syntax-list-elements>.
+    /// The opposite method is [#extractUrl()].
+    // [impl->req~export.xmp-url-as-rdf-resource~1]
+    private void fillUrl(String url) {
+        TextType relation = dcSchema.getMetadata().getTypeMapping()
+                                    .createText(null, XmpConstants.DEFAULT_RDF_PREFIX, XmpConstants.LIST_NAME, "");
+        relation.setAttribute(new Attribute(XmpConstants.RDF_NAMESPACE, RDF_RESOURCE, url));
+        dcSchema.addBagValue(DublinCoreSchema.RELATION, relation);
     }
 
     /// All others (+ citation key) get packaged in the dc:relation attribute with `bibtex/` prefix in the content.
@@ -371,7 +415,7 @@ public class DublinCoreExtractor {
                 continue;
             }
 
-            String value = unprotectTermsFormatter.format(bibEntry.getField(field).get());
+            String value = bibEntry.getField(field).orElseThrow();
             if (field instanceof StandardField standardField) {
                 switch (standardField) {
                     case EDITOR ->
@@ -392,6 +436,8 @@ public class DublinCoreExtractor {
                             this.fillTitle(value);
                     case LANGUAGE ->
                             this.fillLanguages(value);
+                    case URL ->
+                            this.fillUrl(value);
                     case FILE -> {
                         // we do not write the "file" field, because the file is the PDF itself
                     }

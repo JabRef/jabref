@@ -3,9 +3,14 @@ package org.jabref.logic.layout.format;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jabref.logic.importer.util.FileFieldParser;
 import org.jabref.logic.layout.ParamLayoutFormatter;
+import org.jabref.logic.os.OS;
+import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.entry.LinkedFile;
 
 import org.jspecify.annotations.Nullable;
@@ -14,9 +19,11 @@ import org.jspecify.annotations.Nullable;
 /// selecting the first file link, if any, specified by the field.
 public class FileLink implements ParamLayoutFormatter {
 
+    private static final Pattern RIS_LINE_BREAK = Pattern.compile("\\R");
+
     private final List<Path> fileDirectories;
     private final @Nullable Path mainFileDirectory;
-    private String fileType;
+    private Optional<String> fileType = Optional.empty();
 
     public FileLink(List<Path> fileDirectories, @Nullable Path mainFileDirectory) {
         this.fileDirectories = fileDirectories;
@@ -24,38 +31,30 @@ public class FileLink implements ParamLayoutFormatter {
     }
 
     @Override
-    public String format(String field) {
-        if (field == null) {
-            return "";
-        }
+    public String format(@Nullable String field) {
+        return formatLinks(field, fileType).findFirst().orElse("");
+    }
 
-        List<LinkedFile> fileList = FileFieldParser.parse(field);
+    // [impl->req~ris.pdf-link-export~1]
+    public String formatRisPdfLinks(@Nullable String field) {
+        return formatLinks(field, Optional.of(StandardFileType.PDF.getName()))
+                .filter(link -> !RIS_LINE_BREAK.matcher(link).find())
+                .map(link -> "L1  - " + link.replace(";", "\\;"))
+                .collect(Collectors.joining(OS.NEWLINE));
+    }
 
-        LinkedFile link = null;
-        if (fileType == null) {
-            // No file type specified. Simply take the first link.
-            if (!fileList.isEmpty()) {
-                link = fileList.getFirst();
-            }
-        } else {
-            // A file type is specified:
-            for (LinkedFile flEntry : fileList) {
-                if (flEntry.getFileType().equalsIgnoreCase(fileType)) {
-                    link = flEntry;
-                    break;
-                }
-            }
-        }
-
-        if (link == null) {
-            return "";
-        }
-
-        // The main file directory is unset by default
+    private Stream<String> formatLinks(@Nullable String field, Optional<String> selectedType) {
         List<Path> dirs = fileDirectories.isEmpty()
                           ? Optional.ofNullable(mainFileDirectory).map(List::of).orElseGet(List::of)
                           : fileDirectories;
+        return Optional.ofNullable(field).stream()
+                       .map(FileFieldParser::parse)
+                       .flatMap(List::stream)
+                       .filter(link -> selectedType.map(type -> link.getFileType().equalsIgnoreCase(type)).orElse(true))
+                       .map(link -> resolveLink(link, dirs));
+    }
 
+    private String resolveLink(LinkedFile link, List<Path> dirs) {
         return link.findIn(dirs)
                    .map(path -> path.normalize().toString())
                    .orElse(link.getLink());
@@ -66,7 +65,7 @@ public class FileLink implements ParamLayoutFormatter {
     ///
     /// @param arg The file type.
     @Override
-    public void setArgument(String arg) {
-        fileType = arg;
+    public void setArgument(@Nullable String arg) {
+        fileType = Optional.ofNullable(arg);
     }
 }

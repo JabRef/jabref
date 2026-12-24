@@ -2,6 +2,7 @@ package org.jabref.logic.xmp;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -20,7 +21,6 @@ import org.apache.pdfbox.pdmodel.PDDocumentCatalog;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.common.PDMetadata;
 import org.apache.xmpbox.XMPMetadata;
-import org.apache.xmpbox.schema.DublinCoreSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +35,7 @@ public class XmpUtilReader {
     private static final String END_TAG = "</rdf:Description>";
 
     private static final XmpUtilShared XMP_UTIL_SHARED = new XmpUtilShared();
+    private static final XmpRelationResourceReader RELATION_RESOURCE_READER = new XmpRelationResourceReader();
 
     public XmpUtilReader() {
         // See: https://pdfbox.apache.org/2.0/getting-started.html
@@ -71,20 +72,28 @@ public class XmpUtilReader {
     public List<BibEntry> readXmp(Path path, PDDocument document, XmpPreferences xmpPreferences) {
         final SequencedCollection<BibEntry> result = new LinkedHashSet<>();
 
-        List<XMPMetadata> xmpMetaList = getXmpMetadata(document);
-        if (!xmpMetaList.isEmpty()) {
-            // Only support Dublin Core since JabRef 4.2
-            for (XMPMetadata xmpMeta : xmpMetaList) {
-                DublinCoreSchema dcSchema = DublinCoreSchemaCustom.copyDublinCoreSchema(xmpMeta.getDublinCoreSchema());
-                if (dcSchema != null) {
-                    DublinCoreExtractor dcExtractor = new DublinCoreExtractor(dcSchema, xmpPreferences, new BibEntry());
-                    dcExtractor.extractBibtexEntry().ifPresent(result::add);
-                }
-            }
-        }
-
         PDDocumentInformation documentInformation = document.getDocumentInformation();
         Optional<BibEntry> documentInformationEntry = new DocumentInformationExtractor(documentInformation).extractBibtexEntry();
+
+        // Only support Dublin Core since JabRef 4.2
+        for (String xmpDescription : getXmpDescriptions(document)) {
+            parseXmpDescription(xmpDescription)
+                    .map(xmpMeta -> DublinCoreSchemaCustom.copyDublinCoreSchema(xmpMeta.getDublinCoreSchema()))
+                    .flatMap(dcSchema -> {
+                        // xmpbox drops the rdf:resource attributes, thus they are read from the raw XML
+                        List<String> relationResources = RELATION_RESOURCE_READER.readRelationResources(xmpDescription);
+                        return new DublinCoreExtractor(dcSchema, xmpPreferences, new BibEntry(), relationResources).extractBibtexEntry();
+                    })
+                    .ifPresent(dublinCoreEntry -> {
+                        // The document information is written from the first entry only, so it belongs to the first Dublin Core entry.
+                        // Restore before adding: modifying an entry already in the LinkedHashSet would change its hash code
+                        if (result.isEmpty()) {
+                            documentInformationEntry.ifPresent(entry -> restoreLatexFromDocumentInformation(dublinCoreEntry, entry));
+                        }
+                        result.add(dublinCoreEntry);
+                    });
+        }
+
         documentInformationEntry.ifPresent(entry -> {
             if (result.isEmpty()) {
                 result.add(entry);
@@ -93,6 +102,10 @@ public class XmpUtilReader {
             BibEntry first = result.getFirst();
             switch (BibEntryCompare.compareEntries(first, entry)) {
                 case SUBSET -> {
+                    // The document information has no explicit type unless it stores `bibtex/entrytype`; keep the Dublin Core type then
+                    if (entry.getType().equals(BibEntry.DEFAULT_TYPE)) {
+                        entry.setType(first.getType());
+                    }
                     result.removeFirst();
                     result.addFirst(entry);
                 }
@@ -110,6 +123,15 @@ public class XmpUtilReader {
         return result.stream().toList();
     }
 
+    /// Dublin Core stores LaTeX fields as plain text, whereas the document information keeps the original LaTeX under `bibtex/` keys.
+    /// Restoring the original value lets both sources be recognized as the same entry and keeps the LaTeX on re-import.
+    private static void restoreLatexFromDocumentInformation(BibEntry dublinCoreEntry, BibEntry documentInformationEntry) {
+        documentInformationEntry.getFieldMap().forEach((field, originalValue) ->
+                dublinCoreEntry.getField(field)
+                               .filter(plainText -> plainText.equals(XmpUtilShared.toPlainText(originalValue)))
+                               .ifPresent(_ -> dublinCoreEntry.setField(field, originalValue)));
+    }
+
     ///
     /// This method is a hack to generate multiple XMPMetadata objects, because the
     /// implementation of the pdfbox does not support methods for reading multiple
@@ -120,15 +142,31 @@ public class XmpUtilReader {
     ///
     /// @return empty List if no metadata has been found, or cannot properly find start or end tag in metadata
     private List<XMPMetadata> getXmpMetadata(PDDocument document) {
+        return getXmpDescriptions(document).stream()
+                                           .map(this::parseXmpDescription)
+                                           .flatMap(Optional::stream)
+                                           .toList();
+    }
+
+    /// Splits the XMP metadata of the document into one XMP packet per `rdf:Description`, see [#getXmpMetadata(PDDocument)].
+    ///
+    /// @return empty List if no metadata has been found, or cannot properly find start or end tag in metadata
+    private List<String> getXmpDescriptions(PDDocument document) {
         PDDocumentCatalog catalog = document.getDocumentCatalog();
         PDMetadata metaRaw = catalog.getMetadata();
         if (metaRaw == null) {
             return List.of();
         }
 
-        List<XMPMetadata> metaList = new ArrayList<>();
+        List<String> descriptions = new ArrayList<>();
 
-        String xmp = metaRaw.getCOSObject().toTextString();
+        String xmp;
+        try {
+            xmp = new String(metaRaw.toByteArray(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            LOGGER.debug("Could not read XMP metadata stream. Returning empty list.", e);
+            return List.of();
+        }
 
         // Simple-string based solution to check for XML elements
         //   <rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">...
@@ -139,7 +177,7 @@ public class XmpUtilReader {
 
         if ((startDescriptionSection < 0) || (startDescriptionSection > endDescriptionSection) || (endDescriptionSection == (END_TAG.length() - 1))) {
             LOGGER.debug("Cannot find start or end tag in metadata. Returning empty list.");
-            return metaList;
+            return descriptions;
         }
 
         // XML header for the xmpDomParser
@@ -151,17 +189,20 @@ public class XmpUtilReader {
 
         for (String s : descriptionsArray) {
             // END_TAG is appended, because of the split operation above
-            String xmpMetaString = start + s + END_TAG + end;
-
-            LOGGER.debug("Parsing RDF Description {}", xmpMetaString);
-
-            try {
-                metaList.add(XMP_UTIL_SHARED.parseXmpMetadata(new ByteArrayInputStream(xmpMetaString.getBytes())));
-            } catch (IOException ex) {
-                LOGGER.debug("Problem parsing XMP schema. Continuing with other schemas.", ex);
-            }
+            descriptions.add(start + s + END_TAG + end);
         }
-        return metaList;
+        return descriptions;
+    }
+
+    private Optional<XMPMetadata> parseXmpDescription(String xmpMetaString) {
+        LOGGER.debug("Parsing RDF Description {}", xmpMetaString);
+
+        try {
+            return Optional.of(XMP_UTIL_SHARED.parseXmpMetadata(new ByteArrayInputStream(xmpMetaString.getBytes(StandardCharsets.UTF_8))));
+        } catch (IOException ex) {
+            LOGGER.debug("Problem parsing XMP schema. Continuing with other schemas.", ex);
+            return Optional.empty();
+        }
     }
 
     /// Loads the specified file with the basic pdfbox functionality and uses an empty string as default password.

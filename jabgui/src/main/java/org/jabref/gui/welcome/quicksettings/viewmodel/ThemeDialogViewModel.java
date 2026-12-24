@@ -14,6 +14,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
@@ -119,7 +120,7 @@ public class ThemeDialogViewModel extends AbstractViewModel {
         }
     }
 
-    public void importCSSFile() {
+    public void importCSSFile(Window owner) {
         String fileDir = customPathToThemeProperty.getValue().isEmpty() ? preferences.getInternalPreferences().getLastPreferencesExportPath().toString()
                                                                         : customPathToThemeProperty.getValue();
 
@@ -128,7 +129,7 @@ public class ThemeDialogViewModel extends AbstractViewModel {
                 .withDefaultExtension(StandardFileType.CSS)
                 .withInitialDirectory(fileDir).build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(file ->
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(file ->
                 customPathToThemeProperty.setValue(file.toAbsolutePath().toString()));
     }
 

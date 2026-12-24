@@ -10,6 +10,7 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionHelper;
 import org.jabref.gui.actions.SimpleCommand;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.externalfiletype.StandardExternalFileType;
 import org.jabref.gui.fieldeditors.LinkedFileViewModel;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -44,16 +45,19 @@ public class DownloadFullTextAction extends SimpleCommand {
     private final StateManager stateManager;
     private final GuiPreferences preferences;
     private final UiTaskExecutor taskExecutor;
+    private final NativeDesktop nativeDesktop;
     private final Function<BibEntry, Optional<FetcherResult>> fullTextFinder;
 
     public DownloadFullTextAction(DialogService dialogService,
                                   StateManager stateManager,
                                   GuiPreferences preferences,
-                                  UiTaskExecutor taskExecutor) {
+                                  UiTaskExecutor taskExecutor,
+                                  NativeDesktop nativeDesktop) {
         this(dialogService,
                 stateManager,
                 preferences,
                 taskExecutor,
+                nativeDesktop,
                 entry -> new FulltextFetchers(preferences.getImportFormatPreferences(), preferences.getImporterPreferences()).findFullTextPDFAndUpdateDoi(entry));
     }
 
@@ -61,11 +65,13 @@ public class DownloadFullTextAction extends SimpleCommand {
                            StateManager stateManager,
                            GuiPreferences preferences,
                            UiTaskExecutor taskExecutor,
+                           NativeDesktop nativeDesktop,
                            Function<BibEntry, Optional<FetcherResult>> fullTextFinder) {
         this.dialogService = dialogService;
         this.stateManager = stateManager;
         this.preferences = preferences;
         this.taskExecutor = taskExecutor;
+        this.nativeDesktop = nativeDesktop;
         this.fullTextFinder = fullTextFinder;
 
         this.executable.bind(ActionHelper.needsEntriesSelected(stateManager));
@@ -161,7 +167,7 @@ public class DownloadFullTextAction extends SimpleCommand {
             // [impl->req~fetchers.fulltext-doi-persistence~1]
             if (entry.getField(StandardField.DOI).flatMap(DOI::parse).isEmpty()) {
                 download.doi().ifPresent(doi -> stateManager.getUndoManager(databaseContext).applyEdit(
-                        new UndoableFieldChange(entry, StandardField.DOI, entry.getField(StandardField.DOI).orElse(null), doi)));
+                        new UndoableFieldChange(entry, StandardField.DOI, entry.getField(StandardField.DOI).orElse(""), doi)));
             }
             // [impl->req~fetchers.fulltext-stale-link~1]
             if (download.result().isEmpty() && download.doi().isEmpty()) {
@@ -169,8 +175,8 @@ public class DownloadFullTextAction extends SimpleCommand {
                     List<LinkedFile> files = new ArrayList<>(entry.getFiles());
                     files.removeIf(file -> file.getLink().equals(link));
                     stateManager.getUndoManager(databaseContext).applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
-                            entry.getField(StandardField.FILE).orElse(null),
-                            files.isEmpty() ? null : FileFieldWriter.getStringRepresentation(files)));
+                            entry.getField(StandardField.FILE).orElse(""),
+                            FileFieldWriter.getStringRepresentation(files)));
                     String citationKey = entry.getCitationKey().orElse(Localization.lang("undefined"));
                     dialogService.notify(Localization.lang("Removed missing file link %0 from entry %1.", link, citationKey));
                     LOGGER.info("Removed missing file link {} from entry {}.", link, citationKey);
@@ -199,7 +205,8 @@ public class DownloadFullTextAction extends SimpleCommand {
                     databaseContext,
                     taskExecutor,
                     dialogService,
-                    preferences);
+                    preferences,
+                    nativeDesktop);
             // The URL is not linked on the entry, so there is no link to keep: a downloaded HTML page (paywall or
             // consent interstitial instead of the PDF) has to be deleted rather than left orphaned in the file directory.
             brokenPdfLink.ifPresentOrElse(

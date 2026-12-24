@@ -12,13 +12,13 @@
 
 //DEPS org.jabref:jablib:6.0-SNAPSHOT
 
-// Pin JavaFX 26 to override afterburner.fx 2.0.0's transitive javafx-*:20 (Maven nearest-wins).
+// Pin JavaFX to override afterburner.fx 2.0.0's transitive javafx-*:20 (Maven nearest-wins).
 // Required because jabsrv CAYW endpoint calls Platform.startup(); mixing javafx.graphics:20 with
-// javafx.base:26 fails with NoClassDefFoundError: javafx/util/FXPermission (removed in javafx 25+).
-//DEPS org.openjfx:javafx-base:26.0.1:${os.detected.jfxname}
-//DEPS org.openjfx:javafx-graphics:26.0.1:${os.detected.jfxname}
-//DEPS org.openjfx:javafx-controls:26.0.1:${os.detected.jfxname}
-//DEPS org.openjfx:javafx-fxml:26.0.1:${os.detected.jfxname}
+// a current javafx.base fails with NoClassDefFoundError: javafx/util/FXPermission (removed in javafx 25+).
+//DEPS org.openjfx:javafx-base:27.0.1.1:${os.detected.jfxname}
+//DEPS org.openjfx:javafx-graphics:27.0.1.1:${os.detected.jfxname}
+//DEPS org.openjfx:javafx-controls:27.0.1.1:${os.detected.jfxname}
+//DEPS org.openjfx:javafx-fxml:27.0.1.1:${os.detected.jfxname}
 
 // from jabsrv-cli
 //DEPS info.picocli:picocli:4.7.7
@@ -27,7 +27,7 @@
 //DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS com.github.ben-manes.caffeine:caffeine:3.3.1
 //DEPS com.google.guava:guava:33.8.0-jre
-//DEPS com.konghq:unirest-modules-gson:4.11.11
+//DEPS com.konghq:unirest-modules-gson:4.13.1
 //DEPS de.undercouch:citeproc-java:3.5.3
 //DEPS info.picocli:picocli:4.7.7
 //DEPS jakarta.servlet:jakarta.servlet-api:6.1.0
@@ -42,8 +42,8 @@
 //DEPS org.slf4j:jul-to-slf4j:2.0.20
 //DEPS org.tinylog:slf4j-tinylog:2.8.1
 //DEPS org.tinylog:tinylog-impl:2.8.1
-//DEPS org.glassfish.grizzly:grizzly-framework:5.0.3
-//DEPS org.glassfish.grizzly:grizzly-http-server:5.0.3
+//DEPS org.glassfish.grizzly:grizzly-framework:5.0.4
+//DEPS org.glassfish.grizzly:grizzly-http-server:5.0.4
 //DEPS org.glassfish.hk2:hk2-api:4.0.3
 //DEPS org.glassfish.hk2:hk2-locator:4.0.3
 //DEPS org.glassfish.hk2:hk2-utils:4.0.3
@@ -52,10 +52,10 @@
 //DEPS org.glassfish.jersey.inject:jersey-hk2:4.0.3
 //DEPS org.hibernate.validator:hibernate-validator:9.2.0.Final
 //DEPS org.jabref:afterburner.fx:2.0.0
-//DEPS tools.jackson.core:jackson-core:3.3.0
-//DEPS tools.jackson.core:jackson-databind:3.3.0
-//DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.3.0
-//DEPS com.nimbusds:oauth2-oidc-sdk:11.39
+//DEPS tools.jackson.core:jackson-core:3.3.1
+//DEPS tools.jackson.core:jackson-databind:3.3.1
+//DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.3.1
+//DEPS com.nimbusds:oauth2-oidc-sdk:11.39.1
 //DEPS net.minidev:json-smart:2.6.1
 
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/dto/BibEntryDTO.java
@@ -125,6 +125,7 @@
 //SOURCES ../jablib/src/main/java/org/jabref/logic/search/inmemory/BibEntryMatchVisitor.java
 //SOURCES ../jablib/src/main/java/org/jabref/logic/search/inmemory/InMemoryLibrarySearcher.java
 //SOURCES ../jablib/src/main/java/org/jabref/logic/search/inmemory/InMemorySearchBackend.java
+//SOURCES ../jablib/src/main/java/org/jabref/model/entry/Keyword.java
 
 //FILES tinylog.properties=../jabsrv-cli/src/main/resources/tinylog.properties
 

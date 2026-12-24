@@ -8,12 +8,15 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -30,6 +33,7 @@ import org.jabref.logic.importer.fileformat.mods.Name;
 import org.jabref.logic.importer.fileformat.mods.RecordInfo;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Date;
 import org.jabref.model.entry.field.Field;
@@ -106,11 +110,9 @@ public class ModsImporter extends Importer implements Parser {
     }
 
     private void parseModsGroup(Map<Field, String> fields, XMLStreamReader reader, BibEntry entry) throws XMLStreamException {
-        // These elements (subject, keywords and authors) can appear more than once,
-        // so they are collected in lists
         List<String> notes = new ArrayList<>();
         List<String> keywords = new ArrayList<>();
-        List<String> authors = new ArrayList<>();
+        Map<Field, List<String>> contributors = new HashMap<>();
         TypeHints typeHints = new TypeHints();
 
         while (reader.hasNext()) {
@@ -163,7 +165,7 @@ public class ModsImporter extends Importer implements Parser {
                     case "originInfo" ->
                             parseOriginInfo(reader, fields, typeHints, false);
                     case "name" ->
-                            parseName(reader, fields, authors);
+                            parseName(reader, fields, contributors);
                     case "relatedItem" ->
                             parseRelatedItem(reader, fields, typeHints);
                 }
@@ -176,7 +178,7 @@ public class ModsImporter extends Importer implements Parser {
 
         putIfListIsNotEmpty(fields, notes, StandardField.NOTE, ", ");
         putIfListIsNotEmpty(fields, keywords, StandardField.KEYWORDS, this.keywordSeparator);
-        putIfListIsNotEmpty(fields, authors, StandardField.AUTHOR, " and ");
+        contributors.forEach((field, names) -> putIfListIsNotEmpty(fields, names, field, " and "));
 
         inferEntryType(typeHints)
                 .ifPresent(entry::setType);
@@ -296,8 +298,12 @@ public class ModsImporter extends Importer implements Parser {
         }
     }
 
-    private void parseName(XMLStreamReader reader, Map<Field, String> fields, List<String> authors) throws XMLStreamException {
+    // [impl->req~export.mods.names~1]
+    private void parseName(XMLStreamReader reader, Map<Field, String> fields, Map<Field, List<String>> contributors) throws XMLStreamException {
+        boolean corporate = "corporate".equals(reader.getAttributeValue(null, "type"));
         List<Name> names = new ArrayList<>();
+        Set<Field> contributorFields = new LinkedHashSet<>();
+        boolean hasRoleTerm = false;
 
         while (reader.hasNext()) {
             reader.next();
@@ -314,6 +320,12 @@ public class ModsImporter extends Importer implements Parser {
                     if (isCharacterXMLEvent(reader)) {
                         names.add(new Name(reader.getText(), type));
                     }
+                } else if ("roleTerm".equals(reader.getName().getLocalPart())) {
+                    String role = reader.getElementText().strip().toLowerCase(Locale.ROOT);
+                    if (!role.isEmpty()) {
+                        hasRoleTerm = true;
+                        contributorField(role).ifPresent(contributorFields::add);
+                    }
                 }
             }
 
@@ -322,7 +334,79 @@ public class ModsImporter extends Importer implements Parser {
             }
         }
 
-        handleAuthorsInNamePart(names, authors);
+        if (contributorFields.isEmpty()) {
+            contributorFields.add(hasRoleTerm ? new UnknownField("contributor") : StandardField.AUTHOR);
+        }
+        List<String> contributorNames = new ArrayList<>();
+        if (corporate) {
+            // MODS uses successive name parts for organizational subdivisions.
+            // https://www.loc.gov/standards/mods/userguide/name.html
+            String organization = names.stream()
+                                       .filter(name -> StringUtil.isBlank(name.type()))
+                                       .map(Name::value)
+                                       .map(String::strip)
+                                       .filter(value -> !value.isEmpty())
+                                       .collect(Collectors.joining(". "));
+            if (!organization.isEmpty()) {
+                contributorNames.add("{" + organization + "}");
+            }
+        } else {
+            handleAuthorsInNamePart(names, contributorNames);
+        }
+        for (Field field : contributorFields) {
+            contributors.computeIfAbsent(field, _ -> new ArrayList<>()).addAll(contributorNames);
+        }
+    }
+
+    private Optional<Field> contributorField(String role) {
+        return switch (role) {
+            case "ann",
+                 "annotator" ->
+                    Optional.of(StandardField.ANNOTATOR);
+            case "asg",
+                 "assignee" ->
+                    Optional.of(StandardField.ASSIGNEE);
+            case "aut",
+                 "author",
+                 "cre",
+                 "creator" ->
+                    Optional.of(StandardField.AUTHOR);
+            case "cmp",
+                 "composer" ->
+                    Optional.of(new UnknownField("composer"));
+            case "ctb",
+                 "contributor" ->
+                    Optional.of(new UnknownField("contributor"));
+            case "cwt",
+                 "commentator for written text" ->
+                    Optional.of(StandardField.COMMENTATOR);
+            case "edt",
+                 "editor" ->
+                    Optional.of(StandardField.EDITOR);
+            case "ill",
+                 "illustrator" ->
+                    Optional.of(new UnknownField("illustrator"));
+            case "pth",
+                 "patent holder" ->
+                    Optional.of(StandardField.HOLDER);
+            case "ths",
+                 "thesis advisor" ->
+                    Optional.of(new UnknownField("thesisadvisor"));
+            case "trl",
+                 "translator" ->
+                    Optional.of(StandardField.TRANSLATOR);
+            case "waw",
+                 "writer of afterword" ->
+                    Optional.of(StandardField.AFTERWORD);
+            case "wfw",
+                 "writer of foreword" ->
+                    Optional.of(StandardField.FOREWORD);
+            case "win",
+                 "writer of introduction" ->
+                    Optional.of(StandardField.INTRODUCTION);
+            default ->
+                    Optional.empty();
+        };
     }
 
     private void parseOriginInfo(XMLStreamReader reader, Map<Field, String> fields, TypeHints typeHints, boolean hostOriginInfo) throws XMLStreamException {
@@ -656,9 +740,9 @@ public class ModsImporter extends Importer implements Parser {
     }
 
     private void handleAuthorsInNamePart(List<Name> names, List<String> authors) {
-        List<String> foreName = new ArrayList<>();
+        List<String> givenNames = new ArrayList<>();
+        List<String> termsOfAddress = new ArrayList<>();
         String familyName = "";
-        String author = "";
 
         for (Name name : names) {
             String type = name.type(); // date, family, given, termsOfAddress
@@ -668,31 +752,41 @@ public class ModsImporter extends Importer implements Parser {
                 namePartValue = namePartValue.replaceAll(",$", "");
                 authors.add(namePartValue);
             } else if ("family".equals(type) && (name.value() != null)) {
-                // family should come first, so if family appears we can set the author then comes before
-                // we have to check if forename and family name are not empty in case it's the first author
-                if (!foreName.isEmpty() && !familyName.isEmpty()) {
-                    // now set and add the old author
-                    author = familyName + ", " + String.join(" ", foreName);
-                    authors.add(author);
-                    // remove old forenames
-                    foreName.clear();
-                } else if (foreName.isEmpty() && !familyName.isEmpty()) {
-                    authors.add(familyName);
+                if (!familyName.isEmpty()) {
+                    addPersonalName(authors, familyName, termsOfAddress, givenNames);
+                    termsOfAddress.clear();
+                    givenNames.clear();
                 }
                 familyName = name.value();
             } else if ("given".equals(type) && (name.value() != null)) {
-                foreName.add(name.value());
+                givenNames.add(name.value());
+            } else if ("termsOfAddress".equals(type) && (name.value() != null)) {
+                termsOfAddress.add(name.value());
             }
         }
 
-        // last author is not added, so do it here
-        if (!foreName.isEmpty() && !familyName.isEmpty()) {
-            author = familyName + ", " + String.join(" ", foreName);
-            authors.add(author.trim());
-            foreName.clear();
-        } else if (foreName.isEmpty() && !familyName.isEmpty()) {
-            authors.add(familyName.trim());
+        if (!familyName.isEmpty()) {
+            addPersonalName(authors, familyName, termsOfAddress, givenNames);
         }
+    }
+
+    private void addPersonalName(List<String> authors, String familyName, List<String> termsOfAddress, List<String> givenNames) {
+        String givenName = String.join(" ", givenNames);
+        if (givenName.isBlank()) {
+            // BibTeX removes trailing name commas, which would make the suffix a given name.
+            // See section 387 of the BibTeX source.
+            // https://mirror.las.iastate.edu/tex-archive/info/knuth-pdf/bibtex/bibtex.pdf
+            authors.add(familyName.trim());
+            return;
+        }
+
+        StringJoiner name = new StringJoiner(", ");
+        name.add(familyName);
+        if (!termsOfAddress.isEmpty()) {
+            name.add(String.join(" ", termsOfAddress));
+        }
+        name.add(givenName);
+        authors.add(name.toString().trim());
     }
 
     private void putIfValueNotNull(Map<Field, String> fields, Field field, String value) {

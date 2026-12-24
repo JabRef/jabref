@@ -4,6 +4,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Set;
 
+import org.jabref.gui.StateManager;
 import org.jabref.gui.autocompleter.ContentSelectorSuggestionProvider;
 import org.jabref.gui.autocompleter.SuggestionProvider;
 import org.jabref.gui.autocompleter.SuggestionProviders;
@@ -35,6 +36,7 @@ import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.IEEETranEntryType;
 import org.jabref.model.metadata.MetaData;
 
+import com.airhacks.afterburner.injection.Injector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,12 +58,7 @@ public class FieldEditors {
 
         final SuggestionProvider<?> suggestionProvider = getSuggestionProvider(field, suggestionProviders, databaseContext.getMetaData());
 
-        final FieldCheckers fieldCheckers = new FieldCheckers(
-                databaseContext,
-                preferences.getFilePreferences(),
-                journalAbbreviationRepository,
-                preferences.getEntryEditorPreferences().shouldAllowIntegerEditionBibtex(),
-                preferences.getCitationKeyPatternPreferences().getUnwantedCharacters());
+        final FieldCheckers fieldCheckers = createFieldCheckers(databaseContext, journalAbbreviationRepository, preferences);
 
         boolean isMultiLine = FieldFactory.isMultiLineField(field, preferences.getFieldPreferences().getNonWrappableFields());
 
@@ -83,7 +80,7 @@ public class FieldEditors {
         } else if (field == StandardField.OWNER) {
             return new OwnerEditor(field, suggestionProvider, fieldCheckers, undoManager, undoAction, redoAction);
         } else if (field == StandardField.GROUPS) {
-            return new GroupsEditor(field, suggestionProvider, fieldCheckers, preferences.getBibEntryPreferences(), databaseContext, undoManager);
+            return new GroupsEditor(field, suggestionProvider, fieldCheckers, preferences.getBibEntryPreferences(), databaseContext, undoManager, Injector.instantiateModelOrService(StateManager.class).getLocalDragboard());
         } else if (field == StandardField.FILE) {
             return new LinkedFilesEditor(field, databaseContext, suggestionProvider, fieldCheckers, undoManager);
         } else if (fieldProperties.contains(FieldProperty.YES_NO)) {
@@ -132,7 +129,18 @@ public class FieldEditors {
         }
     }
 
-    private static SuggestionProvider<?> getSuggestionProvider(Field field, SuggestionProviders suggestionProviders, MetaData metaData) {
+    public static FieldCheckers createFieldCheckers(BibDatabaseContext databaseContext,
+                                                    JournalAbbreviationRepository journalAbbreviationRepository,
+                                                    GuiPreferences preferences) {
+        return new FieldCheckers(
+                databaseContext,
+                preferences.getFilePreferences(),
+                journalAbbreviationRepository,
+                preferences.getEntryEditorPreferences().shouldAllowIntegerEditionBibtex(),
+                preferences.getCitationKeyPatternPreferences().getUnwantedCharacters());
+    }
+
+    public static SuggestionProvider<?> getSuggestionProvider(Field field, SuggestionProviders suggestionProviders, MetaData metaData) {
         SuggestionProvider<?> suggestionProvider = suggestionProviders.getForField(field);
 
         List<String> contentSelectorValues = metaData.getContentSelectorValuesForField(field);
