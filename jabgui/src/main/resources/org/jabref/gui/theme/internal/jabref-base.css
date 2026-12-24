@@ -1759,7 +1759,6 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-fill: ladder(-color-ai-message-user, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
 }
 
-
 .invalid-path {
     -fx-background-color: -color-danger-subtle;
     -fx-border-color: -color-danger;
