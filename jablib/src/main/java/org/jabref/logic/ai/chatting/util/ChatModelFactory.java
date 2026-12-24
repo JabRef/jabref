@@ -46,7 +46,7 @@ public final class ChatModelFactory {
             AiProvider provider,
             String modelName,
             String apiKey,
-            double temperature,
+            @Nullable Double temperature,
             // [impl->req~ai.llms.custom.base-url~1]
             // [impl->feat~ai.llms.custom~1]
             String baseUrl,
@@ -61,42 +61,54 @@ public final class ChatModelFactory {
 
         dev.langchain4j.model.chat.ChatModel langchainModel = switch (provider) {
             case OPEN_AI,
-                 HUGGING_FACE -> // NOTE: Hugging Face is implemented via OpenAI API.
-                    OpenAiChatModel.builder()
-                                   .apiKey(apiKey)
-                                   .modelName(modelName)
-                                   .temperature(temperature)
-                                   .baseUrl(baseUrl)
-                                   .httpClientBuilder(httpClientBuilder)
-                                   .logRequests(true)
-                                   .logResponses(true)
-                                   .build();
-            case MISTRAL_AI ->
-                    MistralAiChatModel.builder()
-                                      .apiKey(apiKey)
-                                      .modelName(modelName)
-                                      .temperature(temperature)
-                                      .baseUrl(baseUrl)
-                                      .logRequests(true)
-                                      .logResponses(true)
-                                      .build();
-            case GEMINI -> // NOTE: GoogleAiGeminiChatModel doesn't support API base URL.
-                    GoogleAiGeminiChatModel.builder()
-                                           .apiKey(apiKey)
-                                           .modelName(modelName)
-                                           .temperature(temperature)
-                                           .logRequestsAndResponses(true)
-                                           .build();
-            case ANTHROPIC ->
-                    AnthropicChatModel.builder()
-                                      .apiKey(apiKey)
-                                      .modelName(modelName)
-                                      .temperature(temperature)
-                                      .baseUrl(baseUrl)
-                                      .httpClientBuilder(httpClientBuilder)
-                                      .logRequests(true)
-                                      .logResponses(true)
-                                      .build();
+                 HUGGING_FACE -> { // NOTE: Hugging Face is implemented via OpenAI API.
+                OpenAiChatModel.OpenAiChatModelBuilder openAiBuilder = OpenAiChatModel.builder()
+                                                                                      .apiKey(apiKey)
+                                                                                      .modelName(modelName)
+                                                                                      .baseUrl(baseUrl)
+                                                                                      .httpClientBuilder(httpClientBuilder)
+                                                                                      .logRequests(true)
+                                                                                      .logResponses(true);
+                if (temperature != null) {
+                    openAiBuilder.temperature(temperature);
+                }
+                yield openAiBuilder.build();
+            }
+            case MISTRAL_AI -> {
+                MistralAiChatModel.MistralAiChatModelBuilder mistralBuilder = MistralAiChatModel.builder()
+                                                                                                  .apiKey(apiKey)
+                                                                                                  .modelName(modelName)
+                                                                                                  .baseUrl(baseUrl)
+                                                                                                  .logRequests(true)
+                                                                                                  .logResponses(true);
+                if (temperature != null) {
+                    mistralBuilder.temperature(temperature);
+                }
+                yield mistralBuilder.build();
+            }
+            case GEMINI -> { // NOTE: GoogleAiGeminiChatModel doesn't support API base URL.
+                GoogleAiGeminiChatModel.GoogleAiGeminiChatModelBuilder geminiBuilder = GoogleAiGeminiChatModel.builder()
+                                                                                                              .apiKey(apiKey)
+                                                                                                              .modelName(modelName)
+                                                                                                              .logRequestsAndResponses(true);
+                if (temperature != null) {
+                    geminiBuilder.temperature(temperature);
+                }
+                yield geminiBuilder.build();
+            }
+            case ANTHROPIC -> {
+                AnthropicChatModel.AnthropicChatModelBuilder anthropicBuilder = AnthropicChatModel.builder()
+                                                                                                  .apiKey(apiKey)
+                                                                                                  .modelName(modelName)
+                                                                                                  .baseUrl(baseUrl)
+                                                                                                  .httpClientBuilder(httpClientBuilder)
+                                                                                                  .logRequests(true)
+                                                                                                  .logResponses(true);
+                if (temperature != null) {
+                    anthropicBuilder.temperature(temperature);
+                }
+                yield anthropicBuilder.build();
+            }
             case DEBUG ->
                     new DebugAiProvider();
         };

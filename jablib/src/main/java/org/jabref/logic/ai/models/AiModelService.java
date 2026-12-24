@@ -67,7 +67,7 @@ public class AiModelService {
     /// A chat request is used instead of listing models, because it works for every provider.
     ///
     /// @return the reply of the model
-    public String testConnection(AiProvider aiProvider, String modelName, String apiKey, double temperature, String apiBaseUrl, int contextWindowSize, TokenEstimatorKind tokenEstimatorKind) {
+    public String testConnection(AiProvider aiProvider, String modelName, String apiKey, @Nullable Double temperature, String apiBaseUrl, int contextWindowSize, TokenEstimatorKind tokenEstimatorKind) {
         ChatModel chatModel = ChatModelFactory.create(aiProvider, modelName, apiKey, temperature, apiBaseUrl, contextWindowSize, tokenEstimatorKind);
         return chatModel.chat(List.of(UserMessage.from("Reply with OK."))).aiMessage().text();
     }

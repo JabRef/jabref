@@ -415,13 +415,13 @@ public class AiTabViewModel implements PreferenceTabViewModel {
 
         this.temperatureTypeValidator = new FunctionBasedValidator<>(
                 temperature,
-                temp -> LocalizedNumbersUtils.stringToDouble(temp).isPresent(),
+                temp -> StringUtil.isBlank(temp) || LocalizedNumbersUtils.stringToDouble(temp).isPresent(),
                 ValidationMessage.error(Localization.lang("Temperature must be a number")));
 
         // Source: https://platform.openai.com/docs/api-reference/chat/create#chat-create-temperature
         this.temperatureRangeValidator = new FunctionBasedValidator<>(
                 temperature,
-                temp -> LocalizedNumbersUtils.stringToDouble(temp).map(t -> t >= 0 && t <= 2).orElse(false),
+                temp -> StringUtil.isBlank(temp) || LocalizedNumbersUtils.stringToDouble(temp).map(t -> t >= 0 && t <= 2).orElse(false),
                 ValidationMessage.error(Localization.lang("Temperature must be between 0 and 2")));
 
         this.contextWindowSizeValidator = new FunctionBasedValidator<>(
@@ -528,7 +528,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         summarizationAlgorithmProperty.setValue(workingAiPreferences.getSummarizatorKind());
         tokenEstimationAlgorithmProperty.setValue(workingAiPreferences.getTokenEstimatorKind());
 
-        temperature.setValue(LocalizedNumbersUtils.doubleToString(workingAiPreferences.getTemperature()));
+        Double storedTemperature = workingAiPreferences.temperatureProperty().get();
+        temperature.setValue(storedTemperature == null ? "" : LocalizedNumbersUtils.doubleToString(storedTemperature));
         contextWindowSize.setValue(workingAiPreferences.getContextWindowSize());
         documentSplitterChunkSize.setValue(workingAiPreferences.getDocumentSplitterChunkSize());
         documentSplitterOverlapSize.setValue(workingAiPreferences.getDocumentSplitterOverlapSize());
@@ -592,7 +593,9 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setTokenEstimatorKind(tokenEstimationAlgorithmProperty.get());
 
         // We already check the correctness of temperature and RAG minimum score in validators, so we don't need to check it here.
-        workingAiPreferences.setTemperature(LocalizedNumbersUtils.stringToDouble(oldLocale, temperature.get()).get());
+        workingAiPreferences.setTemperature(StringUtil.isBlank(temperature.get())
+                ? null
+                : LocalizedNumbersUtils.stringToDouble(oldLocale, temperature.get()).get());
         workingAiPreferences.setContextWindowSize(contextWindowSize.get());
         workingAiPreferences.setDocumentSplitterChunkSize(documentSplitterChunkSize.get());
         workingAiPreferences.setDocumentSplitterOverlapSize(documentSplitterOverlapSize.get());
@@ -609,7 +612,9 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         String modelName = isDebug ? PredefinedChatModel.DEBUG.getName() : currentChatModel.get();
         String apiKey = isDebug ? "" : currentApiKey.get();
         String baseUrl = isDebug ? AiProvider.DEBUG.getApiUrl() : (customizeExpertSettings.get() ? currentApiBaseUrl.get() : provider.getApiUrl());
-        double temperatureValue = LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse((double) AiDefaultExpertSettings.TEMPERATURE);
+        @Nullable Double temperatureValue = customizeExpertSettings.get()
+                ? LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null)
+                : null;
         int contextWindow = contextWindowSize.get();
         TokenEstimatorKind tokenEstimatorKind = tokenEstimationAlgorithmProperty.get();
         return BackgroundTask.wrap(() -> aiModelService.testConnection(provider, modelName, apiKey, temperatureValue, baseUrl, contextWindow, tokenEstimatorKind));

@@ -29,6 +29,7 @@ import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
 import com.github.javakeyring.Keyring;
 import com.github.javakeyring.PasswordAccessException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -85,7 +86,7 @@ public class AiPreferences {
     private final ObjectProperty<SummarizatorKind> summarizatorKind;
     private final ObjectProperty<TokenEstimatorKind> tokenEstimatorKind;
     private final StringProperty embeddingModel;
-    private final DoubleProperty temperature;
+    private final ObjectProperty<@Nullable Double> temperature;
     private final IntegerProperty contextWindowSize;
 
     private final ObjectProperty<DocumentSplitterKind> documentSplitterKind;
@@ -134,7 +135,7 @@ public class AiPreferences {
                 AiDefaultExpertSettings.SUMMARIZATOR_KIND,                                   // Summarizator kind
                 AiDefaultExpertSettings.TOKEN_ESTIMATOR_KIND,                                // Token estimator kind
                 AiDefaultExpertSettings.EMBEDDING_MODEL,                                     // Embedding model
-                AiDefaultExpertSettings.TEMPERATURE,                                         // Temperature
+                (double) AiDefaultExpertSettings.TEMPERATURE,                                // Temperature
                 PredefinedChatModelUtil.getContextWindowSize(
                         DEFAULT_AI_PROVIDER,
                         DEFAULT_CHAT_MODEL.get(DEFAULT_AI_PROVIDER).getName()),              // Context window size
@@ -179,7 +180,7 @@ public class AiPreferences {
             SummarizatorKind summarizatorKind,
             TokenEstimatorKind tokenEstimatorKind,
             String embeddingModel,
-            double temperature,
+            @Nullable Double temperature,
             int contextWindowSize,
             DocumentSplitterKind documentSplitterKind,
             int documentSplitterChunkSize,
@@ -224,7 +225,7 @@ public class AiPreferences {
         this.summarizatorKind = new SimpleObjectProperty<>(summarizatorKind);
         this.tokenEstimatorKind = new SimpleObjectProperty<>(tokenEstimatorKind);
         this.embeddingModel = new SimpleStringProperty(embeddingModel);
-        this.temperature = new SimpleDoubleProperty(temperature);
+        this.temperature = new SimpleObjectProperty<>(temperature);
         this.contextWindowSize = new SimpleIntegerProperty(contextWindowSize);
 
         this.documentSplitterKind = new SimpleObjectProperty<>(documentSplitterKind);
@@ -306,7 +307,7 @@ public class AiPreferences {
         setSummarizatorKind(other.getSummarizatorKind());
         setTokenEstimatorKind(other.getTokenEstimatorKind());
         setEmbeddingModel(other.getEmbeddingModel());
-        setTemperature(other.getTemperature());
+        setTemperature(other.temperatureProperty().get());
         setContextWindowSize(other.getContextWindowSize());
 
         setDocumentSplitterKind(other.getDocumentSplitterKind());
@@ -607,19 +608,19 @@ public class AiPreferences {
         this.enableAiDebugProvider.set(enableAiDebugProvider);
     }
 
-    public DoubleProperty temperatureProperty() {
+    public ObjectProperty<@Nullable Double> temperatureProperty() {
         return temperature;
     }
 
-    public double getTemperature() {
+    public @Nullable Double getTemperature() {
         if (getCustomizeExpertSettings()) {
             return temperature.get();
         } else {
-            return AiDefaultExpertSettings.TEMPERATURE;
+            return null;
         }
     }
 
-    public void setTemperature(double temperature) {
+    public void setTemperature(@Nullable Double temperature) {
         this.temperature.set(temperature);
     }
 

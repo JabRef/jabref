@@ -2411,7 +2411,7 @@ public class JabRefCliPreferences implements CliPreferences {
                 SummarizatorKind.safeValueOf(get(AI_SUMMARIZATOR_KIND, defaultValues.getSummarizatorKind().name())),
                 TokenEstimatorKind.safeValueOf(get(AI_TOKEN_ESTIMATOR_KIND, defaultValues.getTokenEstimatorKind().name())),
                 get(AI_EMBEDDING_MODEL, defaultValues.embeddingModelProperty().get()),
-                getDouble(AI_TEMPERATURE, defaultValues.temperatureProperty().get()),
+                parseTemperature(get(AI_TEMPERATURE, serializeTemperature(defaultValues.temperatureProperty().get())), defaultValues.temperatureProperty().get()),
                 getInt(AI_CONTEXT_WINDOW_SIZE, defaultValues.contextWindowSizeProperty().get()),
                 DocumentSplitterKind.safeValueOf(get(AI_DOCUMENT_SPLITTER_KIND, defaultValues.getDocumentSplitterKind().name())),
                 getInt(AI_DOCUMENT_SPLITTER_CHUNK_SIZE, defaultValues.documentSplitterChunkSizeProperty().get()),
@@ -2455,7 +2455,13 @@ public class JabRefCliPreferences implements CliPreferences {
         bindObject(aiPreferences.summarizatorKindProperty(), AI_SUMMARIZATOR_KIND, defaultValues.getSummarizatorKind(), SummarizatorKind::name, SummarizatorKind::safeValueOf);
         bindObject(aiPreferences.tokenEstimatorKindProperty(), AI_TOKEN_ESTIMATOR_KIND, defaultValues.getTokenEstimatorKind(), TokenEstimatorKind::name, TokenEstimatorKind::safeValueOf);
         bindString(aiPreferences.embeddingModelProperty(), AI_EMBEDDING_MODEL, defaultValues.embeddingModelProperty().get());
-        bindDouble(aiPreferences.temperatureProperty(), AI_TEMPERATURE, defaultValues.temperatureProperty().get());
+        bindObject(
+                aiPreferences.temperatureProperty(),
+                AI_TEMPERATURE,
+                defaultValues.temperatureProperty().get(),
+                JabRefCliPreferences::serializeTemperature,
+                value -> parseTemperature(value, defaultValues.temperatureProperty().get())
+        );
         bindInt(aiPreferences.contextWindowSizeProperty(), AI_CONTEXT_WINDOW_SIZE, defaultValues.contextWindowSizeProperty().get());
 
         bindObject(aiPreferences.documentSplitterKindProperty(), AI_DOCUMENT_SPLITTER_KIND, defaultValues.getDocumentSplitterKind(), DocumentSplitterKind::name, DocumentSplitterKind::safeValueOf);
@@ -3118,4 +3124,19 @@ public class JabRefCliPreferences implements CliPreferences {
         return gitPreferences;
     }
     // endregion
+
+    private static String serializeTemperature(@Nullable Double value) {
+        return value == null ? "" : Double.toString(value);
+    }
+
+    private static @Nullable Double parseTemperature(String value, @Nullable Double defaultValue) {
+        if (value.isBlank()) {
+            return null;
+        }
+        try {
+            return Double.valueOf(value);
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
 }
