@@ -217,6 +217,9 @@ All radio buttons that should be grouped together need to have a ToggleGroup def
 
 ## JavaFX Dialogs
 
+When opening a file or directory picker from a dialog, pass the calling dialog's window to the `DialogService` overload.
+Resolve the window in the view at action time and pass it to the view model method, so focus returns to that dialog when the picker closes.
+
 All dialogs should be displayed to the user via `DialogService` interface methods. `DialogService` provides methods to display various dialogs (including custom ones) to the user. It also ensures the displayed dialog opens on the correct window via `initOwner()` (for cases where the user has multiple screens). The following code snippet demonstrates how a custom dialog is displayed to the user:
 
 ```java

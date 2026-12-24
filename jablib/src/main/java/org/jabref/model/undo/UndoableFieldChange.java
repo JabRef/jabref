@@ -6,12 +6,10 @@ import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-/// A change of one field of one entry. A `null` value means the field is absent.
-@NullMarked
-public record UndoableFieldChange(BibEntry entry, Field field, @Nullable String before, @Nullable String after) implements BibChange {
+/// A change of one field of one entry. An empty value means the field is absent, as in [FieldChange].
+public record UndoableFieldChange(BibEntry entry, Field field, String before, String after) implements BibChange {
 
     public UndoableFieldChange(FieldChange change) {
         this(change.entry(), change.field(), change.oldValue(), change.newValue());
@@ -25,25 +23,21 @@ public record UndoableFieldChange(BibEntry entry, Field field, @Nullable String 
     @Override
     // [impl->req~logic.undo.stale-change-refused~1]
     public ApplyResult apply() {
-        String current = entry.getField(field).orElse(null);
-        if (!Objects.equals(current, before)) {
+        String current = entry.getField(field).orElse("");
+        if (!current.equals(before)) {
             return ApplyResult.of(this, "field %s holds '%s', not the recorded '%s'".formatted(field.getName(), current, before));
         }
-        if (after == null) {
-            entry.clearField(field);
-        } else {
-            entry.setField(field, after);
-        }
+        entry.setField(field, after);
         return ApplyResult.SUCCESS;
     }
 
     @Override
-    public boolean equals(Object object) {
+    public boolean equals(@Nullable Object object) {
         return (object instanceof UndoableFieldChange other)
                 && ChangeIdentity.same(entry, other.entry)
                 && field.equals(other.field)
-                && Objects.equals(before, other.before)
-                && Objects.equals(after, other.after);
+                && before.equals(other.before)
+                && after.equals(other.after);
     }
 
     @Override

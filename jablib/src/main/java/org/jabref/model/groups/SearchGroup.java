@@ -10,6 +10,7 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,7 +29,7 @@ public class SearchGroup extends AbstractGroup {
         this.searchQuery = new SearchQuery(searchExpression, searchFlags);
     }
 
-    /// Used by [org.jabref.gui.importer.actions.SearchGroupsMigrationAction] to update the search expression.
+    /// Used by the search group syntax migration (`org.jabref.migrations.ConvertSearchGroupSyntax` in jabgui) to update the search expression.
     /// *Do not use otherwise*.
     public void setSearchExpression(String searchExpression) {
         LOGGER.debug("Setting search expression {}", searchExpression);
@@ -61,7 +62,7 @@ public class SearchGroup extends AbstractGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

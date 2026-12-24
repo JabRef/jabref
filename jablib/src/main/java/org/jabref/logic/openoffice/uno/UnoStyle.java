@@ -2,6 +2,9 @@ package org.jabref.logic.openoffice.uno;
 
 import java.util.Optional;
 
+import org.jabref.logic.util.strings.StringUtil;
+
+import com.sun.star.beans.XPropertySet;
 import com.sun.star.container.NoSuchElementException;
 import com.sun.star.container.XNameAccess;
 import com.sun.star.container.XNameContainer;
@@ -23,6 +26,10 @@ public class UnoStyle {
             throws
             WrappedTargetException {
 
+        if (StringUtil.isBlank(styleName)) {
+            return Optional.empty();
+        }
+
         XStyleFamiliesSupplier fss = UnoInterfaces.query(XStyleFamiliesSupplier.class, doc).get();
         XNameAccess families = UnoInterfaces.query(XNameAccess.class, fss.getStyleFamilies()).get();
         XNameContainer xFamily;
@@ -33,12 +40,41 @@ public class UnoStyle {
             throw new IllegalArgumentException(msg, ex);
         }
 
+        // 1. Direct lookup by internal programmatic name (e.g. "Hanging indent")
         try {
             Object style = xFamily.getByName(styleName);
             return UnoInterfaces.query(XStyle.class, style);
         } catch (NoSuchElementException _) {
+            // 2. Fallback: exact match by UI DisplayName
+            String[] elementNames = xFamily.getElementNames();
+            for (String elementName : elementNames) {
+                try {
+                    Object styleObj = xFamily.getByName(elementName);
+                    Optional<XStyle> candidateStyle = UnoInterfaces.query(XStyle.class, styleObj);
+                    if (candidateStyle.isEmpty()) {
+                        continue;
+                    }
+
+                    Optional<String> displayName = getDisplayName(styleObj);
+                    if (displayName.filter(styleName::equals).isPresent()) {
+                        return candidateStyle;
+                    }
+                } catch (NoSuchElementException _) {
+                    // Ignore and continue search
+                }
+            }
             return Optional.empty();
         }
+    }
+
+    private static Optional<String> getDisplayName(Object styleObj) throws WrappedTargetException {
+        Optional<XPropertySet> propSet = UnoInterfaces.query(XPropertySet.class, styleObj);
+        if (propSet.isEmpty()) {
+            return Optional.empty();
+        }
+        return UnoProperties.getValueAsObject(propSet.get(), "DisplayName")
+                            .filter(String.class::isInstance)
+                            .map(String.class::cast);
     }
 
     public static Optional<XStyle> getParagraphStyle(XTextDocument doc, String styleName)
