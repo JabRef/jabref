@@ -233,6 +233,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
                 return false;
             }
+            if (isReviewedVersionOverwrittenByOwnSave() && monitoredPath.stream().anyMatch(knownDiskState::matches)) {
+                // The file does not contain these changes anymore, so this review is the last chance to keep them
+                if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
+                    dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                }
+                undoManager.markChanged();
+                return true;
+            }
             if (!scannedState.equals(knownDiskState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
                 dialogService.notify(Localization.lang("No changes were applied because the file was changed again in the meantime."));
                 scanIfFileChanged();
@@ -241,6 +249,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             applyResolvedChanges(resolvedChanges, resolvedChangesMatchDisk, scannedState);
             return true;
         }
+    }
+
+    /// A comparison without differences also accounts for the file, but it withdraws the review.
+    private boolean isReviewedVersionOverwrittenByOwnSave() {
+        return activeNotification != null && knownDiskState != null && knownDiskState.equals(autosaveFileState);
     }
 
     @Override

@@ -617,6 +617,28 @@ class DatabaseChangeMonitorTest {
 
     // [utest->req~ux.external-library-changes.current-review~1]
     @Test
+    void changesOverwrittenByAnOwnSaveCanStillBeAccepted(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        FileSnapshot reviewedState = snapshot(fixture.path());
+        DatabaseChange change = fixture.comparisons().getFirst().getFirst();
+        change.accept();
+
+        fixture.write("Original");
+        FileSnapshot savedState = snapshot(fixture.path());
+        fixture.monitor().markConsistentWithDisk(savedState);
+        fixture.undoManager().markUnchanged();
+        assertTrue(fixture.monitor().applyReview(List.of(change), true, reviewedState));
+
+        assertEquals(Optional.of("Disk edit"), fixture.entry().getField(StandardField.TITLE));
+        assertTrue(fixture.undoManager().hasChanged());
+        assertEquals(Optional.of(savedState), fixture.monitor().getAutosaveFileState());
+    }
+
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
     void unregisteringWithdrawsTheReviewThatCouldNotBeAppliedAnymore(@TempDir Path tempDir) throws IOException {
         ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
         fixture.write("Disk edit");
