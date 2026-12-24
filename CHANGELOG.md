@@ -11,6 +11,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added a fetcher for [WorldCat](https://search.worldcat.org/). It requires an OCLC WSKey, entered as `key:secret` in the web search preferences. [#1065](https://github.com/JabRef/jabref/issues/1065)
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 
 ### Changed
