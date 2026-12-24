@@ -25,6 +25,7 @@ public enum PredefinedChatModel {
 
     // Gemini
     GEMINI_3_5_FLASH(AiProvider.GEMINI, "gemini-3.5-flash", 2097152),
+    GEMINI_3_5_FLASH_LITE(AiProvider.GEMINI, "gemini-3.5-flash-lite", 1048576),
     GEMINI_3_1_PRO(AiProvider.GEMINI, "gemini-3.1-pro", 2097152),
     GEMINI_3_PRO(AiProvider.GEMINI, "gemini-3-pro", 2097152),
     GEMINI_3_FLASH(AiProvider.GEMINI, "gemini-3-flash", 1048576),
