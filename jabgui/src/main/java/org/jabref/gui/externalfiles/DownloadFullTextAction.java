@@ -167,7 +167,7 @@ public class DownloadFullTextAction extends SimpleCommand {
             // [impl->req~fetchers.fulltext-doi-persistence~1]
             if (entry.getField(StandardField.DOI).flatMap(DOI::parse).isEmpty()) {
                 download.doi().ifPresent(doi -> stateManager.getUndoManager(databaseContext).applyEdit(
-                        new UndoableFieldChange(entry, StandardField.DOI, entry.getField(StandardField.DOI).orElse(null), doi)));
+                        new UndoableFieldChange(entry, StandardField.DOI, entry.getField(StandardField.DOI).orElse(""), doi)));
             }
             // [impl->req~fetchers.fulltext-stale-link~1]
             if (download.result().isEmpty() && download.doi().isEmpty()) {
@@ -175,8 +175,8 @@ public class DownloadFullTextAction extends SimpleCommand {
                     List<LinkedFile> files = new ArrayList<>(entry.getFiles());
                     files.removeIf(file -> file.getLink().equals(link));
                     stateManager.getUndoManager(databaseContext).applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
-                            entry.getField(StandardField.FILE).orElse(null),
-                            files.isEmpty() ? null : FileFieldWriter.getStringRepresentation(files)));
+                            entry.getField(StandardField.FILE).orElse(""),
+                            FileFieldWriter.getStringRepresentation(files)));
                     String citationKey = entry.getCitationKey().orElse(Localization.lang("undefined"));
                     dialogService.notify(Localization.lang("Removed missing file link %0 from entry %1.", link, citationKey));
                     LOGGER.info("Removed missing file link {} from entry {}.", link, citationKey);
