@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
+import java.util.List;
 
 import javafx.application.HostServices;
 import javafx.collections.FXCollections;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doNothing;
@@ -140,6 +142,21 @@ class NativeDesktopTest extends JavaFxTest {
         desktop.openBrowserShowPopup("mailto:someone@example.org", dialogService);
 
         verify(dialogService, never()).notify(isA(Notifications.UiNotification.class));
+    }
+
+    @Test
+    void revealFileUsesThePlatformSelectorWithACustomFileBrowserConfigured() throws IOException {
+        GuiPreferences preferences = preferencesWith();
+        ExternalApplicationsPreferences externalApplications = preferences.getExternalApplicationsPreferences();
+        when(externalApplications.useCustomFileBrowser()).thenReturn(true);
+        when(externalApplications.getCustomFileBrowserCommand()).thenReturn(List.of(recorder.toString(), "%DIR%"));
+        NativeDesktop desktop = spy(NativeDesktop.create(mock(HostServices.class), preferences, mock(ClipBoardManager.class)));
+        doNothing().when(desktop).openFolderAndSelectFileWithDefaultFileBrowser(any(Path.class));
+        Path backup = Path.of("backups", "reviewed.bib");
+
+        desktop.revealFileInSystemFileBrowser(backup);
+
+        verify(desktop).openFolderAndSelectFileWithDefaultFileBrowser(backup.toAbsolutePath());
     }
 
     private static GuiPreferences preferencesWith(ExternalFileType... externalFileTypes) {
