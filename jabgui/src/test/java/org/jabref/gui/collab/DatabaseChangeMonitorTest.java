@@ -703,7 +703,7 @@ class DatabaseChangeMonitorTest {
         fixture.executor().runNext();
 
         assertEquals(List.of(expectedMessage.formatted(fixture.path())), fixture.notifications().getNotifications().stream()
-                                                                               .map(Notifications.FileNotification::getSummary).toList());
+                                                                                .map(Notifications.FileNotification::getSummary).toList());
     }
 
     private static FileSnapshot snapshot(Path path) {
