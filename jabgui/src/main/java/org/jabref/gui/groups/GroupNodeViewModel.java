@@ -388,10 +388,10 @@ public class GroupNodeViewModel {
             return;
         }
         while (change.next()) {
-            /// A replacement represents a bulk mutation, so recompute on the background executor
+            /// A replacement or a large addition represents a bulk mutation, so recompute on the background executor
             /// instead of matching every added entry on the JavaFX thread.
             // [impl->req~ux.large-library.bulk-entry-removal~1]
-            if (change.wasReplaced() || change.getRemovedSize() > BULK_CHANGE_THRESHOLD) {
+            if (change.wasReplaced() || change.getRemovedSize() > BULK_CHANGE_THRESHOLD || change.getAddedSize() > BULK_CHANGE_THRESHOLD) {
                 updateMatchedEntries();
             } else if (change.wasPermutated()) {
                 // Nothing to do, as permutation doesn't change matched entries

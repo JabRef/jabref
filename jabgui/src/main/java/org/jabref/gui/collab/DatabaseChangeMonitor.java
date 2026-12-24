@@ -547,7 +547,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     // [impl->req~ux.external-library-changes.refused-changes~1]
     ApplyOutcome applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
         boolean matchesDisk = resolvedChangesMatchDisk && !libraryTab.isModified();
-        if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
+        boolean allApplied;
+        libraryTab.suspendSelectionUpdates();
+        try {
+            allApplied = DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager);
+        } finally {
+            libraryTab.resumeSelectionUpdates();
+        }
+        if (!allApplied) {
             undoManager.markChanged();
             dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
             scanForChanges();

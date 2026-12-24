@@ -3,11 +3,15 @@ package org.jabref.gui.maintable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import javafx.collections.ListChangeListener;
 import javafx.css.PseudoClass;
@@ -351,6 +355,22 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 scrollTo(indices.getFirst());
             }
         }
+    }
+
+    /// Selects those of the given entries again that are still shown, without scrolling to them.
+    /// The table clears its selection if many of its rows are replaced at once.
+    public void restoreSelection(List<BibEntry> entries) {
+        Set<BibEntry> entriesToSelect = Collections.newSetFromMap(new IdentityHashMap<>());
+        entriesToSelect.addAll(entries);
+        List<Integer> indices = IntStream.range(0, getItems().size())
+                                         .filter(index -> entriesToSelect.contains(getItems().get(index).getEntry()))
+                                         .boxed()
+                                         .toList();
+        if (indices.isEmpty() || indices.equals(getSelectionModel().getSelectedIndices())) {
+            return;
+        }
+        getSelectionModel().clearSelection();
+        getSelectionModel().selectIndices(indices.getFirst(), indices.stream().skip(1).mapToInt(Integer::intValue).toArray());
     }
 
     /// If the entries are equal according to the comparator, compare them by their index in the database.

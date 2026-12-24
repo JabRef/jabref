@@ -2,11 +2,15 @@ package org.jabref.gui.collab;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+
+import javafx.collections.ListChangeListener;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
@@ -407,6 +411,72 @@ class DatabaseChangeMonitorTest {
         assertTrue(DatabaseChange.applyAcceptedChanges(List.of(deletion, change), new JabRefUndoManager()));
 
         assertEquals(List.of(childOnDisk), database.getEntries());
+    }
+
+    /// Every modification of the entry list updates the main table and the groups, so thousands of them would block the user interface.
+    @Test
+    void manyDeletedAndAddedEntriesAreAppliedInOneModificationEach() {
+        List<BibEntry> keptEntries = numberedEntries("Kept");
+        List<BibEntry> deletedEntries = numberedEntries("Deleted");
+        List<BibEntry> addedEntries = numberedEntries("Added");
+        BibDatabase database = new BibDatabase(Stream.concat(keptEntries.stream(), deletedEntries.stream()).toList());
+        BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        List<DatabaseChange> changes = Stream.<DatabaseChange>concat(
+                deletedEntries.stream().map(entry -> new EntryDelete(entry, databaseContext, null)),
+                addedEntries.stream().map(entry -> new EntryAdd(entry, databaseContext, null))).toList();
+        changes.forEach(DatabaseChange::accept);
+        List<Integer> sizesAfterModification = new ArrayList<>();
+        database.getEntries().addListener((ListChangeListener<BibEntry>) change -> sizesAfterModification.add(change.getList().size()));
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+
+        assertTrue(DatabaseChange.applyAcceptedChanges(changes, undoManager));
+
+        assertEquals(Stream.concat(keptEntries.stream(), addedEntries.stream()).toList(), database.getEntries());
+        assertEquals(List.of(20, 40), sizesAfterModification);
+
+        undoManager.undo();
+
+        assertEquals(Stream.concat(keptEntries.stream(), deletedEntries.stream()).toList(), database.getEntries());
+        assertFalse(undoManager.canUndo());
+    }
+
+    private static List<BibEntry> numberedEntries(String prefix) {
+        return IntStream.range(0, 20).mapToObj(i -> new BibEntry().withCitationKey(prefix + i)).toList();
+    }
+
+    /// On disk, the child links to the key of the first deleted entry. Deleting that entry after changing the child would remove the link.
+    @Test
+    void deletionsAreNotMovedPastAChangeBetweenThem() {
+        BibEntry deletedFirst = new BibEntry().withCitationKey("Parent");
+        BibEntry child = new BibEntry().withCitationKey("Child");
+        BibEntry deletedLast = new BibEntry().withCitationKey("Last");
+        BibEntry childOnDisk = new BibEntry().withCitationKey("Child").withField(StandardField.CROSSREF, "Parent");
+        BibDatabase database = new BibDatabase(List.of(deletedFirst, child, deletedLast));
+        BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        List<DatabaseChange> changes = List.of(
+                new EntryDelete(deletedFirst, databaseContext, null),
+                new EntryChange(child, childOnDisk, databaseContext),
+                new EntryDelete(deletedLast, databaseContext, null));
+        changes.forEach(DatabaseChange::accept);
+
+        assertTrue(DatabaseChange.applyAcceptedChanges(changes, new JabRefUndoManager()));
+
+        assertEquals(List.of(childOnDisk), database.getEntries());
+    }
+
+    // [utest->req~ux.external-library-changes.refused-changes~1]
+    @Test
+    void refusedDeletionDoesNotPreventTheOthersOfItsBatch() {
+        List<BibEntry> entries = numberedEntries("Entry");
+        BibDatabase database = new BibDatabase(entries);
+        BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        List<DatabaseChange> changes = entries.stream().<DatabaseChange>map(entry -> new EntryDelete(entry, databaseContext, null)).toList();
+        changes.forEach(DatabaseChange::accept);
+        entries.get(5).setField(StandardField.TITLE, "Local title");
+
+        assertFalse(DatabaseChange.applyAcceptedChanges(changes, new JabRefUndoManager()));
+
+        assertEquals(List.of(entries.get(5)), database.getEntries());
     }
 
     @Test
