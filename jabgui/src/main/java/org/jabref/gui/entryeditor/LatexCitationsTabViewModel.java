@@ -1,11 +1,11 @@
 package org.jabref.gui.entryeditor;
 
-
-import org.jabref.logic.texparser.LatexCitationKeyUpdater;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import javafx.beans.property.BooleanProperty;
@@ -31,8 +31,10 @@ import org.jabref.gui.texparser.CitationsDisplay;
 import org.jabref.gui.util.DirectoryDialogConfiguration;
 import org.jabref.gui.util.DirectoryMonitor;
 import org.jabref.gui.util.UiTaskExecutor;
+import org.jabref.logic.integrity.ValidCitationKeyChecker;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.texparser.DefaultLatexParser;
+import org.jabref.logic.texparser.LatexCitationKeyBatch;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -47,8 +49,8 @@ import org.apache.commons.io.monitor.FileAlterationObserver;
 import org.apache.commons.io.monitor.FileEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.jabref.logic.texparser.LatexCitationKeyUpdater;
-import org.jabref.logic.texparser.LatexCitationKeyUpdater;
+
+
 
 public class LatexCitationsTabViewModel extends AbstractViewModel {
 
@@ -78,6 +80,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
     private final FileAlterationListener listener;
 
     private FileAlterationObserver observer;
+    private LibraryTab activeLibrary;
     private BibEntry currentEntry;
     private BibDatabaseContext currentDatabaseContext;
 
@@ -117,11 +120,12 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
         checkAndUpdateDirectory();
 
+        activeLibrary = libraryTab;
         currentEntry = entry;
         Optional<String> citationKey = entry.getCitationKey();
 
         if (citationKey.isPresent()) {
-            citationList.setAll(latexFiles.getCitationsByKey(citationKey.get()));
+            citationList.setAll(matching(latexFiles.getCitations().entries(), citationKey.get()));
             if (status.get() != Status.IN_PROGRESS) {
                 updateStatus();
             }
@@ -218,7 +222,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
             Optional<String> citationKey = currentEntry.getCitationKey();
             if (citationKey.isPresent()) {
-                Collection<Citation> citations = result.getCitationsByKey(citationKey.get());
+                Collection<Citation> citations = matching(result.getCitations().entries(), citationKey.get());
                 UiTaskExecutor.runInJavaFXThread(() -> citationList.addAll(citations));
             }
 
@@ -233,7 +237,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
             Optional<String> citationKey = currentEntry.getCitationKey();
             if (citationKey.isPresent()) {
-                Collection<Citation> citations = result.getCitationsByKey(citationKey.get());
+                Collection<Citation> citations = matching(result.getCitations().entries(), citationKey.get());
                 UiTaskExecutor.runInJavaFXThread(() -> citationList.removeAll(citations));
                 updateStatus();
             }
@@ -257,7 +261,8 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         @Override
         public void onDirectoryDelete(File directory) {
         }
-    }public void previewCitationUpdate(Citation citation) {
+    }
+    public void previewCitationUpdate(Citation citation) {
         if (citation == null) {
             return;
         }
@@ -272,18 +277,94 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                              Localization.lang("Citation key"),
                              oldKey)
                      .map(String::strip)
-                     .filter(key -> !key.isBlank())
                      .filter(key -> !key.equals(oldKey))
                      .ifPresent(newKey -> {
-                         LatexCitationKeyUpdater updater =
-                                 new LatexCitationKeyUpdater();
+                         var checker = new ValidCitationKeyChecker(
+                                 preferences.getCitationKeyPatternPreferences()
+                                            .getUnwantedCharacters());
 
-                         String updatedLine = updater.updateCitationKey(
-                                 originalLine, oldKey, newKey);
+                         var error = checker.checkValue(newKey);
 
-                         dialogService.showInformationDialogAndWait(
-                                 Localization.lang("Preview"),
-                                 originalLine + "\n\n→\n\n" + updatedLine);
+                         if (error.isPresent()) {
+                             dialogService.showErrorDialogAndWait(error.get());
+                             return;
+                         }
+
+                         var database = currentDatabaseContext.getDatabase();
+
+                         if (database.getEntriesByCitationKey(oldKey).size() > 1
+                                 || database.getEntryByCitationKey(newKey).isPresent()) {
+
+                             dialogService.showErrorDialogAndWait(
+                                     Localization.lang("Duplicate citation key"));
+                             return;
+                         }
+
+                         confirmUpdate(citation, oldKey, newKey);
                      });
+    }
+
+    private static List<Citation> matching(Collection<java.util.Map.Entry<String, Citation>> citations, String key) {
+        return citations.stream()
+                .filter(item -> item.getKey().strip().equals(key))
+                .map(item -> item.getValue())
+                .toList();
+    }
+
+    private List<Path> citationPaths() {
+        return citationList.stream().map(Citation::path).distinct().sorted().toList();
+    }
+
+    private void confirmUpdate(Citation citation, String oldKey, String newKey) {
+        var entry = currentEntry;
+        var database = currentDatabaseContext.getDatabase();
+        var library = currentDatabaseContext.getDatabasePath();
+        Path root = directory.get();
+        if (root == null || library.isEmpty() || status.get() != Status.CITATIONS_FOUND
+                || !citationList.contains(citation) || entry.getCitationKey().filter(oldKey::equals).isEmpty()) {
+            dialogService.showErrorDialogAndWait("Save the library and select a current citation.");
+            return;
+        }
+
+        var paths = citationPaths();
+        try {
+            var batch = LatexCitationKeyBatch.create(root, paths, oldKey, newKey);
+            if (batch.previews().isEmpty()) {
+                dialogService.showInformationDialogAndWait("Preview", "No changes found.");
+                return;
+            }
+            var message = new StringBuilder("Rename ").append(oldKey).append(" to ").append(newKey)
+                    .append(" in the open library and these ").append(batch.previews().size())
+                    .append(" TeX file(s)?\nSave the library separately. Undo only affects the library.\n");
+            for (var preview : batch.previews()) {
+                message.append("\n").append(preview.file()).append("\n");
+                var before = preview.originalContent().lines().toList();
+                var after = preview.updatedContent().lines().toList();
+                for (int i = 0; i < before.size(); i++) {
+                    if (!before.get(i).equals(after.get(i))) {
+                        message.append(i + 1).append("  - ").append(before.get(i))
+                                .append("\n   + ").append(after.get(i)).append("\n");
+                    }
+                }
+            }
+            if (!dialogService.showConfirmationDialogAndWait("Preview", message.toString(), "Apply")) {
+                return;
+            }
+            if (entry != currentEntry || database != currentDatabaseContext.getDatabase()
+                    || !library.equals(currentDatabaseContext.getDatabasePath())
+                    || entry.getCitationKey().filter(oldKey::equals).isEmpty()
+                    || database.getEntriesByCitationKey(oldKey).size() != 1
+                    || database.getEntryByCitationKey(newKey).isPresent()
+                    || !root.equals(directory.get()) || !paths.equals(citationPaths())
+                    || status.get() != Status.CITATIONS_FOUND || !citationList.contains(citation)) {
+                dialogService.showErrorDialogAndWait("Library or selection changed. Preview again.");
+                return;
+            }
+            batch.save();
+            entry.setCitationKey(newKey).ifPresent(change ->
+                    activeLibrary.getUndoManager().addEdit(new org.jabref.model.undo.UndoableFieldChange(change)));
+        } catch (IOException exception) {
+            dialogService.showErrorDialogAndWait(exception);
+        }
     }
 }
