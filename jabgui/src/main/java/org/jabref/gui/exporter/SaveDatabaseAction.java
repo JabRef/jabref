@@ -280,6 +280,11 @@ public class SaveDatabaseAction {
         }
 
         synchronized (libraryTab) {
+            if (mode == SaveDatabaseMode.SILENT && libraryTab.isClosingOrClosed()) {
+                // The user may discard the changes, or has already done so
+                LOGGER.debug("Not autosaving {}, because its tab is being closed", targetPath);
+                return SaveResult.FAILURE;
+            }
             if (libraryTab.isSaving()) {
                 // Another thread is already writing this library; that save is still in flight.
                 return SaveResult.ALREADY_SAVING;
