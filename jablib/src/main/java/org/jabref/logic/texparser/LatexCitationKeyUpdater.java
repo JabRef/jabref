@@ -8,8 +8,7 @@ import org.jabref.model.texparser.Citation;
 
 public class LatexCitationKeyUpdater {
 
-    private static final Pattern PROTECTED_TEXT =
-            Pattern.compile("\\\\\\\\|\\\\%|%.*|\\\\verb(?![a-zA-Z])\\*?([^\\s])(?:.*?\\1|.*$)");
+    private static final Pattern PROTECTED_TEXT = Pattern.compile("\\\\\\\\|\\\\%|%.*|\\\\verb(?![a-zA-Z])\\*?([^\\s])(?:.*?\\1|.*$)");
 
     private static final Pattern TOKENS = Pattern.compile(
             PROTECTED_TEXT.pattern()
@@ -35,7 +34,6 @@ public class LatexCitationKeyUpdater {
                              && end <= line.length()
                              && !oldKey.isBlank()
                              && line.substring(start, end).strip().equals(oldKey)) {
-
                          int keyStart = line.indexOf(oldKey, start);
 
                          updatedLine.replace(keyStart,

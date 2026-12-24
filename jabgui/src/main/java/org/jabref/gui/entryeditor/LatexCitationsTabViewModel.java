@@ -293,7 +293,6 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
                          if (database.getEntriesByCitationKey(oldKey).size() > 1
                                  || database.getEntryByCitationKey(newKey).isPresent()) {
-
                              dialogService.showErrorDialogAndWait(
                                      Localization.lang("Duplicate citation key"));
                              return;
