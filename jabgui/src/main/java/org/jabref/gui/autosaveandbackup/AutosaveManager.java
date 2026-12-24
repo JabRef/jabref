@@ -34,6 +34,7 @@ public class AutosaveManager {
         this(bibDatabaseContext, coarseChangeFilter, saveOperation, new ScheduledThreadPoolExecutor(2));
     }
 
+    // [impl->req~jabgui.autosaveandbackup.direct-save-callback~1]
     AutosaveManager(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, Supplier<SaveDatabaseAction.SaveResult> saveOperation, ScheduledThreadPoolExecutor executor) {
         this.bibDatabaseContext = bibDatabaseContext;
         this.coarseChangeFilter = coarseChangeFilter;
@@ -41,15 +42,17 @@ public class AutosaveManager {
 
         this.executor = executor;
         this.executor.scheduleAtFixedRate(
-                () -> {
-                    // Not while holding the lock: the save waits for the JavaFX thread, which calls shutdown
-                    if (shouldSaveNow() && saveOperation.get() == SaveDatabaseAction.SaveResult.DEFERRED) {
-                        needsSave.set(true);
-                    }
-                },
+                this::saveIfPending,
                 DELAY_BETWEEN_AUTOSAVE_ATTEMPTS_IN_SECONDS,
                 DELAY_BETWEEN_AUTOSAVE_ATTEMPTS_IN_SECONDS,
                 TimeUnit.SECONDS);
+    }
+
+    /// Runs on the scheduler thread. The callback can wait for JavaFX, so invoke it after releasing the scheduler lock.
+    private void saveIfPending() {
+        if (shouldSaveNow() && saveOperation.get() == SaveDatabaseAction.SaveResult.DEFERRED) {
+            needsSave.set(true);
+        }
     }
 
     /// Every change counts, including the keystrokes the filter marks as minor: the filter exists to spare listeners
@@ -84,11 +87,15 @@ public class AutosaveManager {
         runningInstances.remove(this);
     }
 
-    /// Starts the Autosaver which is associated with the given [BibDatabaseContext].
+    /// Starts periodic autosave for the library.
     /// [impl->req~jabgui.autosaveandbackup.autosave-listens~1]
     ///
-    /// @param bibDatabaseContext Associated [BibDatabaseContext]
-    /// @param saveOperation      Called on a background thread. It must not throw, because that would end the periodic task. A deferred save is tried again later.
+    /// @param bibDatabaseContext library to autosave
+    /// @param coarseChangeFilter source of library change notifications
+    /// @param saveOperation save callback invoked on the scheduler thread, outside the scheduler lock.
+    ///        Return [SaveDatabaseAction.SaveResult#DEFERRED] to retry on the next eligible tick.
+    ///        Report a failed save through the result so the periodic task can continue.
+    /// @return the autosave manager for the library
     public static AutosaveManager start(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, Supplier<SaveDatabaseAction.SaveResult> saveOperation) {
         AutosaveManager autosaveManager = new AutosaveManager(bibDatabaseContext, coarseChangeFilter, saveOperation);
         coarseChangeFilter.registerListener(autosaveManager);

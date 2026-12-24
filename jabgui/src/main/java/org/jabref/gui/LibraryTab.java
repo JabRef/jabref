@@ -1329,6 +1329,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changeMonitor.flatMap(DatabaseChangeMonitor::getAutosaveFileState);
     }
 
+    /// Pauses file comparisons during a save while keeping the file watcher registered.
+    ///
+    /// @return the expected snapshot for a save to the current path that would replace the version behind an open review
     public Optional<FileSnapshot> suspendChangeMonitor() {
         return changeMonitor.flatMap(DatabaseChangeMonitor::suspendChangeDetection);
     }

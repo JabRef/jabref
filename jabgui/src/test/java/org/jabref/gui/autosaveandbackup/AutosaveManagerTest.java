@@ -100,6 +100,7 @@ class AutosaveManagerTest {
 
     /// The save waits for the JavaFX thread to apply save actions, while that thread shuts the manager down.
     // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
     @Test
     void shutdownNeitherWaitsForARunningSaveNorInterruptsIt() throws Exception {
         CountDownLatch saveStarted = new CountDownLatch(1);
@@ -139,6 +140,7 @@ class AutosaveManagerTest {
     }
 
     // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
     @ParameterizedTest
     @CsvSource({"DEFERRED, true", "SUCCESS, false", "FAILURE, false", "ALREADY_SAVING, false"})
     void onlyADeferredSaveStaysPending(SaveResult saveResult, boolean expectedPending) {
@@ -153,6 +155,29 @@ class AutosaveManagerTest {
         assertEquals(expectedPending, manager.isSavePending());
     }
 
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
+    @Test
+    void editMadeDuringSuccessfulSaveStaysPending() {
+        ScheduledThreadPoolExecutor executor = mock(ScheduledThreadPoolExecutor.class);
+        Supplier<SaveResult> saveOperation = mock();
+        AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), saveOperation, executor);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(executor).scheduleAtFixedRate(callback.capture(), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
+        BibEntry entry = new BibEntry();
+        when(saveOperation.get()).thenAnswer(_ -> {
+            manager.listen(new FieldChangedEvent(entry, StandardField.TITLE, "Title", "T"));
+            return SaveResult.SUCCESS;
+        }).thenReturn(SaveResult.SUCCESS);
+        manager.listen(new FieldChangedEvent(entry, StandardField.TITLE, "T", ""));
+
+        callback.getValue().run();
+        assertTrue(manager.isSavePending());
+
+        callback.getValue().run();
+        assertFalse(manager.isSavePending());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
     @Test
     void queuedCallbackDoesNotSaveAfterShutdown() {
         ScheduledThreadPoolExecutor executor = mock(ScheduledThreadPoolExecutor.class);
