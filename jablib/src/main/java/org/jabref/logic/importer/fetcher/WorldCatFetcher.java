@@ -117,6 +117,7 @@ public class WorldCatFetcher implements PagedSearchBasedParserFetcher, Customiza
         return urlDownload;
     }
 
+    // [impl->req~fetchers.worldcat-wskey~1]
     private static synchronized String getAccessToken(String credentials) throws FetcherException {
         if ((cachedToken == null) || !cachedToken.credentials().equals(credentials) || Instant.now().isAfter(cachedToken.expiresAt())) {
             cachedToken = requestToken(credentials);
