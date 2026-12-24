@@ -12,6 +12,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
+- We now focus the citation key field when a newly added entry opens in the entry editor. [#16929](https://github.com/JabRef/jabref/pull/16929)
+- We added creating a new entry by double-clicking the empty space below the last row of the entry table. [#16929](https://github.com/JabRef/jabref/pull/16929)
 
 ### Changed
 
@@ -32,6 +34,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
 - We fixed missing warnings and incomplete error messages when importing multiple files. [#18160](https://github.com/JabRef/jabref/issues/18160)
+- We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
 
 ### Removed
 
@@ -40,8 +43,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We now display the total number of entries in a library in its library tab. [#15246](https://github.com/JabRef/jabref/issues/15246)
-- We now focus the citation key field when a newly added entry opens in the entry editor. [#16929](https://github.com/JabRef/jabref/pull/16929)
-- We added creating a new entry by double-clicking the empty space below the last row of the entry table. [#16929](https://github.com/JabRef/jabref/pull/16929)
 
 ### Changed
 
