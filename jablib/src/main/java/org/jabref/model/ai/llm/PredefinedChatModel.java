@@ -11,11 +11,6 @@ public enum PredefinedChatModel {
     GPT_5_4_PRO(AiProvider.OPEN_AI, "gpt-5.4-pro", 1050000),
     GPT_5_4(AiProvider.OPEN_AI, "gpt-5.4", 1050000),
     GPT_5_4_MINI(AiProvider.OPEN_AI, "gpt-5.4-mini", 400000),
-    GPT_4O_MINI(AiProvider.OPEN_AI, "gpt-4o-mini", 128000),
-    GPT_4O(AiProvider.OPEN_AI, "gpt-4o", 128000),
-    GPT_4(AiProvider.OPEN_AI, "gpt-4", 8192),
-    GPT_4_TURBO(AiProvider.OPEN_AI, "gpt-4-turbo", 128000),
-    GPT_3_5_TURBO(AiProvider.OPEN_AI, "gpt-3.5-turbo", 16385),
 
     // Mistral AI
     MISTRAL_LARGE_LATEST(AiProvider.MISTRAL_AI, "mistral-large-latest", 1000000),
@@ -24,11 +19,6 @@ public enum PredefinedChatModel {
     MISTRAL_LARGE_3(AiProvider.MISTRAL_AI, "mistral-large-3", 128000),
     MISTRAL_SMALL_4(AiProvider.MISTRAL_AI, "mistral-small-4", 128000),
     MISTRAL_MEDIUM_3_5(AiProvider.MISTRAL_AI, "mistral-medium-3.5", 128000),
-    OPEN_MISTRAL_NEMO(AiProvider.MISTRAL_AI, "open-mistral-nemo", 128000),
-    OPEN_MISTRAL_7B(AiProvider.MISTRAL_AI, "open-mistral-7b", 32000),
-    // "mixtral" is not a typo.
-    OPEN_MIXTRAL_8X7B(AiProvider.MISTRAL_AI, "open-mixtral-8x7b", 32000),
-    OPEN_MIXTRAL_8X22B(AiProvider.MISTRAL_AI, "open-mixtral-8x22b", 64000),
 
     // Gemini
     GEMINI_3_8_FLASH(AiProvider.GEMINI, "gemini-3.8-flash", 1048576),
@@ -39,9 +29,6 @@ public enum PredefinedChatModel {
     GEMINI_3_FLASH(AiProvider.GEMINI, "gemini-3-flash", 1048576),
     GEMINI_2_5_PRO(AiProvider.GEMINI, "gemini-2.5-pro", 2097152),
     GEMINI_2_5_FLASH(AiProvider.GEMINI, "gemini-2.5-flash", 1048576),
-    GEMINI_1_5_FLASH(AiProvider.GEMINI, "gemini-1.5-flash", 1048576),
-    GEMINI_1_5_PRO(AiProvider.GEMINI, "gemini-1.5-pro", 2097152),
-    GEMINI_1_0_PRO(AiProvider.GEMINI, "gemini-1.0-pro", 32000),
 
     // Dummy variant for Hugging Face models.
     // Blank entry is used for cases where the model name is not specified.
