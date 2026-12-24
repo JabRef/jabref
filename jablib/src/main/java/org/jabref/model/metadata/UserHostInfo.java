@@ -1,10 +1,7 @@
 package org.jabref.model.metadata;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Record to represent user and host information.
 /// This is used to identify the user when retrieving file directories.
-@NullMarked
 public record UserHostInfo(
         String user,
         String host) {

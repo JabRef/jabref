@@ -51,7 +51,7 @@ public class ContentSelectorColumn extends MainTableColumn<Optional<String>> {
         for (String item : values) {
             MenuItem menuItem = new MenuItem(item);
             menuItem.setOnAction(_ -> {
-                UndoableFieldChange change = new UndoableFieldChange(entry, field, entry.getField(field).orElse(null), item);
+                UndoableFieldChange change = new UndoableFieldChange(entry, field, entry.getField(field).orElse(""), item);
                 stateManager.getUndoManager(model.getBibDatabaseContext()).applyEdit(change);
             });
             menu.getItems().add(menuItem);
