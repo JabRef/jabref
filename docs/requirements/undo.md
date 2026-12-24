@@ -51,6 +51,17 @@ A command writing on a background thread can have moved that value on since, and
 
 Needs: impl, utest
 
+## Field change must record absent field as empty string
+`req~logic.undo.absent-field-is-empty~1`
+
+A field that is not set and a field set to the empty string are the same state: setting a field to the empty string removes it.
+A field change therefore records the value before a field is added and the value after it is removed as the empty string, never as `null`.
+
+Rationale: Entries have not distinguished the two since 2016.
+Recording one state in two ways makes undo refuse a valid change, because the recorded value does not match the one the entry reports.
+
+Needs: impl, utest
+
 ## Group operations must record on undo stack as single step
 `req~logic.undo.group-operations-recorded~1`
 
