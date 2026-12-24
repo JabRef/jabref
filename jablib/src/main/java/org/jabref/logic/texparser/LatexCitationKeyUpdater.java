@@ -3,17 +3,13 @@ package org.jabref.logic.texparser;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jabref.model.texparser.Citation;
 
 public class LatexCitationKeyUpdater {
 
-    private static final Pattern PROTECTED_TEXT = Pattern.compile("\\\\\\\\|\\\\%|%.*|\\\\verb(?![a-zA-Z])\\*?([^\\s])(?:.*?\\1|.*$)");
-
-    private static final Pattern TOKENS = Pattern.compile(
-            PROTECTED_TEXT.pattern()
-                    + "|\\R|\\\\begin\\{(?<env>verbatim\\*?)\\}",
-            Pattern.MULTILINE);
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
     public String updateLine(String line,
                              Collection<Citation> citations,
@@ -45,38 +41,24 @@ public class LatexCitationKeyUpdater {
     }
 
     public String updateCitationKey(String document, String oldKey, String newKey) {
-        var matcher = TOKENS.matcher(document);
+        var citations = new DefaultLatexParser().parse(document).getCitations().values();
+        var byLine = citations.stream().collect(Collectors.groupingBy(Citation::line));
+        var breaks = LINE_BREAK.matcher(document);
         StringBuilder output = new StringBuilder();
         int start = 0;
-
-        while (matcher.find(start)) {
-            output.append(updateSegment(
-                    document.substring(start, matcher.start()),
-                    oldKey, newKey));
-
-            int end = matcher.end();
-
-            if (matcher.group("env") != null) {
-                String closing = "\\end{" + matcher.group("env") + "}";
-                int pos = document.indexOf(closing, end);
-
-                end = pos < 0
-                      ? document.length()
-                      : pos + closing.length();
+        int lineNumber = 1;
+        while (true) {
+            boolean hasBreak = breaks.find();
+            int end = hasBreak ? breaks.start() : document.length();
+            String line = document.substring(start, end);
+            var matches = byLine.get(lineNumber);
+            output.append(matches == null ? line : updateLine(line, matches, oldKey, newKey));
+            if (!hasBreak) {
+                return output.toString();
             }
-
-            output.append(document, matcher.start(), end);
-            start = end;
+            output.append(breaks.group());
+            start = breaks.end();
+            lineNumber++;
         }
-
-        return output.append(updateSegment(
-                document.substring(start), oldKey, newKey)).toString();
-    }
-
-    private String updateSegment(String text, String oldKey, String newKey) {
-        var result = new DefaultLatexParser().parse(text);
-
-        return updateLine(text, result.getCitations().values(),
-                oldKey, newKey);
     }
 }

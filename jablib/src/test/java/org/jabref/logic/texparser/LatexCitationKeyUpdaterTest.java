@@ -172,4 +172,25 @@ class LatexCitationKeyUpdaterTest {
                     updater.updateCitationKey(input, "Old", "New"));
         }
     }
+
+    @Test
+    void findsCitationAfterVerbatimPercent() {
+        String line = "\\verb|%| \\cite{Old} % \\cite{Old}";
+        var hits = new DefaultLatexParser().parse(line).getCitationsByKey("Old");
+        assertEquals(1, hits.size());
+        assertEquals(line.indexOf("Old"), hits.iterator().next().colStart());
+        assertEquals("\\verb|%| \\cite{New} % \\cite{Old}", updater.updateCitationKey(line, "Old", "New"));
+    }
+
+    @Test
+    void preservesMultilineKeyListAndComment() {
+        String text = "\\cite{Other, % comment\r\n  Old,\nOld}\r\n";
+        assertEquals("\\cite{Other, % comment\r\n  NewKey,\nNewKey}\r\n", updater.updateCitationKey(text, "Old", "NewKey"));
+    }
+
+    @Test
+    void skipsCodeListingsAndResumesAfterwards() {
+        String code = "\\begin{lstlisting}\n\\cite{Old}\n\\end{lstlisting}\n\\begin{minted}{tex}\n\\cite{Old}\n\\end{minted}";
+        assertEquals(code + " \\cite{New}", updater.updateCitationKey(code + " \\cite{Old}", "Old", "New"));
+    }
 }
