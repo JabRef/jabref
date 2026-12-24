@@ -68,7 +68,8 @@ public class AutosaveManager {
         return needsSave.get();
     }
 
-    /// Serialized with [#shutdown], so that no save starts after disposal.
+    /// Serialized with [#shutdown]. A shutdown right after this returned `true` cannot stop the event anymore; the
+    /// listener refuses to save a library whose tab was closed.
     private synchronized boolean shouldSaveNow() {
         // Clear before posting, so a change arriving while the save runs is not lost
         return !executor.isShutdown() && needsSave.getAndSet(false);

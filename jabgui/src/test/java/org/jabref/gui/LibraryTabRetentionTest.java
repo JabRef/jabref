@@ -1,6 +1,9 @@
 package org.jabref.gui;
 
+import java.io.IOException;
 import java.lang.ref.Reference;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +27,7 @@ import javafx.scene.layout.HBox;
 
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
+import org.jabref.gui.dialogs.AutosaveUiManager;
 import org.jabref.gui.externalfiletype.ExternalFileTypes;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
 import org.jabref.gui.groups.GroupsPreferences;
@@ -32,10 +36,15 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.JabRefGuiPreferences;
 import org.jabref.gui.search.SearchType;
 import org.jabref.gui.testutils.JavaFxExtension;
+import org.jabref.gui.undo.GuiUndoManager;
 import org.jabref.gui.undo.RedoAction;
 import org.jabref.gui.undo.UndoAction;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.logic.ai.AiService;
+import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
+import org.jabref.logic.cleanup.FieldFormatterCleanup;
+import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
+import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.undo.JabRefUndoManager;
@@ -44,6 +53,7 @@ import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.database.event.AutosaveEvent;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
@@ -61,6 +71,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Answers;
 import org.mockito.Mockito;
 
@@ -83,6 +94,8 @@ class LibraryTabRetentionTest {
     private StateManager stateManager;
     private TabPane tabPane;
     private int libraryCount;
+    /// Whether the state manager holds an undo manager; meaningful in tests opening one library only
+    private volatile boolean hasUndoManager;
 
     @BeforeEach
     void setUp() {
@@ -110,7 +123,19 @@ class LibraryTabRetentionTest {
         when(preferences.getFilePreferences().fulltextIndexLinkedFilesProperty()).thenReturn(new SimpleBooleanProperty(false));
         when(preferences.getMainTablePreferences().resizeColumnsToFitProperty()).thenReturn(new SimpleBooleanProperty(false));
 
-        stateManager = new JabRefGuiStateManager();
+        stateManager = new JabRefGuiStateManager() {
+            @Override
+            public GuiUndoManager getUndoManager(BibDatabaseContext context) {
+                hasUndoManager = true;
+                return super.getUndoManager(context);
+            }
+
+            @Override
+            public void removeUndoManager(BibDatabaseContext context) {
+                super.removeUndoManager(context);
+                hasUndoManager = false;
+            }
+        };
 
         Injector.setModelOrService(TaskExecutor.class, new CurrentThreadTaskExecutor());
         Injector.setModelOrService(GuiPreferences.class, preferences);
@@ -125,6 +150,7 @@ class LibraryTabRetentionTest {
         Injector.setModelOrService(BibEntryTypesManager.class, new BibEntryTypesManager());
         Injector.setModelOrService(JournalAbbreviationRepository.class, mock(JournalAbbreviationRepository.class));
         Injector.setModelOrService(FileUpdateMonitor.class, new DummyFileUpdateMonitor());
+        Injector.setModelOrService(GitHandlerRegistry.class, mock(GitHandlerRegistry.class));
     }
 
     @AfterEach
@@ -173,8 +199,10 @@ class LibraryTabRetentionTest {
                         .withCitationKey("Author2021_" + libraryCount++)
                         .withField(StandardField.AUTHOR, "Author, A.")
                         .withField(StandardField.TITLE, "Title")));
-        BibDatabaseContext context = new BibDatabaseContext(database);
+        return openTab(new BibDatabaseContext(database), tabContainer, closeImmediately);
+    }
 
+    private LibraryTab openTab(BibDatabaseContext context, LibraryTabContainer tabContainer, boolean closeImmediately) {
         @Nullable LibraryTab[] created = new LibraryTab[1];
         JavaFxExtension.invokeAndWait(() -> {
             LibraryTab tab = LibraryTab.createLibraryTab(
@@ -297,6 +325,68 @@ class LibraryTabRetentionTest {
             checker.assertCollectable(tab[0]);
             tab[0] = null;
         });
+    }
+
+    /// The save action changes the title on the JavaFX thread, so the autosave cannot finish before the tab is closed.
+    // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
+    @Test
+    void autosaveRunningWhileTheTabIsClosedCompletesWithoutLeavingAnUndoManager(@TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        AutosaveUiManager autosave = createAutosave(tab);
+        List<CompletableFuture<Void>> runningAutosave = new ArrayList<>();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            runningAutosave.add(CompletableFuture.runAsync(() -> autosave.listen(new AutosaveEvent())));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (!tab.isSaving() && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertTrue(tab.isSaving());
+            tabPane.getTabs().remove(tab);
+            Event.fireEvent(tab, new Event(tabPane, tab, Tab.CLOSED_EVENT));
+        });
+        runningAutosave.getFirst().get(10, TimeUnit.SECONDS);
+
+        assertTrue(Files.readString(file).contains("{uppercase title}"));
+        assertFalse(tab.isSaving());
+        assertFalse(hasUndoManager);
+    }
+
+    /// The autosave was due, but had not started yet when the tab was closed.
+    // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
+    @Test
+    void autosaveDoesNotStartAfterTheTabIsClosed(@TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        AutosaveUiManager autosave = createAutosave(tab);
+        closeTab(tab);
+
+        CompletableFuture.runAsync(() -> autosave.listen(new AutosaveEvent())).get(10, TimeUnit.SECONDS);
+
+        assertEquals("content on disk", Files.readString(file));
+        assertFalse(hasUndoManager);
+    }
+
+    private LibraryTab openTabWithSaveAction(Path file) throws IOException {
+        Files.writeString(file, "content on disk");
+        BibEntry entry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "UPPERCASE TITLE");
+        BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(entry)));
+        context.setDatabasePath(file);
+        context.getMetaData().setSaveActions(new FieldFormatterCleanupActions(
+                true,
+                List.of(new FieldFormatterCleanup(StandardField.TITLE, new LowerCaseFormatter()))));
+        when(preferences.getFieldPreferences().getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
+        when(preferences.getCitationKeyPatternPreferences().getKeyPatterns()).thenReturn(GlobalCitationKeyPatterns.fromPattern("[auth][year]"));
+        LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
+        return openTab(context, tabContainer, false);
+    }
+
+    private AutosaveUiManager createAutosave(LibraryTab tab) {
+        return new AutosaveUiManager(tab, mock(DialogService.class), preferences, new BibEntryTypesManager(), stateManager, mock(JournalAbbreviationRepository.class));
     }
 
     @Test

@@ -177,7 +177,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final SimpleBooleanProperty loading = new SimpleBooleanProperty(false);
 
     // initially, the dialog is loading, not saving
-    private boolean saving = false;
+    private volatile boolean saving = false;
 
     private PersonNameSuggestionProvider searchAutoCompleter;
 
@@ -197,8 +197,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
-    /// A plain field suffices: it is only written and read on the JavaFX application thread.
-    private boolean closed;
+    /// Written on the JavaFX application thread while holding the lock of this tab, like [#saving], so that a save
+    /// in the background either starts before the tab is closed or not at all.
+    private volatile boolean closed;
 
     private ListProperty<GroupTreeNode> selectedGroupsProperty;
     private final OptionalObjectProperty<SearchQuery> searchQueryProperty = OptionalObjectProperty.empty();
@@ -1077,7 +1078,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// has vanished under a running JVM) aborts the tab close, leaving JabRef unclosable behind a recurring
     /// uncaught-exception dialog. Closing must always succeed, so even fatal errors are only logged here.
     private void onClosed(Event event) {
-        closed = true;
+        synchronized (this) {
+            closed = true;
+        }
         boolean wasLoading = dataLoadingTask != null;
         if (dataLoadingTask != null) {
             dataLoadingTask.cancel();
@@ -1214,7 +1217,19 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     public void setSaving(boolean saving) {
-        this.saving = saving;
+        boolean finishedAfterClosing;
+        synchronized (this) {
+            this.saving = saving;
+            finishedAfterClosing = closed && !saving;
+        }
+        if (finishedAfterClosing) {
+            // Recording the save has brought back the undo manager that closing the tab had removed
+            stateManager.removeUndoManager(bibDatabaseContext);
+        }
+    }
+
+    public boolean isClosed() {
+        return closed;
     }
 
     public ObservableBooleanValue getLoading() {
@@ -1279,6 +1294,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// Resuming also scans for external changes that arrived while the monitor was suspended, e.g. a concurrent write
     /// that aborted the suspended save — the standard external-changes review flow is offered for them.
     public void resumeChangeMonitor() {
+        if (closed) {
+            // The save outlived the tab: there is no library left to offer external changes for
+            return;
+        }
         changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
     }
 

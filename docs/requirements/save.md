@@ -105,6 +105,7 @@ Needs: impl, utest
 `req~jabgui.autosaveandbackup.autosave-shutdown~1`
 
 Shutting down autosave, when a library is closed or saved to another file, must neither wait for a running autosave nor interrupt it, because the autosave may itself wait for the JavaFX thread.
+An autosave that has not started writing when the library is closed must not write it anymore, because the user may have discarded the changes.
 If the user chooses to save the changes while closing and the library is still being saved, the library must stay open and the user must be asked to try again.
 
 Needs: impl, utest
