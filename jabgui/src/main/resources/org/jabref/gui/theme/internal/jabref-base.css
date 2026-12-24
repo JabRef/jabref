@@ -614,6 +614,13 @@
     -fx-opacity: 1;
 }
 
+.global-search-bar .toggle-button {
+    -fx-padding: 0.25em;
+    -fx-min-width: 2em;
+    -fx-pref-width: 2em;
+    -fx-min-height: 2em;
+}
+
 /* search text */
 .global-search-bar .label {
     -fx-padding: 0em 1.8em 0em 0em;
