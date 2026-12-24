@@ -6,6 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
@@ -31,6 +35,7 @@ import org.slf4j.LoggerFactory;
 public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DatabaseChangeMonitor.class);
+    private static final long FILE_RECHECK_DELAY_MILLIS = 250;
 
     private final BibDatabaseContext database;
     private final FileUpdateMonitor fileMonitor;
@@ -47,6 +52,10 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     // A background save can hold the database context lock while waiting for JavaFX.
     private final Object lock = new Object();
     private boolean changeDetectionSuspended;
+    private boolean closed;
+    private boolean fileRecheckScheduled;
+    private boolean lastScanFailed;
+    private boolean scanFailureReported;
     @Nullable private ExternalLibraryChangeNotification activeNotification;
 
     /// The latest snapshot seen by the watcher, including snapshots still being compared. Guarded by [#lock].
@@ -90,32 +99,49 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         });
     }
 
-    void notifyExternalChanges(List<DatabaseChange> changes, @Nullable FileSnapshot scannedState) {
-        Optional.ofNullable(activeNotification).ifPresent(ExternalLibraryChangeNotification::remove);
+    void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState) {
+        withdrawActiveNotification();
 
         ExternalLibraryChangeNotification notification = new ExternalLibraryChangeNotification(changes, scannedState);
-        dialogService.notify(notification);
         activeNotification = notification;
+        dialogService.notify(notification);
+        notification.watchForRemoval(scannedState);
     }
 
-    private void clearActiveNotification(ExternalLibraryChangeNotification notification) {
-        if (activeNotification == notification) {
-            activeNotification = null;
+    private void withdrawActiveNotification() {
+        ExternalLibraryChangeNotification notification = activeNotification;
+        activeNotification = null;
+        if (notification != null && notification.getGroup() != null) {
+            notification.remove();
+        }
+    }
+
+    private void notificationRemoved(ExternalLibraryChangeNotification notification, FileSnapshot scannedState) {
+        synchronized (lock) {
+            if (activeNotification == notification) {
+                activeNotification = null;
+                // The Info Center can close a notification without a review decision. Offer it again on the next save attempt.
+                if (scannedState.equals(knownDiskState) && !scannedState.equals(autosaveFileState)) {
+                    knownDiskState = null;
+                }
+            }
         }
     }
 
     private class ExternalLibraryChangeNotification extends Notifications.FileNotification {
-        public ExternalLibraryChangeNotification(List<DatabaseChange> changes, @Nullable FileSnapshot scannedState) {
+        public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState) {
             super(Localization.lang("External changes detected"),
                     Localization.lang("The library has been modified by another program.") + "\n" +
-                            database.getDatabasePath()
-                                    .map(Path::toString)
-                                    .orElse(""));
+                            monitoredPath.map(Path::toString).orElse(""));
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
-                acknowledgeFileState(scannedState);
-                clearActiveNotification(this);
+                synchronized (lock) {
+                    if (scannedState.equals(knownDiskState)) {
+                        autosaveFileState = scannedState;
+                    }
+                    notificationRemoved(this, scannedState);
+                }
                 return OnClickBehaviour.REMOVE;
             });
 
@@ -125,13 +151,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                         database,
                         Localization.lang("External Changes Resolver"));
                 Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
-                if (areAllChangesResolved.orElse(false)) {
-                    applyResolvedChanges(
-                            databaseChangesResolverDialog.getResolvedChanges(),
-                            databaseChangesResolverDialog.resolvedChangesMatchDisk(),
-                            scannedState);
-
-                    clearActiveNotification(this);
+                if (areAllChangesResolved.orElse(false)
+                        && applyReview(databaseChangesResolverDialog.getResolvedChanges(),
+                        databaseChangesResolverDialog.resolvedChangesMatchDisk(),
+                        scannedState)) {
+                    notificationRemoved(this, scannedState);
                     return OnClickBehaviour.REMOVE;
                 }
 
@@ -140,13 +164,53 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
             getActions().addAll(dismissAction, reviewAction);
         }
+
+        private void watchForRemoval(FileSnapshot scannedState) {
+            if (getGroup() == null) {
+                return;
+            }
+            ObservableList<?> notifications = getGroup().getNotifications();
+            notifications.addListener(new ListChangeListener<Object>() {
+                @Override
+                public void onChanged(Change<?> change) {
+                    if (!notifications.contains(ExternalLibraryChangeNotification.this)) {
+                        notifications.removeListener(this);
+                        notificationRemoved(ExternalLibraryChangeNotification.this, scannedState);
+                    }
+                }
+            });
+        }
+    }
+
+    /// @return whether the review should close. While saving, the same review can be opened again when the save finishes.
+    // [impl->req~ux.external-library-changes.current-review~1]
+    boolean applyReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {
+        synchronized (lock) {
+            if (closed) {
+                return true;
+            }
+            if (changeDetectionSuspended) {
+                dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
+                return false;
+            }
+            if (!scannedState.equals(knownDiskState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
+                dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                scanIfFileChanged();
+                return true;
+            }
+            applyResolvedChanges(resolvedChanges, resolvedChangesMatchDisk, scannedState);
+            return true;
+        }
     }
 
     @Override
     public void fileUpdated() {
         synchronized (lock) {
-            if (changeDetectionSuspended) {
+            if (closed || changeDetectionSuspended) {
                 return;
+            }
+            if (lastScanFailed) {
+                knownDiskState = null;
             }
             scanIfFileChanged();
         }
@@ -174,6 +238,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         synchronized (lock) {
             knownDiskState = diskState;
             autosaveFileState = diskState;
+            lastScanFailed = false;
+            scanFailureReported = false;
         }
     }
 
@@ -183,51 +249,50 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    private void acknowledgeFileState(@Nullable FileSnapshot scannedState) {
-        synchronized (lock) {
-            if (!changeDetectionSuspended && Objects.equals(knownDiskState, scannedState)) {
-                autosaveFileState = scannedState;
-            }
-        }
-    }
-
-    /// A full scan parses the whole library file, so it is skipped when size and modification time show that the file
-    /// has not actually changed since the last known-consistent state — e.g. for events caused by JabRef's own save.
     private void scanIfFileChanged() {
+        if (closed) {
+            return;
+        }
         monitoredPath.ifPresent(path -> {
             FileSnapshot currentState = FileSnapshot.read(path);
-            if (currentState != null && !currentState.equals(knownDiskState)) {
-                knownDiskState = currentState;
-                scanForChanges(path, currentState);
+            if (currentState == null) {
+                knownDiskState = null;
+                scheduleFileRecheck(path);
+            } else {
+                scanIfNewSnapshot(path, currentState);
             }
         });
     }
 
-    private void scanForChanges(Path path, @Nullable FileSnapshot scannedState) {
+    private void scanIfNewSnapshot(Path path, FileSnapshot currentState) {
+        if (!currentState.equals(knownDiskState)) {
+            knownDiskState = currentState;
+            lastScanFailed = false;
+            scanForChanges(path, currentState);
+        }
+    }
+
+    private void scanForChanges(Path path, FileSnapshot scannedState) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
         BackgroundTask.wrap(() -> scanner.scanFile(path))
                       .onSuccess(result -> result.ifPresentOrElse(
                               changes -> processScan(path, scannedState, changes),
-                              () -> forgetScan(scannedState)))
+                              () -> scanFailed(path, scannedState)))
                       .onFailure(e -> {
-                          LOGGER.error("Error while watching for changes", e);
-                          forgetScan(scannedState);
+                          LOGGER.debug("Could not compare the library with {}", path, e);
+                          scanFailed(path, scannedState);
                       })
                       .executeWith(taskExecutor);
     }
 
-    private void processScan(Path path, @Nullable FileSnapshot scannedState, List<DatabaseChange> changes) {
+    private void processScan(Path path, FileSnapshot scannedState, List<DatabaseChange> changes) {
         synchronized (lock) {
-            if (scannedState == null || !scannedState.equals(knownDiskState)) {
+            if (!isCurrentScan(path, scannedState)) {
                 return;
             }
-            if (changeDetectionSuspended || !scannedState.matches(path)) {
-                knownDiskState = null;
-                return;
-            }
+            scanFailureReported = false;
             if (changes.isEmpty()) {
-                Optional.ofNullable(activeNotification).ifPresent(ExternalLibraryChangeNotification::remove);
-                activeNotification = null;
+                withdrawActiveNotification();
                 autosaveFileState = scannedState;
             } else {
                 notifyExternalChanges(changes, scannedState);
@@ -236,11 +301,59 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    private void forgetScan(@Nullable FileSnapshot scannedState) {
+    private void scanFailed(Path path, FileSnapshot scannedState) {
         synchronized (lock) {
-            if (Objects.equals(knownDiskState, scannedState)) {
-                knownDiskState = null;
+            if (isCurrentScan(path, scannedState)) {
+                // Keep the attempted snapshot. A file event can retry it, but an autosave tick must not reparse it.
+                lastScanFailed = true;
+                reportScanFailure(path);
             }
+        }
+    }
+
+    /// Checks the snapshot again after parsing so that a newer write or an unreadable snapshot never authorizes a save.
+    private boolean isCurrentScan(Path path, FileSnapshot scannedState) {
+        if (closed || !scannedState.equals(knownDiskState)) {
+            return false;
+        }
+        if (changeDetectionSuspended) {
+            knownDiskState = null;
+            return false;
+        }
+        if (!scannedState.matches(path)) {
+            knownDiskState = null;
+            scheduleFileRecheck(path);
+            return false;
+        }
+        return true;
+    }
+
+    // [impl->req~ux.external-library-changes.retry-unverified-scan~1]
+    private void scheduleFileRecheck(Path path) {
+        if (fileRecheckScheduled || closed || changeDetectionSuspended) {
+            return;
+        }
+        fileRecheckScheduled = true;
+        taskExecutor.schedule(BackgroundTask.wrap(() -> Optional.ofNullable(FileSnapshot.read(path)))
+                                            .onSuccess(state -> {
+                                                synchronized (lock) {
+                                                    fileRecheckScheduled = false;
+                                                    if (!closed && !changeDetectionSuspended && knownDiskState == null) {
+                                                        state.ifPresentOrElse(snapshot -> scanIfNewSnapshot(path, snapshot),
+                                                                () -> reportScanFailure(path));
+                                                    }
+                                                }
+                                            }),
+                FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    // [impl->req~jabgui.autosaveandbackup.report-unreadable-external-file~1]
+    private void reportScanFailure(Path path) {
+        if (!scanFailureReported) {
+            scanFailureReported = true;
+            dialogService.notify(new Notifications.FileNotification(
+                    Localization.lang("Could not read file."),
+                    Localization.lang("JabRef could not check %0 for external changes. Autosave will wait. Check the file or save the library to a different file.", path.toString())));
         }
     }
 
@@ -272,8 +385,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             // Nothing on the stack describes a denied change - denying one records nothing - but the
             // file no longer matches what the user chose to keep, so the library still needs saving.
             undoManager.markChanged();
+            synchronized (lock) {
+                if (Objects.equals(knownDiskState, scannedState)) {
+                    autosaveFileState = scannedState;
+                }
+            }
         }
-        acknowledgeFileState(scannedState);
     }
 
     public void addListener(DatabaseChangeListener listener) {
@@ -281,6 +398,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     public void unregister() {
+        synchronized (lock) {
+            closed = true;
+        }
         monitoredPath.ifPresent(path -> fileMonitor.removeListener(path, this));
     }
 }

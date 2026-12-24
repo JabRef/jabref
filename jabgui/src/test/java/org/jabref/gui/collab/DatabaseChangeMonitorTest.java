@@ -3,8 +3,14 @@ package org.jabref.gui.collab;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
@@ -21,6 +27,7 @@ import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.BackupFileType;
+import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.BackupFileUtil;
 import org.jabref.logic.util.io.FileSnapshot;
@@ -34,7 +41,9 @@ import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
+import com.dlsc.gemsfx.infocenter.Notification.OnClickBehaviour;
 import com.dlsc.gemsfx.infocenter.NotificationGroup;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -514,9 +523,189 @@ class DatabaseChangeMonitorTest {
         DatabaseChange firstChange = new EntryAdd(new BibEntry().withCitationKey("first"), new BibDatabaseContext(), null);
         DatabaseChange secondChange = new EntryAdd(new BibEntry().withCitationKey("second"), new BibDatabaseContext(), null);
 
-        monitor.notifyExternalChanges(List.of(firstChange), FileSnapshot.read(monitoredPath));
-        monitor.notifyExternalChanges(List.of(secondChange), FileSnapshot.read(monitoredPath));
+        monitor.notifyExternalChanges(List.of(firstChange), snapshot(monitoredPath));
+        monitor.notifyExternalChanges(List.of(secondChange), snapshot(monitoredPath));
 
         assertEquals(1, fileNotifications.getNotifications().size());
+    }
+
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void completingAnOldReviewLeavesTheNewComparisonQueued(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        FileSnapshot firstState = snapshot(fixture.path());
+        DatabaseChange oldChange = fixture.comparisons().getFirst().getFirst();
+        oldChange.accept();
+
+        fixture.write("Second disk edit arrives");
+        fixture.monitor().fileUpdated();
+        assertTrue(fixture.monitor().applyReview(List.of(oldChange), true, firstState));
+
+        assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
+        verify(fixture.libraryTab(), never()).resetChangedProperties(nullable(FileSnapshot.class));
+        fixture.executor().runNext();
+        EntryChange latestChange = assertInstanceOf(EntryChange.class, fixture.comparisons().getLast().getFirst());
+        assertEquals(Optional.of("Second disk edit arrives"), latestChange.getNewEntry().getField(StandardField.TITLE));
+        assertEquals(1, fixture.notifications().getNotifications().size());
+    }
+
+    @Test
+    void reviewRemainsAvailableWhenItFinishesDuringASave(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        DatabaseChange change = fixture.comparisons().getFirst().getFirst();
+        change.accept();
+        FileSnapshot diskState = snapshot(fixture.path());
+
+        fixture.monitor().suspendChangeDetection();
+        assertFalse(fixture.monitor().applyReview(List.of(change), false, diskState));
+        assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
+        assertEquals(1, fixture.notifications().getNotifications().size());
+
+        fixture.monitor().resumeChangeDetection();
+        assertTrue(fixture.monitor().applyReview(List.of(change), false, diskState));
+        assertEquals(Optional.of(diskState), fixture.monitor().getAutosaveFileState());
+    }
+
+    @Test
+    void dismissingChangesDuringASaveAcknowledgesTheReviewedFileVersion(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        Notifications.FileNotification notification = fixture.notifications().getNotifications().getFirst();
+
+        fixture.monitor().suspendChangeDetection();
+        assertEquals(OnClickBehaviour.REMOVE, notification.getActions().getFirst().getOnAction().call(notification));
+        notification.remove();
+        fixture.monitor().resumeChangeDetection();
+
+        assertEquals(Optional.of(snapshot(fixture.path())), fixture.monitor().getAutosaveFileState());
+        assertEquals(0, fixture.executor().pending.size());
+    }
+
+    @Test
+    void closingANotificationLeavesItsChangesAvailableToReviewAgain(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        FileSnapshot originalState = snapshot(fixture.path());
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        fixture.notifications().getNotifications().clear();
+        assertEquals(Optional.of(originalState), fixture.monitor().getAutosaveFileState());
+        fixture.monitor().suspendChangeDetection();
+        fixture.monitor().resumeChangeDetection();
+        fixture.executor().runNext();
+
+        assertEquals(1, fixture.notifications().getNotifications().size());
+        assertEquals(2, fixture.comparisons().size());
+        assertEquals(Optional.of(originalState), fixture.monitor().getAutosaveFileState());
+    }
+
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    @Test
+    void scanInvalidatedByAnotherWriteIsRetriedWithoutAnotherWatcherEvent(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.write("Second disk edit arrives");
+
+        fixture.executor().runNext();
+        assertEquals(List.of(), fixture.comparisons());
+        fixture.executor().runNext();
+        fixture.executor().runNext();
+
+        EntryChange change = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
+        assertEquals(Optional.of("Second disk edit arrives"), change.getNewEntry().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.report-unreadable-external-file~1]
+    @Test
+    void missingFileIsReportedOnceAndIsNotReparsedOnEverySaveAttempt(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        FileSnapshot originalState = snapshot(fixture.path());
+        Files.delete(fixture.path());
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        fixture.monitor().suspendChangeDetection();
+        fixture.monitor().resumeChangeDetection();
+
+        assertEquals(0, fixture.executor().pending.size());
+        assertEquals(Optional.of(originalState), fixture.monitor().getAutosaveFileState());
+        assertEquals(List.of("Could not read file."), fixture.notifications().getNotifications().stream()
+                                                             .map(Notifications.FileNotification::getTitle).toList());
+
+        fixture.write("Restored file");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        EntryChange restoredChange = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
+        assertEquals(Optional.of("Restored file"), restoredChange.getNewEntry().getField(StandardField.TITLE));
+    }
+
+    private static FileSnapshot snapshot(Path path) {
+        return Optional.ofNullable(FileSnapshot.read(path)).orElseThrow();
+    }
+
+    private ReviewFixture createReviewFixture(Path path) throws IOException {
+        Files.writeString(path, bibFile("Original"));
+        GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
+        BibDatabaseContext context = OpenDatabase.loadDatabase(path, preferences.getImportFormatPreferences(),
+                new DummyFileUpdateMonitor()).getDatabaseContext();
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        DialogService dialogService = mock(DialogService.class);
+        NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
+        doAnswer(invocation -> {
+            notifications.getNotifications().add(invocation.getArgument(0, Notifications.FileNotification.class));
+            return null;
+        }).when(dialogService).notify(any(Notifications.FileNotification.class));
+
+        QueuedTaskExecutor executor = new QueuedTaskExecutor();
+        DatabaseChangeMonitor monitor = new DatabaseChangeMonitor(
+                context, mock(FileUpdateMonitor.class), executor, dialogService,
+                preferences, new BibEntryTypesManager(), new JabRefUndoManager(),
+                mock(StateManager.class), libraryTab, mock(NativeDesktop.class));
+        List<List<DatabaseChange>> comparisons = new ArrayList<>();
+        monitor.addListener(comparisons::add);
+        return new ReviewFixture(path, libraryTab, executor, monitor, notifications, comparisons, context.getEntries().getFirst());
+    }
+
+    private static String bibFile(String title) {
+        return "@article{Key, author = {Ada Example}, title = {%s}, year = {2020}}".formatted(title);
+    }
+
+    @NullMarked
+    private record ReviewFixture(Path path, LibraryTab libraryTab, QueuedTaskExecutor executor,
+                                 DatabaseChangeMonitor monitor, NotificationGroup<Path, Notifications.FileNotification> notifications,
+                                 List<List<DatabaseChange>> comparisons, BibEntry entry) {
+        void write(String title) throws IOException {
+            Files.writeString(path, bibFile(title));
+        }
+    }
+
+    @NullMarked
+    private static final class QueuedTaskExecutor extends CurrentThreadTaskExecutor {
+        private final Deque<BackgroundTask<?>> pending = new ArrayDeque<>();
+
+        @Override
+        public <V> Future<V> execute(BackgroundTask<V> task) {
+            pending.addLast(task);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public <V> Future<?> schedule(BackgroundTask<V> task, long delay, TimeUnit unit) {
+            return execute(task);
+        }
+
+        void runNext() {
+            super.execute(pending.removeFirst());
+        }
     }
 }

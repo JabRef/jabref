@@ -109,6 +109,13 @@ If the file changes before the writer starts or while it is writing, autosave mu
 
 Needs: impl, utest
 
+## JabRef must report when an unreadable library file prevents autosave
+`req~jabgui.autosaveandbackup.report-unreadable-external-file~1`
+
+If a changed library file cannot be compared, JabRef must inform the user that autosave is paused and wait for filesystem changes before comparing the same version again.
+
+Needs: impl, utest
+
 ## Library cleanup must normalize keyword delimiters using library separator
 `req~save.keywords.normalize-delimiters~1`
 

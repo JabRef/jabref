@@ -186,6 +186,22 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## External change review must apply only to the latest file version
+`req~ux.external-library-changes.current-review~1`
+
+If the file changes again before a review is completed, JabRef must discard the older decisions and offer the latest comparison.
+If a save is in progress, JabRef must leave the pending review available until the save finishes.
+Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+
+Needs: impl, utest
+
+## A comparison with an unverified file snapshot must be retried
+`req~ux.external-library-changes.retry-unverified-scan~1`
+
+When JabRef cannot confirm the file snapshot after a comparison, it must recheck the file even if the watcher reports no further events.
+
+Needs: impl, utest
+
 ## Accepting an external entry edit must preserve links in other entries
 `req~ux.external-library-changes.preserve-entry-links~1`
 
