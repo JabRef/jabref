@@ -363,6 +363,9 @@
       "type": "com.vladsch.flexmark.util.ast.TextContainer$Flags"
     },
     {
+      "type": "com.vladsch.flexmark.util.sequence.LineInfo$Flags"
+    },
+    {
       "type": "com.vladsch.flexmark.util.sequence.BasedOptionsHolder$Options"
     },
     {

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeoutException;
 
 import org.jabref.logic.ai.chatting.repositories.ChatHistoryRepository;
 import org.jabref.logic.ai.chatting.util.ChatHistoryUtils;
+import org.jabref.logic.formatter.bibtexfields.KeywordSeparatorMigration;
 import org.jabref.model.ai.chatting.ChatIdentifier;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.chatting.ChatType;
@@ -22,6 +23,8 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.groups.AllEntriesGroup;
+import org.jabref.model.groups.ExplicitGroup;
+import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.MetaData;
 
@@ -486,6 +489,31 @@ class InMemoryChatHistoryCacheTest {
         List<ChatMessage> persisted = fakeRepository.getAllMessages(id);
         assertEquals(1, persisted.size());
         assertEquals("group message", persisted.getFirst().content());
+    }
+
+    @Test
+        // [utest->req~ai.chat.groups.separator-migration-preserves-history~1]
+    void nestedGroupChatKeepsPendingMessagesDuringSeparatorMigration() {
+        cache.close();
+        cache = new InMemoryChatHistoryCache(fakeRepository, 60_000);
+        GroupTreeNode root = GroupTreeNode.fromGroup(new AllEntriesGroup("All Entries"));
+        GroupTreeNode parent = root.addSubgroup(new ExplicitGroup("Projects", GroupHierarchyType.INDEPENDENT, ','));
+        GroupTreeNode nested = parent.addSubgroup(new ExplicitGroup("Paper A", GroupHierarchyType.INDEPENDENT, ','));
+        MetaData metaData = databaseContext.getMetaData();
+        metaData.setGroups(root);
+
+        var history = cache.getForGroup(databaseContext, nested);
+        history.add(ChatMessage.userMessage("before migration"));
+
+        KeywordSeparatorMigration.migrateGroupSeparators(metaData, ';');
+
+        assertSame(history, cache.getForGroup(databaseContext, nested));
+        history.add(ChatMessage.userMessage("after migration"));
+        cache.close();
+
+        ChatIdentifier id = new ChatIdentifier(LIBRARY_ID, ChatType.WITH_GROUP, "Paper A");
+        assertEquals(List.of("before migration", "after migration"),
+                fakeRepository.getAllMessages(id).stream().map(ChatMessage::content).toList());
     }
 
     @Test

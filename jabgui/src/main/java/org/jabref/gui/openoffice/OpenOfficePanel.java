@@ -170,7 +170,7 @@ public class OpenOfficePanel {
         manualConnect.setTooltip(new Tooltip(Localization.lang("Manual connect")));
         manualConnect.setMaxWidth(Double.MAX_VALUE);
 
-        help = factory.createIconButton(StandardActions.HELP, new HelpAction(HelpFile.OPENOFFICE_LIBREOFFICE, dialogService, preferences.getExternalApplicationsPreferences()));
+        help = factory.createIconButton(StandardActions.HELP, new HelpAction(HelpFile.OPENOFFICE_LIBREOFFICE, dialogService, nativeDesktop));
         help.setMaxWidth(Double.MAX_VALUE);
 
         selectDocument = new Button();
@@ -672,7 +672,7 @@ public class OpenOfficePanel {
         MenuItem clearConnectionSettings = new MenuItem(Localization.lang("Clear connection settings"));
         // [impl->req~openoffice.preferences-shortcut~1]
         MenuItem moreSettings = new ActionFactory().createMenuItem(
-                StandardActions.SHOW_PREFS.withText(Localization.lang("More settings")),
+                StandardActions.PREFERENCES_CONTEXT,
                 new ShowPreferencesAction(tabContainer, OpenOfficeTab.class, dialogService));
 
         autoSync.setOnAction(_ -> openOfficePreferences.setSyncWhenCiting(autoSync.isSelected()));
