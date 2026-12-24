@@ -17,6 +17,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.scene.control.Tab;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -52,6 +53,7 @@ public class StyleSelectDialogViewModel {
     private static final Pattern STYLE_SEARCH_SEPARATORS = Pattern.compile("[\\p{P}\\s]+");
 
     private final DialogService dialogService;
+    private final NativeDesktop nativeDesktop;
 
     private final CSLStyleLoader cslStyleLoader;
     private final JStyleLoader jStyleLoader;
@@ -83,8 +85,10 @@ public class StyleSelectDialogViewModel {
                                       GuiPreferences preferences,
                                       JournalAbbreviationRepository journalAbbreviationRepository,
                                       TaskExecutor taskExecutor,
-                                      BibEntryTypesManager bibEntryTypesManager) {
+                                      BibEntryTypesManager bibEntryTypesManager,
+                                      NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
+        this.nativeDesktop = nativeDesktop;
 
         this.cslStyleLoader = cslStyleLoader;
         this.jStyleLoader = jStyleLoader;
@@ -164,14 +168,14 @@ public class StyleSelectDialogViewModel {
         openOfficePreferences.setCurrentStyle(getSelectedStyle());
     }
 
-    private Optional<Path> selectStyleFile(StandardFileType fileType) {
+    private Optional<Path> selectStyleFile(StandardFileType fileType, Window owner) {
         String description = Localization.lang("%0 file", fileType.getName());
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(description, fileType)
                 .withDefaultExtension(description, fileType)
                 .withInitialDirectory(filePreferences.getWorkingDirectory())
                 .build();
-        return dialogService.showFileOpenDialog(fileDialogConfiguration).map(Path::toAbsolutePath);
+        return dialogService.showFileOpenDialog(fileDialogConfiguration, owner).map(Path::toAbsolutePath);
     }
 
     private <T> void deleteStyle(OOStyle style, BooleanSupplier removeFromLoader, ObservableList<T> rows,
@@ -243,8 +247,8 @@ public class StyleSelectDialogViewModel {
     }
 
     /// Handles importing a custom CSL style file
-    public void addCslStyleFile() {
-        selectStyleFile(StandardFileType.CITATION_STYLE).map(Path::toString).ifPresent(stylePath -> {
+    public void addCslStyleFile(Window owner) {
+        selectStyleFile(StandardFileType.CITATION_STYLE, owner).map(Path::toString).ifPresent(stylePath -> {
             // Create a citation style
             Optional<CitationStyle> citationStyleToAddOptional = CSLStyleUtils.createCitationStyleFromFile(stylePath);
 
@@ -323,8 +327,8 @@ public class StyleSelectDialogViewModel {
                              .toList();
     }
 
-    public void addBstStyleFile() {
-        selectStyleFile(StandardFileType.BST).ifPresent(stylePath -> {
+    public void addBstStyleFile(Window owner) {
+        selectStyleFile(StandardFileType.BST, owner).ifPresent(stylePath -> {
             Optional<BstStyle> loadedStyle = bstStyleLoader.loadExternalStyle(stylePath);
             if (loadedStyle.isEmpty()) {
                 dialogService.showErrorDialogAndWait(
@@ -382,8 +386,8 @@ public class StyleSelectDialogViewModel {
                       .orElse(jStyles.getFirst());
     }
 
-    public void addJStyleFile() {
-        selectStyleFile(StandardFileType.JSTYLE).ifPresent(stylePath -> {
+    public void addJStyleFile(Window owner) {
+        selectStyleFile(StandardFileType.JSTYLE, owner).ifPresent(stylePath -> {
             if (jStyleLoader.addStyleIfValid(stylePath)) {
                 jStyles.setAll(loadJStyles());
                 selectedJStyle.setValue(getJStyleOrDefault(stylePath.toString()));
@@ -395,7 +399,7 @@ public class StyleSelectDialogViewModel {
 
     public void openJStylesWebsite() {
         try {
-            NativeDesktop.openBrowser("https://jstyles.jabref.org/", externalApplicationsPreferences);
+            nativeDesktop.openBrowser("https://jstyles.jabref.org/");
         } catch (IOException e) {
             dialogService.showErrorDialogAndWait(Localization.lang("Could not open website."), e);
         }
@@ -405,7 +409,7 @@ public class StyleSelectDialogViewModel {
         JStyle jStyle = selectedJStyle.getValue().getJStyle();
         Optional<ExternalFileType> type = ExternalFileTypes.getExternalFileTypeByExt("jstyle", externalApplicationsPreferences);
         try {
-            NativeDesktop.openExternalFileAnyFormat(new BibDatabaseContext(), externalApplicationsPreferences, filePreferences, jStyle.getPath(), type);
+            nativeDesktop.openExternalFileAnyFormat(new BibDatabaseContext(), jStyle.getPath(), type);
         } catch (IOException e) {
             dialogService.showErrorDialogAndWait(e);
         }

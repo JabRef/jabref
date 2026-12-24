@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.preferences.CliPreferences;
@@ -14,11 +15,14 @@ import org.jabref.model.entry.LinkedFile;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +45,63 @@ class LinkedFileHandlerTest {
         when(filePreferences.confirmDeleteLinkedFile()).thenReturn(true);
         when(preferences.getFilePreferences()).thenReturn(filePreferences);
         when(preferences.getXmpPreferences()).thenReturn(mock(XmpPreferences.class));
+    }
+
+    // [utest->req~files.pattern-destination-containment~1]
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Creating symbolic links can require additional privileges on Windows")
+    void moveKeepsExistingLinkResolvableWhenDestinationLeavesFileDirectory() throws IOException {
+        Path base = Files.createDirectory(tempFolder.resolve("library"));
+        Path sourceFile = Files.writeString(tempFolder.resolve("article.pdf"), "article");
+        Path externalDirectory = Files.createDirectory(tempFolder.resolve("external"));
+        Files.createSymbolicLink(base.resolve("redirected"), externalDirectory);
+        when(filePreferences.getMainFileDirectory()).thenReturn(Optional.of(base));
+        when(filePreferences.getFileDirectoryPattern()).thenReturn("redirected/nested");
+        LinkedFile linkedFile = new LinkedFile("", Path.of("..", "article.pdf"), "pdf");
+        LinkedFileHandler handler = new LinkedFileHandler(linkedFile, entryWithCitationKeyAsdf, databaseContext, filePreferences);
+
+        assertThrows(IOException.class, handler::moveToDefaultDirectory);
+
+        assertEquals(Optional.of(sourceFile), linkedFile.findIn(databaseContext, filePreferences).map(Path::normalize));
+        assertEquals("article", Files.readString(sourceFile));
+        try (var files = Files.list(externalDirectory)) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    @Test
+    void moveFromOutsideFileDirectoryCreatesNestedDestinationAndResolvesNewLink() throws IOException {
+        Path base = Files.createDirectory(tempFolder.resolve("library"));
+        Path sourceFile = Files.writeString(tempFolder.resolve("article.pdf"), "article");
+        when(filePreferences.getMainFileDirectory()).thenReturn(Optional.of(base));
+        when(filePreferences.getFileDirectoryPattern()).thenReturn("year/author");
+        LinkedFile linkedFile = new LinkedFile("", sourceFile, "pdf");
+        LinkedFileHandler handler = new LinkedFileHandler(linkedFile, entryWithCitationKeyAsdf, databaseContext, filePreferences);
+
+        handler.moveToDefaultDirectory();
+
+        Path destination = base.resolve(Path.of("year", "author", "article.pdf"));
+        assertEquals(Optional.of(destination), linkedFile.findIn(databaseContext, filePreferences));
+        assertEquals("article", Files.readString(destination));
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Creating symbolic links can require additional privileges on Windows")
+    void moveThroughInternalDirectoryAliasKeepsLinkResolvable() throws IOException {
+        Path base = Files.createDirectory(tempFolder.resolve("library"));
+        Path realDirectory = Files.createDirectory(base.resolve("destination"));
+        Path alias = Files.createSymbolicLink(base.resolve("alias"), realDirectory);
+        Path sourceFile = Files.writeString(tempFolder.resolve("article.pdf"), "article");
+        when(filePreferences.getMainFileDirectory()).thenReturn(Optional.of(base));
+        when(filePreferences.getFileDirectoryPattern()).thenReturn("alias/nested");
+        LinkedFile linkedFile = new LinkedFile("", sourceFile, "pdf");
+        LinkedFileHandler handler = new LinkedFileHandler(linkedFile, entryWithCitationKeyAsdf, databaseContext, filePreferences);
+
+        handler.moveToDefaultDirectory();
+
+        Path resolvedFile = linkedFile.findIn(databaseContext, filePreferences).orElseThrow();
+        assertEquals(alias.resolve(Path.of("nested", "article.pdf")), resolvedFile);
+        assertEquals("article", Files.readString(realDirectory.resolve(Path.of("nested", "article.pdf"))));
     }
 
     @ParameterizedTest(name = "{1} to {2} should be {0}")
