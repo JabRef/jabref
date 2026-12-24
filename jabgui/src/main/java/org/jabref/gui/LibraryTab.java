@@ -995,8 +995,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (buttonType.equals(saveChanges)) {
             try {
                 SaveDatabaseAction saveAction = new SaveDatabaseAction(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
-                if (saveAction.save() != SaveDatabaseAction.SaveResult.FAILURE) {
+                SaveDatabaseAction.SaveResult saveResult = saveAction.save();
+                if (saveResult == SaveDatabaseAction.SaveResult.SUCCESS) {
                     return true;
+                }
+                if (saveResult == SaveDatabaseAction.SaveResult.ALREADY_SAVING) {
+                    // Closing now could end JabRef before the running autosave has written the file
+                    dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
+                    return false;
                 }
                 // The action was either canceled or unsuccessful.
                 dialogService.notify(Localization.lang("Unable to save library"));

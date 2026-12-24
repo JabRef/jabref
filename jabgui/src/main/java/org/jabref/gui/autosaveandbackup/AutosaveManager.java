@@ -46,12 +46,9 @@ public class AutosaveManager {
         this.executor = executor;
         this.executor.scheduleAtFixedRate(
                 () -> {
-                    synchronized (this) {
-                        // Serialize posting with shutdown so a callback cannot post after disposal.
-                        // Clear before posting, so a change arriving while the save runs is not lost
-                        if (!executor.isShutdown() && needsSave.getAndSet(false)) {
-                            eventBus.post(new AutosaveEvent());
-                        }
+                    if (shouldSaveNow()) {
+                        // Not while holding the lock: the save waits for the JavaFX thread, which calls shutdown
+                        eventBus.post(new AutosaveEvent());
                     }
                 },
                 DELAY_BETWEEN_AUTOSAVE_ATTEMPTS_IN_SECONDS,
@@ -71,8 +68,16 @@ public class AutosaveManager {
         return needsSave.get();
     }
 
+    /// Serialized with [#shutdown], so that no save starts after disposal.
+    private synchronized boolean shouldSaveNow() {
+        // Clear before posting, so a change arriving while the save runs is not lost
+        return !executor.isShutdown() && needsSave.getAndSet(false);
+    }
+
+    /// Neither waits for a running save nor interrupts it: the save may itself be waiting for the calling JavaFX thread.
+    // [impl->req~jabgui.autosaveandbackup.autosave-shutdown~1]
     synchronized void shutdown() {
-        executor.shutdownNow();
+        executor.shutdown();
         needsSave.set(false);
         try {
             coarseChangeFilter.unregisterListener(this);

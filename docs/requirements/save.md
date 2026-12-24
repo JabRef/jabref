@@ -101,6 +101,14 @@ When the autosave manager is shut down, its periodic task must stop and pending 
 
 Needs: impl, utest
 
+## Closing a library must not wait for a running autosave
+`req~jabgui.autosaveandbackup.autosave-shutdown~1`
+
+Shutting down autosave, when a library is closed or saved to another file, must neither wait for a running autosave nor interrupt it, because the autosave may itself wait for the JavaFX thread.
+If the user chooses to save the changes while closing and the library is still being saved, the library must stay open and the user must be asked to try again.
+
+Needs: impl, utest
+
 ## Library cleanup must normalize keyword delimiters using library separator
 `req~save.keywords.normalize-delimiters~1`
 
