@@ -56,8 +56,6 @@ open module org.jabref {
     provides org.kordamp.ikonli.IkonProvider
             with JabRefIconProvider;
 
-    requires reactfx;
-
     requires tools.maran.svg;
     requires tools.maran.svg.materialdesign;
     requires tools.maran.svgnode;
