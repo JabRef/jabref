@@ -201,6 +201,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// in the background either starts before the tab is closed or not at all.
     private volatile boolean closed;
 
+    /// Set while the user decides whether to discard the changes, and from then on until the tab is closed.
+    /// Guarded like [#closed].
+    private volatile boolean closing;
+
     private ListProperty<GroupTreeNode> selectedGroupsProperty;
     private final OptionalObjectProperty<SearchQuery> searchQueryProperty = OptionalObjectProperty.empty();
     private final ReadOnlyObjectWrapper<Optional<SearchResults>> searchResults = new ReadOnlyObjectWrapper<>(Optional.empty());
@@ -940,10 +944,35 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     public boolean requestClose() {
         if (bibDatabaseContext.getLocation() == DatabaseLocation.LOCAL) {
             if (isModified()) {
-                return confirmClose();
+                synchronized (this) {
+                    closing = true;
+                }
+                boolean confirmed = false;
+                try {
+                    confirmed = confirmClose();
+                } finally {
+                    if (!confirmed) {
+                        cancelClose();
+                    }
+                }
+                return confirmed;
             }
         }
         return true;
+    }
+
+    /// To be called if the tab stays open after all, although [#requestClose] may have agreed to closing it.
+    public void cancelClose() {
+        synchronized (this) {
+            if (!closing) {
+                return;
+            }
+            closing = false;
+        }
+        if (isModified()) {
+            // Makes up for an autosave refused in the meantime
+            AutosaveManager.requestSave(bibDatabaseContext);
+        }
     }
 
     /// Ask if the user really wants to close the given database.
@@ -1228,8 +1257,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         }
     }
 
-    public boolean isClosed() {
-        return closed;
+    /// Whether the user may have discarded the changes, so that they must not be saved automatically anymore.
+    public boolean isClosingOrClosed() {
+        return closing || closed;
     }
 
     public ObservableBooleanValue getLoading() {
@@ -1294,11 +1324,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// Resuming also scans for external changes that arrived while the monitor was suspended, e.g. a concurrent write
     /// that aborted the suspended save — the standard external-changes review flow is offered for them.
     public void resumeChangeMonitor() {
-        if (closed) {
-            // The save outlived the tab: there is no library left to offer external changes for
-            return;
+        // Resuming only starts a scan in the background, so closing the tab hardly has to wait for the lock
+        synchronized (this) {
+            if (closed) {
+                // The save outlived the tab: there is no library left to offer external changes for
+                return;
+            }
+            changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
         }
-        changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
     }
 
     public void insertEntry(final BibEntry bibEntry) {

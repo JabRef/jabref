@@ -10,10 +10,15 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
+import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -21,6 +26,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.HBox;
@@ -49,6 +55,7 @@ import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
+import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabase;
@@ -72,12 +79,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
 import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -94,6 +104,8 @@ class LibraryTabRetentionTest {
     private StateManager stateManager;
     private TabPane tabPane;
     private int libraryCount;
+    private DialogService dialogService = mock(DialogService.class);
+    private TaskExecutor taskExecutor = new CurrentThreadTaskExecutor();
     /// Whether the state manager holds an undo manager; meaningful in tests opening one library only
     private volatile boolean hasUndoManager;
 
@@ -208,14 +220,14 @@ class LibraryTabRetentionTest {
             LibraryTab tab = LibraryTab.createLibraryTab(
                     context,
                     tabContainer,
-                    mock(DialogService.class),
+                    dialogService,
                     mock(AiService.class, Answers.RETURNS_DEEP_STUBS),
                     preferences,
                     stateManager,
                     new DummyFileUpdateMonitor(),
                     new BibEntryTypesManager(),
                     mock(ClipBoardManager.class),
-                    new CurrentThreadTaskExecutor(),
+                    taskExecutor,
                     mock(GitHandlerRegistry.class));
             tabPane.getTabs().add(tab);
             tabPane.getSelectionModel().select(tab);
@@ -368,6 +380,70 @@ class LibraryTabRetentionTest {
 
         assertEquals("content on disk", Files.readString(file));
         assertFalse(hasUndoManager);
+    }
+
+    /// The autosave becomes due while the user is asked what to do with the changes.
+    // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
+    @ParameterizedTest
+    @CsvSource({"NO, true", "CANCEL_CLOSE, false"})
+    void autosaveDoesNotStartWhileAskingToSaveBeforeClosing(ButtonBar.ButtonData choice, boolean closes, @TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        AutosaveUiManager autosave = createAutosave(tab);
+        stateManager.getUndoManager(tab.getBibDatabaseContext()).markChanged();
+        JavaFxExtension.awaitEvents();
+        when(dialogService.showCustomDialogAndWait(any(FXDialog.class))).thenAnswer(invocation -> {
+            CompletableFuture.runAsync(() -> autosave.listen(new AutosaveEvent())).get(10, TimeUnit.SECONDS);
+            FXDialog dialog = invocation.getArgument(0);
+            return dialog.getButtonTypes().stream().filter(button -> button.getButtonData() == choice).findFirst();
+        });
+        AtomicBoolean confirmed = new AtomicBoolean();
+
+        JavaFxExtension.invokeAndWait(() -> confirmed.set(tab.requestClose()));
+
+        assertEquals("content on disk", Files.readString(file));
+        assertEquals(closes, confirmed.get());
+        assertEquals(closes, tab.isClosingOrClosed());
+    }
+
+    /// Resuming starts a scan; the tab must not be closed between the check for that and the start.
+    @Test
+    void tabIsNotClosedWhileTheChangeMonitorResumes(@TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        AtomicReference<Runnable> onScan = new AtomicReference<>(() -> {
+        });
+        taskExecutor = new CurrentThreadTaskExecutor() {
+            @Override
+            public <V> Future<V> execute(BackgroundTask<V> task) {
+                onScan.get().run();
+                return CompletableFuture.completedFuture(null);
+            }
+        };
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        tab.suspendChangeMonitor();
+        Files.writeString(file, "changed content on disk");
+        List<Boolean> closedDuringScanStart = new ArrayList<>();
+        onScan.set(() -> {
+            CountDownLatch closed = new CountDownLatch(1);
+            Platform.runLater(() -> {
+                tabPane.getTabs().remove(tab);
+                Event.fireEvent(tab, new Event(tabPane, tab, Tab.CLOSED_EVENT));
+                closed.countDown();
+            });
+            try {
+                closedDuringScanStart.add(closed.await(500, TimeUnit.MILLISECONDS));
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        CompletableFuture.runAsync(tab::resumeChangeMonitor).get(10, TimeUnit.SECONDS);
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(List.of(false), closedDuringScanStart);
+        assertTrue(tab.isClosingOrClosed());
     }
 
     private LibraryTab openTabWithSaveAction(Path file) throws IOException {

@@ -280,9 +280,9 @@ public class SaveDatabaseAction {
         }
 
         synchronized (libraryTab) {
-            if (mode == SaveDatabaseMode.SILENT && libraryTab.isClosed()) {
-                // The user may have discarded the changes when closing the library
-                LOGGER.debug("Not autosaving {}, because its tab was closed", targetPath);
+            if (mode == SaveDatabaseMode.SILENT && libraryTab.isClosingOrClosed()) {
+                // The user may discard the changes, or has already done so
+                LOGGER.debug("Not autosaving {}, because its tab is being closed", targetPath);
                 return SaveResult.FAILURE;
             }
             if (libraryTab.isSaving()) {

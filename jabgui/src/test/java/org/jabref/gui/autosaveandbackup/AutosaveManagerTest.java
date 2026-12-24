@@ -72,6 +72,15 @@ class AutosaveManagerTest {
     }
 
     @Test
+    void requestedSaveIsPendingWithoutAChange() {
+        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, mock(CoarseChangeFilter.class));
+
+        AutosaveManager.requestSave(databaseContext);
+
+        assertTrue(autosaveManager.isSavePending());
+    }
+
+    @Test
     void shutdownTerminatesExecutorAndCancelsPeriodicTask() throws InterruptedException {
         try (ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(2)) {
             AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), executor);
