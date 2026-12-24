@@ -1,5 +1,7 @@
 package org.jabref.gui.entryeditor;
 
+
+import org.jabref.logic.texparser.LatexCitationKeyUpdater;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,6 +47,8 @@ import org.apache.commons.io.monitor.FileAlterationObserver;
 import org.apache.commons.io.monitor.FileEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.jabref.logic.texparser.LatexCitationKeyUpdater;
+import org.jabref.logic.texparser.LatexCitationKeyUpdater;
 
 public class LatexCitationsTabViewModel extends AbstractViewModel {
 
@@ -253,5 +257,33 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         @Override
         public void onDirectoryDelete(File directory) {
         }
+    }public void previewCitationUpdate(Citation citation) {
+        if (citation == null) {
+            return;
+        }
+
+        String originalLine = citation.lineText();
+
+        String oldKey = originalLine.substring(
+                citation.colStart(), citation.colEnd()).strip();
+
+        dialogService.showInputDialogWithDefaultAndWait(
+                             Localization.lang("Citation key"),
+                             Localization.lang("Citation key"),
+                             oldKey)
+                     .map(String::strip)
+                     .filter(key -> !key.isBlank())
+                     .filter(key -> !key.equals(oldKey))
+                     .ifPresent(newKey -> {
+                         LatexCitationKeyUpdater updater =
+                                 new LatexCitationKeyUpdater();
+
+                         String updatedLine = updater.updateCitationKey(
+                                 originalLine, oldKey, newKey);
+
+                         dialogService.showInformationDialogAndWait(
+                                 Localization.lang("Preview"),
+                                 originalLine + "\n\n→\n\n" + updatedLine);
+                     });
     }
 }
