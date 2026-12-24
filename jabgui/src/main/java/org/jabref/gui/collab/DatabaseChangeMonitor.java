@@ -61,6 +61,10 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// The latest snapshot seen by the watcher, including snapshots still being compared. Guarded by [#lock].
     @Nullable private FileSnapshot knownDiskState;
 
+    /// The undo history when the comparison with [#knownDiskState] started. The comparison may miss any later edit.
+    /// Guarded by [#lock].
+    private long comparedHistoryRevision;
+
     /// The file version loaded, saved, or accounted for by a scan and any resulting review. Guarded by [#lock].
     @Nullable private FileSnapshot autosaveFileState;
 
@@ -87,6 +91,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         this.monitoredPath = this.database.getDatabasePath();
 
         this.listeners = new ArrayList<>();
+        this.comparedHistoryRevision = undoManager.getHistoryRevision();
 
         monitoredPath.ifPresent(path -> {
             knownDiskState = FileSnapshot.read(path);
@@ -289,6 +294,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private void scanIfNewSnapshot(Path path, FileSnapshot currentState) {
         if (!currentState.equals(knownDiskState)) {
             knownDiskState = currentState;
+            comparedHistoryRevision = undoManager.getHistoryRevision();
             lastScanFailed = false;
             scanForChanges(path, currentState);
         }
@@ -382,13 +388,16 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     // [impl->req~ux.external-library-changes.refused-changes~1]
+    // [impl->req~ux.external-library-changes.later-edits~1]
 
     /// Applies the accepted external changes and updates the library's dirty state.
     /// If a change is refused, the library stays dirty and the remaining differences are offered for review again.
     ///
     /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
-    /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk, so the library can be marked clean; `false` if the resolved result differs from disk and still needs saving
+    /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk, so the library can be marked clean unless it was edited after the comparison; `false` if the resolved result differs from disk and still needs saving
     void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, @Nullable FileSnapshot scannedState) {
+        // Checked first, because applying the changes is recorded as well
+        boolean editedAfterComparison = isEditedAfterComparison();
         if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
             // The file still differs from the library in the refused changes. Comparing again offers exactly what is
             // left, based on the current state of the library.
@@ -403,17 +412,24 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             return;
         }
 
-        if (resolvedChangesMatchDisk) {
+        if (resolvedChangesMatchDisk && !editedAfterComparison) {
             libraryTab.resetChangedProperties(scannedState);
         } else {
             // Nothing on the stack describes a denied change - denying one records nothing - but the
             // file no longer matches what the user chose to keep, so the library still needs saving.
+            // The same holds for edits made after the comparison: the review did not show them.
             undoManager.markChanged();
             synchronized (lock) {
                 if (Objects.equals(knownDiskState, scannedState)) {
                     autosaveFileState = scannedState;
                 }
             }
+        }
+    }
+
+    private boolean isEditedAfterComparison() {
+        synchronized (lock) {
+            return undoManager.getHistoryRevision() != comparedHistoryRevision;
         }
     }
 

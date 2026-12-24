@@ -67,6 +67,10 @@ public interface UndoManager {
     /// so here, or the library looks saved. Saving is what clears it again.
     void markChanged();
 
+    /// A number that advances with every change to the history: an edit, an undo or redo, and marking the library as
+    /// changed or saved. Two equal values mean that nothing was recorded in between.
+    long getHistoryRevision();
+
     /// Suspends undo and redo for this library while the caller applies changes it has not yet
     /// handed over. The undo UI reads the other end of this through `GuiUndoManager#suspendedBy`.
     ///

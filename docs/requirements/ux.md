@@ -218,6 +218,14 @@ The other accepted changes are applied. The library must not be marked as saved,
 
 Needs: impl, utest
 
+## Edits made after a comparison must keep the library marked as changed
+`req~ux.external-library-changes.later-edits~1`
+
+A review only shows the differences found when the library was compared with the file.
+If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
+
+Needs: impl, utest
+
 ## Library comparison must use customized entry types to match modified entries
 `req~ux.external-library-changes.custom-entry-types~1`
 

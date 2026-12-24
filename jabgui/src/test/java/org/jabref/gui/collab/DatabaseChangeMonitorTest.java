@@ -37,6 +37,8 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.undo.UndoableFieldChange;
+import org.jabref.model.undo.UndoableInsertEntries;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
@@ -49,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -673,6 +676,52 @@ class DatabaseChangeMonitorTest {
         assertEquals(1, fixture.notifications().getNotifications().size());
     }
 
+    // [utest->req~ux.external-library-changes.later-edits~1]
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void editMadeAfterTheComparisonStartedKeepsTheLibraryMarkedAsChanged(boolean comparisonFinished, @TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        BibEntry entryAddedLater = new BibEntry().withCitationKey("Later");
+        UndoableInsertEntries laterEdit = new UndoableInsertEntries(fixture.context().getDatabase(), entryAddedLater);
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        if (comparisonFinished) {
+            fixture.executor().runNext();
+            fixture.undoManager().applyEdit(laterEdit);
+        } else {
+            fixture.undoManager().applyEdit(laterEdit);
+            fixture.executor().runNext();
+        }
+        List<DatabaseChange> changes = fixture.comparisons().getFirst();
+        changes.stream().filter(EntryChange.class::isInstance).forEach(DatabaseChange::accept);
+        FileSnapshot diskState = snapshot(fixture.path());
+
+        assertTrue(fixture.monitor().applyReview(changes, true, diskState));
+
+        assertEquals(List.of("Key", "Later"), fixture.context().getEntries().stream()
+                                                    .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
+        assertTrue(fixture.undoManager().hasChanged());
+        verify(fixture.libraryTab(), never()).resetChangedProperties(nullable(FileSnapshot.class));
+        assertEquals(Optional.of(diskState), fixture.monitor().getAutosaveFileState());
+    }
+
+    @Test
+    void acceptingAllChangesMarksALibraryWithoutLaterEditsAsSaved(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.undoManager().applyEdit(new UndoableFieldChange(fixture.entry(), StandardField.TITLE, "Original", "Edit before the comparison"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        List<DatabaseChange> changes = fixture.comparisons().getFirst();
+        changes.forEach(DatabaseChange::accept);
+        FileSnapshot diskState = snapshot(fixture.path());
+
+        assertTrue(fixture.monitor().applyReview(changes, true, diskState));
+
+        assertEquals(Optional.of("Disk edit"), fixture.entry().getField(StandardField.TITLE));
+        verify(fixture.libraryTab()).resetChangedProperties(diskState);
+    }
+
     // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
     @Test
     void editMadeBeforeTheMonitorWasInstalledIsComparedAndNotAuthorizedForAutosave(@TempDir Path tempDir) throws IOException {
@@ -724,13 +773,14 @@ class DatabaseChangeMonitorTest {
         }).when(dialogService).notify(any(Notifications.FileNotification.class));
 
         QueuedTaskExecutor executor = new QueuedTaskExecutor();
+        JabRefUndoManager undoManager = new JabRefUndoManager();
         DatabaseChangeMonitor monitor = new DatabaseChangeMonitor(
                 context, mock(FileUpdateMonitor.class), executor, dialogService,
-                preferences, new BibEntryTypesManager(), new JabRefUndoManager(),
+                preferences, new BibEntryTypesManager(), undoManager,
                 mock(StateManager.class), libraryTab, mock(NativeDesktop.class));
         List<List<DatabaseChange>> comparisons = new ArrayList<>();
         monitor.addListener(comparisons::add);
-        return new ReviewFixture(path, libraryTab, executor, monitor, notifications, comparisons, context.getEntries().getFirst());
+        return new ReviewFixture(path, libraryTab, executor, monitor, notifications, comparisons, context, undoManager);
     }
 
     private static String bibFile(String title) {
@@ -740,7 +790,11 @@ class DatabaseChangeMonitorTest {
     @NullMarked
     private record ReviewFixture(Path path, LibraryTab libraryTab, QueuedTaskExecutor executor,
                                  DatabaseChangeMonitor monitor, NotificationGroup<Path, Notifications.FileNotification> notifications,
-                                 List<List<DatabaseChange>> comparisons, BibEntry entry) {
+                                 List<List<DatabaseChange>> comparisons, BibDatabaseContext context, JabRefUndoManager undoManager) {
+        BibEntry entry() {
+            return context.getEntries().getFirst();
+        }
+
         void write(String title) throws IOException {
             Files.writeString(path, bibFile(title));
         }
