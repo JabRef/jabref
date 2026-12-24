@@ -362,9 +362,7 @@ class LayoutEntry {
                 throw new UnsupportedOperationException("field and group ends not allowed in begin or end layout");
 
             case LayoutHelper.IS_OPTION_FIELD:
-                String field = Optional.ofNullable(databaseContext.getDatabase())
-                                       .map(db -> db.resolveForStrings(text))
-                                       .orElse(text);
+                String field = databaseContext.getDatabase().resolveForStrings(text);
                 if (option != null) {
                     for (LayoutFormatter anOption : option) {
                         field = anOption.format(field);
@@ -528,6 +526,8 @@ class LayoutEntry {
                     new RisKeywords();
             case "RisMonth" ->
                     new RisMonth();
+            case "RisPdfLinks" ->
+                    new FileLink(fileDirForDatabase, preferences.getMainFileDirectory())::formatRisPdfLinks;
             case "RTFChars" ->
                     new RTFChars();
             case "ToLowerCase" ->

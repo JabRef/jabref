@@ -19,6 +19,7 @@ import org.jabref.gui.edit.automaticfieldeditor.AbstractAutomaticFieldEditorTabV
 import org.jabref.gui.edit.automaticfieldeditor.FieldHelper;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -81,13 +82,15 @@ public class EditFieldContentViewModel extends AbstractAutomaticFieldEditorTabVi
         for (BibEntry entry : selectedEntries) {
             Optional<String> oldFieldValue = entry.getField(selectedField.get());
             if (oldFieldValue.isEmpty() || overwriteFieldContent.get()) {
-                entry.setField(selectedField.get(), toSetFieldValue)
-                     .ifPresent(fieldChange -> edits.addEdit(new UndoableFieldChange(fieldChange)));
-                fieldValue.set("");
-                // TODO: increment affected entries only when the field change is present
+                Optional<FieldChange> fieldChange = entry.setField(selectedField.get(), toSetFieldValue);
+                if (fieldChange.isEmpty()) {
+                    continue;
+                }
+                edits.addEdit(new UndoableFieldChange(fieldChange.orElseThrow()));
                 affectedEntriesCount++;
             }
         }
+        fieldValue.set("");
 
         addEdit(edits, affectedEntriesCount);
     }
@@ -102,13 +105,15 @@ public class EditFieldContentViewModel extends AbstractAutomaticFieldEditorTabVi
             if (overwriteFieldContent.get()) {
                 String newFieldValue = oldFieldValue.orElse("").concat(toAppendFieldValue);
 
-                entry.setField(selectedField.get(), newFieldValue)
-                     .ifPresent(fieldChange -> edits.addEdit(new UndoableFieldChange(fieldChange)));
-
-                fieldValue.set("");
+                Optional<FieldChange> fieldChange = entry.setField(selectedField.get(), newFieldValue);
+                if (fieldChange.isEmpty()) {
+                    continue;
+                }
+                edits.addEdit(new UndoableFieldChange(fieldChange.orElseThrow()));
                 affectedEntriesCount++;
             }
         }
+        fieldValue.set("");
 
         addEdit(edits, affectedEntriesCount);
     }

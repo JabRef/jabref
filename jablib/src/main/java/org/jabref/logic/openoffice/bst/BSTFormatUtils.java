@@ -25,6 +25,19 @@ public final class BSTFormatUtils {
     private static final Pattern LEADING_EMPTY_PARAGRAPH_MARKER = Pattern.compile("^\\s*<p>\\s*</p>");
     private static final Pattern TRAILING_EMPTY_PARAGRAPH_MARKERS = Pattern.compile("(?:<p>\\s*</p>\\s*){2,}$");
 
+    private static final Pattern BIBLIOGRAPHY_END = Pattern.compile("\\\\end\\{(?:mcite)?thebibliography}");
+    private static final String MCITE_DEFAULT_END_PUNCTUATION = "\\mcitedefaultendpunct";
+
+    // End of an entry in mciteplus styles like achemso.bst. Group 1 is "true" or "false", group 2 is the end punctuation.
+    private static final Pattern MCITE_END_OF_BIBITEM = Pattern.compile(
+            "(?:\\\\relax\\s*)?"                                   // optional \relax in front
+                    + "\\\\mciteBstWouldAddEndPunct(true|false)\\s*"
+                    + "\\\\mciteSetBstMidEndSepPunct\\s*"
+                    + "\\{[^}]*}\\s*"                                // first group: middle punctuation
+                    + "\\{([^}]*)}\\s*"                              // second group: end punctuation
+                    + "\\{[^}]*}"                                    // third group: separator punctuation
+                    + "(?:\\s*\\\\relax)?\\s*\\\\EndOfBibitem");
+
     private BSTFormatUtils() {
     }
 
@@ -80,6 +93,32 @@ public final class BSTFormatUtils {
     public static String normalizeBibItemLabel(String label) {
         String normalized = BRACED_ETALCHAR_PATTERN.matcher(label).replaceAll("$1");
         return ETALCHAR_PATTERN.matcher(normalized).replaceAll("$1");
+    }
+
+    /// Removes `\end{thebibliography}` and replaces the mciteplus end-of-entry macros by the end punctuation (or nothing).
+    public static String stripBibliographyStructure(String bibItemLatex) {
+        String text = BIBLIOGRAPHY_END.matcher(bibItemLatex).replaceAll("");
+
+        Matcher matcher = MCITE_END_OF_BIBITEM.matcher(text);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) {
+            boolean addPunctuation = Boolean.parseBoolean(matcher.group(1));
+            String endPunctuation = matcher.group(2).strip();
+            String replacement = getMciteEnding(addPunctuation, endPunctuation);
+            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
+    private static String getMciteEnding(boolean addPunctuation, String endPunctuation) {
+        if (!addPunctuation) {
+            return "";
+        }
+        if (MCITE_DEFAULT_END_PUNCTUATION.equals(endPunctuation)) {
+            return ".";
+        }
+        return endPunctuation;
     }
 
     private static String replaceLegacySwitch(String input, String legacy, String modern) {

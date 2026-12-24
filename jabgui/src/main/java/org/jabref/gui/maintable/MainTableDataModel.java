@@ -1,12 +1,20 @@
 package org.jabref.gui.maintable;
 
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ListProperty;
@@ -16,6 +24,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
@@ -34,6 +43,7 @@ import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.search.SearchDisplayMode;
 import org.jabref.model.search.SearchFlags;
@@ -57,6 +67,7 @@ import static org.jabref.model.search.PostgresConstants.ENTRY_ID;
 public class MainTableDataModel {
     private final Logger LOGGER = LoggerFactory.getLogger(MainTableDataModel.class);
     private final ObservableList<BibEntryTableViewModel> entriesViewModel;
+    private final RowValueUpdatesList rowValueUpdates;
     private final FilteredList<BibEntryTableViewModel> entriesFiltered;
     private final SortedList<BibEntryTableViewModel> entriesFilteredAndSorted;
     private final ObjectProperty<MainTableFieldValueFormatter> fieldValueFormatter = new SimpleObjectProperty<>();
@@ -72,6 +83,7 @@ public class MainTableDataModel {
     private final Subscription searchDisplayModeSubscription;
     private final Subscription selectedGroupsSubscription;
     private final Subscription groupViewModeSubscription;
+    private final Subscription inheritedValuesSubscription;
     private final SearchIndexListener indexUpdatedListener;
     private final OptionalObjectProperty<SearchQuery> searchQueryProperty;
     /// Bumped after each search result has been applied to the table rows, so that listeners see the final match categories.
@@ -80,6 +92,8 @@ public class MainTableDataModel {
     @Nullable private final SearchContext searchContext;
 
     private Optional<MatcherSet> groupsMatcher;
+    private final Set<String> pendingReferencedEntryUpdates = new HashSet<>();
+    private boolean bound = true;
 
     public MainTableDataModel(BibDatabaseContext context,
                               GuiPreferences preferences,
@@ -103,7 +117,8 @@ public class MainTableDataModel {
 
         ObservableList<BibEntry> allEntries = BindingsHelper.forUI(context.getDatabase().getEntries());
         entriesViewModel = EasyBind.mapBacked(allEntries, entry -> new BibEntryTableViewModel(entry, bibDatabaseContext, fieldValueFormatter), false);
-        entriesFiltered = new FilteredList<>(entriesViewModel, BibEntryTableViewModel::isVisible);
+        rowValueUpdates = new RowValueUpdatesList(entriesViewModel);
+        entriesFiltered = new FilteredList<>(rowValueUpdates, BibEntryTableViewModel::isVisible);
 
         searchQuerySubscription = EasyBind.listen(searchQueryProperty, (_, _, newValue) -> updateSearchMatches(newValue));
         searchDisplayModeSubscription = EasyBind.listen(searchPreferences.searchDisplayModeProperty(), (_, _, newValue) -> updateSearchDisplayMode(newValue));
@@ -113,6 +128,88 @@ public class MainTableDataModel {
         resultSizeProperty.bind(Bindings.size(entriesFiltered.filtered(entry -> entry.matchCategory().get() == MatchCategory.MATCHING_SEARCH_AND_GROUPS)));
         // We need to wrap the list since otherwise sorting in the table does not work
         entriesFilteredAndSorted = new SortedList<>(entriesFiltered);
+        ListChangeListener<BibEntry> inheritedValuesListener = this::updateReferencingEntries;
+        allEntries.addListener(inheritedValuesListener);
+        inheritedValuesSubscription = () -> allEntries.removeListener(inheritedValuesListener);
+    }
+
+    // [impl->req~maintable.crossref.updates~1]
+
+    /// Batches citation keys from added, removed, and edited entries into a single JavaFX refresh.
+    /// Deferring the refresh lets the citation index and mapped rows finish processing changes to the entry list.
+    private void updateReferencingEntries(ListChangeListener.Change<? extends BibEntry> change) {
+        boolean updateScheduled = !pendingReferencedEntryUpdates.isEmpty();
+        while (change.next()) {
+            if (change.wasReplaced()) {
+                // A bulk deletion can publish all survivors again as part of a list replacement.
+                Set<BibEntry> added = Collections.newSetFromMap(new IdentityHashMap<>());
+                added.addAll(change.getAddedSubList());
+                for (BibEntry entry : change.getRemoved()) {
+                    if (!added.remove(entry)) {
+                        queueReferencedEntryUpdate(entry);
+                    }
+                }
+                added.forEach(this::queueReferencedEntryUpdate);
+                continue;
+            }
+            if (change.wasAdded() || change.wasUpdated()) {
+                change.getList().subList(change.getFrom(), change.getTo())
+                      .forEach(this::queueReferencedEntryUpdate);
+            }
+            change.getRemoved().forEach(this::queueReferencedEntryUpdate);
+        }
+        if (updateScheduled || pendingReferencedEntryUpdates.isEmpty()) {
+            return;
+        }
+
+        Platform.runLater(() -> {
+            Set<String> citationKeys = Set.copyOf(pendingReferencedEntryUpdates);
+            pendingReferencedEntryUpdates.clear();
+            if (bound) {
+                invalidateReferencingEntries(citationKeys);
+            }
+        });
+    }
+
+    private void queueReferencedEntryUpdate(BibEntry entry) {
+        entry.getCitationKey().ifPresent(pendingReferencedEntryUpdates::add);
+    }
+
+    /// Resolves affected rows through the reverse citation index.
+    /// Traversal follows transitive `xdata` links and stops at `crossref` links, which resolve only one parent.
+    /// A visited-key set bounds traversal when `xdata` links form a cycle.
+    private void invalidateReferencingEntries(Set<String> citationKeys) {
+        Deque<String> pendingKeys = new ArrayDeque<>(citationKeys);
+        Set<String> visitedKeys = new HashSet<>();
+        Set<String> affectedEntries = new HashSet<>();
+        while (!pendingKeys.isEmpty()) {
+            String citationKey = pendingKeys.removeFirst();
+            if (!visitedKeys.add(citationKey)) {
+                continue;
+            }
+            for (BibEntry entry : bibDatabaseContext.getDatabase().getEntriesForCitationKey(citationKey)) {
+                boolean inheritsXdata = entry.getField(StandardField.XDATA).stream()
+                                             .flatMap(value -> Arrays.stream(value.split(BibEntry.ENTRY_LINK_SEPARATOR)))
+                                             .map(String::trim).anyMatch(citationKey::equals);
+                if (inheritsXdata) {
+                    entry.getCitationKey().ifPresent(pendingKeys::addLast);
+                }
+                if (inheritsXdata || entry.getField(StandardField.CROSSREF).filter(citationKey::equals).isPresent()) {
+                    affectedEntries.add(entry.getId());
+                }
+            }
+        }
+        if (affectedEntries.isEmpty()) {
+            return;
+        }
+        bibDatabaseContext.getDatabase().withCachedCitationKeyLookups(() -> {
+            // A cell listener can remove or replace rows while their bindings are being invalidated.
+            for (BibEntryTableViewModel row : rowValueUpdates.getRowsByIdInSourceOrder(affectedEntries)) {
+                if (rowValueUpdates.indexOfCurrentRow(row) >= 0) {
+                    row.invalidateResolvedFieldValues();
+                }
+            }
+        });
     }
 
     // [impl->req~jabgui.search.fulltext.entry-editor-results~1]
@@ -270,6 +367,9 @@ public class MainTableDataModel {
     }
 
     public void unbind() {
+        bound = false;
+        pendingReferencedEntryUpdates.clear();
+        inheritedValuesSubscription.unsubscribe();
         // A search still running for this model must not apply its result (and notify the table) after the model is replaced
         searchUpdateSequence.incrementAndGet();
         searchQuerySubscription.unsubscribe();

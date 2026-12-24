@@ -37,7 +37,9 @@ import org.jabref.logic.openoffice.frontend.DocumentCitations;
 import org.jabref.logic.openoffice.jstyle.JStyle;
 import org.jabref.logic.openoffice.jstyle.JStyleLoader;
 import org.jabref.logic.openoffice.style.OOStyle;
+import org.jabref.logic.openoffice.uno.UnoProperties;
 import org.jabref.logic.openoffice.uno.UnoRedlines;
+import org.jabref.logic.openoffice.uno.UnoStyle;
 import org.jabref.logic.openoffice.uno.UnoTextSection;
 import org.jabref.logic.openoffice.uno.UnoUserDefinedProperty;
 import org.jabref.model.database.BibDatabase;
@@ -54,6 +56,8 @@ import com.sun.star.container.XIndexAccess;
 import com.sun.star.container.XNameAccess;
 import com.sun.star.document.XDocumentPropertiesSupplier;
 import com.sun.star.document.XRedlinesSupplier;
+import com.sun.star.style.XStyle;
+import com.sun.star.style.XStyleFamiliesSupplier;
 import com.sun.star.text.XFootnotesSupplier;
 import com.sun.star.text.XReferenceMarksSupplier;
 import com.sun.star.text.XText;
@@ -417,6 +421,71 @@ class WriterIntegrationTest {
             assertEquals(expected, result.getError().getLocalizedMessage());
         }
         assertEquals(before, snapshot(document));
+    }
+
+    @Test
+    void unoStyleResolvesAllWriterDisplayNamesToInternalNames() throws Exception {
+        XTextDocument document = office.newDocument();
+        XNameAccess families = query(XStyleFamiliesSupplier.class, document).getStyleFamilies();
+        for (String familyName : List.of(UnoStyle.PARAGRAPH_STYLES, UnoStyle.CHARACTER_STYLES)) {
+            XNameAccess family = query(XNameAccess.class, families.getByName(familyName));
+            String[] internalNames = family.getElementNames();
+            assertTrue(internalNames.length > 0, "Expected non-empty style family: " + familyName);
+            for (String internalName : internalNames) {
+                Object styleObj = family.getByName(internalName);
+                XStyle style = query(XStyle.class, styleObj);
+                assertEquals(Optional.of(style.getName()), UnoStyle.getInternalNameOfStyle(document, familyName, internalName));
+
+                XPropertySet propSet = query(XPropertySet.class, styleObj);
+                Optional<String> displayName = UnoProperties.getValueAsObject(propSet, "DisplayName")
+                                                            .filter(String.class::isInstance)
+                                                            .map(String.class::cast)
+                                                            .filter(name -> !name.isBlank());
+                if (displayName.isEmpty()) {
+                    continue;
+                }
+                assertEquals(Optional.of(internalName), UnoStyle.getInternalNameOfStyle(document, familyName, displayName.orElseThrow()));
+            }
+        }
+    }
+
+    @Test
+    void jStyleWithDisplayNameAppliesCanonicalParagraphStyleInWriter() throws Exception {
+        XTextDocument document = office.newDocument();
+        Path path = temporaryDirectory.resolve("display-name.jstyle");
+        Files.writeString(path, """
+                NAME
+                Display name regression
+                PROPERTIES
+                Title="References"
+                ReferenceParagraphFormat="Hanging Indent"
+                ReferenceHeaderParagraphFormat="Default Paragraph Style"
+                CITATION
+                FormatCitations="true"
+                CitationCharacterFormat="Emphasis"
+                LAYOUT
+                default=\\title
+                """);
+        JStyle style = new JStyle(path, LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository());
+        BibDatabase database = database();
+
+        try (CitationEngine engine = engine(document)) {
+            assertEquals(List.of(), success(engine.insert(List.of(entry(database, "epsilon")), List.of(database), style,
+                    CitationType.AUTHORYEAR_PAR, "", document.getText().createTextCursor(), true)));
+        }
+
+        assertEquals("Hanging Indent", style.getReferenceParagraphFormat());
+        assertEquals("Default Paragraph Style", style.getReferenceHeaderParagraphFormat());
+        assertEquals("Emphasis", style.getCitationCharacterFormat());
+
+        XTextRange bibliography = UnoTextSection.getAnchor(document, "JR_bib").orElseThrow();
+        XTextCursor headerCursor = bibliography.getText().createTextCursorByRange(bibliography.getStart());
+        headerCursor.collapseToStart();
+        assertEquals("Standard", query(XPropertySet.class, headerCursor).getPropertyValue("ParaStyleName"));
+
+        XTextCursor entryCursor = bibliography.getText().createTextCursorByRange(bibliography.getEnd());
+        entryCursor.collapseToEnd();
+        assertEquals("Hanging indent", query(XPropertySet.class, entryCursor).getPropertyValue("ParaStyleName"));
     }
 
     @ParameterizedTest

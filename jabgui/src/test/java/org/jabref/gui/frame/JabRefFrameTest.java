@@ -26,6 +26,7 @@ import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.ai.chat.AiChatView;
 import org.jabref.gui.clipboard.ClipBoardManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -56,12 +57,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(JavaFxExtension.class)
@@ -93,6 +96,19 @@ class JabRefFrameTest {
         JabRefFrame.closeSelectedNonLibraryTab(tabbedPane);
 
         assertEquals(List.of(vetoingTab), tabbedPane.getTabs());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
+    @Test
+    void librariesAlreadyConfirmedStayOpenIfAnotherOneIsNotClosed() {
+        LibraryTab confirmed = mock(LibraryTab.class);
+        when(confirmed.requestClose()).thenReturn(true);
+        LibraryTab returnedTo = mock(LibraryTab.class);
+        when(returnedTo.requestClose()).thenReturn(false);
+
+        assertFalse(JabRefFrame.requestCloseOfAll(List.of(confirmed, returnedTo)));
+
+        verify(confirmed).cancelClose();
     }
 
     @Test
@@ -220,6 +236,7 @@ class JabRefFrameTest {
         when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
         when(aiService.getEmbeddingModelMetadataService()).thenReturn(mock(EmbeddingModelMetadataService.class));
         Injector.setModelOrService(GuiPreferences.class, preferences);
+        Injector.setModelOrService(NativeDesktop.class, mock(NativeDesktop.class));
         Injector.setModelOrService(AiService.class, aiService);
         Injector.setModelOrService(DialogService.class, mock(DialogService.class));
         Injector.setModelOrService(TaskExecutor.class, mock(TaskExecutor.class));
