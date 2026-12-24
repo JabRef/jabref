@@ -53,9 +53,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private final Object lock = new Object();
     private boolean changeDetectionSuspended;
     @Nullable private ExternalLibraryChangeNotification activeNotification;
+    @Nullable private ExternalLibraryChangeNotification reviewAtSaveStart;
     private Notifications.@Nullable FileNotification scanFailureNotification;
 
     /// Guarded by [#lock].
+    // [impl->req~ux.external-library-changes.comparison-state~1]
     private FileComparison comparison = new FileComparison.Due();
 
     /// The file version that was last [FileComparison.Settled]. It stays while a newer version is being compared or
@@ -160,10 +162,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     class ExternalLibraryChangeNotification extends Notifications.FileNotification {
+        private final FileSnapshot scannedState;
+        @Nullable private FileSnapshot replacementState;
+
         public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState) {
             super(Localization.lang("External changes detected"),
                     Localization.lang("The library has been modified by another program.") + "\n" +
                             monitoredPath.map(Path::toString).orElse(""));
+            this.scannedState = scannedState;
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
@@ -235,13 +241,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
                 return false;
             }
-            if (isReviewedVersionOverwrittenByOwnSave()) {
-                // The file does not contain these changes anymore, so this review is the last chance to keep them
-                if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
-                    dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+            if (activeNotification != null && activeNotification.scannedState.equals(scannedState)) {
+                FileSnapshot replacementState = activeNotification.replacementState;
+                if (replacementState != null
+                        && comparison instanceof FileComparison.Settled(FileSnapshot file)
+                        && replacementState.equals(file)
+                        && monitoredPath.stream().anyMatch(replacementState::matches)) {
+                    // The save replaced the reviewed version, so the review holds the remaining copy of those edits.
+                    if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
+                        dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                    }
+                    return true;
                 }
-                undoManager.markChanged();
-                return true;
             }
             if (!isReviewPendingFor(scannedState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
                 dialogService.notify(Localization.lang("No changes were applied because the file was changed again in the meantime."));
@@ -251,13 +262,6 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             applyResolvedChanges(resolvedChanges, resolvedChangesMatchDisk, scannedState);
             return true;
         }
-    }
-
-    /// A comparison without differences also accounts for the file, but it withdraws the review.
-    private boolean isReviewedVersionOverwrittenByOwnSave() {
-        return activeNotification != null
-                && comparison instanceof FileComparison.Settled(FileSnapshot file)
-                && monitoredPath.stream().anyMatch(file::matches);
     }
 
     @Override
@@ -273,11 +277,29 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    /// Defers handling of file events while keeping the watcher registered, so that events arriving during JabRef's
-    /// own save are neither acted upon (the file may be half-written) nor lost.
-    public void suspendChangeDetection() {
+    /// Defers file comparisons during a save. [#resumeChangeDetection()] checks for writes received during the pause.
+    /// A pending review can survive a save only while its reviewed version or a replacement written by JabRef is current.
+    ///
+    /// @return the expected file snapshot to pass to the writer when preserving a pending review
+    public Optional<FileSnapshot> suspendChangeDetection() {
         synchronized (lock) {
             changeDetectionSuspended = true;
+            reviewAtSaveStart = null;
+            if (isClosed() || activeNotification == null) {
+                return Optional.empty();
+            }
+            if (isReviewPendingFor(activeNotification.scannedState)
+                    && monitoredPath.stream().anyMatch(activeNotification.scannedState::matches)) {
+                reviewAtSaveStart = activeNotification;
+                return Optional.of(activeNotification.scannedState);
+            }
+            if (comparison instanceof FileComparison.Settled(FileSnapshot file)
+                    && file.equals(activeNotification.replacementState)
+                    && monitoredPath.stream().anyMatch(file::matches)) {
+                reviewAtSaveStart = activeNotification;
+                return Optional.of(file);
+            }
+            return Optional.empty();
         }
     }
 
@@ -285,6 +307,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     public void resumeChangeDetection() {
         synchronized (lock) {
             changeDetectionSuspended = false;
+            reviewAtSaveStart = null;
             scanIfFileChanged();
         }
     }
@@ -296,6 +319,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             if (isClosed()) {
                 // The save outlived the monitor
                 return;
+            }
+            if (changeDetectionSuspended && activeNotification != null) {
+                activeNotification.replacementState = activeNotification == reviewAtSaveStart ? diskState : null;
             }
             settle(diskState);
             clearScanFailure();
@@ -392,23 +418,31 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
         comparison = new FileComparison.RecheckScheduled();
         taskExecutor.schedule(BackgroundTask.wrap(() -> Optional.ofNullable(FileSnapshot.read(path)))
-                                            .onSuccess(state -> {
-                                                synchronized (lock) {
-                                                    if (finishRecheck()) {
-                                                        state.ifPresentOrElse(snapshot -> scanIfNewSnapshot(path, snapshot),
-                                                                () -> reportScanFailure(path));
-                                                    }
-                                                }
-                                            })
-                                            .onFailure(e -> {
-                                                LOGGER.error("Could not check {} for changes", path, e);
-                                                synchronized (lock) {
-                                                    if (finishRecheck()) {
-                                                        reportScanFailure(path);
-                                                    }
-                                                }
+                                            .onSuccess(state -> state.ifPresentOrElse(
+                                                    snapshot -> completeFileRecheck(path, snapshot),
+                                                    () -> failFileRecheck(path)))
+                                            .onFailure(exception -> {
+                                                LOGGER.error("Could not check {} for changes", path, exception);
+                                                failFileRecheck(path);
                                             }),
                 FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    /// Schedules a comparison when the recheck still applies and finds a new file version.
+    private void completeFileRecheck(Path path, FileSnapshot snapshot) {
+        synchronized (lock) {
+            if (finishRecheck()) {
+                scanIfNewSnapshot(path, snapshot);
+            }
+        }
+    }
+
+    private void failFileRecheck(Path path) {
+        synchronized (lock) {
+            if (finishRecheck()) {
+                reportScanFailure(path);
+            }
+        }
     }
 
     /// Ends the scheduled recheck, so that a later one can be scheduled.
@@ -502,6 +536,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     public void unregister() {
         synchronized (lock) {
             comparison = new FileComparison.Closed();
+            reviewAtSaveStart = null;
             clearScanFailure();
         }
         // A closed monitor does not apply decisions anymore, so it must not keep offering the review

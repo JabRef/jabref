@@ -186,12 +186,27 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## The external change monitor must track comparison progress in one explicit state
+`req~ux.external-library-changes.comparison-state~1`
+
+Each monitor must be in exactly one comparison state: due, recheck scheduled, running, failed, awaiting review, accounted for, or closed.
+A running comparison or pending review must identify its file snapshot and the undo history revision at which the comparison began.
+A stale result must leave the current comparison intact, and a closed monitor must stay closed.
+A failed comparison must report the problem and allow a later filesystem event to retry.
+Save suspension and the last file version eligible for autosave must be tracked independently of comparison progress.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
+
+Needs: impl, utest
+
 ## External change review must apply only to the latest file version
 `req~ux.external-library-changes.current-review~1`
 
 If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
 If a save is in progress, JabRef must leave the pending review available until the save finishes.
-If the user saved the library over the version under review, JabRef must still apply the decisions, because the file does not contain the external changes anymore.
+If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+A save over an intervening external version must not make an older review actionable.
+If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
 Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
 When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
 

@@ -339,6 +339,24 @@ class SaveDatabaseActionTest {
         verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
     }
 
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void manualSavePreservesConcurrentExternalEditWhenReplacingReviewedVersion() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.suspendChangeMonitor()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {Newer external edit}}";
+        when(metaData.getEncoding()).thenAnswer(_ -> {
+            Files.writeString(file, external);
+            return Optional.of(StandardCharsets.UTF_8);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
+    }
+
     @Test
     void saveSuspendsAndResumesChangeMonitorAroundSuccessfulSave() throws Exception {
         BibDatabase database = new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first")));

@@ -4,13 +4,14 @@ import org.jabref.logic.util.io.FileSnapshot;
 
 import org.jspecify.annotations.NullMarked;
 
-/// How far [DatabaseChangeMonitor] got with comparing the library with its file.
+/// The current stage of comparing a library with its file.
 ///
-/// Exactly one of these applies at a time. That a save is running is independent of it, because a save can start and end in each of them.
+/// [DatabaseChangeMonitor] stores one comparison state at a time. A save can suspend comparisons at any stage.
+/// Running comparisons and pending reviews retain the file snapshot and undo history revision from the scan.
 @NullMarked
 sealed interface FileComparison {
 
-    /// @return whether there is nothing to do for this version of the file
+    /// @return whether this state already accounts for the snapshot when deciding whether to start a new comparison
     boolean covers(FileSnapshot file);
 
     /// The next file event or save attempt has to compare the file.
