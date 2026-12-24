@@ -184,7 +184,9 @@ The enclosing dialog must remain open ([#16596](https://github.com/JabRef/jabref
 When JabRef saves a library, it must keep observing filesystem changes, defer change detection until the save has finished, and then inspect the resulting file for external changes that require conflict resolution.
 Since inspecting a library file means parsing it completely, the inspection is skipped when the file's size and modification time show that it has not changed since the last state known to match the in-memory library.
 
-Needs: impl
+A comparison with the file that finishes while a save is running must not change the library; it is repeated after the save, unless the save succeeded.
+
+Needs: impl, utest
 
 ## Automatically merging external changes into a library
 `req~ux.external-library-changes.automatic-merge~1`

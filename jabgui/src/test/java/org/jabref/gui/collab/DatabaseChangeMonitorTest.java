@@ -2,10 +2,13 @@ package org.jabref.gui.collab;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -68,6 +71,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -868,6 +872,71 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Memory title"), entry.getField(StandardField.TITLE));
     }
 
+    /// A background save holds the lock of the context while it waits for the JavaFX thread. The merge runs on that
+    /// thread, so waiting for the lock would freeze JabRef.
+    @Test
+    void mergeDoesNotWaitForTheLockHeldByASave(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+
+        synchronized (context) {
+            // Runs in another thread, which does not own the lock
+            assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+                monitor.fileUpdated();
+                monitor.isReviewPending();
+                monitor.unregister();
+            });
+        }
+
+        assertEquals(Optional.of("Disk title"), context.getDatabase().getEntryByCitationKey("Key").orElseThrow().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.after-save~1]
+    @ParameterizedTest
+    @CsvSource({"true, Title", "false, Disk title"})
+    void scanFinishingDuringASaveIsRepeatedUnlessTheSaveSucceeds(boolean saveSucceeds, String expectedTitle, @TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        QueuedTaskExecutor taskExecutor = new QueuedTaskExecutor();
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), mock(DialogService.class), taskExecutor);
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        monitor.fileUpdated();
+
+        monitor.suspendChangeDetection();
+        taskExecutor.runQueuedTasks();
+        assertEquals(Optional.of("Title"), entry.getField(StandardField.TITLE));
+        if (saveSucceeds) {
+            monitor.markConsistentWithDisk(null);
+        }
+        monitor.resumeChangeDetection();
+        taskExecutor.runQueuedTasks();
+
+        assertEquals(Optional.of(expectedTitle), entry.getField(StandardField.TITLE));
+    }
+
+    private static class QueuedTaskExecutor extends CurrentThreadTaskExecutor {
+        private final List<BackgroundTask<?>> queuedTasks = new ArrayList<>();
+
+        @Override
+        public <V> Future<V> execute(BackgroundTask<V> task) {
+            queuedTasks.add(task);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        void runQueuedTasks() {
+            List<BackgroundTask<?>> tasks = List.copyOf(queuedTasks);
+            queuedTasks.clear();
+            tasks.forEach(super::execute);
+        }
+    }
+
     @Test
     void unrelatedMetadataChangeKeepsThePendingReview(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
@@ -897,12 +966,16 @@ class DatabaseChangeMonitorTest {
     }
 
     private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager, DialogService dialogService) {
+        return createMonitor(context, libraryTab, undoManager, dialogService, new CurrentThreadTaskExecutor());
+    }
+
+    private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager, DialogService dialogService, TaskExecutor taskExecutor) {
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         when(preferences.getCitationKeyPatternPreferences().getKeyPatterns()).thenReturn(GlobalCitationKeyPatterns.fromPattern("[auth][year]"));
         return new DatabaseChangeMonitor(
                 context,
                 mock(FileUpdateMonitor.class),
-                new CurrentThreadTaskExecutor(),
+                taskExecutor,
                 dialogService,
                 preferences,
                 new BibEntryTypesManager(),

@@ -64,12 +64,20 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private final StateManager stateManager;
     private final LibraryTab libraryTab;
     private final Optional<Path> monitoredPath;
+
+    /// Guards the state of this monitor. Deliberately not the [BibDatabaseContext]: a background save holds that lock
+    /// while it waits for the JavaFX thread to apply save actions, so the JavaFX thread must never wait for it.
+    /// For the same reason, no thread may wait for the JavaFX thread while holding this lock.
+    private final Object lock = new Object();
+
+    /// Whether a save is running. Guarded by [#lock]; the library must not be merged into meanwhile.
     private boolean changeDetectionSuspended;
+
     @Nullable private ExternalLibraryChangeNotification activeNotification;
 
     /// State of the monitored file as of the last scan or the last point where the in-memory library was known to
     /// match the disk (library load, successful save, all external changes merged). Guarded by
-    /// `synchronized (database)`; `null` when unknown, in which case the next event triggers a full scan.
+    /// [#lock]; `null` when unknown, in which case the next event triggers a full scan.
     @Nullable private FileSnapshot knownDiskState;
 
     /// The library as of the last point where it was known to match the disk, for telling external changes apart
@@ -197,7 +205,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     @Override
     public void fileUpdated() {
-        synchronized (database) {
+        synchronized (lock) {
             if (changeDetectionSuspended) {
                 return;
             }
@@ -208,14 +216,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// Defers handling of file events while keeping the watcher registered, so that events arriving during JabRef's
     /// own save are neither acted upon (the file may be half-written) nor lost.
     public void suspendChangeDetection() {
-        synchronized (database) {
+        synchronized (lock) {
             changeDetectionSuspended = true;
         }
     }
 
     // [impl->req~ux.external-library-changes.after-save~1]
     public void resumeChangeDetection() {
-        synchronized (database) {
+        synchronized (lock) {
             changeDetectionSuspended = false;
             scanIfFileChanged();
         }
@@ -227,7 +235,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     ///
     /// @param diskState the matching on-disk state, ideally as reported by the writer that committed it (captured right after the commit, this leaves no window in which a concurrent write could be mistaken for the consistent state); `null` to read the current state from the file instead, which is subject to such a window — its worst case is a delayed notification, never a lost update, since lost-update protection lives in [org.jabref.logic.exporter.AtomicFileOutputStream]
     public void markConsistentWithDisk(@Nullable FileSnapshot diskState) {
-        synchronized (database) {
+        synchronized (lock) {
             if (diskState != null) {
                 knownDiskState = diskState;
             } else {
@@ -242,7 +250,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// memory, so it would make the file's older form look like an external change, which would be merged silently.
     /// Without a baseline, external changes are offered for review until the library is saved or reviewed.
     public void forgetBaseline() {
-        synchronized (database) {
+        synchronized (lock) {
             baseline = null;
         }
     }
@@ -252,7 +260,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     ///
     /// Waits for a merge in progress, which changes the library before it offers the review.
     public boolean isReviewPending() {
-        synchronized (database) {
+        synchronized (lock) {
             return activeNotification != null
                     && activeNotification.getGroup() != null
                     && activeNotification.getGroup().getNotifications().contains(activeNotification);
@@ -296,7 +304,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// nor start a scan.
     private void updateSynchronizing() {
         boolean enabled = isSynchronizing();
-        synchronized (database) {
+        synchronized (lock) {
             if (enabled == synchronizing) {
                 return;
             }
@@ -313,7 +321,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private void onSynchronizingChanged(boolean enabled) {
         boolean captured = false;
         boolean verify = false;
-        synchronized (database) {
+        synchronized (lock) {
             if (!enabled) {
                 if (baseline != null) {
                     baseline = null;
@@ -332,7 +340,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             // A review offered while synchronization was off holds changes computed against an older state; from now
             // on the scan decides, so the pending review is withdrawn and the file is looked at again
             withdrawActiveNotification();
-            synchronized (database) {
+            synchronized (lock) {
                 if (verify) {
                     scanToVerifyMatch();
                 } else {
@@ -360,8 +368,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private void captureIfCurrent(int generation) {
-        synchronized (database) {
-            if (generation == scanGeneration && baseline == null) {
+        synchronized (lock) {
+            if (!isOvertaken(generation) && baseline == null) {
                 baseline = captureBaseline();
             }
         }
@@ -405,11 +413,23 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
+    /// Whether the result of a scan must not be used anymore, because of a later scan or a save. A running save is
+    /// writing the library, so nothing may be merged into it: the disk state is forgotten instead, which makes
+    /// [#resumeChangeDetection] look at the file again unless the save succeeds. To be called while holding [#lock].
+    // [impl->req~ux.external-library-changes.after-save~1]
+    private boolean isOvertaken(int generation) {
+        if (changeDetectionSuspended) {
+            knownDiskState = null;
+            return true;
+        }
+        return generation != scanGeneration;
+    }
+
     /// A scan that failed to read the file must not leave its state recorded as handled: forgetting it makes the next
     /// file event scan again.
     private void forgetDiskState(String message, Exception exception) {
         LOGGER.error(message, exception);
-        synchronized (database) {
+        synchronized (lock) {
             knownDiskState = null;
         }
     }
@@ -429,8 +449,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// A scan overtaken by a newer file change, a save, or the tab closing must not replace the current review either.
     /// A current one replaces it even without any changes: then the file was reverted, and there is nothing to review.
     private void offerReview(int generation, List<DatabaseChange> changes) {
-        synchronized (database) {
-            if (generation != scanGeneration) {
+        synchronized (lock) {
+            if (isOvertaken(generation)) {
                 LOGGER.debug("Discarding review of a scan overtaken by a newer file change");
                 return;
             }
@@ -446,8 +466,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// between classification and application.
     private void onScannedForSynchronization(int generation, ChangeScanner scanner, LibraryBaseline scannedBaseline, List<DatabaseChange> changes) {
         // The lock keeps a file event from starting a newer scan between the check and the application
-        synchronized (database) {
-            if (generation != scanGeneration) {
+        synchronized (lock) {
+            if (isOvertaken(generation)) {
                 LOGGER.debug("Discarding result of a scan overtaken by a newer file change");
                 return;
             }
@@ -492,7 +512,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             LOGGER.debug("{} kept changing; the scan is abandoned", path);
             return false;
         }
-        synchronized (database) {
+        synchronized (lock) {
             if (generation != scanGeneration) {
                 return false;
             }
@@ -518,7 +538,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         List<DatabaseChange> toReview = scanner.changesToReview(triage);
         List<DatabaseChange> unresolved = new ArrayList<>(toReview);
         unresolved.addAll(triage.memoryOnly());
-        synchronized (database) {
+        synchronized (lock) {
             LibraryBaseline updated = captureBaseline();
             if (updated != null) {
                 ChangeTriage.keepUnresolved(updated, scannedBaseline, unresolved, triage.deletedOrigins());
@@ -538,11 +558,13 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// @param generation the scan the reviewed changes stem from
     /// @return whether the decisions were applied
     boolean applyReview(int generation, List<DatabaseChange> scanned, List<DatabaseChange> resolved, boolean resolvedChangesMatchDisk) {
-        synchronized (database) {
-            if (generation != scanGeneration) {
+        synchronized (lock) {
+            if (isOvertaken(generation)) {
                 LOGGER.debug("Discarding a review overtaken by a newer state of the library file");
                 dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
-                scanForChanges();
+                if (!changeDetectionSuspended) {
+                    scanForChanges();
+                }
                 return false;
             }
             if (applyResolvedChanges(resolved, resolvedChangesMatchDisk) == ApplyOutcome.REFUSED) {
@@ -558,7 +580,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// (synchronization switched on while the library was modified, the review settling the difference), the library
     /// is taken as the ancestor first.
     private void rebaseAfterReview(List<DatabaseChange> scanned, List<DatabaseChange> resolved) {
-        synchronized (database) {
+        synchronized (lock) {
             LibraryBaseline updated = baseline == null ? captureBaseline() : baseline.copy();
             if (updated != null) {
                 ChangeTriage.advance(updated, scanned, resolved);
@@ -604,7 +626,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     public void unregister() {
-        synchronized (database) {
+        synchronized (lock) {
             scanGeneration++;
         }
         // A review offered by this monitor must not outlive it: its changes belong to the file it watched
