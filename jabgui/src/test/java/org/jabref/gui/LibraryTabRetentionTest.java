@@ -86,6 +86,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.Mockito;
 
@@ -453,17 +454,18 @@ class LibraryTabRetentionTest {
     }
 
     // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
-    @Test
-    void editMadeAfterParsingIsNotAuthorizedForAutosave(@TempDir Path tempDir) throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void editMadeAfterParsingIsNotAuthorizedForAutosave(boolean parsedStateKnown, @TempDir Path tempDir) throws Exception {
         setUpTabPane();
         Path file = tempDir.resolve("library.bib");
         Files.writeString(file, "@article{Key, title = {Original}}");
-        FileSnapshot parsedState = Optional.ofNullable(FileSnapshot.read(file)).orElseThrow();
+        Optional<FileSnapshot> parsedState = Optional.ofNullable(FileSnapshot.read(file)).filter(_ -> parsedStateKnown);
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(new BibEntry().withCitationKey("Key"))));
         context.setDatabasePath(file);
         ParserResult result = new ParserResult();
         result.setDatabaseContext(context);
-        result.setLoadedFileState(parsedState);
+        parsedState.ifPresent(result::setLoadedFileState);
         Files.writeString(file, "@article{Key, title = {Edited while a dialog was open}}");
         LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
         when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
@@ -499,7 +501,7 @@ class LibraryTabRetentionTest {
 
         LibraryTab tab = openedTab.get(10, TimeUnit.SECONDS);
         assertSame(context, tab.getBibDatabaseContext());
-        assertEquals(Optional.of(parsedState), tab.getAutosaveFileState());
+        assertEquals(parsedState, tab.getAutosaveFileState());
     }
 
     private LibraryTab openTabWithSaveAction(Path file) throws IOException {

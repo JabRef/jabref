@@ -17,6 +17,7 @@ import org.jabref.gui.Notifications;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
@@ -57,6 +58,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private boolean lastScanFailed;
     private boolean scanFailureReported;
     @Nullable private ExternalLibraryChangeNotification activeNotification;
+    private Notifications.@Nullable FileNotification scanFailureNotification;
 
     /// The latest snapshot seen by the watcher, including snapshots still being compared. Guarded by [#lock].
     @Nullable private FileSnapshot knownDiskState;
@@ -111,6 +113,17 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         synchronized (lock) {
             knownDiskState = loadedState;
             autosaveFileState = loadedState;
+            scanIfFileChanged();
+        }
+    }
+
+    /// Without a snapshot of the parsed file, a change made while loading cannot be ruled out. The library has to be
+    /// compared with the file before autosave may replace it.
+    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    public void compareWithUnknownLoadedState() {
+        synchronized (lock) {
+            knownDiskState = null;
+            autosaveFileState = null;
             scanIfFileChanged();
         }
     }
@@ -221,7 +234,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 return false;
             }
             if (!scannedState.equals(knownDiskState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
-                dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                dialogService.notify(Localization.lang("No changes were applied because the file was changed again in the meantime."));
                 scanIfFileChanged();
                 return true;
             }
@@ -266,7 +279,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             knownDiskState = diskState;
             autosaveFileState = diskState;
             lastScanFailed = false;
-            scanFailureReported = false;
+            clearScanFailure();
         }
     }
 
@@ -307,7 +320,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                               changes -> processScan(path, scannedState, changes),
                               () -> scanFailed(path, scannedState)))
                       .onFailure(e -> {
-                          LOGGER.debug("Could not compare the library with {}", path, e);
+                          LOGGER.error("Could not compare the library with {}", path, e);
                           scanFailed(path, scannedState);
                       })
                       .executeWith(taskExecutor);
@@ -318,7 +331,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             if (!isCurrentScan(path, scannedState)) {
                 return;
             }
-            scanFailureReported = false;
+            clearScanFailure();
             if (changes.isEmpty()) {
                 withdrawActiveNotification();
                 autosaveFileState = scannedState;
@@ -371,6 +384,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                                                                 () -> reportScanFailure(path));
                                                     }
                                                 }
+                                            })
+                                            .onFailure(e -> {
+                                                LOGGER.error("Could not check {} for changes", path, e);
+                                                synchronized (lock) {
+                                                    fileRecheckScheduled = false;
+                                                    if (!closed && !changeDetectionSuspended && knownDiskState == null) {
+                                                        reportScanFailure(path);
+                                                    }
+                                                }
                                             }),
                 FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
     }
@@ -379,11 +401,27 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private void reportScanFailure(Path path) {
         if (!scanFailureReported) {
             scanFailureReported = true;
-            dialogService.notify(new Notifications.FileNotification(
+            Notifications.FileNotification notification = new Notifications.FileNotification(
                     Localization.lang("Could not read file."),
                     libraryTab.isAutosaveEnabled()
                     ? Localization.lang("JabRef could not check %0 for external changes. Autosave will wait. Check the file or save the library to a different file.", path.toString())
-                    : Localization.lang("JabRef could not check %0 for external changes. Check the file or save the library to a different file.", path.toString())));
+                    : Localization.lang("JabRef could not check %0 for external changes. Check the file or save the library to a different file.", path.toString()));
+            scanFailureNotification = notification;
+            dialogService.notify(notification);
+        }
+    }
+
+    private void clearScanFailure() {
+        scanFailureReported = false;
+        Notifications.FileNotification notification = scanFailureNotification;
+        scanFailureNotification = null;
+        if (notification != null) {
+            // Autosave calls this from a background thread
+            UiTaskExecutor.runNowOrInJavaFXThread(() -> {
+                if (notification.getGroup() != null) {
+                    notification.remove();
+                }
+            });
         }
     }
 
@@ -440,6 +478,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     public void unregister() {
         synchronized (lock) {
             closed = true;
+            clearScanFailure();
         }
         monitoredPath.ifPresent(path -> fileMonitor.removeListener(path, this));
     }

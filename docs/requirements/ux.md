@@ -189,7 +189,7 @@ Needs: impl
 ## External change review must apply only to the latest file version
 `req~ux.external-library-changes.current-review~1`
 
-If the file changes again before a review is completed, JabRef must discard the older decisions and offer the latest comparison.
+If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
 If a save is in progress, JabRef must leave the pending review available until the save finishes.
 Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
 

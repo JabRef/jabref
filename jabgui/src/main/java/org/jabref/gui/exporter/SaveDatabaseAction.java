@@ -82,6 +82,10 @@ public class SaveDatabaseAction {
 
     /// `ALREADY_SAVING` reports that another thread is writing the very same library: nothing was written by this call,
     /// and the file on disk is not yet the state the user sees.
+    ///
+    /// `DEFERRED` is only returned by a [SaveDatabaseMode#SILENT] save to the library's own file. Nothing was written,
+    /// because the file changed and the change has not been compared or reviewed yet. This is not a failure: the caller
+    /// should try again later.
     public enum SaveResult {
         SUCCESS, FAILURE, ALREADY_SAVING, DEFERRED
     }

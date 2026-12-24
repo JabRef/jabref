@@ -22,6 +22,7 @@ import org.jabref.gui.collab.entrychange.EntryChange;
 import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
@@ -48,6 +49,7 @@ import com.dlsc.gemsfx.infocenter.NotificationGroup;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -69,6 +71,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(JavaFxExtension.class)
 class DatabaseChangeMonitorTest {
 
     @Test
@@ -549,6 +552,7 @@ class DatabaseChangeMonitorTest {
 
         assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
         verify(fixture.libraryTab(), never()).resetChangedProperties(nullable(FileSnapshot.class));
+        verify(fixture.dialogService()).notify("No changes were applied because the file was changed again in the meantime.");
         fixture.executor().runNext();
         EntryChange latestChange = assertInstanceOf(EntryChange.class, fixture.comparisons().getLast().getFirst());
         assertEquals(Optional.of("Second disk edit arrives"), latestChange.getNewEntry().getField(StandardField.TITLE));
@@ -648,6 +652,9 @@ class DatabaseChangeMonitorTest {
         fixture.write("Restored file");
         fixture.monitor().fileUpdated();
         fixture.executor().runNext();
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of("External changes detected"), fixture.notifications().getNotifications().stream()
+                                                                  .map(Notifications.FileNotification::getTitle).toList());
         EntryChange restoredChange = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
         assertEquals(Optional.of("Restored file"), restoredChange.getNewEntry().getField(StandardField.TITLE));
     }
@@ -699,7 +706,7 @@ class DatabaseChangeMonitorTest {
         assertTrue(fixture.monitor().applyReview(changes, true, diskState));
 
         assertEquals(List.of("Key", "Later"), fixture.context().getEntries().stream()
-                                                    .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
+                                                     .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
         assertTrue(fixture.undoManager().hasChanged());
         verify(fixture.libraryTab(), never()).resetChangedProperties(nullable(FileSnapshot.class));
         assertEquals(Optional.of(diskState), fixture.monitor().getAutosaveFileState());
@@ -736,6 +743,59 @@ class DatabaseChangeMonitorTest {
 
         assertEquals(Optional.of(loadedState), monitor.getAutosaveFileState());
         verify(taskExecutor).execute(any(BackgroundTask.class));
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @Test
+    void libraryLoadedFromAnUnknownFileStateIsComparedBeforeAutosaveIsAuthorized(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+
+        fixture.monitor().compareWithUnknownLoadedState();
+
+        assertEquals(Optional.empty(), fixture.monitor().getAutosaveFileState());
+        fixture.executor().runNext();
+        assertEquals(List.of(), fixture.comparisons());
+        assertEquals(Optional.of(snapshot(fixture.path())), fixture.monitor().getAutosaveFileState());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.report-unreadable-external-file~1]
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void unreadableFileMessageDisappearsAfterSavingOrClosing(boolean saved, @TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        Files.delete(fixture.path());
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        assertEquals(1, fixture.notifications().getNotifications().size());
+
+        if (saved) {
+            fixture.write("Saved again");
+            fixture.monitor().markConsistentWithDisk(snapshot(fixture.path()));
+        } else {
+            fixture.monitor().unregister();
+        }
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(List.of(), fixture.notifications().getNotifications());
+    }
+
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    @Test
+    void failedRecheckIsReportedAndDoesNotBlockLaterRechecks(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.write("Second disk edit arrives");
+        fixture.executor().runNext();
+
+        fixture.executor().failNext(new IOException("File attributes are unavailable"));
+
+        assertEquals(List.of("Could not read file."), fixture.notifications().getNotifications().stream()
+                                                             .map(Notifications.FileNotification::getTitle).toList());
+        fixture.monitor().fileUpdated();
+        fixture.write("Third disk edit arrives even later");
+        fixture.executor().runNext();
+        assertEquals(1, fixture.executor().pending.size());
     }
 
     @ParameterizedTest
@@ -780,7 +840,7 @@ class DatabaseChangeMonitorTest {
                 mock(StateManager.class), libraryTab, mock(NativeDesktop.class));
         List<List<DatabaseChange>> comparisons = new ArrayList<>();
         monitor.addListener(comparisons::add);
-        return new ReviewFixture(path, libraryTab, executor, monitor, notifications, comparisons, context, undoManager);
+        return new ReviewFixture(path, libraryTab, executor, monitor, notifications, comparisons, context, undoManager, dialogService);
     }
 
     private static String bibFile(String title) {
@@ -790,7 +850,8 @@ class DatabaseChangeMonitorTest {
     @NullMarked
     private record ReviewFixture(Path path, LibraryTab libraryTab, QueuedTaskExecutor executor,
                                  DatabaseChangeMonitor monitor, NotificationGroup<Path, Notifications.FileNotification> notifications,
-                                 List<List<DatabaseChange>> comparisons, BibDatabaseContext context, JabRefUndoManager undoManager) {
+                                 List<List<DatabaseChange>> comparisons, BibDatabaseContext context, JabRefUndoManager undoManager,
+                                 DialogService dialogService) {
         BibEntry entry() {
             return context.getEntries().getFirst();
         }
@@ -817,6 +878,10 @@ class DatabaseChangeMonitorTest {
 
         void runNext() {
             super.execute(pending.removeFirst());
+        }
+
+        void failNext(Exception exception) {
+            pending.removeFirst().getOnException().accept(exception);
         }
     }
 }

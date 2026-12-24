@@ -564,8 +564,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         }
         setDatabaseContext(result.getDatabaseContext());
         // The file may have changed since it was parsed, e.g. while a dialog waited for the user
-        result.getLoadedFileState().ifPresent(loadedState ->
-                changeMonitor.ifPresent(monitor -> monitor.compareWithLoadedState(loadedState)));
+        changeMonitor.ifPresent(monitor -> result.getLoadedFileState().ifPresentOrElse(
+                monitor::compareWithLoadedState,
+                monitor::compareWithUnknownLoadedState));
         if (result.getChangedOnMigration()) {
             // Rewritten while loading, so there is no step to undo it with. After the context is
             // installed: until then, journal() answers for the loading placeholder, whose journal

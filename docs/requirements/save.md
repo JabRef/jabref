@@ -123,6 +123,7 @@ Needs: impl, utest
 `req~jabgui.autosaveandbackup.report-unreadable-external-file~1`
 
 If a changed library file cannot be compared, JabRef must inform the user, mention that autosave is paused if it is enabled, and wait for filesystem changes before comparing the same version again.
+The message must disappear once the file has been compared or saved successfully.
 
 Needs: impl, utest
 
