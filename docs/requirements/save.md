@@ -104,7 +104,7 @@ Needs: impl, utest
 ## Autosave must preserve external edits that are awaiting review or comparison
 `req~jabgui.autosaveandbackup.preserve-external-edits~1`
 
-Autosave must only replace the library file version that JabRef has loaded, saved, or accounted for through an external change comparison and any resulting review.
+Autosave must only replace the library file version that JabRef has parsed, saved, or accounted for through an external change comparison and any resulting review.
 If the file changes before the writer starts or while it is writing, autosave must preserve the newer file and leave local edits pending for a later attempt.
 
 Needs: impl, utest
@@ -122,7 +122,7 @@ Needs: impl, utest
 ## JabRef must report when an unreadable library file prevents autosave
 `req~jabgui.autosaveandbackup.report-unreadable-external-file~1`
 
-If a changed library file cannot be compared, JabRef must inform the user that autosave is paused and wait for filesystem changes before comparing the same version again.
+If a changed library file cannot be compared, JabRef must inform the user, mention that autosave is paused if it is enabled, and wait for filesystem changes before comparing the same version again.
 
 Needs: impl, utest
 

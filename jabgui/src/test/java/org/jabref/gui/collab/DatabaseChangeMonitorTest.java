@@ -649,6 +649,63 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Restored file"), restoredChange.getNewEntry().getField(StandardField.TITLE));
     }
 
+    // [utest->req~ux.external-library-changes.refused-changes~1]
+    @Test
+    void refusedChangesAreComparedAgainAfterTheReviewedNotificationIsRemoved(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        DatabaseChange change = fixture.comparisons().getFirst().getFirst();
+        change.accept();
+        fixture.entry().setField(StandardField.TITLE, "Local edit");
+        DatabaseChangeMonitor.ExternalLibraryChangeNotification notification = assertInstanceOf(
+                DatabaseChangeMonitor.ExternalLibraryChangeNotification.class, fixture.notifications().getNotifications().getFirst());
+
+        assertEquals(OnClickBehaviour.REMOVE, notification.completeReview(List.of(change), true, snapshot(fixture.path())));
+        notification.remove();
+        fixture.executor().runNext();
+
+        EntryChange remainingChange = assertInstanceOf(EntryChange.class, fixture.comparisons().getLast().getFirst());
+        assertEquals(2, fixture.comparisons().size());
+        assertEquals(Optional.of("Local edit"), remainingChange.getOldEntry().getField(StandardField.TITLE));
+        assertEquals(Optional.of("Disk edit"), remainingChange.getNewEntry().getField(StandardField.TITLE));
+        assertEquals(1, fixture.notifications().getNotifications().size());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @Test
+    void editMadeBeforeTheMonitorWasInstalledIsComparedAndNotAuthorizedForAutosave(@TempDir Path tempDir) throws IOException {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, bibFile("Original"));
+        FileSnapshot loadedState = snapshot(path);
+        Files.writeString(path, bibFile("Edited while a dialog was open"));
+        TaskExecutor taskExecutor = mock(TaskExecutor.class);
+        DatabaseChangeMonitor monitor = createMonitor(path, mock(FileUpdateMonitor.class), taskExecutor);
+
+        monitor.compareWithLoadedState(loadedState);
+
+        assertEquals(Optional.of(loadedState), monitor.getAutosaveFileState());
+        verify(taskExecutor).execute(any(BackgroundTask.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            true,  JabRef could not check %s for external changes. Autosave will wait. Check the file or save the library to a different file.
+            false, JabRef could not check %s for external changes. Check the file or save the library to a different file.
+            """)
+    void unreadableFileMentionsAutosaveOnlyIfItIsEnabled(boolean autosaveEnabled, String expectedMessage, @TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        when(fixture.libraryTab().isAutosaveEnabled()).thenReturn(autosaveEnabled);
+        Files.delete(fixture.path());
+
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        assertEquals(List.of(expectedMessage.formatted(fixture.path())), fixture.notifications().getNotifications().stream()
+                                                                               .map(Notifications.FileNotification::getSummary).toList());
+    }
+
     private static FileSnapshot snapshot(Path path) {
         return Optional.ofNullable(FileSnapshot.read(path)).orElseThrow();
     }

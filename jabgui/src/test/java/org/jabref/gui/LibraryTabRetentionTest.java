@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.lang.ref.Reference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -53,12 +55,14 @@ import org.jabref.logic.cleanup.FieldFormatterCleanup;
 import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.git.util.GitHandlerRegistry;
+import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.event.AutosaveEvent;
@@ -87,6 +91,7 @@ import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -445,6 +450,56 @@ class LibraryTabRetentionTest {
 
         assertEquals(List.of(false), closedDuringScanStart);
         assertTrue(tab.isClosingOrClosed());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @Test
+    void editMadeAfterParsingIsNotAuthorizedForAutosave(@TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        Files.writeString(file, "@article{Key, title = {Original}}");
+        FileSnapshot parsedState = Optional.ofNullable(FileSnapshot.read(file)).orElseThrow();
+        BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(new BibEntry().withCitationKey("Key"))));
+        context.setDatabasePath(file);
+        ParserResult result = new ParserResult();
+        result.setDatabaseContext(context);
+        result.setLoadedFileState(parsedState);
+        Files.writeString(file, "@article{Key, title = {Edited while a dialog was open}}");
+        LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
+        CompletableFuture<LibraryTab> openedTab = new CompletableFuture<>();
+        Deque<Runnable> loadingSteps = new ArrayDeque<>();
+        TaskExecutor queueingExecutor = new CurrentThreadTaskExecutor() {
+            @Override
+            public <V> Future<V> execute(BackgroundTask<V> task) {
+                loadingSteps.addLast(() -> super.execute(task));
+                return new CompletableFuture<>();
+            }
+        };
+        JavaFxExtension.invokeAndWait(() -> {
+            LibraryTab tab = LibraryTab.createLibraryTab(
+                    BackgroundTask.wrap(() -> result),
+                    file,
+                    dialogService,
+                    mock(AiService.class, Answers.RETURNS_DEEP_STUBS),
+                    preferences,
+                    stateManager,
+                    tabContainer,
+                    new DummyFileUpdateMonitor(),
+                    new BibEntryTypesManager(),
+                    mock(ClipBoardManager.class),
+                    queueingExecutor,
+                    mock(GitHandlerRegistry.class));
+            tabPane.getTabs().add(tab);
+            openedTab.complete(tab);
+            while (tab.isLoading()) {
+                loadingSteps.removeFirst().run();
+            }
+        });
+
+        LibraryTab tab = openedTab.get(10, TimeUnit.SECONDS);
+        assertSame(context, tab.getBibDatabaseContext());
+        assertEquals(Optional.of(parsedState), tab.getAutosaveFileState());
     }
 
     private LibraryTab openTabWithSaveAction(Path file) throws IOException {

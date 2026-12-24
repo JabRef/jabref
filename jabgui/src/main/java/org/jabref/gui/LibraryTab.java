@@ -563,6 +563,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             return;
         }
         setDatabaseContext(result.getDatabaseContext());
+        // The file may have changed since it was parsed, e.g. while a dialog waited for the user
+        result.getLoadedFileState().ifPresent(loadedState ->
+                changeMonitor.ifPresent(monitor -> monitor.compareWithLoadedState(loadedState)));
         if (result.getChangedOnMigration()) {
             // Rewritten while loading, so there is no step to undo it with. After the context is
             // installed: until then, journal() answers for the loading placeholder, whose journal
@@ -672,6 +675,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 gitHandlerRegistry,
                 this::isModified,
                 nativeDesktop);
+    }
+
+    public boolean isAutosaveEnabled() {
+        return isDatabaseReadyForAutoSave(bibDatabaseContext);
     }
 
     private boolean isDatabaseReadyForAutoSave(BibDatabaseContext context) {

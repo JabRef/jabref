@@ -99,6 +99,17 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         });
     }
 
+    /// Only the file version that was parsed is accounted for. If the file changed before this monitor was installed,
+    /// no file event will follow, so the comparison has to start here.
+    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    public void compareWithLoadedState(FileSnapshot loadedState) {
+        synchronized (lock) {
+            knownDiskState = loadedState;
+            autosaveFileState = loadedState;
+            scanIfFileChanged();
+        }
+    }
+
     void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState) {
         withdrawActiveNotification();
 
@@ -128,7 +139,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    private class ExternalLibraryChangeNotification extends Notifications.FileNotification {
+    class ExternalLibraryChangeNotification extends Notifications.FileNotification {
         public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState) {
             super(Localization.lang("External changes detected"),
                     Localization.lang("The library has been modified by another program.") + "\n" +
@@ -151,18 +162,29 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                         database,
                         Localization.lang("External Changes Resolver"));
                 Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
-                if (areAllChangesResolved.orElse(false)
-                        && applyReview(databaseChangesResolverDialog.getResolvedChanges(),
-                        databaseChangesResolverDialog.resolvedChangesMatchDisk(),
-                        scannedState)) {
-                    notificationRemoved(this, scannedState);
-                    return OnClickBehaviour.REMOVE;
+                if (areAllChangesResolved.orElse(false)) {
+                    return completeReview(databaseChangesResolverDialog.getResolvedChanges(),
+                            databaseChangesResolverDialog.resolvedChangesMatchDisk(),
+                            scannedState);
                 }
 
                 return OnClickBehaviour.NONE;
             });
 
             getActions().addAll(dismissAction, reviewAction);
+        }
+
+        OnClickBehaviour completeReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {
+            if (!applyReview(resolvedChanges, resolvedChangesMatchDisk, scannedState)) {
+                return OnClickBehaviour.NONE;
+            }
+            synchronized (lock) {
+                // The user decided, so removing the notification must not discard the comparison of refused changes
+                if (activeNotification == this) {
+                    activeNotification = null;
+                }
+            }
+            return OnClickBehaviour.REMOVE;
         }
 
         private void watchForRemoval(FileSnapshot scannedState) {
@@ -353,7 +375,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             scanFailureReported = true;
             dialogService.notify(new Notifications.FileNotification(
                     Localization.lang("Could not read file."),
-                    Localization.lang("JabRef could not check %0 for external changes. Autosave will wait. Check the file or save the library to a different file.", path.toString())));
+                    libraryTab.isAutosaveEnabled()
+                    ? Localization.lang("JabRef could not check %0 for external changes. Autosave will wait. Check the file or save the library to a different file.", path.toString())
+                    : Localization.lang("JabRef could not check %0 for external changes. Check the file or save the library to a different file.", path.toString())));
         }
     }
 
