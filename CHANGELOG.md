@@ -12,6 +12,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
+- We added support for Anthropic as an AI provider and made the AI temperature setting optional. [#18175](https://github.com/JabRef/jabref/pull/18175)
 
 ### Changed
 
