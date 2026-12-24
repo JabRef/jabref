@@ -67,7 +67,7 @@ public class AutoLinkFilesAction extends SimpleCommand {
             final BiConsumer<List<LinkedFile>, BibEntry> onLinkedFilesUpdated = (newLinkedFiles, entry) -> {
                 // lambda for gui actions that are relevant when setting the linked file entry when ui is opened
                 String newVal = FileFieldWriter.getStringRepresentation(newLinkedFiles);
-                String oldVal = entry.getField(StandardField.FILE).orElse(null);
+                String oldVal = entry.getField(StandardField.FILE).orElse("");
                 UndoableFieldChange fieldChange = new UndoableFieldChange(entry, StandardField.FILE, oldVal, newVal);
                 compound.addEdit(fieldChange); // push to undo manager is in succeeded
 

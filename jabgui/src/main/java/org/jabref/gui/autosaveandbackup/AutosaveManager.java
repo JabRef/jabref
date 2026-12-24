@@ -46,12 +46,9 @@ public class AutosaveManager {
         this.executor = executor;
         this.executor.scheduleAtFixedRate(
                 () -> {
-                    synchronized (this) {
-                        // Serialize posting with shutdown so a callback cannot post after disposal.
-                        // Clear before posting, so a change arriving while the save runs is not lost
-                        if (!executor.isShutdown() && needsSave.getAndSet(false)) {
-                            eventBus.post(new AutosaveEvent());
-                        }
+                    if (shouldSaveNow()) {
+                        // Not while holding the lock: the save waits for the JavaFX thread, which calls shutdown
+                        eventBus.post(new AutosaveEvent());
                     }
                 },
                 DELAY_BETWEEN_AUTOSAVE_ATTEMPTS_IN_SECONDS,
@@ -71,8 +68,17 @@ public class AutosaveManager {
         return needsSave.get();
     }
 
+    /// Serialized with [#shutdown]. A shutdown right after this returned `true` cannot stop the event anymore; the
+    /// listener refuses to save a library whose tab is being closed.
+    private synchronized boolean shouldSaveNow() {
+        // Clear before posting, so a change arriving while the save runs is not lost
+        return !executor.isShutdown() && needsSave.getAndSet(false);
+    }
+
+    /// Neither waits for a running save nor interrupts it: the save may itself be waiting for the calling JavaFX thread.
+    // [impl->req~jabgui.autosaveandbackup.autosave-shutdown~1]
     synchronized void shutdown() {
-        executor.shutdownNow();
+        executor.shutdown();
         needsSave.set(false);
         try {
             coarseChangeFilter.unregisterListener(this);
@@ -99,6 +105,14 @@ public class AutosaveManager {
     public static void shutdown(BibDatabaseContext bibDatabaseContext) {
         runningInstances.stream().filter(instance -> instance.bibDatabaseContext == bibDatabaseContext).findAny()
                         .ifPresent(AutosaveManager::shutdown);
+    }
+
+    /// Saves the library at the next occasion, although it did not change since the last attempt.
+    ///
+    /// @param bibDatabaseContext Associated [BibDatabaseContext]
+    public static void requestSave(BibDatabaseContext bibDatabaseContext) {
+        runningInstances.stream().filter(instance -> instance.bibDatabaseContext == bibDatabaseContext).findAny()
+                        .ifPresent(instance -> instance.needsSave.set(true));
     }
 
     public void registerListener(Object listener) {
