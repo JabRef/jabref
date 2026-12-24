@@ -9,6 +9,8 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibtexString;
+import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
@@ -67,6 +69,26 @@ class LibraryBaselineTest {
                         remote,
                         false),
                 baseline.mergeEntry(local, remote));
+    }
+
+    // [utest->req~ux.external-library-changes.underscore-fields~1]
+    @Test
+    void underscoreFieldsChangedOnDiskAreMergedWithAnUnsavedTitleEdit() {
+        Field rating = FieldFactory.parseField("_rating");
+        Field obsoleteTag = FieldFactory.parseField("_oldtag");
+        Field newTag = FieldFactory.parseField("_newtag");
+        local.setField(rating, "3");
+        local.setField(obsoleteTag, "Old");
+        remote = new BibEntry(local);
+        baseline = LibraryBaseline.of(new BibDatabaseContext(new BibDatabase(List.of(local))), PATTERNS);
+
+        local.setField(StandardField.TITLE, "Memory title");
+        remote.setField(rating, "5");
+        remote.clearField(obsoleteTag);
+        remote.setField(newTag, "New");
+
+        BibEntry expected = new BibEntry(remote).withField(StandardField.TITLE, "Memory title");
+        assertEquals(new LibraryBaseline.EntryMerge(expected, remote, false), baseline.mergeEntry(local, remote));
     }
 
     @Test

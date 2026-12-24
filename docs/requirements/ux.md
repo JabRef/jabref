@@ -195,6 +195,13 @@ Fields changed only in the file are taken over even when other fields of the sam
 
 Needs: impl
 
+## Automatic library synchronization must merge changes to underscore-prefixed fields
+`req~ux.external-library-changes.underscore-fields~1`
+
+In a local library, automatic synchronization must take over a field addition, edit, or removal made only on disk even if the field name begins with an underscore and another field of the same entry was edited in memory.
+
+Needs: impl, utest
+
 ## Accepting an external entry edit must preserve links in other entries
 `req~ux.external-library-changes.preserve-entry-links~1`
 

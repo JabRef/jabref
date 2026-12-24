@@ -235,6 +235,7 @@ public final class LibraryBaseline {
 
     /// Field-level merge of an entry modified on both sides: disk wins for every field memory left alone, memory wins
     /// where disk left the field alone or changed it differently.
+    // [impl->req~ux.external-library-changes.underscore-fields~1]
     public EntryMerge mergeEntry(BibEntry local, BibEntry remote) {
         EntrySnapshot base = entriesById.get(local.getId());
         // Without a common ancestor (entry new on both sides), an empty entry of the in-memory type makes every field
@@ -265,7 +266,7 @@ public final class LibraryBaseline {
                     () -> nextAncestor.clearField(field));
             conflicting = true;
         }
-        FieldPatchComputer.compute(ancestor, local, remote).forEach((field, value) -> {
+        FieldPatchComputer.computeAllFields(ancestor, local, remote).forEach((field, value) -> {
             if (value == null) {
                 merged.clearField(field);
             } else {
