@@ -84,4 +84,42 @@ class LatexCitationKeyBatchTest {
         assertEquals(externalEdit ? "external" : "\\cite{Old}\r\n", Files.readString(first));
         assertEquals("\\cite{Old}\r\n", Files.readString(second));
     }
+
+    @Test
+    void restoresCommittedWriteAndPreservesBothBackups() throws IOException {
+        Path first = write("first.tex");
+        Path second = write("second.tex");
+        var batch = LatexCitationKeyBatch.create(root, List.of(first, second), "Old", "New");
+        var saver = new LatexCitationKeySaver() {
+            @Override
+            public void save(LatexCitationKeyPreview preview) throws IOException {
+                super.save(preview);
+                if (Files.isSameFile(preview.file(), second)) {
+                    throw new IOException("Failure after replacement");
+                }
+            }
+        };
+        IOException failure = assertThrows(IOException.class, () -> batch.save(saver));
+        assertEquals("Failure after replacement", failure.getMessage());
+        for (Path file : List.of(first, second)) {
+            assertEquals("\\cite{Old}\r\n", Files.readString(file));
+            assertEquals("\\cite{Old}\r\n", Files.readString(file.resolveSibling(file.getFileName() + ".sav")));
+        }
+    }
+
+    @Test
+    void leavesUnexpectedContentInFailedTargetUntouched() throws IOException {
+        Path file = write("paper.tex");
+        var batch = LatexCitationKeyBatch.create(root, List.of(file), "Old", "New");
+        var saver = new LatexCitationKeySaver() {
+            @Override
+            public void save(LatexCitationKeyPreview preview) throws IOException {
+                Files.writeString(file, "external edit");
+                throw new IOException("Concurrent edit");
+            }
+        };
+        IOException failure = assertThrows(IOException.class, () -> batch.save(saver));
+        assertEquals("external edit", Files.readString(file));
+        assertEquals(1, failure.getCause().getSuppressed().length);
+    }
 }

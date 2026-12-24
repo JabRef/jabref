@@ -3,6 +3,7 @@ package org.jabref.logic.texparser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -55,6 +56,31 @@ public final class LatexCitationKeyBatch {
         }
     }
 
+    /// Restore without running the normal writer again, which would replace the original .sav file.
+    private void restore(LatexCitationKeyPreview preview) throws IOException {
+        Path file = preview.file();
+        if (!checkedPath(root, file).equals(file)) {
+            throw new IOException("LaTeX target changed: " + file);
+        }
+        String current = Files.readString(file);
+        if (current.equals(preview.originalContent())) {
+            return;
+        }
+        if (!current.equals(preview.updatedContent())) {
+            throw new IOException("External change during rollback: " + file);
+        }
+
+        Path temporary = Files.createTempFile(file.getParent(), ".jabref-restore-", ".tmp");
+        try {
+            Files.copy(file, temporary, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+            Files.writeString(temporary, preview.originalContent());
+            verify(file, preview.updatedContent());
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
     public void save() throws IOException {
         save(new LatexCitationKeySaver());
     }
@@ -63,20 +89,18 @@ public final class LatexCitationKeyBatch {
         for (var preview : previews) {
             verify(preview.file(), preview.originalContent());
         }
-        var saved = new ArrayList<LatexCitationKeyPreview>();
+        var attempted = new ArrayList<LatexCitationKeyPreview>();
         try {
             for (var preview : previews) {
                 verify(preview.file(), preview.originalContent());
+                attempted.add(preview);
                 saver.save(preview);
-                saved.add(preview);
             }
         } catch (IOException | RuntimeException failure) {
             var conflicts = new ArrayList<Path>();
-            for (var preview : saved.reversed()) {
+            for (var preview : attempted.reversed()) {
                 try {
-                    verify(preview.file(), preview.updatedContent());
-                    saver.save(new LatexCitationKeyPreview(preview.file(),
-                            preview.updatedContent(), preview.originalContent()));
+                    restore(preview);
                 } catch (IOException | RuntimeException restoreFailure) {
                     conflicts.add(preview.file());
                     failure.addSuppressed(restoreFailure);
