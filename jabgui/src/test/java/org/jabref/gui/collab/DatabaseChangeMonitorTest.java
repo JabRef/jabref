@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
@@ -18,6 +19,7 @@ import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
+import org.jabref.logic.exporter.GroupSerializer;
 import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.undo.JabRefUndoManager;
@@ -35,6 +37,9 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.groups.ExplicitGroup;
+import org.jabref.model.groups.GroupHierarchyType;
+import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableReplaceEntry;
@@ -47,7 +52,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 
@@ -69,6 +76,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DatabaseChangeMonitorTest {
+
+    private static final List<String> GROUPS = List.of(
+            staticGroup(1, "Books", ""),
+            staticGroup(2, "Novels", ""),
+            staticGroup(1, "Papers", ""),
+            searchGroup("Recent", "year > 2000", ""),
+            keywordGroup("Physics", ""));
 
     @Test
     void unregisterWithdrawsTheActiveReview(@TempDir Path tempDir) throws Exception {
@@ -625,6 +639,126 @@ class DatabaseChangeMonitorTest {
 
         assertEquals(Map.of("alpha", "Alpha Press", "beta", "Beta Press"),
                 context.getDatabase().getStringValues().stream().collect(Collectors.toMap(BibtexString::getName, BibtexString::getContent)));
+    }
+
+    static Stream<Arguments> externalGroupChangesAreMerged() {
+        return Stream.of(
+                Arguments.argumentSet("added", List.of(GROUPS.get(0), GROUPS.get(1), staticGroup(2, "Poems", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("renamed", List.of(GROUPS.get(0), staticGroup(2, "Fiction", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("recolored", List.of(GROUPS.get(0), GROUPS.get(1), staticGroup(1, "Papers", "0xff0000ff"), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("moved to another parent", List.of(GROUPS.get(0), GROUPS.get(2), GROUPS.get(1), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("moved to the top level", List.of(GROUPS.get(0), staticGroup(1, "Novels", ""), GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("reordered", List.of(GROUPS.get(2), GROUPS.get(3), GROUPS.get(0), GROUPS.get(1), GROUPS.get(4))),
+                Arguments.argumentSet("deleted with subgroup", List.of(GROUPS.get(2), GROUPS.get(3), GROUPS.get(4))),
+                Arguments.argumentSet("search query changed", List.of(GROUPS.get(0), GROUPS.get(1), GROUPS.get(2), searchGroup("Recent", "year > 2010", ""), GROUPS.get(4))),
+                Arguments.argumentSet("search group recolored", List.of(GROUPS.get(0), GROUPS.get(1), GROUPS.get(2), searchGroup("Recent", "year > 2000", "0xff0000ff"), GROUPS.get(4))),
+                Arguments.argumentSet("keyword group recolored", List.of(GROUPS.get(0), GROUPS.get(1), GROUPS.get(2), GROUPS.get(3), keywordGroup("Physics", "0xff0000ff"))));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void externalGroupChangesAreMerged(List<String> groupsOnDisk, @TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, libraryWithGroups("Papers", GROUPS));
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), undoManager);
+        List<String> groupsBefore = serializedGroups(context);
+
+        Files.writeString(path, libraryWithGroups("Papers", groupsOnDisk));
+        monitor.fileUpdated();
+
+        assertNull(monitor.getActiveNotification());
+        assertEquals(serializedGroups(loadLibrary(path)), serializedGroups(context));
+
+        undoManager.undo().orElseThrow();
+        assertEquals(groupsBefore, serializedGroups(context));
+    }
+
+    @Test
+    void externallyRenamedGroupKeepsItsEntries(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, libraryWithGroups("Papers", GROUPS));
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+
+        Files.writeString(path, libraryWithGroups("Articles", List.of(GROUPS.get(0), GROUPS.get(1), staticGroup(1, "Articles", ""), GROUPS.get(3), GROUPS.get(4))));
+        monitor.fileUpdated();
+
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        GroupTreeNode renamedGroup = context.getMetaData().getGroups().orElseThrow().getChildren().get(1);
+        assertEquals("Articles", renamedGroup.getName());
+        assertEquals(List.of(entry), renamedGroup.findMatches(context.getDatabase()));
+    }
+
+    @Test
+    void groupsChangedInMemoryAndOnDiskAreOfferedForReview(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, libraryWithGroups("Papers", GROUPS));
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        context.getMetaData().getGroups().orElseThrow().addSubgroup(new ExplicitGroup("Unsaved", GroupHierarchyType.INDEPENDENT, ','));
+        List<String> groupsInMemory = serializedGroups(context);
+
+        Files.writeString(path, libraryWithGroups("Papers", GROUPS.subList(2, 4)));
+        monitor.fileUpdated();
+
+        assertNotNull(monitor.getActiveNotification());
+        assertEquals(groupsInMemory, serializedGroups(context));
+    }
+
+    @Test
+    void unsavedGroupSurvivesAnExternalEntryChange(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        String original = libraryWithGroups("Papers", GROUPS);
+        Files.writeString(path, original);
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        context.getMetaData().getGroups().orElseThrow().addSubgroup(new ExplicitGroup("Unsaved", GroupHierarchyType.INDEPENDENT, ','));
+        List<String> groupsInMemory = serializedGroups(context);
+
+        Files.writeString(path, original.replace("2020", "2021"));
+        monitor.fileUpdated();
+
+        assertNull(monitor.getActiveNotification());
+        assertEquals(groupsInMemory, serializedGroups(context));
+        assertEquals(Optional.of("2021"), context.getDatabase().getEntryByCitationKey("Key").orElseThrow().getField(StandardField.YEAR));
+    }
+
+    private static String libraryWithGroups(String groupOfEntry, List<String> groups) {
+        return """
+                @article{Key,
+                  title = {Title},
+                  year = {2020},
+                  groups = {%s},
+                }
+
+                @Comment{jabref-meta: grouping:
+                0 AllEntriesGroup:;
+                %s
+                }
+                """.formatted(groupOfEntry, String.join("\n", groups));
+    }
+
+    private static String staticGroup(int level, String name, String color) {
+        return "%d StaticGroup:%s\\;0\\;1\\;%s\\;\\;\\;;".formatted(level, name, color);
+    }
+
+    private static String searchGroup(String name, String query, String color) {
+        return "1 SearchGroup:%s\\;0\\;%s\\;0\\;0\\;1\\;%s\\;\\;\\;;".formatted(name, query, color);
+    }
+
+    private static String keywordGroup(String name, String color) {
+        return "1 KeywordGroup:%s\\;0\\;keywords\\;physics\\;0\\;0\\;1\\;%s\\;\\;\\;;".formatted(name, color);
+    }
+
+    /// Unlike the equality of groups, the serialization covers details such as the color.
+    private static List<String> serializedGroups(BibDatabaseContext context) {
+        return new GroupSerializer().serializeTree(context.getMetaData().getGroups().orElseThrow());
     }
 
     @Test

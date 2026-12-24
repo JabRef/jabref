@@ -1,5 +1,6 @@
 package org.jabref.gui.collab.groupchange;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,7 +11,9 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
+import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.metadata.MetaData;
+import org.jabref.model.search.SearchFlags;
 import org.jabref.model.undo.CompoundEdit;
 
 import org.jspecify.annotations.NullMarked;
@@ -82,6 +85,28 @@ class GroupChangeTest {
         assertEquals(Optional.of(rootOnDisk), metaData.getGroups());
         assertSame(before.getFirst(), root.getChildren().getFirst());
         assertNotSame(before.get(1), root.getChildren().get(1));
+        assertSame(before.getLast(), root.getChildren().getLast());
+    }
+
+    /// A replaced node makes the group panel determine its entries again, which for a search group means running its query.
+    @Test
+    void onlyARecoloredSearchGroupGetsANewNode() {
+        GroupTreeNode root = groupTree("First");
+        root.addSubgroup(new SearchGroup("Recent", GroupHierarchyType.INDEPENDENT, "year > 2000", EnumSet.noneOf(SearchFlags.class)));
+        root.addSubgroup(new SearchGroup("Old", GroupHierarchyType.INDEPENDENT, "year < 1900", EnumSet.noneOf(SearchFlags.class)));
+        metaData.setGroups(root);
+        List<GroupTreeNode> before = List.copyOf(root.getChildren());
+        GroupTreeNode rootOnDisk = root.copySubtree();
+        SearchGroup recolored = new SearchGroup("Recent", GroupHierarchyType.INDEPENDENT, "year > 2000", EnumSet.noneOf(SearchFlags.class));
+        recolored.setColor("#ff0000");
+        rootOnDisk.getChildren().get(1).setGroup(recolored, false, false, List.of());
+        onDisk.setGroups(rootOnDisk);
+
+        acceptChange();
+
+        assertSame(before.getFirst(), root.getChildren().getFirst());
+        assertNotSame(before.get(1), root.getChildren().get(1));
+        assertEquals(Optional.of("#ff0000"), root.getChildren().get(1).getGroup().getColor());
         assertSame(before.getLast(), root.getChildren().getLast());
     }
 
