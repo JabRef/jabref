@@ -1,5 +1,6 @@
 package org.jabref.gui.collab;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -22,6 +23,7 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.BackupFileType;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.BackupFileUtil;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -46,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -155,6 +158,21 @@ class DatabaseChangeMonitorTest {
     }
 
     @Test
+    void schedulingAnExternalComparisonDoesNotAuthorizeItsFileVersionForAutosave(@TempDir Path tempDir) throws IOException {
+        Path monitoredPath = tempDir.resolve("library.bib");
+        Files.writeString(monitoredPath, "@misc{a,}");
+        FileSnapshot loadedState = FileSnapshot.read(monitoredPath);
+        TaskExecutor taskExecutor = mock(TaskExecutor.class);
+        DatabaseChangeMonitor monitor = createMonitor(monitoredPath, mock(FileUpdateMonitor.class), taskExecutor);
+
+        Files.writeString(monitoredPath, "@misc{a,}\n@misc{external,}");
+        monitor.fileUpdated();
+
+        verify(taskExecutor).execute(any());
+        assertEquals(Optional.ofNullable(loadedState), monitor.getAutosaveFileState());
+    }
+
+    @Test
     void fileUpdateSkipsScanWhenFileUnchanged(@TempDir Path tempDir) throws Exception {
         Path monitoredPath = tempDir.resolve("library.bib");
         Files.writeString(monitoredPath, "@misc{a,}");
@@ -194,7 +212,7 @@ class DatabaseChangeMonitorTest {
         monitor.suspendChangeDetection();
         // Simulate JabRef's own save: the file changes, then is marked consistent before the monitor resumes
         Files.writeString(monitoredPath, "@misc{a,}\n@misc{b,}");
-        monitor.markConsistentWithDisk(null);
+        monitor.markConsistentWithDisk(FileSnapshot.read(monitoredPath));
         monitor.fileUpdated();
         monitor.resumeChangeDetection();
 
@@ -226,12 +244,12 @@ class DatabaseChangeMonitorTest {
                 libraryTab,
                 mock(NativeDesktop.class));
 
-        monitor.applyResolvedChanges(List.of(mergedChange), false);
+        monitor.applyResolvedChanges(List.of(mergedChange), false, null);
 
         assertEquals(1, database.getEntryCount());
         assertEquals("Merged title", database.getEntryByCitationKey("Key").orElseThrow().getField(StandardField.TITLE).orElseThrow());
         assertTrue(undoManager.hasChanged());
-        verify(libraryTab, never()).resetChangedProperties();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
     }
 
     /// Denying an external change records nothing, but the file on disk still holds what the user
@@ -260,21 +278,24 @@ class DatabaseChangeMonitorTest {
                 libraryTab,
                 mock(NativeDesktop.class));
 
-        monitor.applyResolvedChanges(List.of(deniedChange), false);
+        monitor.applyResolvedChanges(List.of(deniedChange), false, null);
 
         assertEquals("Old title", database.getEntryByCitationKey("Key").orElseThrow().getField(StandardField.TITLE).orElseThrow());
         assertFalse(undoManager.canUndo(), "denying a change recorded a step");
         assertTrue(undoManager.hasChanged(), "the library looks saved although the file holds the denied change");
-        verify(libraryTab, never()).resetChangedProperties();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
     }
 
     // [utest->req~ux.external-library-changes.refused-changes~1]
     @Test
-    void refusedChangeKeepsLibraryDirtyAndIsOfferedAgain() {
+    void refusedChangeKeepsLibraryDirtyAndIsOfferedAgain(@TempDir Path tempDir) throws IOException {
         BibEntry sharedEntry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "Old title");
         sharedEntry.getSharedBibEntryData().setSharedId(1);
         BibDatabase database = new BibDatabase(List.of(sharedEntry));
         BibDatabaseContext databaseContext = new BibDatabaseContext(database);
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key, title = {Disk title}}");
+        databaseContext.setDatabasePath(path);
         EntryChange staleChange = new EntryChange(sharedEntry, new BibEntry(sharedEntry).withField(StandardField.TITLE, "Disk title"), databaseContext);
         staleChange.accept();
         BibEntry addedEntry = new BibEntry().withCitationKey("Added");
@@ -300,12 +321,12 @@ class DatabaseChangeMonitorTest {
                 libraryTab,
                 mock(NativeDesktop.class));
 
-        monitor.applyResolvedChanges(List.of(staleChange, independentChange), true);
+        monitor.applyResolvedChanges(List.of(staleChange, independentChange), true, null);
 
         assertEquals(List.of(sharedEntry, addedEntry), database.getEntries());
         assertEquals(Optional.of("Remote title"), sharedEntry.getField(StandardField.TITLE));
         assertTrue(undoManager.hasChanged());
-        verify(libraryTab, never()).resetChangedProperties();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
         verify(dialogService).notify("Some changes could not be applied because the library was changed in the meantime.");
         verify(taskExecutor).execute(any(BackgroundTask.class));
 
@@ -379,12 +400,12 @@ class DatabaseChangeMonitorTest {
                 libraryTab,
                 mock(NativeDesktop.class));
 
-        monitor.applyResolvedChanges(List.of(diskChange), true);
+        monitor.applyResolvedChanges(List.of(diskChange), true, null);
 
         assertEquals(1, database.getEntryCount());
         assertEquals("Disk title", database.getEntryByCitationKey("Key").orElseThrow().getField(StandardField.TITLE).orElseThrow());
         assertTrue(undoManager.hasChanged());
-        verify(libraryTab).resetChangedProperties();
+        verify(libraryTab).resetChangedProperties(null);
     }
 
     // [utest->req~ux.external-library-changes.preserve-entry-links~1]
@@ -441,9 +462,9 @@ class DatabaseChangeMonitorTest {
         ExternalChangesResolverViewModel resolver = new ExternalChangesResolverViewModel(changes);
         resolver.selectedChangeProperty().set(parentChange);
         resolver.acceptChange();
-        monitor.applyResolvedChanges(resolver.getResolvedChanges(), resolver.resolvedChangesMatchDisk());
+        monitor.applyResolvedChanges(resolver.getResolvedChanges(), resolver.resolvedChangesMatchDisk(), null);
 
-        verify(libraryTab).resetChangedProperties();
+        verify(libraryTab).resetChangedProperties(null);
         assertEquals(Optional.of(diskPublisher), database.getEntryByCitationKey(diskKey).orElseThrow().getField(StandardField.PUBLISHER));
         assertEquals(Optional.of("parent"), crossrefChild.getField(StandardField.CROSSREF));
         assertEquals(Optional.of("other, parent"), xdataChild.getField(StandardField.XDATA));
@@ -493,8 +514,8 @@ class DatabaseChangeMonitorTest {
         DatabaseChange firstChange = new EntryAdd(new BibEntry().withCitationKey("first"), new BibDatabaseContext(), null);
         DatabaseChange secondChange = new EntryAdd(new BibEntry().withCitationKey("second"), new BibDatabaseContext(), null);
 
-        monitor.notifyExternalChanges(List.of(firstChange));
-        monitor.notifyExternalChanges(List.of(secondChange));
+        monitor.notifyExternalChanges(List.of(firstChange), FileSnapshot.read(monitoredPath));
+        monitor.notifyExternalChanges(List.of(secondChange), FileSnapshot.read(monitoredPath));
 
         assertEquals(1, fileNotifications.getNotifications().size());
     }

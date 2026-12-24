@@ -101,6 +101,14 @@ When the autosave manager is shut down, its periodic task must stop and pending 
 
 Needs: impl, utest
 
+## Autosave must preserve external edits that are awaiting review or comparison
+`req~jabgui.autosaveandbackup.preserve-external-edits~1`
+
+Autosave must only replace the library file version that JabRef has loaded, saved, or accounted for through an external change comparison and any resulting review.
+If the file changes before the writer starts or while it is writing, autosave must preserve the newer file and leave local edits pending for a later attempt.
+
+Needs: impl, utest
+
 ## Library cleanup must normalize keyword delimiters using library separator
 `req~save.keywords.normalize-delimiters~1`
 

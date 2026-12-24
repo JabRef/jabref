@@ -653,7 +653,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
             AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter);
-            autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository));
+            autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository, autosaveManager::requestSave));
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
             BackupManager.start(this, bibDatabaseContext, coarseChangeFilter, Injector.instantiateModelOrService(BibEntryTypesManager.class), preferences);
@@ -1266,6 +1266,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 nativeDesktop));
     }
 
+    public Optional<FileSnapshot> getAutosaveFileState() {
+        return changeMonitor.flatMap(DatabaseChangeMonitor::getAutosaveFileState);
+    }
+
     public void suspendChangeMonitor() {
         changeMonitor.ifPresent(DatabaseChangeMonitor::suspendChangeDetection);
     }
@@ -1472,13 +1476,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changedProperty.getValue();
     }
 
-    public void resetChangedProperties() {
-        resetChangedProperties(null);
-    }
-
     /// All call sites mean "in-memory library now matches the disk", so file events for that state need no scan.
     ///
-    /// @param diskState the on-disk state the library matches, as reported by the writer that committed it; `null` to determine it from the file (e.g. after merging all external changes)
+    /// @param diskState the snapshot from the save or comparison, or `null` when unknown
     public void resetChangedProperties(@Nullable FileSnapshot diskState) {
         // The marker derives from the saved position, so stamping it is what clears the marker -
         // including a change the journal could not have taken back.
