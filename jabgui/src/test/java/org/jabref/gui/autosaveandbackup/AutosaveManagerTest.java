@@ -7,11 +7,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
-import org.jabref.gui.dialogs.AutosaveUiManager;
+import org.jabref.gui.exporter.SaveDatabaseAction.SaveResult;
 import org.jabref.logic.util.CoarseChangeFilter;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.database.event.AutosaveEvent;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.StandardField;
@@ -19,20 +20,18 @@ import org.jabref.model.entry.field.StandardField;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @NullMarked
@@ -50,7 +49,7 @@ class AutosaveManagerTest {
     void startListensToChangesAndShutdownStops() {
         CoarseChangeFilter coarseChangeFilter = mock(CoarseChangeFilter.class);
 
-        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, coarseChangeFilter);
+        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, coarseChangeFilter, () -> SaveResult.SUCCESS);
         verify(coarseChangeFilter).registerListener(autosaveManager);
 
         AutosaveManager.shutdown(databaseContext);
@@ -59,7 +58,7 @@ class AutosaveManagerTest {
 
     @Test
     void minorChangeMarksSavePending() {
-        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, mock(CoarseChangeFilter.class));
+        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, mock(CoarseChangeFilter.class), () -> SaveResult.SUCCESS);
         assertFalse(autosaveManager.isSavePending());
 
         // A single typed character, which the filter marks as minor
@@ -73,7 +72,7 @@ class AutosaveManagerTest {
 
     @Test
     void requestedSaveIsPendingWithoutAChange() {
-        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, mock(CoarseChangeFilter.class));
+        AutosaveManager autosaveManager = AutosaveManager.start(databaseContext, mock(CoarseChangeFilter.class), () -> SaveResult.SUCCESS);
 
         AutosaveManager.requestSave(databaseContext);
 
@@ -83,7 +82,7 @@ class AutosaveManagerTest {
     @Test
     void shutdownTerminatesExecutorAndCancelsPeriodicTask() throws InterruptedException {
         try (ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(2)) {
-            AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), executor);
+            AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), () -> SaveResult.SUCCESS, executor);
             try {
                 manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "T", ""));
 
@@ -106,19 +105,17 @@ class AutosaveManagerTest {
         CountDownLatch saveStarted = new CountDownLatch(1);
         CountDownLatch javaFxThreadAvailable = new CountDownLatch(1);
         CompletableFuture<Boolean> saveCompleted = new CompletableFuture<>();
-        AutosaveUiManager listener = mock(AutosaveUiManager.class);
-        doAnswer(_ -> {
+        Supplier<SaveResult> saveOperation = () -> {
             saveStarted.countDown();
             try {
                 saveCompleted.complete(javaFxThreadAvailable.await(10, TimeUnit.SECONDS));
             } catch (InterruptedException e) {
                 saveCompleted.completeExceptionally(e);
             }
-            return null;
-        }).when(listener).listen(any(AutosaveEvent.class));
+            return SaveResult.SUCCESS;
+        };
         try (ScheduledThreadPoolExecutor executor = new ImmediateExecutor()) {
-            AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), executor);
-            manager.registerListener(listener);
+            AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), saveOperation, executor);
             manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "T", ""));
             assertTrue(saveStarted.await(5, TimeUnit.SECONDS));
 
@@ -141,20 +138,36 @@ class AutosaveManagerTest {
         }
     }
 
-    @Test
-    void queuedCallbackDoesNotPostAfterShutdown() {
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @ParameterizedTest
+    @CsvSource({"DEFERRED, true", "SUCCESS, false", "FAILURE, false", "ALREADY_SAVING, false"})
+    void onlyADeferredSaveStaysPending(SaveResult saveResult, boolean expectedPending) {
         ScheduledThreadPoolExecutor executor = mock(ScheduledThreadPoolExecutor.class);
-        AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), executor);
-        AutosaveUiManager listener = mock(AutosaveUiManager.class);
-        manager.registerListener(listener);
+        AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), () -> saveResult, executor);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(executor).scheduleAtFixedRate(callback.capture(), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
+        manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "T", ""));
+
+        callback.getValue().run();
+
+        assertEquals(expectedPending, manager.isSavePending());
+    }
+
+    @Test
+    void queuedCallbackDoesNotSaveAfterShutdown() {
+        ScheduledThreadPoolExecutor executor = mock(ScheduledThreadPoolExecutor.class);
+        AtomicInteger saves = new AtomicInteger();
+        AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), () -> {
+            saves.incrementAndGet();
+            return SaveResult.SUCCESS;
+        }, executor);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
         verify(executor).scheduleAtFixedRate(callback.capture(), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
 
         try {
             manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "T", ""));
             callback.getValue().run();
-            verify(listener).listen(any(AutosaveEvent.class));
-            clearInvocations(listener);
+            assertEquals(1, saves.get());
 
             manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "Ti", "T"));
             manager.shutdown();
@@ -165,7 +178,7 @@ class AutosaveManagerTest {
             manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "Tit", "Ti"));
             callback.getValue().run();
 
-            verifyNoInteractions(listener);
+            assertEquals(1, saves.get());
         } finally {
             manager.shutdown();
         }
