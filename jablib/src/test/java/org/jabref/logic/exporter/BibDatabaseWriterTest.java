@@ -60,6 +60,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -635,6 +637,26 @@ class BibDatabaseWriterTest {
                 entryTypesManager);
         databaseWriter.writePartOfDatabase(context, result.getDatabase().getEntries());
         assertEquals(bibEntry, stringWriter.toString());
+    }
+
+    /// A percent comment in front of a BibTeX string may contain `@`. It must be written completely when the string is changed.
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            # Comment on its own line
+            '% note @online\\n@string{journal = {Journal}}\\n@article{real, title={Real}}\\n', '% note @online\\n@String{journal = {Changed journal}}\\n\\n@article{real, title={Real}}\\n'
+            # Comment after an entry on the same line; strings are written before entries
+            '@article{first, title={First}} % note @online\\n@string{journal = {Journal}}\\n@article{real, title={Real}}\\n', '% note @online\\n@String{journal = {Changed journal}}\\n\\n@article{first, title={First}} \\n\\n@article{real, title={Real}}\\n'
+            """)
+    void roundtripKeepsPercentCommentWithAtSignBeforeChangedString(String escapedBibtex, String escapedExpected) throws IOException {
+        ParserResult result = new BibtexParser(importFormatPreferences).parse(Reader.of(escapedBibtex.translateEscapes()));
+        result.getDatabase().getStringValues().iterator().next().setContent("Changed journal");
+        BibDatabaseContext context = new BibDatabaseContext(result.getDatabase(), result.getMetaData());
+        bibWriter = new BibWriter(stringWriter, "\n");
+        initializeDatabaseWriter();
+
+        databaseWriter.writePartOfDatabase(context, result.getDatabase().getEntries());
+
+        assertEquals(escapedExpected.translateEscapes(), stringWriter.toString());
     }
 
     @Test
