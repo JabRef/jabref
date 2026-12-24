@@ -615,6 +615,21 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of(originalState), fixture.monitor().getAutosaveFileState());
     }
 
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void unregisteringWithdrawsTheReviewThatCouldNotBeAppliedAnymore(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        assertEquals(1, fixture.notifications().getNotifications().size());
+
+        fixture.monitor().unregister();
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(List.of(), fixture.notifications().getNotifications());
+    }
+
     // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
     @Test
     void scanInvalidatedByAnotherWriteIsRetriedWithoutAnotherWatcherEvent(@TempDir Path tempDir) throws IOException {

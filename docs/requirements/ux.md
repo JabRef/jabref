@@ -192,6 +192,7 @@ Needs: impl
 If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
 If a save is in progress, JabRef must leave the pending review available until the save finishes.
 Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
 
 Needs: impl, utest
 

@@ -480,6 +480,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             closed = true;
             clearScanFailure();
         }
+        // A closed monitor does not apply decisions anymore, so it must not keep offering the review
+        UiTaskExecutor.runNowOrInJavaFXThread(this::withdrawActiveNotification);
         monitoredPath.ifPresent(path -> fileMonitor.removeListener(path, this));
     }
 }
