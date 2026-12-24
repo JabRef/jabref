@@ -4,9 +4,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
@@ -17,6 +20,11 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.concurrent.Task;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.ListView;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 
@@ -76,7 +84,6 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
     private final DefaultLatexParser latexParser;
     private final LatexParserResults latexFiles;
     private final DirectoryMonitor directoryMonitor;
-    private final FileAlterationListener listener;
 
     private FileAlterationObserver observer;
     private LibraryTab activeLibrary;
@@ -92,7 +99,6 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
         this.latexParser = new DefaultLatexParser();
         this.latexFiles = new LatexParserResults();
-        this.listener = new CitationsAlterationListener();
 
         this.currentDatabaseContext = new BibDatabaseContext();
         this.directory.set(FileUtil.getInitialDirectory(currentDatabaseContext, preferences.getFilePreferences().getWorkingDirectory()));
@@ -165,7 +171,7 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                                          .setRootEntry(new FileEntry(directory.get().toFile()))
                                          .setFileFilter(FILE_FILTER)
                                          .getUnchecked();
-        directoryMonitor.addObserver(observer, listener);
+        directoryMonitor.addObserver(observer, new CitationsAlterationListener());
     }
 
     private void updateStatus() {
@@ -198,55 +204,54 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
     }
 
     private class CitationsAlterationListener implements FileAlterationListener {
+        private final FileAlterationObserver source = observer;
+
         @Override
         public void onStart(FileAlterationObserver observer) {
-            if (!updateStatusOnCreate.get()) {
-                UiTaskExecutor.runInJavaFXThread(() -> status.set(Status.IN_PROGRESS));
-            }
+            // The initial scan is marked in progress when the observer is installed.
         }
 
         @Override
         public void onStop(FileAlterationObserver observer) {
-            if (!updateStatusOnCreate.get()) {
-                updateStatusOnCreate.set(true);
-                updateStatus();
-            }
+            UiTaskExecutor.runInJavaFXThread(() -> {
+                if (source == LatexCitationsTabViewModel.this.observer && !updateStatusOnCreate.get()) {
+                    updateStatusOnCreate.set(true);
+                    updateStatus();
+                }
+            });
         }
 
         @Override
         public void onFileCreate(File file) {
             Path path = file.toPath();
-            LatexParserResult result = latexParser.parse(path).get();
-            latexFiles.add(path, result);
+            var parsed = latexParser.parse(path);
+            UiTaskExecutor.runInJavaFXThread(() -> replaceFile(path, parsed));
+        }
 
-            Optional<String> citationKey = currentEntry.getCitationKey();
-            if (citationKey.isPresent()) {
-                Collection<Citation> citations = matching(result.getCitations().entries(), citationKey.get());
-                UiTaskExecutor.runInJavaFXThread(() -> citationList.addAll(citations));
+        @Override
+        public void onFileDelete(File file) {
+            UiTaskExecutor.runInJavaFXThread(() -> replaceFile(file.toPath(), Optional.empty()));
+        }
+
+        private void replaceFile(Path path, Optional<LatexParserResult> parsed) {
+            if (source != observer) {
+                return;
             }
-
+            latexFiles.remove(path);
+            citationList.removeIf(hit -> hit.path().equals(path));
+            parsed.ifPresent(result -> {
+                latexFiles.add(path, result);
+                currentEntry.getCitationKey().ifPresent(key ->
+                        citationList.addAll(matching(result.getCitations().entries(), key)));
+            });
             if (updateStatusOnCreate.get()) {
                 updateStatus();
             }
         }
 
         @Override
-        public void onFileDelete(File file) {
-            LatexParserResult result = latexFiles.remove(file.toPath());
-
-            Optional<String> citationKey = currentEntry.getCitationKey();
-            if (citationKey.isPresent()) {
-                Collection<Citation> citations = matching(result.getCitations().entries(), citationKey.get());
-                UiTaskExecutor.runInJavaFXThread(() -> citationList.removeAll(citations));
-                updateStatus();
-            }
-        }
-
-        @Override
         public void onFileChange(File file) {
-            onFileDelete(file);
             onFileCreate(file);
-            updateStatus();
         }
 
         @Override
@@ -327,36 +332,23 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         }
 
         var paths = citationPaths();
+        var libraryTab = activeLibrary;
         try {
-            var batch = LatexCitationKeyBatch.create(root, paths, oldKey, newKey);
+            var preview = runFileTask(Localization.lang("Preview"), () -> {
+                var batch = LatexCitationKeyBatch.create(root, paths, oldKey, newKey);
+                return new RenamePreview(batch, changedLines(batch));
+            });
+            var batch = preview.batch();
             if (batch.previews().isEmpty()) {
                 dialogService.showInformationDialogAndWait(
                         Localization.lang("Preview"),
                         Localization.lang("No changes found."));
                 return;
             }
-            var message = new StringBuilder(
-                    Localization.lang("Rename %0 to %1 in the open library and these %2 TeX file(s)?",
-                            oldKey, newKey, batch.previews().size()));
-            message.append("\n")
-                   .append(Localization.lang("Save the library separately. Undo only affects the library."))
-                   .append("\n");
-            for (var preview : batch.previews()) {
-                message.append("\n").append(preview.file()).append("\n");
-                var before = preview.originalContent().lines().toList();
-                var after = preview.updatedContent().lines().toList();
-                for (int i = 0; i < before.size(); i++) {
-                    if (!before.get(i).equals(after.get(i))) {
-                        message.append(i + 1).append("  - ").append(before.get(i))
-                               .append("\n   + ").append(after.get(i)).append("\n");
-                    }
-                }
-            }
-            if (!dialogService.showConfirmationDialogAndWait(
-                    Localization.lang("Preview"), message.toString(), Localization.lang("Apply"))) {
+            if (!showPreview(preview, oldKey, newKey)) {
                 return;
             }
-            if (entry != currentEntry || database != currentDatabaseContext.getDatabase()
+            if (libraryTab != activeLibrary || entry != currentEntry || database != currentDatabaseContext.getDatabase()
                     || !library.equals(currentDatabaseContext.getDatabasePath())
                     || entry.getCitationKey().filter(oldKey::equals).isEmpty()
                     || database.getEntriesByCitationKey(oldKey).size() != 1
@@ -367,11 +359,89 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                         Localization.lang("Library or selection changed. Preview again."));
                 return;
             }
-            batch.save();
+            runFileTask(Localization.lang("Saving"), () -> {
+                batch.save();
+                return null;
+            });
             entry.setCitationKey(newKey).ifPresent(change ->
-                    activeLibrary.getUndoManager().addEdit(new org.jabref.model.undo.UndoableFieldChange(change)));
+                    libraryTab.getUndoManager().addEdit(new org.jabref.model.undo.UndoableFieldChange(change)));
+            if (entry == currentEntry && libraryTab == activeLibrary) {
+                citationList.setAll(matching(latexFiles.getCitations().entries(), newKey));
+                updateStatus();
+            }
         } catch (IOException exception) {
             dialogService.showErrorDialogAndWait(exception);
+        }
+    }
+
+    private record RenamePreview(LatexCitationKeyBatch batch, List<String> lines) {
+    }
+
+    static List<String> changedLines(LatexCitationKeyBatch batch) {
+        List<String> rows = new ArrayList<>();
+        for (var preview : batch.previews()) {
+            rows.add(preview.file().toString());
+            var before = preview.originalContent().lines().iterator();
+            var after = preview.updatedContent().lines().iterator();
+            int number = 0;
+            while (before.hasNext() && after.hasNext()) {
+                number++;
+                String original = before.next();
+                String updated = after.next();
+                if (!original.equals(updated)) {
+                    rows.add(number + "  - " + original);
+                    rows.add("   + " + updated);
+                }
+            }
+        }
+        return rows;
+    }
+
+    private boolean showPreview(RenamePreview preview, String oldKey, String newKey) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle(Localization.lang("Preview"));
+        dialog.setResizable(true);
+        dialog.setHeaderText(Localization.lang("Rename %0 to %1 in the open library and these %2 TeX file(s)?",
+                oldKey, newKey, preview.batch().previews().size()) + "\n"
+                + Localization.lang("Save the library separately. Undo only affects the library."));
+        ListView<String> rows = new ListView<>(FXCollections.observableList(preview.lines()));
+        rows.setPrefSize(720, 400);
+        dialog.getDialogPane().setContent(rows);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.APPLY, ButtonType.CANCEL);
+        return dialogService.showCustomDialogAndWait(dialog).filter(ButtonType.APPLY::equals).isPresent();
+    }
+
+    /// Keep the JavaFX event loop running but prevent edits or cancellation during a batch write.
+    private <T> T runFileTask(String title, Callable<T> work) throws IOException {
+        Task<T> task = new Task<>() {
+            @Override
+            protected T call() throws Exception {
+                return work.call();
+            }
+        };
+        Dialog<ButtonType> progress = new Dialog<>();
+        progress.setTitle(title);
+        progress.setHeaderText(Localization.lang("Please wait..."));
+        progress.getDialogPane().setContent(new ProgressIndicator());
+        progress.setOnCloseRequest(event -> {
+            if (!task.isDone()) {
+                event.consume();
+            }
+        });
+        progress.setOnShown(event -> Thread.startVirtualThread(task));
+        task.setOnSucceeded(event -> progress.setResult(ButtonType.OK));
+        task.setOnFailed(event -> progress.setResult(ButtonType.CLOSE));
+        dialogService.showCustomDialogAndWait(progress);
+        try {
+            return task.get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IOException(exception);
+        } catch (ExecutionException exception) {
+            if (exception.getCause() instanceof IOException cause) {
+                throw cause;
+            }
+            throw new IOException(exception.getCause());
         }
     }
 }
