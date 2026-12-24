@@ -11,8 +11,6 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.AuthorList;
 
-import org.jspecify.annotations.Nullable;
-
 public class PersonNamesChecker implements ValueChecker {
 
     // Unicode-aware to stay consistent with AuthorListParser, which splits tokens on Character.isWhitespace
@@ -27,7 +25,7 @@ public class PersonNamesChecker implements ValueChecker {
     }
 
     @Override
-    public Optional<String> checkValue(@Nullable String value) {
+    public Optional<String> checkValue(String value) {
         if (StringUtil.isBlank(value)) {
             return Optional.empty();
         }

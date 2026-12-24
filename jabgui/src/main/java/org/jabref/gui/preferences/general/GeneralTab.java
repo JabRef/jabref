@@ -49,7 +49,8 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                 Injector.instantiateModelOrService(UiMessageHandler.class),
                 Injector.instantiateModelOrService(OAuthSessionRegistry.class),
                 Injector.instantiateModelOrService(RemoteListenerServerManager.class),
-                Injector.instantiateModelOrService(StateManager.class));
+                Injector.instantiateModelOrService(StateManager.class),
+                nativeDesktop);
         buildView();
     }
 
@@ -82,7 +83,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 .field(Localization.lang("Preview"), buildThemePreview())
                                 .checkWithField(Localization.lang("Custom theme"), viewModel.customThemeEnabledProperty(), viewModel.customPathToThemeProperty(),
                                         path -> path
-                                                .browse(viewModel::importCSSFile)
+                                                .browse(() -> viewModel.importCSSFile(this.getContent().getScene().getWindow()))
                                                 .disableWhen(viewModel.customThemeEnabledProperty().not())
                                                 .grow())
                                 .hyperlink(Localization.lang("Get more themes..."), viewModel::openBrowser)
@@ -98,6 +99,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                         .checkbox(Localization.lang("Show confirmation dialog when deleting entries"), viewModel.confirmDeleteProperty())
                         .checkbox(Localization.lang("Ask whether to include cross-references when copying to another library"), viewModel.shouldAskForIncludingCrossReferences())
                         .checkbox(Localization.lang("Hide tab bar when single library is present"), viewModel.confirmHideTabBarProperty())
+                        .checkbox(Localization.lang("Show number of entries in library tabs"), viewModel.showLibraryTabEntryCountProperty())
                         .checkbox(Localization.lang("Experimental search (Postgres)"), viewModel.usePostgresSearchProperty()))
 
                 .section(Localization.lang("Single instance"), singleInstance -> singleInstance
@@ -129,7 +131,7 @@ public class GeneralTab extends AbstractPreferenceTabView<GeneralTabViewModel> {
                                 viewModel.backupDirectoryProperty(),
                                 directory -> directory
                                         .grow()
-                                        .browse(viewModel::backupFileDirBrowse)))
+                                        .browse(() -> viewModel.backupFileDirBrowse(this.getContent().getScene().getWindow()))))
 
                 .build());
     }

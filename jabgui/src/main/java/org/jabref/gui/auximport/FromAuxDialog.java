@@ -79,6 +79,6 @@ public class FromAuxDialog extends BaseDialog<Void> {
 
     @FXML
     private void browseButtonClicked() {
-        viewModel.browse();
+        viewModel.browse(getDialogPane().getScene().getWindow());
     }
 }
