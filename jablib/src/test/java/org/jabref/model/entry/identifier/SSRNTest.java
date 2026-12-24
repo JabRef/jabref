@@ -54,6 +54,11 @@ public class SSRNTest {
     }
 
     @Test
+    public void tooLargeAbstractIdIsNotParsed() {
+        assertEquals(Optional.empty(), SSRN.parse("https://ssrn.com/abstract=99999999999"));
+    }
+
+    @Test
     public void identifierNormalisation() {
         assertEquals("123456", new SSRN(123456).asString());
     }

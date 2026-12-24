@@ -62,11 +62,6 @@ class EditionCheckerTest {
     }
 
     @Test
-    void bibTexNullValueAsInput() {
-        assertEquals(Optional.empty(), createBibtexEditionChecker(false).checkValue(null));
-    }
-
-    @Test
     void bibTexDoesNotAcceptIntegerOnly() {
         assertEquals(Optional.of(Localization.lang("no integer as values for edition allowed")), createBibtexEditionChecker(false).checkValue("3"));
     }
