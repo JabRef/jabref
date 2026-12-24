@@ -7,6 +7,7 @@ import java.util.SequencedSet;
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -15,14 +16,25 @@ import org.jabref.model.undo.UndoableChangeType;
 import org.jabref.model.undo.UndoableChangedFlag;
 import org.jabref.model.undo.UndoableCommentsChange;
 import org.jabref.model.undo.UndoableFieldChange;
+import org.jabref.model.undo.UndoableReplaceEntry;
+
+import org.jspecify.annotations.Nullable;
 
 public final class EntryChange extends DatabaseChange {
     private final BibEntry oldEntry;
     private final BibEntry newEntry;
+    private final BibEntry oldEntrySnapshot;
 
     public EntryChange(BibEntry oldEntry, BibEntry newEntry, BibDatabaseContext databaseContext, DatabaseChangeResolverFactory databaseChangeResolverFactory) {
+        this(oldEntry, new BibEntry(oldEntry), newEntry, databaseContext, databaseChangeResolverFactory);
+    }
+
+    /// @param oldEntrySnapshot the content of the old entry the user decides on. The entry itself can change until the
+    ///                         replacement is applied, for example by an edit pulled from a shared database.
+    EntryChange(BibEntry oldEntry, BibEntry oldEntrySnapshot, BibEntry newEntry, BibDatabaseContext databaseContext, @Nullable DatabaseChangeResolverFactory databaseChangeResolverFactory) {
         super(databaseContext, databaseChangeResolverFactory);
         this.oldEntry = oldEntry;
+        this.oldEntrySnapshot = oldEntrySnapshot;
         this.newEntry = newEntry;
         setChangeName(oldEntry.getCitationKey().map(key -> Localization.lang("Modified entry '%0'", key))
                               .orElse(Localization.lang("Modified entry")));
@@ -40,11 +52,26 @@ public final class EntryChange extends DatabaseChange {
         return newEntry;
     }
 
+    // [impl->req~ux.external-library-changes.refused-changes~1]
+    @Override
+    protected boolean isOutdated() {
+        return !isInLibraryWithContent(oldEntry, oldEntrySnapshot);
+    }
+
     /// Changes the entry in place rather than replacing it, so it keeps its identity: table position, selection, and
     /// an open entry editor stay as they are.
+    ///
+    /// A new citation key needs a replacement to keep the links in other entries. In a shared library, a replacement
+    /// is published as a single version-checked update, whereas every field edit would be published on its own.
     // [impl->req~ux.external-library-changes.entry-in-place~1]
+    // [impl->req~ux.external-library-changes.preserve-entry-links~1]
     @Override
     public void applyChange(CompoundEdit undoEdit) {
+        if (databaseContext.getLocation() == DatabaseLocation.SHARED
+                || !oldEntry.getCitationKey().equals(newEntry.getCitationKey())) {
+            undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
+            return;
+        }
         // First in the compound, so that undo restores it after the field edits have marked the entry changed again
         undoEdit.applyEdit(UndoableChangedFlag.marking(oldEntry));
         if (!oldEntry.getType().equals(newEntry.getType())) {
@@ -56,7 +83,7 @@ public final class EntryChange extends DatabaseChange {
             Optional<String> before = oldEntry.getField(field);
             Optional<String> after = newEntry.getField(field);
             if (!before.equals(after)) {
-                undoEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before.orElse(null), after.orElse(null)));
+                undoEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before.orElse(""), after.orElse("")));
             }
         }
         if (!oldEntry.getUserComments().equals(newEntry.getUserComments())) {

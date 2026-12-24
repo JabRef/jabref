@@ -94,7 +94,7 @@ public class AbbreviateJournalCleanupTest {
         List<FieldChange> changes = cleanupWithFJournal.cleanup(entry);
 
         List<FieldChange> expected = List.of(
-                new FieldChange(entry, AMSField.FJOURNAL, null, "Canadian Journal of Math"),
+                new FieldChange(entry, AMSField.FJOURNAL, "", "Canadian Journal of Math"),
                 new FieldChange(entry, StandardField.JOURNAL, "Canadian Journal of Math", "Can. J. Math.")
         );
         assertEquals(expected, changes);
@@ -243,7 +243,7 @@ public class AbbreviateJournalCleanupTest {
         List<FieldChange> changes = testCleanup.cleanup(entry);
 
         List<FieldChange> expected = List.of(
-                new FieldChange(entry, AMSField.FJOURNAL, null, "Journal of Bar"),
+                new FieldChange(entry, AMSField.FJOURNAL, "", "Journal of Bar"),
                 new FieldChange(entry, StandardField.JOURNAL, "Journal of Bar", "J. Bar"),
                 // There is only one FJOURNAL field for an entry, which is why the test asserts this.
                 // JOURNAL and JOURNALTITLE aren't meant to be this different for the same entry.
@@ -290,7 +290,7 @@ public class AbbreviateJournalCleanupTest {
         List<FieldChange> changes = dotlessCleanup.cleanup(entry);
 
         List<FieldChange> expected = List.of(
-                new FieldChange(entry, AMSField.FJOURNAL, null, "Long Name"),
+                new FieldChange(entry, AMSField.FJOURNAL, "", "Long Name"),
                 new FieldChange(entry, StandardField.JOURNAL, "Long Name", "L N")
         );
         assertEquals(expected, changes);
@@ -332,7 +332,7 @@ public class AbbreviateJournalCleanupTest {
         List<FieldChange> changes = shortestCleanup.cleanup(entry);
 
         List<FieldChange> expected = List.of(
-                new FieldChange(entry, AMSField.FJOURNAL, null, "Physical Review Letters"),
+                new FieldChange(entry, AMSField.FJOURNAL, "", "Physical Review Letters"),
                 new FieldChange(entry, StandardField.JOURNAL, "Physical Review Letters", "PRL")
         );
         assertEquals(expected, changes);

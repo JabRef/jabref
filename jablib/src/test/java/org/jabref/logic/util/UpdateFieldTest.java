@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UpdateFieldTest {
@@ -60,7 +59,7 @@ class UpdateFieldTest {
     @Test
     void updateFieldCorrectFieldChangeContentsEmptyField() {
         Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "2016");
-        assertNull(change.get().oldValue());
+        assertEquals("", change.get().oldValue());
         assertEquals(StandardField.YEAR, change.get().field());
         assertEquals("2016", change.get().newValue());
         assertEquals(entry, change.get().entry());
@@ -121,7 +120,7 @@ class UpdateFieldTest {
     void updateFieldSetToNullCorrectFieldChangeContents() {
         entry.setField(StandardField.YEAR, "2016");
         Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
-        assertNull(change.get().newValue());
+        assertEquals("", change.get().newValue());
         assertEquals(StandardField.YEAR, change.get().field());
         assertEquals("2016", change.get().oldValue());
         assertEquals(entry, change.get().entry());
@@ -153,7 +152,7 @@ class UpdateFieldTest {
     void updateFieldSameContentHasCorrectFieldChange() {
         entry.setField(StandardField.YEAR, "2016");
         Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "2016", true);
-        assertNull(change.get().newValue());
+        assertEquals("", change.get().newValue());
         assertEquals(StandardField.YEAR, change.get().field());
         assertEquals("2016", change.get().oldValue());
         assertEquals(entry, change.get().entry());
