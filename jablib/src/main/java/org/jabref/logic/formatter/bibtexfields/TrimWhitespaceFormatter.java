@@ -12,6 +12,25 @@ public class TrimWhitespaceFormatter extends Formatter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TrimWhitespaceFormatter.class);
 
+    private static boolean hasEscapedTrailingSpace(String value, String trimmed) {
+        if (!trimmed.endsWith("\\")) {
+            return false;
+        }
+
+        int lastBackslashIndex = value.lastIndexOf('\\');
+        if (lastBackslashIndex + 1 >= value.length()
+                || value.charAt(lastBackslashIndex + 1) != ' ') {
+            return false;
+        }
+
+        int backslashCount = 0;
+        for (int i = trimmed.length() - 1; i >= 0 && trimmed.charAt(i) == '\\'; i--) {
+            backslashCount++;
+        }
+
+        return backslashCount % 2 == 1;
+    }
+
     @Override
     public String getName() {
         return Localization.lang("Trim whitespace characters");
@@ -25,6 +44,9 @@ public class TrimWhitespaceFormatter extends Formatter {
     @Override
     public String format(@NonNull String value) {
         String result = value.trim();
+        if (hasEscapedTrailingSpace(value, result)) {
+            result += " ";
+        }
         LOGGER.trace("Formatted '{}' to '{}'", value, result);
         return result;
     }
