@@ -245,7 +245,7 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 // Recorded: the modified marker derives from the journal, so removing the link
                 // without saying so would leave the library looking saved.
                 undoManager.applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
-                        entry.getField(StandardField.FILE).orElse(null),
+                        entry.getField(StandardField.FILE).orElse(""),
                         FileFieldWriter.getStringRepresentation(newFiles)));
                 try {
                     Files.deleteIfExists(downloadedFile);
@@ -273,7 +273,7 @@ public class DownloadLinkedFileAction extends SimpleCommand {
             files.addFirst(downloadedFile);
         }
         undoManager.applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
-                entry.getField(StandardField.FILE).orElse(null),
+                entry.getField(StandardField.FILE).orElse(""),
                 FileFieldWriter.getStringRepresentation(files)));
     }
 
@@ -322,11 +322,13 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                         suggestedName = this.suggestedName;
                     }
                     String fulltextDir = FileUtil.createDirNameFromPattern(databaseContext.getDatabase(), entry, filePreferences.getFileDirectoryPattern());
-                    suggestedName = FileNameUniqueness.getNonOverWritingFileName(targetDirectory.resolve(fulltextDir), suggestedName);
+                    Path destinationDirectory = targetDirectory.resolve(fulltextDir);
+                    FileUtil.ensurePathWithinDirectory(targetDirectory, destinationDirectory);
+                    suggestedName = FileNameUniqueness.getNonOverWritingFileName(destinationDirectory, suggestedName);
 
-                    return targetDirectory.resolve(fulltextDir).resolve(suggestedName);
+                    return destinationDirectory.resolve(suggestedName);
                 })
-                .then(destination -> new FileDownloadTask(urlDownload.getSource(), destination, downloadHeaders))
+                .then(destination -> new FileDownloadTask(urlDownload.getSource(), targetDirectory, destination, downloadHeaders))
                 .onFailure(ex -> LOGGER.error("Error in download", ex))
                 .onFinished(() -> {
                     downloadProgress.unbind();
@@ -363,11 +365,13 @@ public class DownloadLinkedFileAction extends SimpleCommand {
 
     private static class FileDownloadTask extends BackgroundTask<Path> {
         private final URL source;
+        private final Path baseDirectory;
         private final Path destination;
         private final Map<String, String> headers;
 
-        public FileDownloadTask(URL source, Path destination, Map<String, String> headers) {
+        public FileDownloadTask(URL source, Path baseDirectory, Path destination, Map<String, String> headers) {
             this.source = source;
+            this.baseDirectory = baseDirectory;
             this.destination = destination;
             this.headers = headers;
         }
@@ -380,6 +384,7 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 EasyBind.subscribe(
                         inputStream.totalNumBytesReadProperty(),
                         bytesRead -> updateProgress(bytesRead.longValue(), inputStream.getMaxNumBytes()));
+                FileUtil.ensurePathWithinDirectory(baseDirectory, destination);
                 // Make sure directory exists since otherwise copy fails
                 Files.createDirectories(destination.getParent());
                 Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);

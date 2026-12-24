@@ -14,6 +14,10 @@ Typically, to get from a String to a `Field`, one needs to use `org.jabref.model
 
 Reading of `.bib` files is done in `org.jabref.logic.importer.fileformat.BibtexImporter`.
 
+The BibTeX parser reports string declarations with names starting with an ASCII digit and keeps them available for correction.
+It preserves the text of bare references to these names and reports them as undefined strings.
+A bare integer such as `2024` remains a numeric value.
+
 ## Cross-references
 
 BibTeX allows for referencing other entries by the field `crossref` (`org.jabref.model.entry.field.StandardField#CROSSREF`).

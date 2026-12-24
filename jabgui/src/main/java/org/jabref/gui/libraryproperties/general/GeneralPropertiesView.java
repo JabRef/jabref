@@ -155,17 +155,17 @@ public class GeneralPropertiesView extends AbstractPropertiesTabView<GeneralProp
 
     @FXML
     public void browseLibrarySpecificFileDirectory() {
-        viewModel.browseLibrarySpecificDir();
+        viewModel.browseLibrarySpecificDir(librarySpecificFileDirectory.getScene().getWindow());
     }
 
     @FXML
     public void browseUserSpecificFileDirectory() {
-        viewModel.browseUserDir();
+        viewModel.browseUserDir(librarySpecificFileDirectory.getScene().getWindow());
     }
 
     @FXML
     void browseLatexFileDirectory() {
-        viewModel.browseLatexDir();
+        viewModel.browseLatexDir(librarySpecificFileDirectory.getScene().getWindow());
     }
 
     @FXML

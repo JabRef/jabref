@@ -1,16 +1,32 @@
 package org.jabref.gui.bibtexhighlighter;
 
+import java.io.IOException;
+import java.io.StringWriter;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.jabref.gui.StateManager;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.search.Highlighter;
 import org.jabref.gui.search.SearchType;
+import org.jabref.logic.bibtex.BibEntryWriter;
+import org.jabref.logic.bibtex.FieldPreferences;
+import org.jabref.logic.bibtex.FieldWriter;
+import org.jabref.logic.exporter.BibWriter;
 import org.jabref.logic.search.SearchPreferences;
 import org.jabref.logic.util.OptionalObjectProperty;
+import org.jabref.model.database.BibDatabaseMode;
+import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.util.Range;
 
 import com.airhacks.afterburner.injection.Injector;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
+import jfx.incubator.scene.control.richtext.TextPos;
 import jfx.incubator.scene.control.richtext.model.CodeTextModel;
 import jfx.incubator.scene.control.richtext.model.RichParagraph;
 import org.junit.jupiter.api.AfterEach;
@@ -19,7 +35,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -125,5 +144,167 @@ class BibTeXHighlighterTest {
         highlighter.handleChange(model, null, null, 0, 0, 0);
 
         assertDoesNotThrow(() -> highlighter.createRichParagraph(model, 4));
+    }
+
+    @Test
+    void fieldSearchDoesNotHighlightDelimitersOrTrailingComma() {
+        String doiLine = "  doi = {10.1000/xyz},";
+        List<Range> matches = searchMatchesInDoiLine(doiLine, "doi =~ .,");
+
+        assertEquals(List.of(), matches);
+    }
+
+    @Test
+    void fieldSearchHighlightsOnlyFieldContent() {
+        String doiLine = "  doi = {10.1000/xyz},";
+        List<Range> matches = searchMatchesInDoiLine(doiLine, "doi =~ .");
+
+        // 1-based, end inclusive: "10.1000/xyz" starts at index 9 (0-based) and has 11 characters
+        assertEquals(11, matches.size());
+        assertEquals(new Range(10, 10), matches.getFirst());
+        assertEquals(new Range(20, 20), matches.getLast());
+    }
+
+    // [utest->req~entry-editor.source-tab.complete-field-highlights~1]
+    @Test
+    void fieldAnchorsUseTheCompleteMultilineValue() {
+        String source = "@Article{key,\n  abstract = {foo\nbar},\n}";
+        loadSource(source, Map.of(StandardField.ABSTRACT, valueRange(source, "{foo\nbar}")));
+        setSearchQuery("abstract =~ ^foo$");
+
+        assertEquals(List.of(), searchMatchesOnLine(1));
+        assertEquals(List.of(), searchMatchesOnLine(2));
+    }
+
+    // [utest->req~entry-editor.source-tab.complete-field-highlights~1]
+    @Test
+    void matchAcrossLinesHighlightsEachVisiblePart() {
+        String source = "@Article{key,\n  abstract = {foo\nbar},\n}";
+        loadSource(source, Map.of(StandardField.ABSTRACT, valueRange(source, "{foo\nbar}")));
+        setSearchQuery("abstract =~ ^foo$");
+        assertEquals(List.of(), searchMatchesOnLine(1));
+
+        setSearchQuery("abstract =~ ^foo\\s+bar$");
+
+        assertEquals(List.of(new Range(15, 17)), searchMatchesOnLine(1));
+        assertEquals(List.of(new Range(1, 3)), searchMatchesOnLine(2));
+    }
+
+    // [utest->req~entry-editor.source-tab.visible-field-highlights~1]
+    @Test
+    void fieldMatchingWaitsUntilARenderedLineIntersectsTheField() {
+        String content = "foo\nbar";
+        String value = "{" + content + "}";
+        String source = "@Article{key,\n  abstract = " + value + ",\n}";
+        loadSource(source, Map.of(StandardField.ABSTRACT, valueRange(source, value)));
+        setSearchQuery("abstract =~ .");
+
+        try (var matcher = mockStatic(Highlighter.class, CALLS_REAL_METHODS)) {
+            assertEquals(List.of(), searchMatchesOnLine(0));
+            assertEquals(List.of(), searchMatchesOnLine(3));
+            matcher.verify(() -> Highlighter.findMatchPositions(content, "."), never());
+
+            assertEquals(List.of("b", "a", "r"), highlightedTextOnLine(2));
+            assertEquals(List.of("f", "o", "o"), highlightedTextOnLine(1));
+            matcher.verify(() -> Highlighter.findMatchPositions(content, "."), times(1));
+        }
+    }
+
+    // [utest->req~entry-editor.source-tab.current-field-highlights~1]
+    @Test
+    void unsavedRenameDoesNotReuseSerializedFieldOffsets() {
+        String source = "@Article{key,\n  doi = {10.1000/xyz},\n}";
+        loadSource(source, Map.of(StandardField.DOI, valueRange(source, "{10.1000/xyz}")));
+        setSearchQuery("doi =~ ^10\\.1000/xyz$");
+        assertEquals(List.of(new Range(10, 20)), searchMatchesOnLine(1));
+
+        String edited = source.replace("doi", "url");
+        replaceSourceText(edited);
+
+        assertEquals(List.of(), searchMatchesOnLine(1));
+        setSearchQuery("10.1000/xyz");
+        assertEquals(List.of(new Range(10, 20)), searchMatchesOnLine(1));
+
+        replaceSourceText(source);
+        setSearchQuery("doi =~ ^10\\.1000/xyz$");
+        assertEquals(List.of(new Range(10, 20)), searchMatchesOnLine(1));
+
+        replaceSourceText(edited);
+        setSearchQuery("url =~ ^10\\.1000/xyz$");
+        assertEquals(List.of(), searchMatchesOnLine(1));
+
+        highlighter.setSourceFieldPositions(edited, Map.of(StandardField.URL, valueRange(edited, "{10.1000/xyz}")));
+        assertEquals(List.of(new Range(10, 20)), searchMatchesOnLine(1));
+    }
+
+    // [utest->req~entry-editor.source-tab.field-content-highlights~1]
+    @Test
+    void joinedMonthHighlightsOnlyTheContentWrittenByTheEntryWriter() throws IOException {
+        StringWriter output = new StringWriter();
+        BibEntryWriter writer = new BibEntryWriter(new FieldWriter(FieldPreferences.getDefault()), new BibEntryTypesManager());
+        writer.write(new BibEntry().withField(StandardField.MONTH, "#jan# - #feb#"),
+                new BibWriter(output, "\n"), BibDatabaseMode.BIBTEX, true);
+        String source = output.toString();
+        loadSource(source, writer.getFieldPositions());
+        setSearchQuery("month =~ ^.*$");
+
+        int monthStart = writer.getFieldPositions().get(StandardField.MONTH).start();
+        int monthLine = (int) source.substring(0, monthStart).chars().filter(c -> c == '\n').count();
+        assertEquals(List.of("jan", " - ", "feb"), highlightedTextOnLine(monthLine));
+    }
+
+    @Test
+    void joinedLiteralsPreserveLiteralHashAndNestedBraces() {
+        String value = "{A#B} # \"{C}D\"";
+        String source = "@Article{key,\n  title = " + value + ",\n}";
+        loadSource(source, Map.of(StandardField.TITLE, valueRange(source, value)));
+        setSearchQuery("title =~ ^.*$");
+
+        assertEquals(List.of("A#B", "{C}D"), highlightedTextOnLine(1));
+    }
+
+    private List<Range> searchMatchesInDoiLine(String doiLine, String query) {
+        String source = "@Article{key,\n" + doiLine + "\n}";
+        loadSource(source, Map.of(StandardField.DOI, valueRange(source, "{10.1000/xyz}")));
+        setSearchQuery(query);
+        return searchMatchesOnLine(1);
+    }
+
+    private void setSearchQuery(String query) {
+        when(stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH))
+                .thenReturn(OptionalObjectProperty.ofNullable(new SearchQuery(query)));
+    }
+
+    private void loadSource(String source, Map<Field, Range> fieldPositions) {
+        model = new CodeTextModel();
+        highlighter = new BibTeXHighlighter(stateManager, new BibTeXSyntaxHighlighter());
+        model.setDecorator(highlighter);
+        highlighter.setSourceFieldPositions(source, fieldPositions);
+        replaceSourceText(source);
+    }
+
+    private void replaceSourceText(String source) {
+        model.replace(null, TextPos.ZERO, model.getDocumentEnd(), source);
+    }
+
+    private Range valueRange(String source, String value) {
+        int start = source.indexOf(value);
+        return new Range(start, start + value.length());
+    }
+
+    private List<String> highlightedTextOnLine(int index) {
+        String text = model.getPlainText(index);
+        return searchMatchesOnLine(index).stream()
+                                         .map(match -> text.substring(match.start() - 1, match.end()))
+                                         .toList();
+    }
+
+    private List<Range> searchMatchesOnLine(int index) {
+        highlighter.createRichParagraph(model, index);
+        int lineStart = 0;
+        for (int line = 0; line < index; line++) {
+            lineStart += model.getPlainText(line).length() + 1;
+        }
+        return highlighter.getSearchMatches(model.getPlainText(index), lineStart);
     }
 }

@@ -256,11 +256,12 @@ public class FrameDndHandler {
         return !getGroups(dragboard).isEmpty();
     }
 
-    private List<String> getGroups(Dragboard dragboard) {
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
+    List<String> getGroups(Dragboard dragboard) {
         if (!dragboard.hasContent(DragAndDropDataFormats.GROUP)) {
             return List.of();
         } else {
-            return (List<String>) dragboard.getContent(DragAndDropDataFormats.GROUP);
+            return stateManager.getLocalDragboard().getGroupPaths();
         }
     }
 
