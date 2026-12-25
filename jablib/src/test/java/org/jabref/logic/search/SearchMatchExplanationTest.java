@@ -32,9 +32,9 @@ class SearchMatchExplanationTest {
         String expression = "groups!=one AND file!=.pdf AND NOT groups=two";
 
         assertEquals(Optional.of(new SearchMatchExplanation(expression, false, List.of(
-                new Condition("groups!=one", false),
-                new Condition("file!=.pdf", false),
-                new Condition("NOT groups=two", true)))),
+                        new Condition("groups!=one", false),
+                        new Condition("file!=.pdf", false),
+                        new Condition("NOT groups=two", true)))),
                 SearchMatchExplanation.explain(backend, entry, new SearchQuery(expression)));
     }
 
@@ -44,10 +44,10 @@ class SearchMatchExplanationTest {
         String expression = "title CONTAINS \"Maps AND Models\" OR NOT (year=2021 OR author=Kim)";
 
         assertEquals(Optional.of(new SearchMatchExplanation(expression, true, List.of(
-                new Condition("title CONTAINS \"Maps AND Models\"", true),
-                new Condition("NOT (year=2021 OR author=Kim)", true),
-                new Condition("year=2021", false),
-                new Condition("author=Kim", false)))),
+                        new Condition("title CONTAINS \"Maps AND Models\"", true),
+                        new Condition("NOT (year=2021 OR author=Kim)", true),
+                        new Condition("year=2021", false),
+                        new Condition("author=Kim", false)))),
                 SearchMatchExplanation.explain(backend, entry, new SearchQuery(expression)));
     }
 
