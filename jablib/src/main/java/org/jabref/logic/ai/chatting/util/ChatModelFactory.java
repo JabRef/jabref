@@ -79,7 +79,7 @@ public final class ChatModelFactory {
             JdkHttpClientBuilder httpClientBuilder
     ) {
         // NOTE: Hugging Face is implemented via OpenAI API.
-        var builder = OpenAiChatModel.builder()
+        OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .baseUrl(baseUrl)
@@ -101,7 +101,7 @@ public final class ChatModelFactory {
             @Nullable Double temperature,
             String baseUrl
     ) {
-        var builder = MistralAiChatModel.builder()
+        MistralAiChatModel.MistralAiChatModelBuilder builder = MistralAiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .baseUrl(baseUrl)
@@ -122,7 +122,7 @@ public final class ChatModelFactory {
             @Nullable Double temperature
     ) {
         // NOTE: GoogleAiGeminiChatModel doesn't support API base URL.
-        var builder = GoogleAiGeminiChatModel.builder()
+        GoogleAiGeminiChatModel.GoogleAiGeminiChatModelBuilder builder = GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .logRequestsAndResponses(true);
@@ -142,7 +142,7 @@ public final class ChatModelFactory {
             String baseUrl,
             JdkHttpClientBuilder httpClientBuilder
     ) {
-        var builder = AnthropicChatModel.builder()
+        AnthropicChatModel.AnthropicChatModelBuilder builder = AnthropicChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .baseUrl(baseUrl)
