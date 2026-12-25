@@ -47,14 +47,20 @@ calls are rejected.
 | Path                                      | Role                                                                     |
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | `jabext_host.py`                          | The host: loopback HTTP server + native-messaging dispatch. Stdlib only. |
-| `jabext_host.ps1`                         | Windows mirror (HttpListener + NM reader runspace)                       |
+| `jabext_host.ps1`                         | The same host for Windows, where no Python is preinstalled               |
 | `jabext_host.bat`                         | NM launcher for Windows (browsers launch only `.exe`/`.bat`)             |
 | `e2e_test.py`                             | End-to-end harness; drives either host as a subprocess                   |
-| `install/install.sh`                      | Linux installer (Firefox + Chromium family)                              |
-| `install/install.ps1`                     | Windows installer                                                        |
-| `install/install.command`                 | macOS installer                                                          |
+| `install/install.sh`                      | Development installer, Linux and macOS (Firefox + Chromium family)       |
+| `install/install.ps1`                     | Development installer, Windows                                           |
+| `install/install.command`                 | Starts `install.sh` on double-click in Finder                            |
 | `native-messaging/firefox.json.template`  | NM manifest template, Firefox                                            |
 | `native-messaging/chromium.json.template` | NM manifest template, Chromium                                           |
+
+The two hosts implement one protocol in two languages, as `jabrefHost.py` and
+`JabRefHost.ps1` do for import: Windows ships no Python, Linux and macOS no
+PowerShell. `e2e_test.py` is the single definition of the expected behavior; a
+change goes into both hosts and is accepted only if the same assertions pass
+for both.
 
 ## Testing
 
@@ -64,8 +70,7 @@ python3 e2e_test.py                 # spawns the host as a subprocess, drives th
 ```
 
 `e2e_test.py` drives *either* host: the Python host always, and the PowerShell
-host wherever `pwsh` is on `PATH` — the same assertions for both prove protocol
-parity. CI runs it on `ubuntu-latest` + `windows-latest`.
+host wherever `pwsh` is on `PATH`. CI runs it on `ubuntu-latest` + `windows-latest`.
 
 For a real browser round-trip, register the host (see [Installing](#installing)),
 load the JabRef Browser Extension, and in JabRef run **Lookup → Search full text
@@ -77,17 +82,20 @@ needed.
 
 **Released JabRef registers the host automatically.** Its platform installer
 drops the `jabext_bridge` native-messaging manifest into the browser
-directories — macOS `postinstall`, Linux `postinst`/`postrm`, Windows registry —
-exactly as it registers the import host `org.jabref.jabref`.
+directories — macOS `postinstall`, Linux `postinst`/`postrm` (deb), `jabref.spec`
+(rpm) and the snap's `connect-plug-*` hooks, Windows registry — exactly as it
+registers the import host `org.jabref.jabref`.
 
 The scripts below are **development/manual only**, for running from a source
 checkout; they are excluded from the app package:
 
 ```sh
-./browser-bridge/install/install.sh          # Linux
+./browser-bridge/install/install.sh          # Linux, macOS
 pwsh browser-bridge/install/install.ps1       # Windows
-sh browser-bridge/install/install.command     # macOS
 ```
+
+They register the host only for browsers that are installed for the current
+user and create nothing for the others.
 
 The installers point the native-messaging manifest at `jabext_host.py`
 (Linux/macOS, run via its `#!/usr/bin/env python3` shebang) or
@@ -128,7 +136,7 @@ netsh http add urlacl url=http://127.0.0.1:47123/ user=%USERDOMAIN%\%USERNAME%
 Then restart the browser. `JABEXT_PORT` is only read by the Windows host; the
 Python host always picks an ephemeral port.
 
-## Protocol mirror
+## Protocol
 
 The spec is the canonical copy at
 [`docs/requirements/browser-extension-fulltext.md`][spec] in this repo.
@@ -170,7 +178,9 @@ discovery file and exits.
 Because the filename is keyed by the port and JabRef enumerates every `*.json`
 in the directory, several browsers/profiles each run their own host and surface
 as separate providers that JabRef races — one host can no longer clobber or
-strand another's discovery record.
+strand another's discovery record. All hosts of a user share one bearer token
+file. A host that is killed leaves its discovery file behind; JabRef skips it
+because nothing answers the health check on that port.
 
 [jabref]: https://github.com/JabRef/jabref
 [spec]: ../docs/requirements/browser-extension-fulltext.md
