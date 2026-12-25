@@ -53,6 +53,7 @@ import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
@@ -163,6 +164,7 @@ class LibraryTabRetentionTest {
         Injector.setModelOrService(JournalAbbreviationRepository.class, mock(JournalAbbreviationRepository.class));
         Injector.setModelOrService(FileUpdateMonitor.class, new DummyFileUpdateMonitor());
         Injector.setModelOrService(GitHandlerRegistry.class, mock(GitHandlerRegistry.class));
+        Injector.setModelOrService(ProtectedTermsLoader.class, mock(ProtectedTermsLoader.class));
     }
 
     @AfterEach

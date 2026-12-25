@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,6 +34,7 @@ import org.jabref.logic.cleanup.AbbreviateJournalCleanup;
 import org.jabref.logic.cleanup.FieldFormatterCleanup;
 import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
 import org.jabref.logic.cleanup.NormalizeWhitespacesCleanup;
+import org.jabref.logic.cleanup.ProtectedTermsLoaderAware;
 import org.jabref.logic.formatter.bibtexfields.TrimWhitespaceFormatter;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.lint.JabFix;
@@ -42,6 +44,7 @@ import org.jabref.logic.lint.rule.Finding;
 import org.jabref.logic.lint.rule.RuleSet;
 import org.jabref.logic.lint.rules.EntryBracketsRule;
 import org.jabref.logic.preferences.CliPreferences;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
@@ -87,6 +90,7 @@ public class BibDatabaseWriter {
     private final List<Finding> findings = new ArrayList<>();
 
     @Nullable private JournalAbbreviationRepository journalAbbreviationRepository;
+    @Nullable private Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier;
     /// Present for a formatter run, with the settings it lays over the library's.
     private Optional<LintSettings> formatterRun = Optional.empty();
     /// What encloses an entry this save writes anew, which the rules it applies settle. A rule can
@@ -122,19 +126,26 @@ public class BibDatabaseWriter {
                 preferences.getFieldPreferences(),
                 preferences.getCitationKeyPatternPreferences(),
                 preferences.getCustomEntryTypesRepository());
+        Optional.ofNullable(preferences.getProtectedTermsPreferences())
+                .ifPresent(terms -> withProtectedTermsLoader(() -> new ProtectedTermsLoader(terms)));
     }
 
     private static List<FieldChange> applySaveActions(List<BibEntry> toChange,
                                                       MetaData metaData,
                                                       FieldPreferences fieldPreferences,
+                                                      @Nullable Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier,
                                                       Consumer<Runnable> mutationScheduler) {
         List<FieldChange> changes = new ArrayList<>();
 
         Optional<FieldFormatterCleanupActions> saveActions = metaData.getSaveActions();
         saveActions.ifPresent(actions -> {
-            // save actions defined -> apply for every entry
-            for (BibEntry entry : toChange) {
-                changes.addAll(actions.applySaveActions(entry, metaData.getKeywordSeparator().orElse(null), mutationScheduler));
+            if (actions.isEnabled() && !toChange.isEmpty()) {
+                ProtectedTermsLoader protectedTermsLoader = resolveProtectedTermsLoader(actions, protectedTermsLoaderSupplier);
+                Character keywordSeparator = metaData.getKeywordSeparator().orElse(null);
+                // save actions defined -> apply for every entry
+                for (BibEntry entry : toChange) {
+                    changes.addAll(actions.applySaveActions(entry, keywordSeparator, protectedTermsLoader, mutationScheduler));
+                }
             }
         });
 
@@ -153,7 +164,16 @@ public class BibDatabaseWriter {
     }
 
     public static List<FieldChange> applySaveActions(BibEntry entry, MetaData metaData, FieldPreferences fieldPreferences) {
-        return applySaveActions(List.of(entry), metaData, fieldPreferences, Runnable::run);
+        return applySaveActions(List.of(entry), metaData, fieldPreferences, null, Runnable::run);
+    }
+
+    private static @Nullable ProtectedTermsLoader resolveProtectedTermsLoader(FieldFormatterCleanupActions actions,
+                                                                              @Nullable Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier) {
+        boolean needsProtectedTerms = actions.getConfiguredActions().stream().anyMatch(action -> action.getFormatter() instanceof ProtectedTermsLoaderAware);
+        if (!needsProtectedTerms) {
+            return null;
+        }
+        return Optional.ofNullable(protectedTermsLoaderSupplier).map(Supplier::get).orElse(null);
     }
 
     /// Whether JabFix brings the entries into shape: for a library that carries a configuration, and
@@ -169,7 +189,7 @@ public class BibDatabaseWriter {
         if (appliesRules(bibDatabaseContext)) {
             return applyRules(bibDatabaseContext, entries);
         }
-        return applySaveActions(entries, bibDatabaseContext.getMetaData(), fieldPreferences, mutationScheduler);
+        return applySaveActions(entries, bibDatabaseContext.getMetaData(), fieldPreferences, protectedTermsLoaderSupplier, mutationScheduler);
     }
 
     /// Applies the rules the library and this save ask for, each going as far as they say on the
@@ -227,6 +247,16 @@ public class BibDatabaseWriter {
     public BibDatabaseWriter withJournalAbbreviationRepository(@NonNull JournalAbbreviationRepository repository, boolean useFJournalField) {
         this.journalAbbreviationRepository = repository;
         this.useFJournalField = useFJournalField;
+        return this;
+    }
+
+    public BibDatabaseWriter withProtectedTermsLoader(@NonNull ProtectedTermsLoader protectedTermsLoader) {
+        this.protectedTermsLoaderSupplier = () -> protectedTermsLoader;
+        return this;
+    }
+
+    public BibDatabaseWriter withProtectedTermsLoader(@NonNull Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier) {
+        this.protectedTermsLoaderSupplier = protectedTermsLoaderSupplier;
         return this;
     }
 
