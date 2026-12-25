@@ -16,8 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -39,8 +37,8 @@ import org.slf4j.LoggerFactory;
 public class FulltextFetchers {
     private static final Logger LOGGER = LoggerFactory.getLogger(FulltextFetchers.class);
 
-    // Timeout in seconds for the regular (direct HTTP) fetchers. Set generously so
-    // fetchers that bounce through an institutional SSO chain or a slow publisher CDN
+    // Timeout in seconds for the regular (direct HTTP) fetchers, counted from the start of the lookup. Set
+    // generously so fetchers that bounce through an institutional SSO chain or a slow publisher CDN
     // have a chance to complete.
     private static final int FETCHER_TIMEOUT = 120;
 
@@ -138,80 +136,56 @@ public class FulltextFetchers {
                 primaryFetchers.add(fetcher);
             }
         }
-
-        if (fallbackFetchers.isEmpty()) {
-            // Common case (no browser-extension provider registered): race the direct fetchers.
-            return race(entry, primaryFetchers, FETCHER_TIMEOUT);
-        }
         return raceWithHeadStart(entry, primaryFetchers, fallbackFetchers);
     }
 
-    /// Runs the given fetchers in parallel and returns the result of the most trusted fetcher, if any.
-    private Optional<FetcherResult> race(BibEntry entry, Set<FulltextFetcher> fetchersToRace, int timeoutSeconds) {
-        if (fetchersToRace.isEmpty()) {
-            return Optional.empty();
-        }
-        List<Future<Optional<FetcherResult>>> result = HeadlessExecutorService.INSTANCE.executeAll(getCallables(entry, fetchersToRace), timeoutSeconds, TimeUnit.SECONDS);
-
-        return best(result.stream()
-                          .map(FulltextFetchers::getResults)
-                          .filter(Optional::isPresent)
-                          .map(Optional::get)
-                          .toList());
+    private record Completed(FulltextFetcher fetcher, Optional<FetcherResult> result) {
     }
 
     /// Races the direct fetchers and, only after a head start with no result, the fallback fetchers too.
     ///
-    /// The direct fetchers get [#headStart] to answer. If one does, its result is returned and the
-    /// fallback fetchers (which open a browser tab) never run. Otherwise the fallback fetchers are
-    /// launched alongside the still-running direct fetchers and the first usable result wins; the
-    /// losers are cancelled — closing the connection aborts the extension's tab (`req~bxf.cancellation~1`).
+    /// The direct fetchers get [#headStart] to answer. If one does, the fallback fetchers (which open a
+    /// browser tab) never run. Otherwise they are launched alongside the still-running direct fetchers.
+    ///
+    /// Either way the most trusted result wins, not the first one: a result is returned as soon as no
+    /// fetcher that is still running has a higher trust level. The fetchers still running then are
+    /// cancelled — closing the connection aborts the extension's tab (`req~bxf.cancellation~1`).
     private Optional<FetcherResult> raceWithHeadStart(BibEntry entry, Set<FulltextFetcher> primary, Set<FulltextFetcher> fallback) {
-        BlockingQueue<Optional<FetcherResult>> completed = new LinkedBlockingQueue<>();
-        List<Future<Optional<FetcherResult>>> futures = new ArrayList<>();
+        BlockingQueue<Completed> completed = new LinkedBlockingQueue<>();
+        List<Future<?>> futures = new ArrayList<>();
+        Set<FulltextFetcher> outstanding = new HashSet<>(primary);
         List<FetcherResult> results = new ArrayList<>();
         try {
-            int outstanding = submitInto(entry, primary, completed, futures);
+            long start = System.nanoTime();
+            submitInto(entry, primary, completed, futures);
 
-            // Phase 1: head start for the direct fetchers; collect whatever answers in that window.
-            long headStartEnd = System.nanoTime() + headStart.toNanos();
-            while (outstanding > 0) {
-                long waitNanos = headStartEnd - System.nanoTime();
-                if (waitNanos <= 0) {
-                    break;
-                }
-                Optional<FetcherResult> reported = completed.poll(waitNanos, TimeUnit.NANOSECONDS);
+            // Phase 1: head start for the direct fetchers. Only decides whether the fallback is needed.
+            long headStartEnd = start + headStart.toNanos();
+            while (results.isEmpty() && !outstanding.isEmpty()) {
+                Completed reported = completed.poll(headStartEnd - System.nanoTime(), TimeUnit.NANOSECONDS);
                 if (reported == null) {
                     break;
                 }
-                outstanding--;
-                reported.ifPresent(results::add);
+                outstanding.remove(reported.fetcher());
+                reported.result().ifPresent(results::add);
             }
-            if (!results.isEmpty()) {
-                // A direct fetcher answered within the head start; the fallback never runs.
-                return best(results);
+            if (results.isEmpty()) {
+                submitInto(entry, fallback, completed, futures);
+                outstanding.addAll(fallback);
             }
 
-            // Phase 2: no direct result yet. Launch the fallback fetchers and race everything;
-            // the first usable result wins.
-            outstanding += submitInto(entry, fallback, completed, futures);
-            long overallEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(FALLBACK_FETCHER_TIMEOUT);
-            while (outstanding > 0 && results.isEmpty()) {
-                long waitNanos = overallEnd - System.nanoTime();
-                if (waitNanos <= 0) {
-                    break;
-                }
-                Optional<FetcherResult> reported = completed.poll(waitNanos, TimeUnit.NANOSECONDS);
+            // Phase 2: wait until no running fetcher can beat the best result so far. The direct fetchers
+            // keep their own timeout; only a running fallback fetcher extends the wait.
+            long primaryEnd = start + TimeUnit.SECONDS.toNanos(FETCHER_TIMEOUT);
+            long fallbackEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(FALLBACK_FETCHER_TIMEOUT);
+            while (canBeBeaten(best(results), outstanding)) {
+                long end = outstanding.stream().anyMatch(fallback::contains) ? fallbackEnd : primaryEnd;
+                Completed reported = completed.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS);
                 if (reported == null) {
                     break;
                 }
-                outstanding--;
-                reported.ifPresent(results::add);
-            }
-            // Prefer the most-trusted among any results that completed together.
-            Optional<FetcherResult> more;
-            while ((more = completed.poll()) != null) {
-                more.ifPresent(results::add);
+                outstanding.remove(reported.fetcher());
+                reported.result().ifPresent(results::add);
             }
             return best(results);
         } catch (InterruptedException _) {
@@ -222,10 +196,18 @@ public class FulltextFetchers {
         }
     }
 
-    /// Submits each fetcher as a task that places its result on `completed`; returns the count submitted.
-    private int submitInto(BibEntry entry, Set<FulltextFetcher> group,
-                           BlockingQueue<Optional<FetcherResult>> completed,
-                           List<Future<Optional<FetcherResult>>> futures) {
+    private static boolean canBeBeaten(Optional<FetcherResult> best, Set<FulltextFetcher> outstanding) {
+        if (best.isEmpty()) {
+            return !outstanding.isEmpty();
+        }
+        int bestScore = best.get().trust().getTrustScore();
+        return outstanding.stream().anyMatch(fetcher -> fetcher.getTrustLevel().getTrustScore() > bestScore);
+    }
+
+    /// Submits each fetcher as a task that reports its result on `completed`.
+    private void submitInto(BibEntry entry, Set<FulltextFetcher> group,
+                            BlockingQueue<Completed> completed,
+                            List<Future<?>> futures) {
         for (FulltextFetcher fetcher : group) {
             Callable<Optional<FetcherResult>> task = getCallable(entry, fetcher);
             futures.add(HeadlessExecutorService.INSTANCE.execute(() -> {
@@ -236,11 +218,10 @@ public class FulltextFetchers {
                     LOGGER.debug("Fulltext fetcher failed", e);
                     result = Optional.empty();
                 }
-                completed.add(result);
+                completed.add(new Completed(fetcher, result));
                 return result;
             }));
         }
-        return group.size();
     }
 
     private static Optional<FetcherResult> best(Collection<FetcherResult> results) {
@@ -257,17 +238,6 @@ public class FulltextFetchers {
         } catch (FetcherException e) {
             LOGGER.debug("Failed to find DOI", e);
         }
-    }
-
-    private static Optional<FetcherResult> getResults(Future<Optional<FetcherResult>> future) {
-        try {
-            return future.get();
-        } catch (InterruptedException _) {
-            // ignore thread interruptions
-        } catch (ExecutionException | CancellationException _) {
-            LOGGER.debug("Fetcher execution failed or was cancelled");
-        }
-        return Optional.empty();
     }
 
     private Callable<Optional<FetcherResult>> getCallable(BibEntry entry, FulltextFetcher fetcher) {
@@ -294,11 +264,5 @@ public class FulltextFetchers {
             return false;
         }
         return true;
-    }
-
-    private List<Callable<Optional<FetcherResult>>> getCallables(BibEntry entry, Set<FulltextFetcher> fetchers) {
-        return fetchers.stream()
-                       .map(f -> getCallable(entry, f))
-                       .toList();
     }
 }

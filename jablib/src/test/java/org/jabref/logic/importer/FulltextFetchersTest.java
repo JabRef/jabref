@@ -26,8 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@ExternalServicesTest
 class FulltextFetchersTest {
+
+    // An entry with a DOI keeps findFullTextPDF from asking CrossRef for one, so tests using it stay offline.
+    private static final BibEntry ENTRY_WITH_DOI = new BibEntry().withField(StandardField.DOI, "10.5220/0007903201120130");
 
     /// Required for testing the FulltextFetchers class.
     /// That code is not put to the FulltextFetcher class itself, because subclasses of FulltextFetcher should implement the getTrustLevel method.
@@ -52,6 +54,7 @@ class FulltextFetchersTest {
     }
 
     @Test
+    @ExternalServicesTest
     void acceptPdfUrls() throws MalformedURLException {
         URL pdfUrl = URLUtil.create("http://docs.oasis-open.org/wsbpel/2.0/OS/wsbpel-v2.0-OS.pdf");
         FulltextFetcherWithTrustLevel finder = _ -> Optional.of(pdfUrl);
@@ -60,6 +63,7 @@ class FulltextFetchersTest {
     }
 
     @Test
+    @ExternalServicesTest
     void rejectNonPdfUrls() throws MalformedURLException {
         URL pdfUrl = URLUtil.create("https://github.com/JabRef/jabref/blob/master/README.md");
         FulltextFetcherWithTrustLevel finder = _ -> Optional.of(pdfUrl);
@@ -69,6 +73,7 @@ class FulltextFetchersTest {
     }
 
     @Test
+    @ExternalServicesTest
     void noTrustLevel() throws MalformedURLException {
         URL pdfUrl = URLUtil.create("http://docs.oasis-open.org/wsbpel/2.0/OS/wsbpel-v2.0-OS.pdf");
         FulltextFetcherWithTrustLevel finder = _ -> Optional.of(pdfUrl);
@@ -78,6 +83,7 @@ class FulltextFetchersTest {
     }
 
     @Test
+    @ExternalServicesTest
     void higherTrustLevelWins() throws IOException, FetcherException {
         // set an (arbitrary) DOI to the test entry to skip side effects inside the "findFullTextPDF" method
         BibEntry entry = new BibEntry().withField(StandardField.DOI, "10.5220/0007903201120130");
@@ -106,7 +112,7 @@ class FulltextFetchersTest {
         FulltextFetcherWithTrustLevel finder = _ -> Optional.of(fileUrl);
         FulltextFetchers fetcher = new FulltextFetchers(Set.of(finder));
 
-        assertEquals(Optional.empty(), fetcher.findFullTextPDF(new BibEntry()).map(FetcherResult::source));
+        assertEquals(Optional.empty(), fetcher.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source));
     }
 
     @Test
@@ -118,10 +124,11 @@ class FulltextFetchersTest {
         TrustedFileFetcher finder = _ -> Optional.of(fileUrl);
         FulltextFetchers fetcher = new FulltextFetchers(Set.of(finder));
 
-        assertEquals(Optional.of(fileUrl), fetcher.findFullTextPDF(new BibEntry()).map(FetcherResult::source));
+        assertEquals(Optional.of(fileUrl), fetcher.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source));
     }
 
     @Test
+    @ExternalServicesTest
     void downloadHeadersPropagateToResult() throws IOException, FetcherException {
         BibEntry entry = new BibEntry().withField(StandardField.DOI, "10.1002/we.2952");
         Map<String, String> expectedHeaders = Map.of("Wiley-TDM-Client-Token", "test-token");
@@ -151,7 +158,7 @@ class FulltextFetchersTest {
         };
         FulltextFetchers fetchers = new FulltextFetchers(Set.of(primary, fallback));
 
-        assertEquals(Optional.of(fileUrl), fetchers.findFullTextPDF(new BibEntry()).map(FetcherResult::source));
+        assertEquals(Optional.of(fileUrl), fetchers.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source));
         assertFalse(fallbackCalled.get(), "Fallback fetcher must not run when a regular fetcher already found a PDF");
     }
 
@@ -169,7 +176,7 @@ class FulltextFetchersTest {
         };
         FulltextFetchers fetchers = new FulltextFetchers(Set.of(primary, fallback));
 
-        assertEquals(Optional.of(fileUrl), fetchers.findFullTextPDF(new BibEntry()).map(FetcherResult::source));
+        assertEquals(Optional.of(fileUrl), fetchers.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source));
         assertTrue(fallbackCalled.get(), "Fallback fetcher must run when the regular fetchers find nothing");
     }
 
@@ -195,10 +202,83 @@ class FulltextFetchersTest {
         FulltextFetchers fetchers = new FulltextFetchers(Set.of(slowPrimary, fallback), Duration.ofMillis(200));
 
         long startNanos = System.nanoTime();
-        Optional<URL> result = fetchers.findFullTextPDF(new BibEntry()).map(FetcherResult::source);
+        Optional<URL> result = fetchers.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source);
         long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
 
         assertEquals(Optional.of(fileUrl), result);
         assertTrue(elapsedMs < 3_000, "fallback should return during the head start, not after the slow primary; took " + elapsedMs + " ms");
+    }
+
+    /// A direct fetcher of the highest trust level that answers only after `delayMillis`.
+    private static FulltextFetcher slowSourceFetcher(URL result, long delayMillis) {
+        return new FileSchemeFulltextFetcher() {
+            @Override
+            public Optional<URL> findFullText(BibEntry entry) {
+                try {
+                    Thread.sleep(delayMillis);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    return Optional.empty();
+                }
+                return Optional.of(result);
+            }
+
+            @Override
+            public TrustLevel getTrustLevel() {
+                return TrustLevel.SOURCE;
+            }
+        };
+    }
+
+    private static URL placeholderPdf(Path tempDir, String name) throws IOException {
+        Path pdf = tempDir.resolve(name);
+        Files.writeString(pdf, "%PDF-1.4\n%fake\n");
+        return pdf.toUri().toURL();
+    }
+
+    @Test
+    void higherTrustDirectResultWinsOverEarlierFallbackResult(@TempDir Path tempDir) throws IOException {
+        URL sourceUrl = placeholderPdf(tempDir, "source.pdf");
+        URL fallbackUrl = placeholderPdf(tempDir, "fallback.pdf");
+
+        // The fallback (PUBLISHER) answers right after the head start, the direct SOURCE fetcher later.
+        FallbackFileFetcher fallback = _ -> Optional.of(fallbackUrl);
+        FulltextFetchers fetchers = new FulltextFetchers(Set.of(slowSourceFetcher(sourceUrl, 1_000), fallback), Duration.ofMillis(100));
+
+        assertEquals(Optional.of(sourceUrl), fetchers.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source));
+    }
+
+    @Test
+    void higherTrustDirectResultWinsOverFasterDirectResult(@TempDir Path tempDir) throws IOException {
+        URL sourceUrl = placeholderPdf(tempDir, "source.pdf");
+        URL fastUrl = placeholderPdf(tempDir, "fast.pdf");
+
+        TrustedFileFetcher fast = _ -> Optional.of(fastUrl);
+        FulltextFetchers fetchers = new FulltextFetchers(Set.of(slowSourceFetcher(sourceUrl, 500), fast), Duration.ofMillis(100));
+
+        assertEquals(Optional.of(sourceUrl), fetchers.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source));
+    }
+
+    @Test
+    void resultIsReturnedWithoutWaitingForLessTrustedFetchers(@TempDir Path tempDir) throws IOException {
+        URL sourceUrl = placeholderPdf(tempDir, "source.pdf");
+        URL slowUrl = placeholderPdf(tempDir, "slow.pdf");
+
+        TrustedFileFetcher slowPublisher = _ -> {
+            try {
+                Thread.sleep(5_000);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+            return Optional.of(slowUrl);
+        };
+        FulltextFetchers fetchers = new FulltextFetchers(Set.of(slowSourceFetcher(sourceUrl, 0), slowPublisher), Duration.ofMillis(100));
+
+        long startNanos = System.nanoTime();
+        Optional<URL> result = fetchers.findFullTextPDF(ENTRY_WITH_DOI).map(FetcherResult::source);
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
+
+        assertEquals(Optional.of(sourceUrl), result);
+        assertTrue(elapsedMs < 3_000, "a less trusted fetcher cannot change the result, so it must not be waited for; took " + elapsedMs + " ms");
     }
 }
