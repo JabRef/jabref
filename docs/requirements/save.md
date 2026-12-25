@@ -132,6 +132,8 @@ The `entry-brackets` rule configures whether entries are enclosed in braces or i
 While that rule runs, a save encloses every entry it writes anew in that bracket, so that a library following its configuration is left unchanged by a save and by `jabkit fix`.
 Otherwise, entries are written in braces, as before.
 
+Needs: impl, utest
+
 ## Library cleanup must normalize keyword delimiters using library separator
 `req~save.keywords.normalize-delimiters~1`
 
