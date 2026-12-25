@@ -34,6 +34,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 import org.jabref.architecture.AllowedToUseClassGetResource;
 import org.jabref.gui.DialogService;
@@ -61,6 +62,7 @@ import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.CustomLocalDragboard;
+import org.jabref.gui.util.DelayedExecution;
 import org.jabref.gui.util.DragDrop;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.gui.util.ViewModelTableRowFactory;
@@ -98,6 +100,8 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
     private final LibraryTab libraryTab;
     private final StateManager stateManager;
     private final EditedEntryVisibility editedEntryVisibility;
+    // 100 ms: unnoticeable when the entry editor opens, yet longer than the gap between two resize events of a divider drag
+    private final DelayedExecution scrollAfterShrink = new DelayedExecution(Duration.millis(100), this::scrollFirstSelectedIntoView);
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
     private final DialogService dialogService;
@@ -242,6 +246,14 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
         model.searchResultsVersionProperty().addListener(_ -> showSearchMatchesIfNoneVisible());
 
+        // Enlarging the entry editor shrinks the table; keep the edited entry visible as the lowest row instead of hiding it.
+        // Debounced: each height change restarts the delay, so a divider drag scrolls once after it settles, when the table is laid out.
+        heightProperty().addListener((_, oldHeight, newHeight) -> {
+            if (newHeight.doubleValue() < oldHeight.doubleValue()) {
+                scrollAfterShrink.start();
+            }
+        });
+
         editedEntryVisibility = new EditedEntryVisibility(this, stateManager.getEditorShowing());
 
         // Enable sorting
@@ -350,6 +362,39 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 });
                 scrollTo(indices.getFirst());
             }
+        }
+    }
+
+    /// Resizing keeps the flow's fractional position, which moves rows out at either edge. Scrolls minimally, so the entry shown in the
+    /// entry editor (the first selected one) stays visible; a row pushed below the viewport ends up as the lowest visible row.
+    ///
+    /// `TableView.scrollTo` cannot be used: it always puts the row at the top of the viewport.
+    private void scrollFirstSelectedIntoView() {
+        if (getSkin() instanceof MainTableSkin skin) {
+            scrollFirstSelectedIntoView(skin.getFlow());
+        }
+    }
+
+    /// Generic, because a cell taken from a `VirtualFlow<?>` cannot be handed back to it (wildcard capture)
+    private <T extends IndexedCell<?>> void scrollFirstSelectedIntoView(VirtualFlow<T> flow) {
+        // Checked when the delayed call runs, so closing the editor in between leaves the table alone
+        if (!stateManager.getEditorShowing().get() || getSelectionModel().isEmpty()) {
+            return;
+        }
+        int index = getSelectionModel().getSelectedIndices().getFirst();
+        T cell = flow.getVisibleCell(index);
+        if (cell != null) {
+            // Laid out, thus fully visible or cut off at an edge: scrollTo(cell) moves by the cut-off part only, and not at all otherwise
+            flow.scrollTo(cell);
+            return;
+        }
+        // Not laid out, thus outside the viewport: scrollTo(int) brings a row above to the top edge, which is the minimal move
+        T last = flow.getLastVisibleCell();
+        flow.scrollTo(index);
+        if (last != null && index > last.getIndex()) {
+            // A row far below is not laid out and scrollTo(int) puts it at the top; lay out and push it down to the lowest row
+            flow.layout();
+            flow.scrollToBottom(flow.getVisibleCell(index));
         }
     }
 
@@ -611,6 +656,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         columnPreferencesApplier.unbind();
         columnPreferencesRecorder.unbind();
         editedEntryVisibility.dispose();
+        scrollAfterShrink.cancel();
         database.getDatabase().unregisterListener(this);
     }
 
