@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -46,6 +47,9 @@ public final class BrowserExtensionProviderDiscovery {
             @Nullable Integer port,
             @Nullable String tokenFile,
             @Nullable Integer protocolVersion) {
+    }
+
+    private record HealthResponse(@Nullable String name) {
     }
 
     private BrowserExtensionProviderDiscovery() {
@@ -117,6 +121,9 @@ public final class BrowserExtensionProviderDiscovery {
 
     /// Probes the provider's `GET /v1/health` endpoint. Blocks for at most a few seconds; call it off
     /// the UI thread.
+    ///
+    /// The answer has to carry the `name` of the discovery file: a port number is reused by the
+    /// operating system, so another process may listen there after the provider is gone.
     // [impl->req~bxf.health~1]
     public static boolean isReachable(BrowserExtensionProvider provider) {
         Optional<String> token = readToken(provider);
@@ -129,8 +136,13 @@ public final class BrowserExtensionProviderDiscovery {
                                          .GET()
                                          .build();
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(HEALTH_TIMEOUT).build()) {
-            return client.send(request, BodyHandlers.discarding()).statusCode() == 200;
-        } catch (IOException e) {
+            HttpResponse<String> response = client.send(request, BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) {
+                return false;
+            }
+            HealthResponse health = GSON.fromJson(response.body(), HealthResponse.class);
+            return health != null && provider.name().equals(health.name());
+        } catch (IOException | JsonSyntaxException e) {
             LOGGER.debug("Health check of fulltext-provider {} failed", provider.name(), e);
             return false;
         } catch (InterruptedException e) {
@@ -140,7 +152,7 @@ public final class BrowserExtensionProviderDiscovery {
         }
     }
 
-    static Optional<String> readToken(BrowserExtensionProvider provider) {
+    public static Optional<String> readToken(BrowserExtensionProvider provider) {
         try {
             String token = Files.readString(provider.tokenFile(), StandardCharsets.UTF_8).strip();
             if (StringUtil.isBlank(token)) {

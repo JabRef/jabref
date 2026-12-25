@@ -205,4 +205,21 @@ class BrowserExtensionProviderDiscoveryTest {
             assertFalse(BrowserExtensionProviderDiscovery.isReachable(provider));
         }
     }
+
+    @Test
+    void isReachableIsFalseWhenAnotherProcessAnswersOnThePort(@TempDir Path tempDir) throws IOException {
+        Path tokenFile = tempDir.resolve("token");
+        Files.writeString(tokenFile, "secret");
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse.Builder()
+                    .code(200)
+                    .body("{\"ok\":true,\"name\":\"someone-else\",\"protocolVersion\":1}")
+                    .build());
+            server.start();
+            BrowserExtensionProvider provider = new BrowserExtensionProvider(
+                    "p", "P", server.getPort(), tokenFile, 1, tempDir.resolve("p.json"));
+
+            assertFalse(BrowserExtensionProviderDiscovery.isReachable(provider));
+        }
+    }
 }

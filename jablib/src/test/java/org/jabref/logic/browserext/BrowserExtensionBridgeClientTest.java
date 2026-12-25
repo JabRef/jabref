@@ -27,7 +27,7 @@ class BrowserExtensionBridgeClientTest {
 
     @Test
     void openMathSciNetReturnsEmptyWhenDiscoveryFileIsMalformed(@TempDir Path discoveryDir) throws IOException {
-        Files.writeString(discoveryDir.resolve("jabext-experimental.json"), "{\"name\":\"jabext-experimental\"}");
+        Files.writeString(discoveryDir.resolve("jabext-bridge.1.json"), "{\"name\":\"jabext-bridge\"}");
 
         BrowserExtensionBridgeClient client = new BrowserExtensionBridgeClient(discoveryDir);
 
@@ -36,7 +36,7 @@ class BrowserExtensionBridgeClientTest {
 
     @Test
     void openMathSciNetSendsBearerTokenAndParsesResponse(@TempDir Path discoveryDir) throws IOException {
-        Path tokenFile = discoveryDir.resolve("jabext-experimental.token");
+        Path tokenFile = discoveryDir.resolve("jabext-bridge.token");
         Files.writeString(tokenFile, "s3cr3t-token");
 
         AtomicReference<String> receivedAuthHeader = new AtomicReference<>();
@@ -57,8 +57,8 @@ class BrowserExtensionBridgeClientTest {
         server.start();
         try {
             int port = server.getAddress().getPort();
-            Files.writeString(discoveryDir.resolve("jabext-experimental.json"), """
-                    {"name":"jabext-experimental","displayName":"JabRef Browser Extension (experimental)","port":%d,"tokenFile":"%s","protocolVersion":1}
+            Files.writeString(discoveryDir.resolve("jabext-bridge.%d.json".formatted(port)), """
+                    {"name":"jabext-bridge","displayName":"JabRef Browser Extension (experimental)","port":%d,"tokenFile":"%s","protocolVersion":1}
                     """.formatted(port, tokenFile.toString().replace("\\", "\\\\")));
 
             BrowserExtensionBridgeClient client = new BrowserExtensionBridgeClient(discoveryDir);
