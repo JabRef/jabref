@@ -55,6 +55,7 @@ public class AutoRenameFileOnEntryChange {
     }
 
     static boolean reconcileTransferredFile(BibEntry entry, LinkedFile file, BibDatabaseContext context, FilePreferences preferences) {
+        // Never true for a directory library: only listen() sets the flag, and it returns earlier for those (SidecarWriteBack renames the pair)
         if (!Boolean.TRUE.equals(PENDING_TRANSFER_EDITS.get(entry.getId())) || !isEnabled(context, preferences)) {
             return false;
         }
