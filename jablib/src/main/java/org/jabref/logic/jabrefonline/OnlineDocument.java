@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /// A revision of a document as JabRef Online holds it.
 ///
+/// @param id         given by the client that added the document
 /// @param generation counts the revisions of the document, starting with 1
 /// @param entry      `null` if the document has been deleted
 @NullMarked

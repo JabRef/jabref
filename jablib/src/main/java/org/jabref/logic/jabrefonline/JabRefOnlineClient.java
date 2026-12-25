@@ -66,7 +66,9 @@ public class JabRefOnlineClient {
             mutation Login($input: LoginInput!) {
               login(input: $input) {
                 __typename
-                ... on InputValidationProblem { problems { message } }
+                ... on InputValidationProblem {
+                  problems { message }
+                }
               }
             }
             """;
@@ -75,8 +77,14 @@ public class JabRefOnlineClient {
               me {
                 id
                 changes(after: $after) {
-                  edges { id revision { generation } node { ...DocumentParts } }
-                  pageInfo { endCursor { lastModified } }
+                  edges {
+                    id
+                    revision { generation }
+                    node { ...DocumentParts }
+                  }
+                  pageInfo {
+                    endCursor { lastModified }
+                  }
                 }
               }
             }
@@ -129,6 +137,7 @@ public class JabRefOnlineClient {
             cursor.addProperty("lastModified", after.plusMillis(1).toString());
             cursor.addProperty("id", "");
         }
+        // ponytail: all changes in one answer - `first` and following the cursor, once libraries get too big for that
         return request(CHANGES, "after", cursor, answer -> {
             if (!(data(answer).get("me") instanceof JsonObject me)) {
                 throw new IOException("Not logged in to JabRef Online");

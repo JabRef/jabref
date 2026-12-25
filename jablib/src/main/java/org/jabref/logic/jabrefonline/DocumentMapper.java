@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
 /// field the entry does not have. That way, an entry comes back as it was sent, and a change another client made to
 /// a typed property is seen here as long as that property was exact.
 @NullMarked
-public class DocumentMapper {
+class DocumentMapper {
 
     /// In `fields`: the entry type, if the type of the document does not tell it
     static final String TYPE = InternalField.TYPE_HEADER.getName();
@@ -81,7 +81,7 @@ public class DocumentMapper {
     }
 
     /// @return the input of the mutations `addUserDocument` and `updateUserDocument` - without the id of the document
-    public static JsonObject toInput(BibEntry entry) {
+    static JsonObject toInput(BibEntry entry) {
         String documentType = DOCUMENT_TYPES.getOrDefault(entry.getType(), OTHER);
         JsonObject properties = toProperties(entry, documentType);
 
@@ -107,7 +107,7 @@ public class DocumentMapper {
     }
 
     /// @param document a document as JabRef Online returns it, with its `__typename`
-    public static BibEntry toEntry(JsonObject document) {
+    static BibEntry toEntry(JsonObject document) {
         BibEntry entry = toEntry(document.get("__typename").getAsString(), document);
         for (JsonElement element : array(document, "fields")) {
             JsonObject field = element.getAsJsonObject();
@@ -128,6 +128,7 @@ public class DocumentMapper {
     private static Map<String, String> toFields(BibEntry entry) {
         Map<String, String> fields = new TreeMap<>();
         entry.getFieldMap().forEach((field, value) -> fields.put(field.getName(), value));
+        // ponytail: replaces a field that is itself named "entrytype"; another name for the type, if such entries show up
         fields.put(TYPE, entry.getType().getName());
         if (!entry.getUserComments().isEmpty()) {
             fields.put(COMMENTS, entry.getUserComments());
