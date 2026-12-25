@@ -181,7 +181,8 @@ public class JabRefOnlineClient {
         List<OnlineDocument> documents = new ArrayList<>();
         Instant checkpoint = after;
         Page page;
-        do {
+        do
+        {
             JsonObject variables = variable("after", cursor);
             variables.addProperty("first", PAGE_SIZE);
             page = request(CHANGES, variables, answer -> {

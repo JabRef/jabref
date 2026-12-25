@@ -180,8 +180,8 @@ public class FakeJabRefOnline implements AutoCloseable {
         pageInfo.add("endCursor", changed.isEmpty()
                                   ? JsonNull.INSTANCE
                                   : gson.toJsonTree(Map.of(
-                                          "id", changed.getLast().id(),
-                                          "lastModified", Instant.ofEpochMilli(changed.getLast().modified()).toString())));
+                "id", changed.getLast().id(),
+                "lastModified", Instant.ofEpochMilli(changed.getLast().modified()).toString())));
         pageInfo.addProperty("hasNextPage", hasNextPage);
         JsonObject changes = new JsonObject();
         changes.add("edges", edges);
