@@ -61,11 +61,16 @@ public final class ChatModelFactory {
 
         dev.langchain4j.model.chat.ChatModel langchainModel = switch (provider) {
             case OPEN_AI,
-                 HUGGING_FACE -> createOpenAiModel(modelName, apiKey, temperature, baseUrl, httpClientBuilder);
-            case MISTRAL_AI -> createMistralAiModel(modelName, apiKey, temperature, baseUrl);
-            case GEMINI -> createGeminiModel(modelName, apiKey, temperature);
-            case ANTHROPIC -> createAnthropicModel(modelName, apiKey, temperature, baseUrl, httpClientBuilder);
-            case DEBUG -> new DebugAiProvider();
+                 HUGGING_FACE ->
+                    createOpenAiModel(modelName, apiKey, temperature, baseUrl, httpClientBuilder);
+            case MISTRAL_AI ->
+                    createMistralAiModel(modelName, apiKey, temperature, baseUrl);
+            case GEMINI ->
+                    createGeminiModel(modelName, apiKey, temperature);
+            case ANTHROPIC ->
+                    createAnthropicModel(modelName, apiKey, temperature, baseUrl, httpClientBuilder);
+            case DEBUG ->
+                    new DebugAiProvider();
         };
 
         return new ChatModelImpl(langchainModel, tokenEstimator, provider, modelName, baseUrl, contextWindowSize);
@@ -80,12 +85,12 @@ public final class ChatModelFactory {
     ) {
         // NOTE: Hugging Face is implemented via OpenAI API.
         OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
-                .apiKey(apiKey)
-                .modelName(modelName)
-                .baseUrl(baseUrl)
-                .httpClientBuilder(httpClientBuilder)
-                .logRequests(true)
-                .logResponses(true);
+                                                                        .apiKey(apiKey)
+                                                                        .modelName(modelName)
+                                                                        .baseUrl(baseUrl)
+                                                                        .httpClientBuilder(httpClientBuilder)
+                                                                        .logRequests(true)
+                                                                        .logResponses(true);
 
         // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
@@ -102,11 +107,11 @@ public final class ChatModelFactory {
             String baseUrl
     ) {
         MistralAiChatModel.MistralAiChatModelBuilder builder = MistralAiChatModel.builder()
-                .apiKey(apiKey)
-                .modelName(modelName)
-                .baseUrl(baseUrl)
-                .logRequests(true)
-                .logResponses(true);
+                                                                                 .apiKey(apiKey)
+                                                                                 .modelName(modelName)
+                                                                                 .baseUrl(baseUrl)
+                                                                                 .logRequests(true)
+                                                                                 .logResponses(true);
 
         // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
@@ -123,9 +128,9 @@ public final class ChatModelFactory {
     ) {
         // NOTE: GoogleAiGeminiChatModel doesn't support API base URL.
         GoogleAiGeminiChatModel.GoogleAiGeminiChatModelBuilder builder = GoogleAiGeminiChatModel.builder()
-                .apiKey(apiKey)
-                .modelName(modelName)
-                .logRequestsAndResponses(true);
+                                                                                                .apiKey(apiKey)
+                                                                                                .modelName(modelName)
+                                                                                                .logRequestsAndResponses(true);
 
         // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
@@ -143,12 +148,12 @@ public final class ChatModelFactory {
             JdkHttpClientBuilder httpClientBuilder
     ) {
         AnthropicChatModel.AnthropicChatModelBuilder builder = AnthropicChatModel.builder()
-                .apiKey(apiKey)
-                .modelName(modelName)
-                .baseUrl(baseUrl)
-                .httpClientBuilder(httpClientBuilder)
-                .logRequests(true)
-                .logResponses(true);
+                                                                                 .apiKey(apiKey)
+                                                                                 .modelName(modelName)
+                                                                                 .baseUrl(baseUrl)
+                                                                                 .httpClientBuilder(httpClientBuilder)
+                                                                                 .logRequests(true)
+                                                                                 .logResponses(true);
 
         // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {

@@ -595,8 +595,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
 
         // We already check the correctness of temperature and RAG minimum score in validators, so we don't need to check it here.
         workingAiPreferences.setTemperature(StringUtil.isBlank(temperature.get())
-                ? null
-                : LocalizedNumbersUtils.stringToDouble(oldLocale, temperature.get()).get());
+                                            ? null
+                                            : LocalizedNumbersUtils.stringToDouble(oldLocale, temperature.get()).get());
         workingAiPreferences.setContextWindowSize(contextWindowSize.get());
         workingAiPreferences.setDocumentSplitterChunkSize(documentSplitterChunkSize.get());
         workingAiPreferences.setDocumentSplitterOverlapSize(documentSplitterOverlapSize.get());
@@ -614,8 +614,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         String apiKey = isDebug ? "" : currentApiKey.get();
         String baseUrl = isDebug ? AiProvider.DEBUG.getApiUrl() : (customizeExpertSettings.get() ? currentApiBaseUrl.get() : provider.getApiUrl());
         @Nullable Double temperatureValue = customizeExpertSettings.get()
-                ? LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null)
-                : null;
+                                            ? LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null)
+                                            : null;
         int contextWindow = contextWindowSize.get();
         TokenEstimatorKind tokenEstimatorKind = tokenEstimationAlgorithmProperty.get();
         return BackgroundTask.wrap(() -> aiModelService.testConnection(provider, modelName, apiKey, temperatureValue, baseUrl, contextWindow, tokenEstimatorKind));
