@@ -29,6 +29,7 @@ import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseDragEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
@@ -45,9 +46,11 @@ import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.edit.EditAction;
+import org.jabref.gui.entryeditor.EntryEditor;
 import org.jabref.gui.externalfiles.ExternalFilesEntryLinker;
 import org.jabref.gui.externalfiles.FindUnlinkedFilesAction;
 import org.jabref.gui.externalfiles.ImportHandler;
+import org.jabref.gui.importer.NewEntryAction;
 import org.jabref.gui.importer.fetcher.LookupIdentifierAction;
 import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.gui.keyboard.KeyBindingDispatcher;
@@ -80,6 +83,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import com.airhacks.afterburner.injection.Injector;
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
@@ -195,6 +199,14 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 .setOnMouseDragEntered(this::handleOnDragEntered)
                 .install(this);
 
+        this.setOnMouseClicked(event -> {
+            // [impl->req~maintable.doubleclick-empty-space.add-entry~1]
+            if ((event.getButton() == MouseButton.PRIMARY) && (event.getClickCount() == 2) && isOnEmptyRow(event)) {
+                // The table is built per library tab, far away from the frame owning the entry editor, so it is looked up on the click
+                new NewEntryAction(true, () -> libraryTab, dialogService, preferences, stateManager, Injector.instantiateModelOrService(EntryEditor.class)).execute();
+            }
+        });
+
         this.getSortOrder().clear();
 
         // force match category column to be the first sort order, (match_category column is always the first column)
@@ -272,6 +284,20 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
         // Enable the header right-click menu.
         new MainTableHeaderContextMenu(this, mainTableColumnFactory, tabContainer, dialogService).show(true);
+    }
+
+    /// Whether the click landed on one of the filler rows below the last entry.
+    /// Clicks on an entry are already handled by the row factory, and clicks on the column headers never reach a row.
+    /// JavaFX offers no event for filler rows, so the row is found by walking up from the clicked node.
+    private boolean isOnEmptyRow(MouseEvent event) {
+        Node node = event.getPickResult().getIntersectedNode();
+        while ((node != null) && (node != this)) {
+            if (node instanceof TableRow<?> row) {
+                return row.isEmpty();
+            }
+            node = node.getParent();
+        }
+        return false;
     }
 
     /// This is called, if a user starts typing some characters into the keyboard with focus on main table. The [MainTable] will scroll to the cell with the same starting column value and typed string

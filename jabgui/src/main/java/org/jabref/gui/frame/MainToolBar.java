@@ -20,6 +20,7 @@ import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.edit.EditAction;
 import org.jabref.gui.edit.OpenBrowserAction;
+import org.jabref.gui.entryeditor.EntryEditor;
 import org.jabref.gui.exporter.SaveAction;
 import org.jabref.gui.importer.NewDatabaseAction;
 import org.jabref.gui.importer.NewEntryAction;
@@ -58,6 +59,7 @@ public class MainToolBar extends ToolBar {
     private SimpleCommand forwardCommand;
     private final JournalAbbreviationRepository journalAbbreviationRepository;
     private final GitHandlerRegistry gitHandlerRegistry;
+    private final EntryEditor entryEditor;
 
     private PopOver entryFromIdPopOver;
     private PopOver progressViewPopOver;
@@ -76,6 +78,7 @@ public class MainToolBar extends ToolBar {
                        ClipBoardManager clipBoardManager,
                        JournalAbbreviationRepository journalAbbreviationRepository,
                        GitHandlerRegistry gitHandlerRegistry,
+                       EntryEditor entryEditor,
                        NativeDesktop nativeDesktop) {
         this.frame = tabContainer;
         this.pushToApplicationCommand = pushToApplicationCommand;
@@ -91,6 +94,7 @@ public class MainToolBar extends ToolBar {
         this.clipBoardManager = clipBoardManager;
         this.journalAbbreviationRepository = journalAbbreviationRepository;
         this.gitHandlerRegistry = gitHandlerRegistry;
+        this.entryEditor = entryEditor;
 
         createToolBar();
     }
@@ -120,8 +124,8 @@ public class MainToolBar extends ToolBar {
                 rightSpacer,
 
                 new HBox(
-                        factory.createIconButton(StandardActions.ADD_ENTRY_IMMEDIATE, new NewEntryAction(true, frame::getCurrentLibraryTab, dialogService, preferences, stateManager)),
-                        factory.createIconButton(StandardActions.ADD_ENTRY, new NewEntryAction(false, frame::getCurrentLibraryTab, dialogService, preferences, stateManager)),
+                        factory.createIconButton(StandardActions.ADD_ENTRY_IMMEDIATE, new NewEntryAction(true, frame::getCurrentLibraryTab, dialogService, preferences, stateManager, entryEditor)),
+                        factory.createIconButton(StandardActions.ADD_ENTRY, new NewEntryAction(false, frame::getCurrentLibraryTab, dialogService, preferences, stateManager, entryEditor)),
                         factory.createIconButton(StandardActions.DELETE_ENTRY, new EditAction(StandardActions.DELETE_ENTRY, frame::getCurrentLibraryTab, stateManager))),
 
                 new Separator(Orientation.VERTICAL),
