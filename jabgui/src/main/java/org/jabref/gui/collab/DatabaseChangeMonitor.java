@@ -545,10 +545,10 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// size and modification time have stopped changing for a while.
     ///
     /// @param isAbandoned consulted between the samples; `true` ends the wait
-    /// @return the settled state, or empty when the wait was abandoned, the file kept changing for the whole wait, or
-    /// its attributes could not be read; either way it must not be parsed. The writer's next events start a fresh scan.
+    /// @return the settled file, or empty when the wait was abandoned or the file kept changing for the whole wait;
+    /// it must not be parsed then. The writer's next events start a fresh scan.
     /// @throws InterruptedException when the wait was interrupted; the file may still be incomplete, so the caller must not parse it
-    private static Optional<FileSnapshot> awaitStableFile(Path path, BooleanSupplier isAbandoned) throws InterruptedException {
+    private static Optional<SettledFile> awaitStableFile(Path path, BooleanSupplier isAbandoned) throws InterruptedException {
         FileSnapshot last = FileSnapshot.read(path);
         int unchanged = 0;
         for (int attempt = 0; attempt < STABLE_FILE_ATTEMPTS && unchanged < STABLE_FILE_CONFIRMATIONS; attempt++) {
@@ -566,7 +566,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             LOGGER.debug("{} kept changing; the scan is abandoned", path);
             return Optional.empty();
         }
-        return Optional.ofNullable(last);
+        return Optional.of(new SettledFile(last));
+    }
+
+    /// @param state `null` when the attributes of the file cannot be read
+    private record SettledFile(@Nullable FileSnapshot state) {
     }
 
     /// The state seen becomes the known disk state, so that the events of the write just waited for do not trigger
@@ -579,22 +583,23 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         if (path == null) {
             return true;
         }
-        Optional<FileSnapshot> state;
+        Optional<SettledFile> settled;
         try {
-            state = awaitStableFile(path, () -> generation != scanGeneration);
+            settled = awaitStableFile(path, () -> generation != scanGeneration);
         } catch (InterruptedException e) {
             LOGGER.debug("Interrupted while waiting for {} to stop changing; the scan is abandoned", path, e);
             Thread.currentThread().interrupt();
             return false;
         }
-        if (state.isEmpty()) {
+        if (settled.isEmpty()) {
             return false;
         }
         synchronized (lock) {
             if (generation != scanGeneration) {
                 return false;
             }
-            knownDiskState = state.get();
+            // Unreadable attributes do not end the scan: reading the file reports what is wrong with it
+            knownDiskState = settled.get().state();
         }
         return true;
     }
@@ -713,7 +718,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private static Optional<ScannedCopy> scanCopy(ChangeScanner scanner, Path copy) throws IOException {
         Optional<FileSnapshot> settled;
         try {
-            settled = awaitStableFile(copy, () -> false);
+            // A copy whose attributes cannot be read is not merged
+            settled = awaitStableFile(copy, () -> false).map(SettledFile::state);
         } catch (InterruptedException e) {
             LOGGER.debug("Interrupted while waiting for {} to stop changing; the merge is abandoned", copy, e);
             Thread.currentThread().interrupt();

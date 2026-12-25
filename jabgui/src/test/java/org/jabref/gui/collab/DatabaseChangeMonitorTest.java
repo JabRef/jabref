@@ -30,6 +30,7 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.exporter.GroupSerializer;
 import org.jabref.logic.importer.OpenDatabase;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.sync.LibraryBaseline;
 import org.jabref.logic.undo.JabRefUndoManager;
@@ -82,6 +83,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -1210,6 +1212,13 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Copy"), entry.getField(StandardField.TITLE));
         ChangeTriage.Triage settled = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, new BibEntryTypesManager(), null), databaseContext, null);
         assertEquals(List.of(), settled.bothSides());
+        // the user is told whether everything of the copy is in the library, which decides whether deleting it loses something
+        ArgumentCaptor<Notifications.FileNotification> notifications = ArgumentCaptor.forClass(Notifications.FileNotification.class);
+        verify(dialogService, times(2)).notify(notifications.capture());
+        assertEquals(List.of(
+                        Localization.lang("Review of '%0' is complete. The changes you rejected exist only in the copy.", copyFile.getFileName().toString()),
+                        Localization.lang("All changes of '%0' are in the library.", copyFile.getFileName().toString())),
+                notifications.getAllValues().stream().map(Notifications.FileNotification::getSummary).toList());
     }
 
     @Test
