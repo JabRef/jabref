@@ -18,35 +18,37 @@ PR #16124 (JabRef) folded the import handling into the fulltext host, and PR #81
 
 ## Decision Drivers
 
-* Distribution: how many native-messaging host manifests JabRef's installer registers per browser, and how many host scripts it ships.
+* Distribution: register as few native-messaging host manifests per browser and ship as few host scripts as possible.
 * Compatibility: the extension is distributed independently of JabRef and must degrade gracefully against a released JabRef that registers only `org.jabref.jabref` and has no fulltext consumer.
-* Lifecycle fit: import is stateless and request-scoped; fulltext is a long-lived local server whose discovery file must have a single owner.
-* Robustness of the discovery singleton: the fulltext provider is discoverable only while exactly one process owns its discovery file. A design in which a second host instance can rewrite or delete that file is fragile.
-* Host and extension complexity: single-purpose scripts and direct per-capability calls, versus one script that multiplexes two lifecycles and one extension that relays all traffic through its background worker.
+* Lifecycle fit: import is stateless and request-scoped; fulltext is a long-lived local server that owns a discovery file.
+* Robustness of discovery: a host instance must never rewrite or delete the discovery file of another running instance.
+* Host and extension complexity: prefer single-purpose scripts and direct per-capability calls over one script that multiplexes two lifecycles and an extension that relays all traffic through its background worker.
 * Direction of the import channel: import already prefers `jabsrv` HTTP; the native-messaging import host is a fallback, not the primary path.
+* Latency: a fulltext request reaches the extension immediately, although an idle MV3 service worker is terminated after about 30 seconds.
 
 ## Considered Options
 
 * Two hosts — import on `org.jabref.jabref` (one-shot), fulltext on `jabext_bridge` (persistent)
 * One host, all traffic over the persistent connection — the background worker owns a single `connectNative` port and relays import and validate over it
 * One host, dual connection modes with a singleton guard — one registration serving both one-shot import and persistent fulltext, with a cross-process lock so only one instance owns the HTTP server and discovery file
+* No fulltext host — the extension pulls fetch requests from `jabsrv`, so no second loopback server exists
 
 ## Decision Outcome
 
-Chosen option: "Two hosts", because it matches the two capabilities' different lifecycles, keeps the discovery singleton correct by construction, preserves compatibility with released JabRef, and avoids adding coordination machinery — a background relay or a cross-process lock — whose only purpose is to make two unlike lifecycles share one process. The single-host benefit, one fewer registration, is modest, and it is further eroded by the import channel's move toward `jabsrv` HTTP: the steady state that trend points at is one native-messaging host (fulltext) plus HTTP import, not one merged host.
+Chosen option: "Two hosts", because it matches the two capabilities' different lifecycles, keeps each discovery file with a single owner by construction, preserves compatibility with released JabRef, and avoids adding coordination machinery — a background relay or a cross-process lock — whose only purpose is to make two unlike lifecycles share one process. The single-host benefit, one fewer registration, is modest, and it is further eroded by the import channel's move toward `jabsrv` HTTP: the steady state that trend points at is one native-messaging host (fulltext) plus HTTP import, not one merged host.
 
 ### Consequences
 
 * Good, because each host stays single-purpose: `org.jabref.jabref` is a stateless one-shot, the fulltext host is a persistent server; neither carries the other's concerns.
 * Good, because import keeps working against released JabRef and the options-page validate stays a direct `sendNativeMessage`, with no background-worker relay.
-* Good, because the discovery file has exactly one writer (the persistent fulltext host), so no locking is needed to keep it correct.
+* Good, because each discovery file has exactly one writer (the persistent fulltext host instance that created it, one per browser profile), so no locking is needed to keep it correct.
 * Bad, because JabRef registers and ships two native-messaging hosts rather than one, and the extension manifest references two host names.
 * Bad, because the "one companion" mental model is not realized; a reader must know that import and fulltext are served by different processes.
 * Neutral, because the merge already implemented — import folded into `jabext_host.py` / `jabext_host.ps1`, PR #81's routing, and the e2e import case — is reverted or left dormant; the fulltext host and its cross-platform e2e are unaffected.
 
 ### Confirmation
 
-The extension sends import and validate to `org.jabref.jabref` and fulltext traffic to `jabext_bridge`; no extension context other than the background worker opens a `connectNative` port, and no process except the persistent fulltext host writes the fulltext discovery file. A review of the extension's native-messaging call sites confirms the two host names are each used for their capability.
+The extension sends import and validate to `org.jabref.jabref` and fulltext traffic to `jabext_bridge`; no extension context other than the background worker opens a `connectNative` port, and no process except a persistent fulltext host writes a fulltext discovery file, and each host removes only its own. A review of the extension's native-messaging call sites confirms the two host names are each used for their capability.
 
 ## Pros and Cons of the Options
 
@@ -73,6 +75,14 @@ This is the state introduced by PR #81 (commit 466087f).
 * Good, because it can retain the `org.jabref.jabref` name, leaving the extension's import path unchanged.
 * Bad, because it needs a cross-process singleton (a lock file or equivalent, on POSIX and Windows) so that only the primary instance owns the HTTP server and discovery file while one-shot import instances run import-only.
 * Bad, because one script then multiplexes two lifecycles and a locking protocol — more to get right than two single-purpose scripts, and harder to reason about under concurrent import and fulltext.
+
+### No fulltext host
+
+JabRef would queue fulltext requests in its HTTP server (`jabsrv`) and the extension would fetch them from there.
+
+* Good, because JabRef ships and registers no fulltext host, and no second loopback server and no discovery file exist.
+* Bad, because an idle MV3 service worker is terminated after about 30 seconds and cannot be woken by JabRef: a pull only works by periodic polling (`chrome.alarms`, at least 30 seconds apart), which delays every fetch, or by a connection that keeps the worker alive, for which the browser offers the native-messaging port (`runtime.connectNative`) the fulltext host uses.
+* Bad, because fulltext would require `jabsrv`, which is optional; the fulltext protocol (`req~bxf.*`) keeps JabRef a plain client of whatever providers announce themselves.
 
 ## More Information
 
