@@ -2,12 +2,22 @@ package org.jabref.gui.frame;
 
 import java.util.function.Supplier;
 
+import javafx.beans.value.ChangeListener;
 import javafx.event.ActionEvent;
+import javafx.event.Event;
+import javafx.event.EventHandler;
+import javafx.scene.Scene;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -436,6 +446,7 @@ public class MainMenu extends MenuBar {
                 view,
                 help);
         setUseSystemMenuBar(true);
+        installTextInputArrowKeyGuard(this);
     }
 
     private Menu createSendSubMenu(ActionFactory factory,
@@ -459,5 +470,53 @@ public class MainMenu extends MenuBar {
                 factory.createMenuItem(StandardActions.CITE_DRIVE_LOGIN, new CiteDriveLoginAction(dialogService, preferences, oAuthSessionRegistry, nativeDesktop, clipBoardManager)));
         citeDrive.visibleProperty().bind(preferences.getCiteDrivePreferences().enabledProperty());
         return citeDrive;
+    }
+
+    /// Prevents a hovered, closed menu bar from intercepting caret-navigation keys
+    /// while a text input control (e.g., the search bar) has focus.
+    static void installTextInputArrowKeyGuard(MenuBar menuBar) {
+        EventHandler<KeyEvent> keyFilter = event -> {
+            Scene currentScene = menuBar.getScene();
+            if (currentScene == null
+                    || !(currentScene.getFocusOwner() instanceof TextInputControl)
+                    || menuBar.getMenus().stream().anyMatch(Menu::isShowing)) {
+                return;
+            }
+            KeyCode code = event.getCode();
+            if (code == KeyCode.LEFT || code == KeyCode.RIGHT || code == KeyCode.DOWN) {
+                Event.fireEvent(currentScene, new MouseEvent(
+                        MouseEvent.MOUSE_CLICKED,
+                        Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
+                        Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
+                        MouseButton.PRIMARY, 1,
+                        false, false, false, false,
+                        false, false, false,
+                        true, false, false, null));
+            }
+        };
+
+        ChangeListener<Window> windowListener = (_, oldWindow, newWindow) -> {
+            if (oldWindow != null) {
+                oldWindow.removeEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
+            }
+            if (newWindow != null) {
+                newWindow.addEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
+            }
+        };
+
+        menuBar.sceneProperty().addListener((_, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.windowProperty().removeListener(windowListener);
+                if (oldScene.getWindow() != null) {
+                    oldScene.getWindow().removeEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
+                }
+            }
+            if (newScene != null) {
+                newScene.windowProperty().addListener(windowListener);
+                if (newScene.getWindow() != null) {
+                    newScene.getWindow().addEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
+                }
+            }
+        });
     }
 }
