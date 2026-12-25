@@ -10,6 +10,8 @@ The protocol is **provider-agnostic**. Any companion that implements it can serv
 
 The requirement identifiers use the `bxf` (browser-extension-fulltext) prefix and are intentionally **protocol-scoped, not repository-scoped**: every implementor traces its own implementation against the same `req~bxf.*~N` identifiers. Each implementor runs its own OpenFastTrace pipeline; the identifier space is shared, tracing is per-repo. A revision bump (e.g. `~1` → `~2`) is a protocol-version event affecting every implementor.
 
+Only requirements that JabRef itself has to implement carry a `Needs: impl` line. The others bind the provider alone (loopback binding, origin check, concurrency caps, ...), so JabRef's own tracing asks for no implementation of them.
+
 This file is the **canonical copy**. Verbatim copies live alongside provider implementations to support cross-repo tracing. Edits must land in this file first; provider repositories sync afterwards.
 
 ## Requirement levels
@@ -21,10 +23,12 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 
 All request and response bodies are UTF-8 encoded JSON. Clients and providers MUST set `Content-Type: application/json` on every request and response that carries a body. A provider MUST reject a request whose body is not well-formed JSON with `400 bad-request`. Unknown JSON fields are ignored per [Versioning](#versioning), so that backwards-compatible additions do not break existing peers.
 
+Needs: impl
+
 ## Discovery directory
 `req~bxf.discovery-dir~1`
 
-JabRef enumerates provider discovery files from a well-known directory at fetcher initialization:
+JabRef enumerates provider discovery files from a well-known directory at the start of every fulltext lookup, so a provider started after JabRef is found without a restart:
 
 | Platform | Path                                                                                                 |
 | -------- | ---------------------------------------------------------------------------------------------------- |
@@ -32,7 +36,7 @@ JabRef enumerates provider discovery files from a well-known directory at fetche
 | Linux    | `$XDG_CONFIG_HOME/jabref/fulltext-providers/*.json` (default `~/.config/jabref/fulltext-providers/`) |
 | macOS    | `~/Library/Application Support/JabRef/fulltext-providers/*.json`                                     |
 
-Each provider drops exactly one JSON file at install time. The filename is provider-chosen (for example `<provider-name>.json`) and MUST be unique across providers. Files with parse errors are skipped and logged at warn level; they do not abort the enumeration.
+Each provider publishes one JSON file per running instance, at install time or, if it chooses its port at start, when it starts. The filename is provider-chosen (for example `<provider-name>.json`, or `<provider-name>.<port>.json` for a provider that runs once per browser) and MUST be unique across providers and instances. Files with parse errors are skipped and logged at warn level; they do not abort the enumeration.
 
 Needs: impl
 
@@ -71,7 +75,7 @@ Every endpoint binds `127.0.0.1` only. Providers MUST NOT expose the HTTP server
 ## Authentication: bearer token
 `req~bxf.auth-bearer~1`
 
-Every request carries an `Authorization: Bearer <token>` header. The token value is the contents of the `tokenFile` named in the discovery JSON. JabRef reads the file at fetcher init and re-reads on token failure (401) once before treating the provider as unreachable.
+Every request carries an `Authorization: Bearer <token>` header. The token value is the contents of the `tokenFile` named in the discovery JSON. JabRef reads the file anew for every request, so a token the provider rewrote is picked up by the next request; a `401` is treated like any other failed request and is not retried.
 
 Providers MUST reject requests with a missing or wrong token with HTTP `401`. The token file MUST be created with user-only filesystem permissions (`0600` on POSIX; current-user-only ACL on Windows).
 
@@ -96,7 +100,7 @@ All endpoints are prefixed `/v1`. Breaking changes go to `/v2`; providers MAY se
 { "ok": true, "name": "example-provider", "protocolVersion": 1 }
 ```
 
-JabRef calls this once per session per provider before sending the first fetch and on a configurable interval to update the "provider reachable" indicator in the UI.
+JabRef calls this for every discovered provider before each fulltext lookup, and when its preferences list the providers. A provider is used only if it answers `200` and the `name` in the answer equals the `name` in its discovery file: the port of a provider that is gone may have been taken over by another process.
 
 Needs: impl
 
@@ -132,7 +136,7 @@ Success response (HTTP `200`):
 | `path`      | string | yes      | absolute path to a readable PDF file on local disk; JabRef ignores responses whose `path` is not absolute |
 | `sourceUrl` | string | no       | URL the PDF was fetched from; informational                                                               |
 
-The file at `path` MUST be a readable PDF (not an HTML error page) when the response is sent. JabRef copies or moves it into the library's file directory via its existing attach pipeline.
+The file at `path` MUST be a readable PDF (not an HTML error page) when the response is sent. JabRef copies it into the library's file directory via its existing attach pipeline. The file at `path` stays the provider's and is removed by the provider (see [cleanup](#endpoint-delete-v1fulltextid-optional-cleanup)).
 
 Needs: impl
 
