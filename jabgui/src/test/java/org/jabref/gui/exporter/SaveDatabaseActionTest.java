@@ -39,6 +39,7 @@ import org.jabref.logic.journals.AbbreviationPreferences;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -60,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -273,7 +275,7 @@ class SaveDatabaseActionTest {
 
         assertEquals("external content", Files.readString(file));
         assertEquals(SaveDatabaseAction.SaveResult.FAILURE, result);
-        verify(libraryTab, never()).resetChangedProperties();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
     }
 
     @Test
@@ -302,6 +304,57 @@ class SaveDatabaseActionTest {
         assertEquals(SaveDatabaseAction.SaveResult.FAILURE, result);
         assertEquals("", Files.readString(file));
         verify(libraryTab, never()).registerUndoableChanges(any());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @Test
+    void autosavePreservesDiskEditsBeforeTheyAreCompared() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {External edit}}";
+        Files.writeString(file, external);
+
+        assertEquals(SaveDatabaseAction.SaveResult.DEFERRED, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab).resumeChangeMonitor();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
+    }
+
+    @Test
+    void autosavePreservesDiskEditsAfterItsInitialCheckButBeforeTheWriterOpens() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {External edit}}";
+        when(metaData.getEncoding()).thenAnswer(_ -> {
+            Files.writeString(file, external);
+            return Optional.of(StandardCharsets.UTF_8);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.DEFERRED, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
+    }
+
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void manualSavePreservesConcurrentExternalEditWhenReplacingReviewedVersion() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.suspendChangeMonitor()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {Newer external edit}}";
+        when(metaData.getEncoding()).thenAnswer(_ -> {
+            Files.writeString(file, external);
+            return Optional.of(StandardCharsets.UTF_8);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
     }
 
     @Test

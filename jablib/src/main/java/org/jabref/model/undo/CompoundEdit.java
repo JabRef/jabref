@@ -59,6 +59,11 @@ public final class CompoundEdit {
         return new ApplyResult(failures);
     }
 
+    /// Lets callers identify which operation in a batch registered a new failure.
+    public int getFailureCount() {
+        return failures.size();
+    }
+
     /// Records a field change if one happened. An empty [Optional] means the model rejected
     /// the write or the value was unchanged, and nothing is recorded.
     public void addEdit(Optional<FieldChange> change) {
