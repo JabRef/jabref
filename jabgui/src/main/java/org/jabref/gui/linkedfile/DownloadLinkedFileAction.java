@@ -245,7 +245,7 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 // Recorded: the modified marker derives from the journal, so removing the link
                 // without saying so would leave the library looking saved.
                 undoManager.applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
-                        entry.getField(StandardField.FILE).orElse(null),
+                        entry.getField(StandardField.FILE).orElse(""),
                         FileFieldWriter.getStringRepresentation(newFiles)));
                 try {
                     Files.deleteIfExists(downloadedFile);
@@ -273,7 +273,7 @@ public class DownloadLinkedFileAction extends SimpleCommand {
             files.addFirst(downloadedFile);
         }
         undoManager.applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
-                entry.getField(StandardField.FILE).orElse(null),
+                entry.getField(StandardField.FILE).orElse(""),
                 FileFieldWriter.getStringRepresentation(files)));
     }
 

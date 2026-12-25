@@ -54,11 +54,16 @@ class GroupDiffTest {
         when(originalMetaData.getGroups()).thenReturn(Optional.of(rootOriginal));
         when(newMetaData.getGroups()).thenReturn(Optional.of(rootModified));
 
-        Optional<GroupDiff> groupDiff = GroupDiff.compare(originalMetaData, newMetaData);
+        assertEquals(Optional.of(new GroupDiff(Optional.of(rootOriginal), Optional.of(rootModified))),
+                GroupDiff.compare(originalMetaData, newMetaData));
+    }
 
-        Optional<GroupDiff> expectedGroupDiff = Optional.of(new GroupDiff(originalMetaData.getGroups().get(), newMetaData.getGroups().get()));
+    @Test
+    void compareWithRemovedGroups() {
+        when(originalMetaData.getGroups()).thenReturn(Optional.of(rootOriginal));
+        when(newMetaData.getGroups()).thenReturn(Optional.empty());
 
-        assertEquals(expectedGroupDiff.get().getNewGroupRoot(), groupDiff.get().getNewGroupRoot());
-        assertEquals(expectedGroupDiff.get().getOriginalGroupRoot(), groupDiff.get().getOriginalGroupRoot());
+        assertEquals(Optional.of(new GroupDiff(Optional.of(rootOriginal), Optional.empty())),
+                GroupDiff.compare(originalMetaData, newMetaData));
     }
 }
