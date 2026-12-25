@@ -12,6 +12,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.study.FetchResult;
 import org.jabref.model.study.QueryResult;
+import org.jabref.model.study.Study;
 import org.jabref.model.study.StudyQuery;
 
 import org.slf4j.Logger;
@@ -73,7 +74,7 @@ class StudyFetcher {
 
     private List<BibEntry> performPagedSearch(PagedSearchBasedFetcher basedFetcher, StudyQuery searchQuery) throws FetcherException {
         Optional<String> catalogOverride = searchQuery.getCatalogOverride(basedFetcher.getName());
-        int limit = resultLimits.getOrDefault(basedFetcher.getName(), StudyRepository.DEFAULT_RESULT_LIMIT);
+        int limit = resultLimits.getOrDefault(basedFetcher.getName(), Study.DEFAULT_MAX_RESULTS_PER_CATALOG);
         int pages = (int) Math.ceil((double) limit / basedFetcher.getPageSize());
         List<BibEntry> fetchResult = new ArrayList<>();
         if (catalogOverride.isPresent()) {
