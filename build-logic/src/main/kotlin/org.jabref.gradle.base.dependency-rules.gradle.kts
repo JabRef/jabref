@@ -324,6 +324,7 @@ extraJavaModuleInfo {
     module("org.apache.pdfbox:pdfbox-io", "org.apache.pdfbox.io")
     module("org.apache.sshd:sshd-osgi", "org.apache.sshd.osgi") {
         exportAllPackages()
+        requires("org.bouncycastle.provider")
         requires("java.logging")
         requires("java.management") // Reason: ExceptionUtils unwraps javax.management exceptions
         requires("java.rmi") // Reason: ExceptionUtils unwraps java.rmi exceptions
@@ -359,11 +360,6 @@ extraJavaModuleInfo {
         requires("org.eclipse.jgit")
         requires("org.eclipse.jgit.ssh.apache")
         requires("org.slf4j")
-    }
-    module("org.fxmisc.undo:undofx", "org.fxmisc.undo")
-    module("org.fxmisc.wellbehaved:wellbehavedfx", "wellbehavedfx") {
-        exportAllPackages()
-        requires("javafx.graphics")
     }
     module("org.javassist:javassist", "org.javassist")
     module("org.jbibtex:jbibtex", "jbibtex")
@@ -473,21 +469,6 @@ extraJavaModuleInfo {
         requiresTransitive("org.controlsfx.controls")
     }
 
-    module("org.reactfx:reactfx", "reactfx") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.controls")
-    }
-    module("org.fxmisc.flowless:flowless", "org.fxmisc.flowless") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.controls")
-    }
-    module("org.fxmisc.richtext:richtextfx", "org.fxmisc.richtext") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.graphics")
-    }
     module("io.github.stefanbratanov:jvm-openai", "jvm.openai") {
         exportAllPackages()
         requireAllDefinedDependencies()

@@ -104,7 +104,7 @@ public class ImportResultsPage extends WizardPane {
 
         HBox buttonBar = new HBox();
         exportButton = new Button(Localization.lang("Export results"));
-        exportButton.setOnAction(_ -> viewModel.startExport());
+        exportButton.setOnAction(_ -> viewModel.startExport(getScene().getWindow()));
         buttonBar.getChildren().add(exportButton);
 
         contentPane.getChildren().addAll(summaryLabel, resultsTable, buttonBar);

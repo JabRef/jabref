@@ -39,7 +39,6 @@ import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.theme.StyleClasses;
-import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.gui.util.ViewModelListCellFactory;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
@@ -53,10 +52,10 @@ import org.jabref.model.database.BibDatabaseContext;
 
 import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
+import jfx.incubator.scene.control.richtext.CodeArea;
+import jfx.incubator.scene.control.richtext.LineEnding;
+import jfx.incubator.scene.control.richtext.TextPos;
 import org.controlsfx.control.textfield.CustomTextField;
-import org.fxmisc.flowless.VirtualizedScrollPane;
-import org.fxmisc.richtext.CodeArea;
-import org.fxmisc.richtext.LineNumberFactory;
 
 public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
 
@@ -79,6 +78,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
     private Button resetDefaultButton;
     private Tab previewTab;
     private CodeArea editArea;
+    private boolean updatingEditArea;
     private CustomTextField searchBox;
     private TextField addCustomizedStyleNameField;
 
@@ -190,8 +190,11 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         previewTab.setClosable(false);
 
         editArea = new CodeArea();
+        editArea.getModel().setLineEnding(LineEnding.LF);
+        editArea.setLineNumbersEnabled(true);
+        editArea.setSyntaxDecorator(new PreviewLayoutSyntaxDecorator());
         editArea.getStyleClass().add("padding-0");
-        Tab editTab = new Tab(Localization.lang("Edit"), new VirtualizedScrollPane<>(editArea));
+        Tab editTab = new Tab(Localization.lang("Edit"), editArea);
         editTab.setClosable(false);
 
         TabPane tabPane = new TabPane(previewTab, editTab);
@@ -297,7 +300,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
                 .withInitialDirectory(preferences.getFilePreferences().getWorkingDirectory())
                 .build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(bstFile -> viewModel.addBstStyle(bstFile));
+        dialogService.showFileOpenDialog(fileDialogConfiguration, this.getContent().getScene().getWindow()).ifPresent(bstFile -> viewModel.addBstStyle(bstFile));
     }
 
     private void wireControls() {
@@ -363,21 +366,15 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
 
         previewTab.setContent(previewViewer);
 
-        editArea.clear();
-        editArea.setParagraphGraphicFactory(LineNumberFactory.get(editArea));
         editArea.setContextMenu(contextMenu);
         editArea.visibleProperty().bind(viewModel.selectedLayoutProperty().isNotNull());
-        BindingsHelper.bindBidirectional(
-                editArea.textProperty(),
-                viewModel.sourceTextProperty(),
-                newSourceText -> editArea.replaceText(newSourceText),
-                newEditText -> {
-                    viewModel.sourceTextProperty().setValue(newEditText);
-                    viewModel.refreshPreview();
-                });
-
-        editArea.textProperty().addListener((_, _, newValue) ->
-                editArea.setStyleSpans(0, viewModel.computeHighlighting(newValue)));
+        EasyBind.subscribe(viewModel.sourceTextProperty(), this::updateEditArea);
+        editArea.getModel().addListener(change -> {
+            if (change.isEdit() && !updatingEditArea) {
+                viewModel.sourceTextProperty().setValue(editArea.getText());
+                viewModel.refreshPreview();
+            }
+        });
 
         editArea.focusedProperty().addListener((_, _, newValue) -> {
             if (!newValue) {
@@ -392,6 +389,19 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
         contextMenu.getItems().getFirst().disableProperty().bind(viewModel.selectedIsEditableProperty().not());
         contextMenu.getItems().get(2).disableProperty().bind(viewModel.selectedIsEditableProperty().not());
         editArea.editableProperty().bind(viewModel.selectedIsEditableProperty());
+    }
+
+    private void updateEditArea(String text) {
+        if (text.equals(editArea.getText())) {
+            return;
+        }
+        updatingEditArea = true;
+        try {
+            editArea.setText(text);
+            editArea.select(TextPos.ZERO);
+        } finally {
+            updatingEditArea = false;
+        }
     }
 
     private void wireAvailableListView(ListView<PreviewLayout> listView, ListProperty<PreviewLayout> listProperty) {

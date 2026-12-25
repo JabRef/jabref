@@ -111,6 +111,17 @@ See <https://github.com/JabRef/jabref/pull/17690>.
 
 Needs: impl, utest
 
+## Citations tab must sort entries by publication date
+`req~entry-editor.citations.publication-date-sorting~1`
+
+Both citation panels (cited by and cites) list publications from newest to oldest.
+Entries without a usable publication date are placed at the end of the list.
+Entries with the same publication date keep their original relative order.
+
+See <https://github.com/JabRef/jabref/issues/17959>.
+
+Needs: impl, utest
+
 ## Main tab must display fields in single scrollable list
 `req~entry-editor.main-tab.single-list~1`
 
@@ -235,6 +246,41 @@ Needs: impl, utest
 
 The HTML and RTF clipboard representations must preserve the syntax colors of the current theme.
 Originates from <https://github.com/JabRef/jabref/issues/17392>
+
+Needs: impl, utest
+
+## In-memory source highlighting must match field-specific regular expressions against the complete value
+`req~entry-editor.source-tab.complete-field-highlights~1`
+
+A match that spans several lines is highlighted on each line it overlaps.
+
+Needs: impl, utest
+
+## In-memory source highlighting must exclude BibTeX syntax from field-specific matches
+`req~entry-editor.source-tab.field-content-highlights~1`
+
+Field-specific matches include the contents of joined value parts. Delimiters and concatenation operators outside those parts are excluded. Originates from <https://github.com/JabRef/jabref/issues/18050>.
+
+Needs: impl, utest
+
+## In-memory source highlighting must use current field positions for field-specific matches
+`req~entry-editor.source-tab.current-field-highlights~1`
+
+While the source differs from the serialized entry, general query terms can still highlight text and field-specific highlights wait for current field positions.
+
+Needs: impl, utest
+
+## In-memory source highlighting must defer matching fields outside the rendered lines
+`req~entry-editor.source-tab.visible-field-highlights~1`
+
+The first rendered line that intersects a field triggers matching against the complete value. Only rendered lines need their own highlight ranges.
+
+Needs: impl, utest
+
+## PostgreSQL source highlighting must mark the exact matched text
+`req~entry-editor.source-tab.postgres-match-positions~1`
+
+Repeated text is highlighted at the occurrence selected by the regular expression. A match includes every UTF-16 code unit of each matched character.
 
 Needs: impl, utest
 

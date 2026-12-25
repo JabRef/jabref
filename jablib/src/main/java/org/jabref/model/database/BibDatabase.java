@@ -17,10 +17,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import javafx.beans.InvalidationListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -42,7 +45,6 @@ import org.jabref.model.entry.field.StandardField;
 
 import com.google.common.eventbus.EventBus;
 import com.google.common.eventbus.Subscribe;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,10 +68,15 @@ public class BibDatabase {
     // Not included in equals, because it is not relevant for the content of the database
     private final EventBus eventBus = new EventBus();
 
-    // Reverse index for citation links
-    private final Map<String, Set<BibEntry>> citationIndex = new ConcurrentHashMap<>();
+    // Reverse index for citation links: citation key to the entries linking to it.
+    // The linking entries are identified by their ID, because equals and hashCode of BibEntry depend on the mutable
+    // content: identical entries would be taken for one, and an edited entry would not be found again.
+    private final Map<String, Map<String, BibEntry>> citationIndex = new ConcurrentHashMap<>();
 
-    @Nullable private String preamble;
+    private final AtomicLong entryRevision = new AtomicLong();
+    private final ScopedValue<Function<String, Optional<BibEntry>>> citationKeyLookup = ScopedValue.newInstance();
+
+    private String preamble = "";
 
     // All file contents below the last entry in the file
     private String epilog = "";
@@ -89,6 +96,7 @@ public class BibDatabase {
     }
 
     public BibDatabase() {
+        entries.addListener((InvalidationListener) _ -> entryRevision.incrementAndGet());
         this.registerListener(new CitationKeyListener(this));
     }
 
@@ -138,7 +146,22 @@ public class BibDatabase {
 
     /// Returns the entry with the given citation key.
     public synchronized Optional<BibEntry> getEntryByCitationKey(String key) {
-        return entries.stream().filter(entry -> Objects.equals(entry.getCitationKey().orElse(null), key)).findFirst();
+        return entries.stream().filter(entry -> entry.getCitationKey().filter(key::equals).isPresent()).findFirst();
+    }
+
+    /// Resolves an inheritance source, reusing lookups within a batch when available.
+    public Optional<BibEntry> getInheritanceSource(String key) {
+        return citationKeyLookup.isBound() ? citationKeyLookup.get().apply(key) : getEntryByCitationKey(key);
+    }
+
+    /// Reuses citation key lookups during a synchronous refresh. After an entry notification,
+    /// subsequent lookups read the live list so a listener can change entries during the refresh.
+    public void withCachedCitationKeyLookups(Runnable refresh) {
+        long revision = entryRevision.get();
+        Map<String, Optional<BibEntry>> lookups = new HashMap<>();
+        ScopedValue.where(citationKeyLookup, key -> revision == entryRevision.get()
+                                                    ? lookups.computeIfAbsent(key, this::getEntryByCitationKey)
+                                                    : getEntryByCitationKey(key)).run(refresh);
     }
 
     /// Collects entries having the specified citation key and returns these entries as list.
@@ -178,7 +201,7 @@ public class BibDatabase {
         insertEntries(entries, EntriesEventSource.LOCAL);
     }
 
-    public synchronized void insertEntries(@NonNull List<BibEntry> newEntries, EntriesEventSource eventSource) {
+    public synchronized void insertEntries(List<BibEntry> newEntries, EntriesEventSource eventSource) {
         if (newEntries.isEmpty()) {
             return;
         }
@@ -291,7 +314,7 @@ public class BibDatabase {
     /// @param toBeDeleted Entry to delete
     /// @param eventSource Source the event is sent from
     // [impl->req~ux.large-library.bulk-entry-removal~1]
-    public synchronized void removeEntries(@NonNull List<BibEntry> toBeDeleted, EntriesEventSource eventSource) {
+    public synchronized void removeEntries(List<BibEntry> toBeDeleted, EntriesEventSource eventSource) {
         boolean useBatchReplacement = toBeDeleted.size() > BATCH_REPLACEMENT_THRESHOLD;
         Collection<String> idsToBeDeleted;
         if (useBatchReplacement) {
@@ -339,9 +362,10 @@ public class BibDatabase {
         }
     }
 
-    public Set<BibEntry> getEntriesForCitationKey(@Nullable String citationKey) {
-        // explicit null check because citationIndex is a ConcurrentHashMap and will throw NPE on null
-        return citationKey != null ? citationIndex.getOrDefault(citationKey, Set.of()) : Set.of();
+    /// Returns a snapshot of all entries linking to the given citation key. Entries with identical content are all included.
+    // [impl->req~ux.entry-links.follow-linked-entry~1]
+    public List<BibEntry> getEntriesForCitationKey(String citationKey) {
+        return List.copyOf(citationIndex.getOrDefault(citationKey, Map.of()).values());
     }
 
     private Set<String> getReferencedCitationKeys(BibEntry entry) {
@@ -351,33 +375,38 @@ public class BibDatabase {
     }
 
     private void indexEntry(BibEntry entry) {
-        forEachCitationKey(entry, key ->
-                citationIndex.computeIfAbsent(key, _ -> ConcurrentHashMap.newKeySet()).add(entry)
-        );
+        forEachCitationKey(entry, key -> addToIndex(key, entry));
+    }
+
+    /// Adds inside `compute`, because a concurrent removal could otherwise drop the map between its lookup and the addition.
+    private void addToIndex(String key, BibEntry entry) {
+        citationIndex.compute(key, (_, entriesForKey) -> {
+            Map<String, BibEntry> updatedEntries = Objects.requireNonNullElseGet(entriesForKey, ConcurrentHashMap::new);
+            updatedEntries.put(entry.getId(), entry);
+            return updatedEntries;
+        });
     }
 
     private void removeEntryFromIndex(BibEntry entry) {
-        forEachCitationKey(entry, key -> {
-            Set<BibEntry> entriesForKey = citationIndex.get(key);
-            if (entriesForKey != null) {
-                entriesForKey.remove(entry);
-                if (entriesForKey.isEmpty()) {
-                    citationIndex.remove(key);
-                }
-            }
+        forEachCitationKey(entry, key -> removeFromIndex(key, entry));
+    }
+
+    private void removeFromIndex(String key, BibEntry entry) {
+        citationIndex.computeIfPresent(key, (_, entriesForKey) -> {
+            entriesForKey.remove(entry.getId());
+            return entriesForKey.isEmpty() ? null : entriesForKey;
         });
     }
 
     /// Returns the database's preamble.
     /// If the preamble text consists only of whitespace, then also an empty optional is returned.
-    @NonNull
     public synchronized Optional<String> getPreamble() {
-        return Optional.ofNullable(preamble)
+        return Optional.of(preamble)
                        .filter(StringUtil::isNotBlank);
     }
 
-    /// Sets the database's preamble.
-    public synchronized void setPreamble(@Nullable String preamble) {
+    /// Sets the database's preamble. An empty string means no preamble is set.
+    public synchronized void setPreamble(String preamble) {
         this.preamble = preamble;
     }
 
@@ -456,7 +485,7 @@ public class BibDatabase {
 
     /// Resolves any references to strings contained in this field content,
     /// if possible.
-    public String resolveForStrings(@NonNull String content) {
+    public String resolveForStrings(String content) {
         return resolveContent(content, new HashSet<>(), new HashSet<>());
     }
 
@@ -465,9 +494,7 @@ public class BibDatabase {
         Set<String> allUsedIds = new HashSet<>();
 
         // Preamble
-        if (preamble != null) {
-            resolveContent(preamble, new HashSet<>(), allUsedIds);
-        }
+        resolveContent(preamble, new HashSet<>(), allUsedIds);
 
         // All entries
         for (BibEntry entry : entries) {
@@ -485,7 +512,7 @@ public class BibDatabase {
     /// @param entriesToResolve A collection of BibtexEntries in which all strings of the form `#xxx#` will be resolved against the hash map of string references stored in the database.
     /// @param inPlace          If inPlace is true then the given BibtexEntries will be modified, if false then copies of the BibtexEntries are made before resolving the strings.
     /// @return a list of bibtexentries, with all strings resolved. It is dependent on the value of inPlace whether copies are made or the given BibtexEntries are modified.
-    public List<BibEntry> resolveForStrings(@NonNull Collection<BibEntry> entriesToResolve, boolean inPlace) {
+    public List<BibEntry> resolveForStrings(Collection<BibEntry> entriesToResolve, boolean inPlace) {
         List<BibEntry> results = new ArrayList<>(entriesToResolve.size());
 
         for (BibEntry entry : entriesToResolve) {
@@ -518,9 +545,8 @@ public class BibDatabase {
     /// If the label represents a string contained in this database, returns
     /// that string's content. Resolves references to other strings, taking
     /// care not to follow a circular reference pattern.
-    /// If the string is undefined, returns null.
-    @NonNull
-    private Optional<String> resolveString(@NonNull String label, @NonNull Set<String> usedIds, @NonNull Set<String> allUsedIds) {
+    /// If the string is undefined, returns an empty Optional.
+    private Optional<String> resolveString(String label, Set<String> usedIds, Set<String> allUsedIds) {
         if (BibtexString.startsWithAsciiDigit(label)) {
             return Optional.empty();
         }
@@ -634,24 +660,15 @@ public class BibDatabase {
 
         if (isLinkedField) {
             BibEntry entry = event.getBibEntry();
-            // An absent value is no key: treated like the empty string, it links nothing.
-            String oldValue = Objects.toString(event.getOldValue(), "");
-            String newValue = Objects.toString(event.getNewValue(), "");
+            String oldValue = event.getOldValue();
+            String newValue = event.getNewValue();
 
             // split the old multiple key string into individual keys and remove the entry from all old keys
             if (!StringUtil.isBlank(oldValue)) {
                 for (String rawKey : oldValue.split(",")) {
                     if (!StringUtil.isBlank(rawKey)) {
                         String oldKey = rawKey.trim();
-                        Set<BibEntry> referenceEntries = citationIndex.get(oldKey);
-                        if (referenceEntries != null) {
-                            // remove entry using unique id to prevent duplicate child entries
-                            // due to changed hashcodes when field in child is changed
-                            referenceEntries.removeIf(referenceEntry -> referenceEntry.getId().equals(entry.getId()));
-                            if (referenceEntries.isEmpty()) {
-                                citationIndex.remove(oldKey);
-                            }
-                        }
+                        removeFromIndex(oldKey, entry);
                     }
                 }
             }
@@ -661,7 +678,7 @@ public class BibDatabase {
                 for (String rawKey : newValue.split(",")) {
                     if (!StringUtil.isBlank(rawKey)) {
                         String newKey = rawKey.trim();
-                        citationIndex.computeIfAbsent(newKey, _ -> ConcurrentHashMap.newKeySet()).add(entry);
+                        addToIndex(newKey, entry);
                     }
                 }
             }
@@ -675,7 +692,7 @@ public class BibDatabase {
     }
 
     public Optional<BibEntry> getReferencedEntry(BibEntry entry) {
-        return entry.getField(StandardField.CROSSREF).flatMap(this::getEntryByCitationKey);
+        return entry.getField(StandardField.CROSSREF).flatMap(this::getInheritanceSource);
     }
 
     public Optional<String> getSharedDatabaseID() {
@@ -729,7 +746,7 @@ public class BibDatabase {
     /// @implNote [insertEntries][BibDatabase#insertEntries(List, EntriesEventSource)] keeps the list sorted by the
     /// ids handed out by [IdGenerator][org.jabref.model.entry.IdGenerator], so binary search finds the index.
     /// @implNote IDs are zero-padded strings, so there is no need to convert them to integers for comparison.
-    public int indexOf(@NonNull BibEntry bibEntry) {
+    public int indexOf(BibEntry bibEntry) {
         int index = Collections.binarySearch(entries, bibEntry, ENTRY_ID_COMPARATOR);
         if (index >= 0) {
             return index;
@@ -743,7 +760,7 @@ public class BibDatabase {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

@@ -8,9 +8,6 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
-
 public class EditionChecker implements ValueChecker {
 
     private static final Predicate<String> FIRST_LETTER_CAPITALIZED = Pattern.compile("^[A-Z]").asPredicate();
@@ -24,7 +21,7 @@ public class EditionChecker implements ValueChecker {
     // Allow integers in 'edition' field in BibTeX mode --> see GeneralTab.fml
     private final boolean allowIntegerEdition;
 
-    public EditionChecker(@NonNull BibDatabaseContext bibDatabaseContext, boolean allowIntegerEdition) {
+    public EditionChecker(BibDatabaseContext bibDatabaseContext, boolean allowIntegerEdition) {
         this.bibDatabaseContextEdition = bibDatabaseContext;
         this.allowIntegerEdition = allowIntegerEdition;
     }
@@ -35,7 +32,7 @@ public class EditionChecker implements ValueChecker {
     /// edition". Official BibTeX specification: The edition of a book-for example, "Second". This should be an ordinal,
     /// and should have the first letter capitalized.
     @Override
-    public Optional<String> checkValue(@Nullable String value) {
+    public Optional<String> checkValue(String value) {
         if (StringUtil.isBlank(value)) {
             return Optional.empty();
         }
@@ -60,6 +57,6 @@ public class EditionChecker implements ValueChecker {
     }
 
     boolean isFirstCharDigit(String input) {
-        return !StringUtil.isNullOrEmpty(input) && Character.isDigit(input.charAt(0));
+        return !input.isEmpty() && Character.isDigit(input.charAt(0));
     }
 }
