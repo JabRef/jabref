@@ -1,7 +1,9 @@
 package org.jabref.gui.collab;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -541,7 +543,7 @@ class DatabaseChangeMonitorTest {
                   xdata = {other, parent}
                 }
                 """;
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         BibDatabaseContext context = OpenDatabase.loadDatabase(path, preferences.getImportFormatPreferences(),
                 new DummyFileUpdateMonitor()).getDatabaseContext();
@@ -562,7 +564,7 @@ class DatabaseChangeMonitorTest {
                 preferences, entryTypesManager, undoManager, stateManager, libraryTab, nativeDesktop);
         ChangeScanner scanner = new ChangeScanner(context, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
 
-        Files.writeString(path, original.replace("@proceedings{parent,", "@proceedings{" + diskKey + ",")
+        writeLibrary(path, original.replace("@proceedings{parent,", "@proceedings{" + diskKey + ",")
                                         .replace("Old publisher", diskPublisher));
         List<DatabaseChange> changes = scanner.scanForChanges();
         assertEquals(1, changes.size());
@@ -625,7 +627,7 @@ class DatabaseChangeMonitorTest {
     void reviewIsWithdrawnWhenTheFileIsReverted(boolean synchronizing, @TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         String original = "@article{Key,\n  title = {Title}\n}\n";
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(synchronizing);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
@@ -634,11 +636,11 @@ class DatabaseChangeMonitorTest {
             entry.setField(StandardField.TITLE, "Memory title");
         }
 
-        Files.writeString(path, original.replace("Title", "Title on disk"));
+        writeLibrary(path, original.replace("Title", "Title on disk"));
         monitor.fileUpdated();
         assertNotNull(monitor.getActiveNotification());
 
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         monitor.fileUpdated();
 
         assertNull(monitor.getActiveNotification());
@@ -648,7 +650,7 @@ class DatabaseChangeMonitorTest {
     @Test
     void reviewIsPendingUntilItIsRemoved(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
@@ -660,7 +662,7 @@ class DatabaseChangeMonitorTest {
         entry.setField(StandardField.TITLE, "Memory title");
         assertFalse(monitor.isReviewPending());
 
-        Files.writeString(path, "@article{Key,\n  title = {Disk title},\n  publisher = {Disk publisher}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Disk title},\n  publisher = {Disk publisher}\n}\n");
         monitor.fileUpdated();
 
         assertEquals(Optional.of("Disk publisher"), entry.getField(StandardField.PUBLISHER));
@@ -675,7 +677,7 @@ class DatabaseChangeMonitorTest {
     @Test
     void reviewIsPendingWithoutAutomaticMergingUntilItIsWithdrawn(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(false);
         NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
@@ -683,7 +685,7 @@ class DatabaseChangeMonitorTest {
         doAnswer(invocation -> notifications.getNotifications().add(invocation.getArgument(0)))
                 .when(dialogService).notify(any(Notifications.FileNotification.class));
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), dialogService);
-        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Disk title}\n}\n");
         monitor.fileUpdated();
         assertTrue(monitor.isReviewPending());
 
@@ -697,7 +699,7 @@ class DatabaseChangeMonitorTest {
     void changeMadeWhileLoadingIsNotRevertedByAnExternalChange(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         String original = "@article{Key,\n  title = {Title},\n  year = {2020}\n}\n";
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
@@ -705,7 +707,7 @@ class DatabaseChangeMonitorTest {
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
         monitor.forgetBaseline();
 
-        Files.writeString(path, original.replace("2020", "2021"));
+        writeLibrary(path, original.replace("2020", "2021"));
         monitor.fileUpdated();
 
         assertEquals(Optional.of("Migrated title"), entry.getField(StandardField.TITLE));
@@ -716,7 +718,7 @@ class DatabaseChangeMonitorTest {
     void stringTakingOverTheContentOfARemovedStringFollowsLaterExternalChanges(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         String original = "@String{alpha = {Alpha Press}}\n@String{beta = {Beta Press}}\n";
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         LibraryTab libraryTab = mock(LibraryTab.class);
@@ -726,11 +728,11 @@ class DatabaseChangeMonitorTest {
             return null;
         }).when(libraryTab).resetChangedProperties();
 
-        Files.writeString(path, "@String{beta = {Alpha Press}}\n");
+        writeLibrary(path, "@String{beta = {Alpha Press}}\n");
         monitor.fileUpdated();
         assertNull(monitor.getActiveNotification());
 
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         monitor.fileUpdated();
 
         assertEquals(Map.of("alpha", "Alpha Press", "beta", "Beta Press"),
@@ -755,14 +757,14 @@ class DatabaseChangeMonitorTest {
     @MethodSource
     void externalGroupChangesAreMerged(List<String> groupsOnDisk, @TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, libraryWithGroups("Papers", GROUPS));
+        writeLibrary(path, libraryWithGroups("Papers", GROUPS));
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         JabRefUndoManager undoManager = new JabRefUndoManager();
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), undoManager);
         List<String> groupsBefore = serializedGroups(context);
 
-        Files.writeString(path, libraryWithGroups("Papers", groupsOnDisk));
+        writeLibrary(path, libraryWithGroups("Papers", groupsOnDisk));
         monitor.fileUpdated();
 
         assertNull(monitor.getActiveNotification());
@@ -775,12 +777,12 @@ class DatabaseChangeMonitorTest {
     @Test
     void externallyRenamedGroupKeepsItsEntries(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, libraryWithGroups("Papers", GROUPS));
+        writeLibrary(path, libraryWithGroups("Papers", GROUPS));
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
 
-        Files.writeString(path, libraryWithGroups("Articles", List.of(GROUPS.getFirst(), GROUPS.get(1), staticGroup(1, "Articles", ""), GROUPS.get(3), GROUPS.get(4))));
+        writeLibrary(path, libraryWithGroups("Articles", List.of(GROUPS.getFirst(), GROUPS.get(1), staticGroup(1, "Articles", ""), GROUPS.get(3), GROUPS.get(4))));
         monitor.fileUpdated();
 
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
@@ -792,14 +794,14 @@ class DatabaseChangeMonitorTest {
     @Test
     void groupsChangedInMemoryAndOnDiskAreOfferedForReview(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, libraryWithGroups("Papers", GROUPS));
+        writeLibrary(path, libraryWithGroups("Papers", GROUPS));
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
         context.getMetaData().getGroups().orElseThrow().addSubgroup(new ExplicitGroup("Unsaved", GroupHierarchyType.INDEPENDENT, ','));
         List<String> groupsInMemory = serializedGroups(context);
 
-        Files.writeString(path, libraryWithGroups("Papers", GROUPS.subList(2, 4)));
+        writeLibrary(path, libraryWithGroups("Papers", GROUPS.subList(2, 4)));
         monitor.fileUpdated();
 
         assertNotNull(monitor.getActiveNotification());
@@ -810,14 +812,14 @@ class DatabaseChangeMonitorTest {
     void unsavedGroupSurvivesAnExternalEntryChange(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         String original = libraryWithGroups("Papers", GROUPS);
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
         context.getMetaData().getGroups().orElseThrow().addSubgroup(new ExplicitGroup("Unsaved", GroupHierarchyType.INDEPENDENT, ','));
         List<String> groupsInMemory = serializedGroups(context);
 
-        Files.writeString(path, original.replace("2020", "2021"));
+        writeLibrary(path, original.replace("2020", "2021"));
         monitor.fileUpdated();
 
         assertNull(monitor.getActiveNotification());
@@ -877,11 +879,11 @@ class DatabaseChangeMonitorTest {
     @Test
     void mergeDoesNotWaitForTheLockHeldByASave(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
-        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Disk title}\n}\n");
 
         synchronized (context) {
             // Runs in another thread, which does not own the lock
@@ -900,13 +902,13 @@ class DatabaseChangeMonitorTest {
     @CsvSource({"true, Title", "false, Disk title"})
     void scanFinishingDuringASaveIsRepeatedUnlessTheSaveSucceeds(boolean saveSucceeds, String expectedTitle, @TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         QueuedTaskExecutor taskExecutor = new QueuedTaskExecutor();
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), mock(DialogService.class), taskExecutor);
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
-        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Disk title}\n}\n");
         monitor.fileUpdated();
 
         monitor.suspendChangeDetection();
@@ -940,12 +942,12 @@ class DatabaseChangeMonitorTest {
     @Test
     void unrelatedMetadataChangeKeepsThePendingReview(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(true);
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
         context.getDatabase().getEntryByCitationKey("Key").orElseThrow().setField(StandardField.TITLE, "Memory title");
-        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Disk title}\n}\n");
         monitor.fileUpdated();
         Object review = monitor.getActiveNotification();
         assertNotNull(review);
@@ -960,7 +962,7 @@ class DatabaseChangeMonitorTest {
     void switchingOnKeepsUnsavedEditsWithoutAReview(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
         String original = "@article{Key,\n  title = {Title},\n  year = {2020}\n}\n";
-        Files.writeString(path, original);
+        writeLibrary(path, original);
         BibDatabaseContext context = loadLibrary(path);
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
         LibraryTab libraryTab = mock(LibraryTab.class);
@@ -971,7 +973,7 @@ class DatabaseChangeMonitorTest {
         context.getMetaData().setSynchronizeWithFile(true);
         assertNull(monitor.getActiveNotification());
 
-        Files.writeString(path, original.replace("2020", "2021 and later"));
+        writeLibrary(path, original.replace("2020", "2021 and later"));
         monitor.fileUpdated();
 
         assertNull(monitor.getActiveNotification());
@@ -985,7 +987,7 @@ class DatabaseChangeMonitorTest {
     @CsvSource({"true", "false"})
     void unreadableFileIsReportedUntilItCanBeReadAgain(boolean synchronizing, @TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         context.getMetaData().setSynchronizeWithFile(synchronizing);
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
@@ -995,13 +997,13 @@ class DatabaseChangeMonitorTest {
                 .when(dialogService).notify(any(Notifications.FileNotification.class));
         DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), dialogService);
 
-        Files.writeString(path, "@article{Key,\n<<<<<<< HEAD\n  title = {Ours}\n=======\n  title = {Theirs}\n>>>>>>> branch\n}\n");
+        writeLibrary(path, "@article{Key,\n<<<<<<< HEAD\n  title = {Ours}\n=======\n  title = {Theirs}\n>>>>>>> branch\n}\n");
         monitor.fileUpdated();
 
         assertTrue(monitor.isReviewPending());
         assertEquals(Optional.of("Title"), entry.getField(StandardField.TITLE));
 
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         monitor.fileUpdated();
 
         assertFalse(monitor.isReviewPending());
@@ -1011,7 +1013,7 @@ class DatabaseChangeMonitorTest {
     @Test
     void switchingOnOffersAPendingReviewAgain(@TempDir Path tempDir) throws Exception {
         Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
         BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
         LibraryTab libraryTab = mock(LibraryTab.class);
@@ -1021,7 +1023,7 @@ class DatabaseChangeMonitorTest {
         doAnswer(invocation -> notifications.getNotifications().add(invocation.getArgument(0)))
                 .when(dialogService).notify(any(Notifications.FileNotification.class));
         DatabaseChangeMonitor monitor = createMonitor(context, libraryTab, new JabRefUndoManager(), dialogService);
-        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        writeLibrary(path, "@article{Key,\n  title = {Disk title}\n}\n");
         monitor.fileUpdated();
         assertTrue(monitor.isReviewPending());
 
@@ -1029,6 +1031,16 @@ class DatabaseChangeMonitorTest {
 
         assertTrue(monitor.isReviewPending());
         assertEquals(Optional.of("Title"), entry.getField(StandardField.TITLE));
+    }
+
+    /// A rewrite of the same size within the timestamp granularity of the file system is indistinguishable from no
+    /// change ([org.jabref.logic.util.io.FileSnapshot]), so the modification time is moved on.
+    private static void writeLibrary(Path path, String content) throws IOException {
+        Optional<FileTime> previous = Files.exists(path) ? Optional.of(Files.getLastModifiedTime(path)) : Optional.empty();
+        Files.writeString(path, content);
+        if (previous.isPresent()) {
+            Files.setLastModifiedTime(path, FileTime.from(previous.get().toInstant().plusSeconds(1)));
+        }
     }
 
     private static BibDatabaseContext loadLibrary(Path path) throws Exception {
