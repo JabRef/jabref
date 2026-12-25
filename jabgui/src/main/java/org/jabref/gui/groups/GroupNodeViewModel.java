@@ -53,6 +53,7 @@ import org.jabref.model.groups.DateGroup;
 import org.jabref.model.groups.EntryTypeGroup;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupEntryChanger;
+import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.groups.KeywordGroup;
 import org.jabref.model.groups.LastNameGroup;
@@ -80,6 +81,7 @@ public class GroupNodeViewModel {
     private final SimpleObjectProperty<String> displayName;
     private final boolean isRoot;
     private final ObservableList<GroupNodeViewModel> children;
+    private @Nullable GroupNodeViewModel parentViewModel;
     private final BibDatabaseContext databaseContext;
     private final StateManager stateManager;
     private final GroupTreeNode groupNode;
@@ -107,6 +109,7 @@ public class GroupNodeViewModel {
     @SuppressWarnings("FieldCanBeLocal")
     private final ObservableList<BibEntry> entriesList;
     private final ListChangeListener<BibEntry> databaseChangeListener = this::onDatabaseChanged;
+    private final ListChangeListener<GroupNodeViewModel> childrenChangeListener = this::onChildrenChanged;
     private final SearchIndexListener searchIndexListener = new SearchIndexListener();
     @SuppressWarnings("FieldCanBeLocal")
     private final InvalidationListener onInvalidatedGroup = _ -> refreshGroup();
@@ -155,11 +158,11 @@ public class GroupNodeViewModel {
         if (groupNode.getGroup() instanceof AutomaticGroup automaticGroup) {
             children = automaticGroup.createSubgroups(this.databaseContext.getDatabase().getEntries())
                                      .stream()
-                                     .map(this::toViewModel)
+                                     .map(this::toChildViewModel)
                                      .sorted((group1, group2) -> group1.getDisplayName().compareToIgnoreCase(group2.getDisplayName()))
                                      .collect(Collectors.toCollection(FXCollections::observableArrayList));
         } else {
-            children = EasyBind.mapBacked(groupNode.getChildren(), this::toViewModel);
+            children = EasyBind.mapBacked(groupNode.getChildren(), this::toChildViewModel);
         }
         if (groupNode.getGroup() instanceof TexGroup) {
             databaseContext.getMetaData().groupsBinding().addListener(new WeakInvalidationListener(onInvalidatedGroup));
@@ -172,6 +175,7 @@ public class GroupNodeViewModel {
 
         hasChildren = new SimpleBooleanProperty();
         hasChildren.bind(Bindings.isNotEmpty(children));
+        children.addListener(childrenChangeListener);
         expandedProperty.set(groupNode.getGroup().isExpanded());
         expandedProperty.addListener((_, _, newValue) -> groupNode.getGroup().setExpanded(newValue));
 
@@ -217,6 +221,12 @@ public class GroupNodeViewModel {
 
     private GroupNodeViewModel toViewModel(GroupTreeNode child) {
         return new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, child, localDragBoard, preferences, databaseEntryUpdates);
+    }
+
+    private GroupNodeViewModel toChildViewModel(GroupTreeNode child) {
+        GroupNodeViewModel childViewModel = toViewModel(child);
+        childViewModel.parentViewModel = this;
+        return childViewModel;
     }
 
     /// @return what the assignment changed, for the caller to record — this does not touch the
@@ -338,6 +348,7 @@ public class GroupNodeViewModel {
         }
 
         disposed = true;
+        parentViewModel = null;
         if (currentUpdateTask != null) {
             currentUpdateTask.cancel(true);
             currentUpdateTask = null;
@@ -353,6 +364,7 @@ public class GroupNodeViewModel {
             searchIndexFutures.clear();
         }
         entriesList.removeListener(databaseChangeListener);
+        children.removeListener(childrenChangeListener);
         if (ownsDatabaseEntryUpdates) {
             entriesList.removeListener(databaseEntryUpdates);
         }
@@ -364,6 +376,45 @@ public class GroupNodeViewModel {
 
     public GroupTreeNode getGroupNode() {
         return groupNode;
+    }
+
+    private void onChildrenChanged(ListChangeListener.Change<? extends GroupNodeViewModel> change) {
+        boolean hierarchyChanged = false;
+        while (change.next()) {
+            if (change.wasRemoved()) {
+                for (GroupNodeViewModel removedChild : change.getRemoved()) {
+                    if (removedChild.parentViewModel == this) {
+                        removedChild.parentViewModel = null;
+                    }
+                }
+                hierarchyChanged = true;
+            }
+
+            if (change.wasAdded()) {
+                for (GroupNodeViewModel addedChild : change.getAddedSubList()) {
+                    addedChild.parentViewModel = this;
+                }
+                hierarchyChanged = true;
+            }
+        }
+
+        if (hierarchyChanged) {
+            refreshHierarchicalCount();
+        }
+    }
+
+    private void refreshHierarchicalCount() {
+        if (disposed || isAllEntriesGroup()
+                || groupNode.getGroup().getHierarchicalContext() != GroupHierarchyType.INCLUDING) {
+            return;
+        }
+
+        if (matchedEntriesInitialized || matchedEntriesUpdateInProgress) {
+            updateMatchedEntries();
+        }
+
+        Optional.ofNullable(parentViewModel)
+                .ifPresent(GroupNodeViewModel::refreshHierarchicalCount);
     }
 
     /// Gets invoked if an entry in the current database changes.
