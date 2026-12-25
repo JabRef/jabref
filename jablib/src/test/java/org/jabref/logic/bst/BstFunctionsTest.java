@@ -143,6 +143,22 @@ class BstFunctionsTest {
     }
 
     @Test
+    void addPeriodPreservesEscapedClosingBrace() throws RecognitionException {
+        BstVM vm = new BstVM("""
+                FUNCTION { test } {
+                    "Literal \\{braces\\}" add.period$
+                    "Protected {literal \\{braces\\}}" add.period$
+                }
+                EXECUTE { test }
+                """);
+
+        vm.render(List.of());
+
+        assertEquals("Protected {literal \\{braces\\}.}", vm.getContext().stack().pop());
+        assertEquals("Literal \\{braces\\}.", vm.getContext().stack().pop());
+    }
+
+    @Test
     void missing() throws RecognitionException {
         BstVM vm = new BstVM("""
                 ENTRY { title } { } { }

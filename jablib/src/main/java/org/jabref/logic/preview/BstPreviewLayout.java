@@ -7,15 +7,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jabref.latexconv.ConversionOptions;
 import org.jabref.latexconv.LatexConv;
+import org.jabref.logic.bibtex.FieldWriter;
 import org.jabref.logic.bst.BstVM;
 import org.jabref.logic.cleanup.ConvertToBibtexCleanup;
 import org.jabref.logic.formatter.bibtexfields.RemoveNewlinesFormatter;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.layout.format.RemoveLatexCommandsFormatter;
 import org.jabref.logic.openoffice.bst.BSTFormatUtils;
 import org.jabref.logic.openoffice.bst.BstStyle;
 import org.jabref.logic.util.StandardFileType;
@@ -40,11 +42,19 @@ public final class BstPreviewLayout implements PreviewLayout {
     private static final Pattern BIBITEM_START_PATTERN = Pattern.compile("(\\\\bibitem)(?![a-zA-Z])");
     private static final Pattern LATEX_COMMAND_PATTERN = Pattern.compile("(?m)^\\\\.*$");
     private static final Pattern MULTIPLE_SPACES_PATTERN = Pattern.compile("  +");
+    private static final Pattern TRAILING_COMMAND_PATTERN = Pattern.compile("(?<!\\\\)\\\\[a-zA-Z]+$");
+    private static final Set<String> FORMATTING_ARGUMENT_COMMANDS = Set.of(
+            "emph", "enquote", "mkbibemph", "mkbibquote", "textbf", "textit", "textrm", "textsc", "textsf", "textsl",
+            "textsubscript", "textsuperscript", "texttt");
 
-    /// Matches a single LaTeX math command wrapped in the `{{$...$}}` form written by some
-    /// exporters, e.g. `{{$\Sigma$}}`. Group 1 is the command without its leading backslash
-    /// (`Sigma`). Reads as: `{{` `$` `\` (command) `$` `}}`.
-    private static final Pattern BRACED_MATH_COMMAND_PATTERN = Pattern.compile("\\{\\{\\$\\\\([^$]+)\\$\\}\\}");
+    private static final String TEX_DIMENSION = "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:pt|pc|in|bp|cm|mm|dd|cc|sp|em|ex)";
+    private static final Pattern HORIZONTAL_SKIP_PATTERN = Pattern.compile("(?<!\\\\)\\\\hskip\\s*" + TEX_DIMENSION
+            + "(?:\\s+plus\\s+" + TEX_DIMENSION + ")?(?:\\s+minus\\s+" + TEX_DIMENSION + ")?\\s*\\\\relax(?![a-zA-Z])");
+
+    /// Protect both exporter-style `{{$...$}}` and grouped `\(...\)` math before BST case conversion.
+    private static final Pattern BRACED_MATH_COMMAND_PATTERN = Pattern.compile("\\{\\{\\$[^$]+\\$\\}\\}|\\{\\\\\\(.+?\\\\\\)\\}");
+    private static final ConversionOptions PREVIEW_OPTIONS = ConversionOptions.defaults()
+            .withUnknownCommandPolicy(ConversionOptions.UnknownCommandPolicy.UNWRAP_OR_NAME);
 
     private final Path path;
     private String source;
@@ -128,6 +138,7 @@ public final class BstPreviewLayout implements PreviewLayout {
         // Ensure that the entry is of BibTeX format (and do not modify the original entry)
         BibEntry entry = new BibEntry(originalEntry);
         new ConvertToBibtexCleanup().cleanup(entry);
+        repairPreviewBraces(entry);
         convertBracedMathToUnicode(entry);
         String result = bstVM.renderWithoutPreamble(List.of(entry), databaseContext.getDatabase());
         // Only one entry is rendered, so anything before its \bibitem is preamble (e.g., \providecommand in amsalpha.bst)
@@ -138,31 +149,71 @@ public final class BstPreviewLayout implements PreviewLayout {
             return "";
         }
         result = result.substring(bibitemStart.start(1));
-        // The RemoveLatexCommandsFormatter keeps the words inside latex environments. Therefore, we remove them manually
         result = BSTFormatUtils.stripBibliographyStructure(result);
-        // The RemoveLatexCommandsFormatter keeps the word inside the latex command, but we want to remove that completely
+        // Citation keys are structural, not part of the rendered entry.
         result = BIBITEM_PATTERN.matcher(result).replaceAll("");
         // We want to replace \\newblock by a space instead of completely removing it
         result = result.replace("\\newblock", " ");
         // Remove all latex commands statements - assumption: command in a separate line
         result = LATEX_COMMAND_PATTERN.matcher(result).replaceAll("");
+        // IEEEtran emits TeX glue between the proceedings title and publisher, not printable dimensions.
+        result = HORIZONTAL_SKIP_PATTERN.matcher(result).replaceAll(" ");
         result = new RemoveNewlinesFormatter().format(result);
         // HTML keeps emphasis searchable instead of using mathematical Unicode letters.
         // [impl->adr~use-latex-conv-for-bst-previews~1]
-        result = LatexConv.toHtml(result);
+        result = LatexConv.toHtml(result, PREVIEW_OPTIONS);
         result = result.replace("``", "\"");
         result = result.replace("''", "\"");
-        // Final cleanup
-        result = new RemoveLatexCommandsFormatter().format(result);
+
         result = MULTIPLE_SPACES_PATTERN.matcher(result.trim()).replaceAll(" ");
         return result;
     }
 
-    /// Replaces `{{$\Cmd$}}` math expressions in all fields of the given entry by the corresponding
-    /// Unicode character, wrapped in braces. The entry is modified in place, so it has to be a copy.
+    private static void repairPreviewBraces(BibEntry entry) {
+        for (Map.Entry<Field, String> field : Map.copyOf(entry.getFieldMap()).entrySet()) {
+            String repaired = repairPreviewBraces(field.getValue());
+            if (!repaired.equals(field.getValue())) {
+                entry.setField(field.getKey(), repaired);
+            }
+        }
+    }
+
+    /// FieldWriter would escape orphan grouping braces before BST rendering. Discard those broken
+    /// groups instead, without confusing them with deliberately escaped literal braces.
+    private static String repairPreviewBraces(String value) {
+        String sanitized = FieldWriter.sanitizeUnbalancedBraces(value);
+        if (value.equals(sanitized)) {
+            return value;
+        }
+        StringBuilder repaired = new StringBuilder();
+        int sanitizedIndex = 0;
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (character != sanitized.charAt(sanitizedIndex)) {
+                Matcher command = TRAILING_COMMAND_PATTERN.matcher(repaired);
+                if (command.find()) {
+                    if (character == '{' && FORMATTING_ARGUMENT_COMMANDS.contains(command.group().substring(1))) {
+                        repaired.setLength(command.start());
+                    } else if (!LatexToUnicodeAdapter.format(command.group()).contains("\\")) {
+                        // An empty group terminates a known control word without adding visible whitespace.
+                        repaired.append("{}");
+                    } else {
+                        repaired.append(' ');
+                    }
+                }
+                sanitizedIndex += 2;
+            } else {
+                repaired.append(character);
+                sanitizedIndex++;
+            }
+        }
+        return repaired.toString();
+    }
+
+    /// Replaces protected dollar or round-delimited math in all fields by Unicode wrapped in braces.
+    /// The entry is modified in place, so it has to be a copy.
     ///
-    /// The BST engine passes `$...$` through unchanged, so without this step the raw math reaches the
-    /// preview and is then stripped by [RemoveLatexCommandsFormatter].
+    /// Rendering math only after the BST engine would be too late to recover the original case.
     ///
     /// The braces around the result are required: they keep `BstCaseChanger` from lowercasing the
     /// symbol (Σ would become σ). This is also the reason [BibEntry#getFieldLatexFree] cannot be used
@@ -176,7 +227,7 @@ public final class BstPreviewLayout implements PreviewLayout {
             StringBuilder converted = new StringBuilder();
             boolean anyConversion = false;
             while (matcher.find()) {
-                String unicode = LatexToUnicodeAdapter.format("\\" + matcher.group(1));
+                String unicode = LatexToUnicodeAdapter.format(matcher.group());
                 if (unicode.contains("\\")) {
                     matcher.appendReplacement(converted, Matcher.quoteReplacement(matcher.group()));
                     continue;

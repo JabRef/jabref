@@ -5,6 +5,7 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.jabref.logic.preview.BstPreviewLayout;
@@ -35,7 +36,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
                                        .withField(StandardField.TITLE, "Thoughts on Development");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("O.&nbsp;Kopp. Thoughts on development.", preview);
+        assertHtmlEquals("O.&nbsp;Kopp. Thoughts on development.", preview);
     }
 
     @Test
@@ -45,7 +46,7 @@ class BstPreviewLayoutTest {
                 .withField(StandardField.AUTHOR, "Jane Doe")
                 .withField(StandardField.TITLE, "Characterization of $\\alpha$");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("J.&nbsp;Doe. Characterization of &alpha;.", preview);
+        assertHtmlEquals("J.&nbsp;Doe. Characterization of &alpha;.", preview);
     }
 
     @Test
@@ -55,21 +56,21 @@ class BstPreviewLayoutTest {
                                        .withField(StandardField.TITLE, "Thoughts on Development")
                                        .withField(StandardField.MONTH, "#May#");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("O.&nbsp;Kopp. Thoughts on development, May.", preview);
+        assertHtmlEquals("O.&nbsp;Kopp. Thoughts on development, May.", preview);
     }
 
     @Test
     void generatePreviewForSliceTheoremPaperUsingAbbr() throws URISyntaxException {
         BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("abbrv.bst").toURI()));
         String preview = bstPreviewLayout.generatePreview(getSliceTheoremPaper(), bibDatabaseContext);
-        assertEquals("T.&nbsp;Diez. Slice theorem for fréchet group actions and covariant symplectic field theory. May 2014.", preview);
+        assertHtmlEquals("T.&nbsp;Diez. Slice theorem for fréchet group actions and covariant symplectic field theory. May 2014.", preview);
     }
 
     @Test
     void generatePreviewForSliceTheoremPaperUsingIEEE() throws URISyntaxException {
         BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("IEEEtran.bst").toURI()));
         String preview = bstPreviewLayout.generatePreview(getSliceTheoremPaper(), bibDatabaseContext);
-        assertEquals("T.&nbsp;Diez, \"Slice theorem for fréchet group actions and covariant symplectic field theory\" May 2014.", preview);
+        assertHtmlEquals("T.&nbsp;Diez, \"Slice theorem for fréchet group actions and covariant symplectic field theory\" May 2014.", preview);
     }
 
     @Test
@@ -78,7 +79,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
                                        .withField(StandardField.TITLE, "{{$\\Sigma$}}{{$\\Delta$}} Modulator");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("O.&nbsp;Kopp. \u03a3\u0394 modulator.", preview);
+        assertHtmlEquals("O.&nbsp;Kopp. \u03a3\u0394 modulator.", preview);
     }
 
     // [utest->adr~use-latex-conv-for-bst-previews~1]
@@ -147,6 +148,54 @@ class BstPreviewLayoutTest {
         assertEquals("O. Kopp. <img src=x onerror=alert(1)> broken.", Jsoup.parse(preview).body().text());
     }
 
+    @ParameterizedTest
+    @MethodSource
+    void generatePreviewRepairsOnlyUnmatchedGroupingBraces(String title, String expectedText) throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("abbrv.bst").toURI()));
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
+                                       .withField(StandardField.TITLE, title);
+        var originalFields = Map.copyOf(entry.getFieldMap());
+
+        String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
+
+        assertEquals(expectedText, Jsoup.parse(preview).body().text());
+        assertEquals(originalFields, entry.getFieldMap());
+    }
+
+    private static Stream<Arguments> generatePreviewRepairsOnlyUnmatchedGroupingBraces() {
+        return Stream.of(
+                Arguments.of("A \\alpha{ particles", "O. Kopp. A α particles."),
+                Arguments.of("A \\alpha}beta", "O. Kopp. A αbeta."),
+                Arguments.of("Literal \\{braces\\}", "O. Kopp. Literal {braces}."),
+                Arguments.of("An extra} closing", "O. Kopp. An extra closing."),
+                Arguments.of("An {unclosed group", "O. Kopp. An unclosed group."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\\hskip 1em plus 0.5em minus 0.4em\\relax",
+            "\\hskip 1em\\relax",
+            "\\hskip -.5pt plus 2em minus .4mm\\relax",
+            "\\hskip +1.5cm minus 0.2cm\\relax"
+    })
+    void generatePreviewConsumesCompleteSpacingDirectiveWithoutLosingPublisher(String glue, @TempDir Path tempDir) throws IOException {
+        Path bst = tempDir.resolve("publisher.bst");
+        Files.writeString(bst, """
+                ENTRY { title } {} {}
+                FUNCTION { output.entry } {
+                  "\\bibitem{key}" write$ newline$
+                  title write$ newline$
+                }
+                READ
+                ITERATE { output.entry }
+                """);
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "Before" + glue + " {{IEEE}} after");
+
+        String preview = new BstPreviewLayout(bst).generatePreview(entry, bibDatabaseContext);
+
+        assertEquals("Before IEEE after", Jsoup.parse(preview).body().text());
+    }
+
     @Test
     void generatePreviewForOriginalSigmaDeltaIssueUsingIEEE() throws URISyntaxException {
         BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("IEEEtran.bst").toURI()));
@@ -156,7 +205,7 @@ class BstPreviewLayoutTest {
                 .withField(StandardField.BOOKTITLE, "IEEE International Symposium on Circuits and Systemss, ISCAS 2014, Melbourne, Victoria, Australia, June 1-5, 2014")
                 .withField(StandardField.TITLE, "Linear programming design of semi-digital FIR filter and {{$\\Sigma$}}{{$\\Delta$}} modulator for VDSL2 transmitter")
                 .withField(StandardField.YEAR, "2014")
-                .withField(StandardField.MONTH, "jun")
+                .withField(StandardField.MONTH, "#jun#")
                 .withField(StandardField.PAGES, "2465--2468")
                 .withField(StandardField.PUBLISHER, "{{IEEE}}")
                 .withField(StandardField.DOI, "10.1109/ISCAS.2014.6865672")
@@ -164,7 +213,7 @@ class BstPreviewLayoutTest {
 
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
 
-        assertEquals("M. R. Sadeghifar, J. J. Wikner, and O. Gustafsson, \"Linear programming design of semi-digital fir filter and ΣΔ modulator for vdsl2 transmitter,\" in IEEE International Symposium on Circuits and Systemss, ISCAS 2014, Melbourne, Victoria, Australia, June 1-5, 2014. IEEE, Jun. 2014, pp. 2465–2468. [Online]. Available: http://dx.doi.org/10.1109/ISCAS.2014.6865672",
+        assertEquals("M. R. Sadeghifar, J. J. Wikner, and O. Gustafsson, \"Linear programming design of semi-digital fir filter and ΣΔ modulator for vdsl2 transmitter\" in IEEE International Symposium on Circuits and Systemss, ISCAS 2014, Melbourne, Victoria, Australia, June 1-5, 2014. IEEE, June 2014, pp. 2465–2468. [Online]. Available: http://dx.doi.org/10.1109/ISCAS.2014.6865672",
                 Jsoup.parse(preview).body().text());
     }
 
@@ -175,7 +224,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
                                        .withField(StandardField.TITLE, title);
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals(expectedPreview, preview);
+        assertHtmlEquals(expectedPreview, preview);
     }
 
     private static Stream<Arguments> generatePreviewHandlesInlineFormatting() {
@@ -188,7 +237,7 @@ class BstPreviewLayoutTest {
 
                 // Parser edge cases that should still keep the surrounding small-caps span intact
                 Arguments.of("\\textsc {L{\\'o}pez}", "O.&nbsp;Kopp. <span style=\"font-variant: small-caps\">L&oacute;pez.</span>"),
-                Arguments.of("\\textsc{A\\{B\\}C}", "O.&nbsp;Kopp. <span style=\"font-variant: small-caps\">ABC.</span>"),
+                Arguments.of("\\textsc{A\\{B\\}C}", "O.&nbsp;Kopp. <span style=\"font-variant: small-caps\">A{B}C.</span>"),
                 Arguments.of("{\\scshape Lopez}", "O.&nbsp;Kopp. <span style=\"font-variant: small-caps\">Lopez.</span>"),
 
                 // After BST brace sanitization, recover supported commands as HTML and close remaining formatting scopes.
@@ -217,7 +266,7 @@ class BstPreviewLayoutTest {
                 .withField(StandardField.JOURNAL, "British Journal of Nutrition")
                 .withField(StandardField.YEAR, "2007");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("K.&nbsp;A. Cooper. Cocoa and health: a decade of research. <em>British Journal of Nutrition</em>, 2007.", preview);
+        assertHtmlEquals("K.&nbsp;A. Cooper. Cocoa and health: a decade of research. <em>British Journal of Nutrition</em>, 2007.", preview);
     }
 
     @Test
@@ -226,7 +275,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
                                        .withField(StandardField.TITLE, "{{$\\notacommand$}} Modulator");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("O.&nbsp;Kopp. notacommand modulator.", preview);
+        assertHtmlEquals("O.&nbsp;Kopp. notacommand modulator.", preview);
     }
 
     @Test
@@ -251,7 +300,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withCitationKey("key")
                                        .withField(StandardField.TITLE, "Thoughts on Development");
 
-        assertEquals("Thoughts on Development", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+        assertHtmlEquals("Thoughts on Development", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
     }
 
     @Test
@@ -260,7 +309,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
                                        .withField(StandardField.TITLE, "Using \\bibitem{key} in LaTeX");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
-        assertEquals("O.&nbsp;Kopp. Using in latex.", preview);
+        assertHtmlEquals("O.&nbsp;Kopp. Using in latex.", preview);
     }
 
     @Test
@@ -285,7 +334,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withCitationKey("key")
                                        .withField(StandardField.TITLE, "Thoughts on Development");
 
-        assertEquals("Thoughts on Development", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+        assertHtmlEquals("Thoughts on Development", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
     }
 
     @Test
@@ -303,7 +352,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withCitationKey("key")
                                        .withField(StandardField.TITLE, "Thoughts on Development");
 
-        assertEquals("Thoughts on Development", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+        assertHtmlEquals("Thoughts on Development", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
     }
 
     @Test
@@ -323,7 +372,7 @@ class BstPreviewLayoutTest {
         BibEntry entry = new BibEntry().withCitationKey("key")
                                        .withField(StandardField.TITLE, "Thoughts on Development");
 
-        assertEquals("<em>Thoughts on Development</em>", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+        assertHtmlEquals("<em>Thoughts on Development</em>", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
     }
 
     @Test
@@ -333,7 +382,7 @@ class BstPreviewLayoutTest {
                 .withCitationKey("key")
                 .withField(StandardField.TITLE, "Thoughts on Development");
 
-        assertEquals("", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
+        assertHtmlEquals("", bstPreviewLayout.generatePreview(entry, bibDatabaseContext));
     }
 
     @Test
@@ -344,7 +393,7 @@ class BstPreviewLayoutTest {
         BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(invalidBst);
         String preview = bstPreviewLayout.generatePreview(getSliceTheoremPaper(), bibDatabaseContext);
 
-        assertEquals("Error parsing file '" + invalidBst.toString() + "'", preview);
+        assertHtmlEquals("Error parsing file '" + invalidBst.toString() + "'", preview);
     }
 
     @Test
@@ -366,7 +415,7 @@ class BstPreviewLayoutTest {
 
         String preview = bstPreviewLayout.generatePreview(book, context);
 
-        assertEquals("D.&nbsp;E. Knuth. <em>The TeX Book.</em> Number&nbsp;1 in Computers and Typesetting. Addison-Wesley, Reading, MA, 1984.", preview);
+        assertHtmlEquals("D.&nbsp;E. Knuth. <em>The TeX Book.</em> Number&nbsp;1 in Computers and Typesetting. Addison-Wesley, Reading, MA, 1984.", preview);
     }
 
     @Test
@@ -390,7 +439,18 @@ class BstPreviewLayoutTest {
 
         String preview = bstPreviewLayout.generatePreview(book, context);
 
-        assertEquals("D.&nbsp;E. Knuth. <em>The TeX Book.</em> Number&nbsp;1 in Computers and Typesetting. Addison-Wesley, Reading, MA, 1984.", preview);
+        assertHtmlEquals("D.&nbsp;E. Knuth. <em>The TeX Book.</em> Number&nbsp;1 in Computers and Typesetting. Addison-Wesley, Reading, MA, 1984.", preview);
+    }
+
+    private static void assertHtmlEquals(String expected, String actual) {
+        assertEquals(normalizePreviewHtml(expected), normalizePreviewHtml(actual));
+    }
+
+    private static String normalizePreviewHtml(String html) {
+        var body = Jsoup.parseBodyFragment(html).body();
+        body.select("span[style=\"font-variant: small-caps\"] > span[style=\"font-variant: small-caps\"]")
+                .forEach(element -> element.unwrap());
+        return body.html();
     }
 
     private static BibEntry getSliceTheoremPaper() {

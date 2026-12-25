@@ -171,10 +171,11 @@ Negative spacing (`\!`) is omitted because the supported markup cannot represent
 Ampersands are escaped during traversal, preserving source entities without creating new entities when groups disappear.
 Escaped literal ampersands remain protected as `&amp;` until HTML rendering or Writer's single entity-decoding step.
 Malformed input receives best-effort conversion: commands without arguments produce no formatting, and open formatting scopes close at the end of input.
-The proposed BST-preview consumer replaces its `HTMLChars` and `LatexToUnicodeFormatter` passes with `LatexConv.toHtml`.
-BST rendering, case-protected braced math, preamble removal, newline normalization, quote normalization, and final unsupported-command cleanup remain in `BstPreviewLayout`.
-This migration is not yet accepted: compatibility tests still expose content loss for some unsupported commands and differences in nested formatting and entity serialization.
-See [ADR-0087](../../decisions/0087-use-latex-conv-for-bst-previews.md) for the prerequisite library changes, local validation, and merge blockers.
+BST previews use `LatexConv.toHtml` with `UNWRAP_OR_NAME` instead of separate HTML/Unicode conversion and post-render LaTeX stripping.
+`BstPreviewLayout` repairs unmatched grouping braces on a copied entry, preserving deliberately escaped braces, and protects dollar- and round-delimited math before BST case conversion.
+It also removes bibliography structure and complete horizontal-glue directives before HTML rendering; final normalization does not strip generated HTML or converted text.
+Unknown commands retain argument content or their bare name according to the library's display policy.
+See [ADR-0087](../../decisions/0087-use-latex-conv-for-bst-previews.md) for the dependency prerequisites and validation procedure.
 `OOText` and `OOFormat` describe that output without depending on logic implementations; only the logic-layer `OOTextWriter` interprets it into Writer text.
 
 `OOStyle` in `logic.openoffice.style` is the common selectable-style interface for `JStyle`, `CitationStyle`, and `BstStyle`.

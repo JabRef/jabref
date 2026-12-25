@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
 @NullMarked
 public class BstFunctions {
     private static final Logger LOGGER = LoggerFactory.getLogger(BstFunctions.class);
-    private static final Pattern ADD_PERIOD_PATTERN = Pattern.compile("([^.?!}\\s])(}|\\s)*$");
+    private static final Pattern ADD_PERIOD_PATTERN = Pattern.compile("((?<!\\\\)(?:\\\\\\\\)*\\\\}|[^.?!}\\s])(}|\\s)*$");
 
     private final Map<String, String> strings;
     private final Map<String, Integer> integers;
