@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -81,6 +82,40 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                                  StateManager stateManager,
                                  LibraryTab libraryTab,
                                  NativeDesktop nativeDesktop) {
+        this(database, fileMonitor, taskExecutor, dialogService, preferences, entryTypesManager,
+                undoManager, stateManager, libraryTab, nativeDesktop, FileSnapshot::read);
+    }
+
+    /// Starts monitoring a loaded library using the file version the parser read.
+    ///
+    /// @param loadedState the file snapshot from parsing, or `null` if it could not be established
+    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    public DatabaseChangeMonitor(BibDatabaseContext database,
+                                 FileUpdateMonitor fileMonitor,
+                                 TaskExecutor taskExecutor,
+                                 DialogService dialogService,
+                                 GuiPreferences preferences,
+                                 BibEntryTypesManager entryTypesManager,
+                                 UndoManager undoManager,
+                                 StateManager stateManager,
+                                 LibraryTab libraryTab,
+                                 NativeDesktop nativeDesktop,
+                                 @Nullable FileSnapshot loadedState) {
+        this(database, fileMonitor, taskExecutor, dialogService, preferences, entryTypesManager,
+                undoManager, stateManager, libraryTab, nativeDesktop, _ -> loadedState);
+    }
+
+    private DatabaseChangeMonitor(BibDatabaseContext database,
+                                  FileUpdateMonitor fileMonitor,
+                                  TaskExecutor taskExecutor,
+                                  DialogService dialogService,
+                                  GuiPreferences preferences,
+                                  BibEntryTypesManager entryTypesManager,
+                                  UndoManager undoManager,
+                                  StateManager stateManager,
+                                  LibraryTab libraryTab,
+                                  NativeDesktop nativeDesktop,
+                                  Function<Path, @Nullable FileSnapshot> initialFileState) {
         this.database = database;
         this.fileMonitor = fileMonitor;
         this.taskExecutor = taskExecutor;
@@ -97,36 +132,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         this.comparedHistoryRevision = undoManager.getHistoryRevision();
 
         monitoredPath.ifPresent(path -> {
-            knownDiskState = FileSnapshot.read(path);
+            knownDiskState = initialFileState.apply(path);
             autosaveFileState = knownDiskState;
             try {
                 fileMonitor.addListenerForFile(path, this);
             } catch (IOException e) {
                 LOGGER.error("Error while trying to monitor {}", path, e);
             }
+            // An edit between parsing and watcher registration may never generate an event.
+            synchronized (lock) {
+                scanIfFileChanged();
+            }
         });
-    }
-
-    /// Only the file version that was parsed is accounted for. If the file changed before this monitor was installed,
-    /// no file event will follow, so the comparison has to start here.
-    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
-    public void compareWithLoadedState(FileSnapshot loadedState) {
-        synchronized (lock) {
-            knownDiskState = loadedState;
-            autosaveFileState = loadedState;
-            scanIfFileChanged();
-        }
-    }
-
-    /// Without a snapshot of the parsed file, a change made while loading cannot be ruled out. The library has to be
-    /// compared with the file before autosave may replace it.
-    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
-    public void compareWithUnknownLoadedState() {
-        synchronized (lock) {
-            knownDiskState = null;
-            autosaveFileState = null;
-            scanIfFileChanged();
-        }
     }
 
     void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState) {

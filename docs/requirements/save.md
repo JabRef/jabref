@@ -106,6 +106,7 @@ Needs: impl, utest
 
 Autosave must only replace the library file version that JabRef has parsed, saved, or accounted for through an external change comparison and any resulting review.
 If the file changes before the writer starts or while it is writing, autosave must preserve the newer file and leave local edits pending for a later attempt.
+Install the parsed file snapshot before starting the watcher so a file update during library opening does not start duplicate comparisons.
 
 Needs: impl, utest
 

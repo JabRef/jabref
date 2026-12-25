@@ -105,6 +105,11 @@ class DatabaseChangeMonitorTest {
     }
 
     private DatabaseChangeMonitor createMonitor(Path monitoredPath, FileUpdateMonitor fileUpdateMonitor, TaskExecutor taskExecutor) {
+        return createMonitor(monitoredPath, fileUpdateMonitor, taskExecutor, FileSnapshot.read(monitoredPath));
+    }
+
+    private DatabaseChangeMonitor createMonitor(Path monitoredPath, FileUpdateMonitor fileUpdateMonitor, TaskExecutor taskExecutor,
+                                                @Nullable FileSnapshot initialFileState) {
         BibDatabaseContext databaseContext = mock(BibDatabaseContext.class);
         when(databaseContext.getDatabasePath()).thenReturn(Optional.of(monitoredPath));
         return new DatabaseChangeMonitor(
@@ -117,7 +122,8 @@ class DatabaseChangeMonitorTest {
                 mock(UndoManager.class),
                 mock(StateManager.class),
                 mock(LibraryTab.class),
-                mock(NativeDesktop.class));
+                mock(NativeDesktop.class),
+                initialFileState);
     }
 
     @Test
@@ -828,9 +834,27 @@ class DatabaseChangeMonitorTest {
         FileSnapshot loadedState = snapshot(path);
         Files.writeString(path, bibFile("Edited while a dialog was open"));
         TaskExecutor taskExecutor = mock(TaskExecutor.class);
-        DatabaseChangeMonitor monitor = createMonitor(path, mock(FileUpdateMonitor.class), taskExecutor);
+        DatabaseChangeMonitor monitor = createMonitor(path, mock(FileUpdateMonitor.class), taskExecutor, loadedState);
 
-        monitor.compareWithLoadedState(loadedState);
+        assertEquals(Optional.of(loadedState), monitor.getAutosaveFileState());
+        verify(taskExecutor).execute(any(BackgroundTask.class));
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @Test
+    void fileUpdateWhileRegisteringTheMonitorStartsOnlyOneComparison(@TempDir Path tempDir) throws IOException {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, bibFile("Original"));
+        FileSnapshot loadedState = snapshot(path);
+        Files.writeString(path, bibFile("Edited during monitor installation"));
+        FileUpdateMonitor fileUpdateMonitor = mock(FileUpdateMonitor.class);
+        doAnswer(invocation -> {
+            invocation.getArgument(1, FileUpdateListener.class).fileUpdated();
+            return null;
+        }).when(fileUpdateMonitor).addListenerForFile(eq(path), any(FileUpdateListener.class));
+        TaskExecutor taskExecutor = mock(TaskExecutor.class);
+
+        DatabaseChangeMonitor monitor = createMonitor(path, fileUpdateMonitor, taskExecutor, loadedState);
 
         assertEquals(Optional.of(loadedState), monitor.getAutosaveFileState());
         verify(taskExecutor).execute(any(BackgroundTask.class));
@@ -839,9 +863,9 @@ class DatabaseChangeMonitorTest {
     // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
     @Test
     void libraryLoadedFromAnUnknownFileStateIsComparedBeforeAutosaveIsAuthorized(@TempDir Path tempDir) throws IOException {
-        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
-
-        fixture.monitor().compareWithUnknownLoadedState();
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, bibFile("Original"));
+        ReviewFixture fixture = createReviewFixture(path, null);
 
         assertEquals(Optional.empty(), fixture.monitor().getAutosaveFileState());
         fixture.executor().runNext();
@@ -912,6 +936,10 @@ class DatabaseChangeMonitorTest {
 
     private ReviewFixture createReviewFixture(Path path) throws IOException {
         Files.writeString(path, bibFile("Original"));
+        return createReviewFixture(path, snapshot(path));
+    }
+
+    private ReviewFixture createReviewFixture(Path path, @Nullable FileSnapshot loadedState) throws IOException {
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         BibDatabaseContext context = OpenDatabase.loadDatabase(path, preferences.getImportFormatPreferences(),
                 new DummyFileUpdateMonitor()).getDatabaseContext();
@@ -928,7 +956,7 @@ class DatabaseChangeMonitorTest {
         DatabaseChangeMonitor monitor = new DatabaseChangeMonitor(
                 context, mock(FileUpdateMonitor.class), executor, dialogService,
                 preferences, new BibEntryTypesManager(), undoManager,
-                mock(StateManager.class), libraryTab, mock(NativeDesktop.class));
+                mock(StateManager.class), libraryTab, mock(NativeDesktop.class), loadedState);
         List<List<DatabaseChange>> comparisons = new ArrayList<>();
         monitor.addListener(comparisons::add);
         return new ReviewFixture(path, libraryTab, executor, monitor, notifications, comparisons, context, undoManager, dialogService);
