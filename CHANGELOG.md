@@ -15,7 +15,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Changed
 
-- We changed BST entry previews to use shared LaTeX-to-HTML conversion. TODO
+- We changed BST entry previews to use shared LaTeX-to-HTML conversion. [#18222](https://github.com/JabRef/jabref/pull/18222)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
 
 ### Fixed
