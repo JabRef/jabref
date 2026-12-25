@@ -670,7 +670,7 @@ class DatabaseChangeMonitorTest {
 
         assertEquals(Optional.of("Later local edit"), fixture.entry().getField(StandardField.TITLE));
         assertEquals(List.of("Added", "Key"), fixture.context().getEntries().stream()
-                                                   .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
+                                                     .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
         verify(fixture.dialogService()).notify("Some changes could not be applied because the library was changed in the meantime.");
         List<DatabaseChange> pending = notification.getPendingChanges();
         assertEquals(1, pending.size());
