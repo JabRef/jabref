@@ -92,7 +92,7 @@ public class AutosaveManager {
     ///
     /// @param bibDatabaseContext library to autosave
     /// @param coarseChangeFilter source of library change notifications
-    /// @param saveOperation save callback invoked on the scheduler thread, outside the scheduler lock.
+    /// @param saveOperation      save callback invoked on the scheduler thread, outside the scheduler lock.
     ///        Return [SaveDatabaseAction.SaveResult#DEFERRED] to retry on the next eligible tick.
     ///        Report a failed save through the result so the periodic task can continue.
     /// @return the autosave manager for the library
