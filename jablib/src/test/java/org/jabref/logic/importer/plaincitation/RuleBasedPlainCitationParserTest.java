@@ -41,8 +41,20 @@ class RuleBasedPlainCitationParserTest {
                                 .withField(StandardField.YEAR, "2020")
                                 .withField(StandardField.VOLUME, "5")
                                 .withField(StandardField.NUMBER, "2")
-                                .withField(StandardField.PAGES, "10--20"))
-        );
+                                .withField(StandardField.PAGES, "10--20")),
+                Arguments.of(
+                        "Kopp, Oliver & Armbruster, Anita & Zimmermann, Olaf. (2018). Markdown Architectural Decision Records: Format and Tool Support.",
+                        new BibEntry(StandardEntryType.Article)
+                                .withField(StandardField.AUTHOR, "Kopp, Oliver and Armbruster, Anita and Zimmermann, Olaf")
+                                .withField(StandardField.TITLE, "Markdown Architectural Decision Records: Format and Tool Support")
+                                .withField(StandardField.YEAR, "2018")),
+                Arguments.of(
+                        "O. Kopp, A. Armbruster, und O. Zimmermann, \"Markdown Architectural Decision Records: Format and Tool Support\", in 10th ZEUS Workshop, 2018.",
+                        new BibEntry(StandardEntryType.InProceedings)
+                                .withField(StandardField.AUTHOR, "Kopp, O. and Armbruster, A. and Zimmermann, O.")
+                                .withField(StandardField.TITLE, "Markdown Architectural Decision Records: Format and Tool Support")
+                                .withField(StandardField.BOOKTITLE, "10th ZEUS Workshop")
+                                .withField(StandardField.YEAR, "2018")));
     }
 
     @ParameterizedTest
@@ -73,5 +85,36 @@ class RuleBasedPlainCitationParserTest {
     void noLowerCaseLetterIsTakenForAnInitial() {
         BibEntry entry = parser.parsePlainCitation("Doe J (2017) Studying GitHub. Empirical Software Engineering 22(3):1537–1577.").orElseThrow();
         assertEquals(Optional.of("Doe, J."), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void mixedAuthorStylesAreAllFound() {
+        BibEntry entry = parser.parsePlainCitation("Smith, J. and A. Doe (2020). A study. Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("Smith, J. and Doe, A."), entry.getField(StandardField.AUTHOR));
+    }
+
+    @Test
+    void quotesAroundTitleAreRemoved() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). \"Big Data\". Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("Big Data"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void quotesInsideTitleAreKept() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). The \"Big\" Data Problem. Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("The \"Big\" Data Problem"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void venueStartingWithInLettersIsKept() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). A study. Informatics Journal, 5(2), 10-20.").orElseThrow();
+        assertEquals(Optional.of("Informatics Journal"), entry.getField(StandardField.JOURNAL));
+    }
+
+    @Test
+    void journalVenueStillGivesArticle() {
+        BibEntry entry = parser.parsePlainCitation("Doe, J. (2020). A study. Journal of Stuff, 5(2), 10-20.").orElseThrow();
+        assertEquals(StandardEntryType.Article, entry.getType());
+        assertEquals(Optional.empty(), entry.getField(StandardField.BOOKTITLE));
     }
 }
