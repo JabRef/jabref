@@ -56,4 +56,16 @@ See <https://github.com/JabRef/jabref/pull/18034>.
 
 Needs: impl, utest
 
+## User can see why an entry matches or fails a search group's query
+`feat~groups.explain-search-match~1`
+
+With one entry selected, the search group's context menu shows the result of the full query and each condition on request.
+The entry can be outside the group.
+The explanation uses the active library's search backend and the group's search flags.
+It describes the search expression independently of any parent or child groups.
+
+See <https://github.com/JabRef/jabref/issues/15631>.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->
