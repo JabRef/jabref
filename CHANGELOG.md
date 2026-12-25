@@ -12,11 +12,11 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Added
 
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
+- We added the plain citation parser "DOI lookup", which imports the metadata registered for the DOI contained in a citation. [#17900](https://github.com/JabRef/jabref/pull/17900)
 
 ### Changed
 
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
-- We changed citation parsing to import the DOI's metadata when a pasted or pushed citation contains a DOI. [#17900](https://github.com/JabRef/jabref/pull/17900)
 
 ### Fixed
 

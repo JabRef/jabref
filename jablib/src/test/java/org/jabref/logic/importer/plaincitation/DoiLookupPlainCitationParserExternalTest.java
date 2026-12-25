@@ -16,13 +16,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExternalServicesTest
-class DoiFirstPlainCitationParserExternalTest {
+class DoiLookupPlainCitationParserExternalTest {
 
     @Test
     void resolvesCitationUsingDoiFetcher() throws FetcherException {
         PlainCitationParser delegate = mock(PlainCitationParser.class);
         DoiFetcher fetcher = new DoiFetcher(mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS));
-        DoiFirstPlainCitationParser parser = new DoiFirstPlainCitationParser(delegate, fetcher);
+        DoiLookupPlainCitationParser parser = new DoiLookupPlainCitationParser(delegate, fetcher);
 
         var entry = parser.parsePlainCitation("Decker et al. https://doi.org/10.1109/ICWS.2007.59");
 

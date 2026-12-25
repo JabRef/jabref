@@ -240,12 +240,12 @@ see: [JabRef issue #17549](https://github.com/JabRef/jabref/issues/17549)
 
 Needs: impl, utest
 
-## Plain citations with a DOI must be imported from the DOI's metadata
-`req~import.plain-citation.doi-first~2`
+## Plain citations can be imported from their DOI's metadata
+`req~import.plain-citation.doi-lookup~1`
 
-For a single plain-text citation or a standalone DOI submitted for batch import, JabRef looks up the DOI before invoking the citation parser.
-For other batch input, JabRef looks up DOIs present in the entries produced by the parser.
-When a lookup succeeds, JabRef imports the registered metadata; when it fails, JabRef retains the parsed entry.
+JabRef offers the plain citation parser "DOI lookup" next to the other parsers; no other parser looks up DOIs.
+For each citation containing a DOI, it imports the metadata registered for that DOI.
+When the citation contains no DOI or the lookup fails, it parses the citation text with the general rule-based parser.
 
 Needs: impl, utest
 
