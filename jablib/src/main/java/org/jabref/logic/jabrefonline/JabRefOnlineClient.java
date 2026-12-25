@@ -9,9 +9,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jabref.model.entry.BibEntry;
 
@@ -200,6 +203,9 @@ public class JabRefOnlineClient {
                        ? new Page(userId, endCursor, Instant.parse(endCursor.get("lastModified").getAsString()), hasNextPage)
                        : new Page(userId, null, null, hasNextPage);
             });
+            if ((page.endCursor() != null) && page.endCursor().equals(cursor)) {
+                throw new IOException("JabRef Online offers the same changes again and again");
+            }
             // A document changed while the pages are read is offered again on a later page, with its new revision
             if (page.endCursor() != null) {
                 cursor = page.endCursor();
@@ -306,9 +312,15 @@ public class JabRefOnlineClient {
             Thread.currentThread().interrupt();
             throw new IOException(e);
         }
-        List<String> cookies = response.headers().allValues("Set-Cookie");
-        if (!cookies.isEmpty()) {
-            sessionCookie = cookies.stream().map(cookie -> cookie.split(";", 2)[0]).collect(Collectors.joining("; "));
+        List<String> newCookies = response.headers().allValues("Set-Cookie");
+        if (!newCookies.isEmpty()) {
+            // By name: a cookie set by something in front of JabRef Online must not replace the session
+            Map<String, String> cookies = new LinkedHashMap<>();
+            Stream.concat(
+                          Optional.ofNullable(sessionCookie).stream().flatMap(known -> Arrays.stream(known.split("; "))),
+                          newCookies.stream().map(cookie -> cookie.split(";", 2)[0]))
+                  .forEach(cookie -> cookies.put(cookie.split("=", 2)[0], cookie));
+            sessionCookie = String.join("; ", cookies.values());
         }
         try {
             // Also for other status codes than 200: a refused request tells the reason in its body

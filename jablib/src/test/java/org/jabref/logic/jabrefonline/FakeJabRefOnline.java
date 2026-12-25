@@ -88,6 +88,8 @@ public class FakeJabRefOnline implements AutoCloseable {
             JsonObject request = gson.fromJson(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), JsonObject.class);
             byte[] answer = gson.toJson(answer(exchange, request.get("query").getAsString(), request.getAsJsonObject("variables"))).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            // As a load balancer in front of JabRef Online would: with each answer, and without the session
+            exchange.getResponseHeaders().add("Set-Cookie", "affinity=honey; Path=/");
             exchange.sendResponseHeaders(200, answer.length);
             exchange.getResponseBody().write(answer);
         }
