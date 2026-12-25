@@ -68,7 +68,7 @@ public class XmpUtilShared {
             LOGGER.info("Encryption not supported by XMPUtil");
             return false;
         } catch (IOException _) {
-            XmpUtilShared.LOGGER.debug("No metadata was found. Path: {}", path.toString());
+            XmpUtilShared.LOGGER.debug("No metadata was found. Path: {}", path);
             return false;
         }
     }
