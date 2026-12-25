@@ -1,11 +1,13 @@
 package org.jabref.logic.importer.fetcher;
 
 import java.io.IOException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import org.jabref.model.entry.BibEntry;
@@ -139,7 +141,7 @@ class BrowserExtensionFulltextFetcherTest {
         slow.enqueue(new MockResponse.Builder()
                 .code(404)
                 .body("{\"error\":\"no-pdf-found\"}")
-                .bodyDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .bodyDelay(300, TimeUnit.MILLISECONDS)
                 .build());
 
         MockWebServer fast = startServer();
@@ -156,6 +158,36 @@ class BrowserExtensionFulltextFetcherTest {
         BibEntry entry = new BibEntry().withField(StandardField.DOI, EXAMPLE_DOI);
 
         assertEquals(Optional.of(pdfFile.toUri().toURL()), fetcher.findFullText(entry));
+    }
+
+    @Test
+    void winnerIsNotHeldBackByProviderStillHoldingItsConnection(@TempDir Path tempDir) throws IOException {
+        Path tokenFile = writeTokenFile(tempDir, "secret");
+        Path pdfFile = writePlaceholderPdf(tempDir, "winner.pdf");
+
+        MockWebServer holding = startServer();
+        holding.enqueue(new MockResponse.Builder()
+                .code(404)
+                .headersDelay(10, TimeUnit.SECONDS)
+                .build());
+        MockWebServer fast = startServer();
+        fast.enqueue(new MockResponse.Builder()
+                .code(200)
+                .body("{\"id\":\"w\",\"path\":\"" + escapePath(pdfFile) + "\"}")
+                .build());
+
+        BrowserExtensionFulltextFetcher fetcher = new BrowserExtensionFulltextFetcher(
+                () -> List.of(
+                        new BrowserExtensionProvider("holding", "Holding", holding.getPort(), tokenFile, 1, Path.of("test.json")),
+                        new BrowserExtensionProvider("fast", "Fast", fast.getPort(), tokenFile, 1, Path.of("test.json"))),
+                Duration.ofSeconds(30));
+
+        long start = System.nanoTime();
+        Optional<URL> result = fetcher.findFullText(new BibEntry().withField(StandardField.DOI, EXAMPLE_DOI));
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertEquals(Optional.of(pdfFile.toUri().toURL()), result);
+        assertTrue(elapsedMs < 5_000, "the cancelled loser must not delay the winner; took " + elapsedMs + " ms");
     }
 
     @Test
@@ -179,6 +211,19 @@ class BrowserExtensionFulltextFetcherTest {
         String body = request.getBody().utf8();
         assertTrue(body.contains(EXAMPLE_DOI),
                 "Request body must carry the DOI; was: " + body);
+    }
+
+    @Test
+    void requestCarriesNormalizedDoi(@TempDir Path tempDir) throws IOException, InterruptedException {
+        Path tokenFile = writeTokenFile(tempDir, "secret");
+        MockWebServer server = startServer();
+        server.enqueue(new MockResponse.Builder().code(404).body("{\"error\":\"no-pdf-found\"}").build());
+
+        BrowserExtensionFulltextFetcher fetcher = new BrowserExtensionFulltextFetcher(
+                providerFor(server, tokenFile), TEST_SOCKET_TIMEOUT);
+        fetcher.findFullText(new BibEntry().withField(StandardField.DOI, "https://doi.org/" + EXAMPLE_DOI));
+
+        assertEquals("{\"doi\":\"" + EXAMPLE_DOI + "\"}", server.takeRequest().getBody().utf8());
     }
 
     @Test

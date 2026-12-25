@@ -34,6 +34,7 @@ import org.jabref.logic.importer.FileSchemeFulltextFetcher;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.identifier.DOI;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
@@ -85,7 +86,8 @@ public class BrowserExtensionFulltextFetcher implements FileSchemeFulltextFetche
 
     @Override
     public Optional<URL> findFullText(BibEntry entry) throws IOException {
-        Optional<String> doi = entry.getField(StandardField.DOI).filter(s -> !StringUtil.isBlank(s));
+        // Parsed, so that a DOI given as URL (`https://doi.org/10.…`) is sent in its plain form.
+        Optional<String> doi = entry.getDOI().map(DOI::asString);
         Optional<String> url = entry.getField(StandardField.URL).filter(s -> !StringUtil.isBlank(s));
         if (doi.isEmpty() && url.isEmpty()) {
             return Optional.empty();
@@ -98,6 +100,8 @@ public class BrowserExtensionFulltextFetcher implements FileSchemeFulltextFetche
 
         String requestBody = buildRequestBody(doi, url);
 
+        // Closing the executor waits for the losing requests, too. They do not hold the result back:
+        // raceProviders interrupts them as soon as there is a winner, which aborts their HTTP exchange.
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             return raceProviders(providers, requestBody, executor);
         }
