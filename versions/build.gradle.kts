@@ -188,5 +188,7 @@ dependencies.constraints {
     api("tools.maran:svg-materialdesign:1.0.2")
     api("tools.maran:svgnode:2.1.1")
     api("us.hebi.graalvm:jfx-static-feature:1.5")
-    api("us.hebi.graalvm:jfx-static-libs:$javafxDefault")
+    // Static libraries work only with the exact JavaFX version they were built from. There is no release for 27.0.1.1
+    // yet, so native builds of jabgui need -PjavafxVersion=27.0.1 (27.0.1-1 is a patch release for JavaFX 27.0.1).
+    api("us.hebi.graalvm:jfx-static-libs:27.0.1-1")
 }
