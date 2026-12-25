@@ -565,7 +565,7 @@ class DatabaseChangeMonitorTest {
         ChangeScanner scanner = new ChangeScanner(context, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
 
         writeLibrary(path, original.replace("@proceedings{parent,", "@proceedings{" + diskKey + ",")
-                                        .replace("Old publisher", diskPublisher));
+                                   .replace("Old publisher", diskPublisher));
         List<DatabaseChange> changes = scanner.scanForChanges();
         assertEquals(1, changes.size());
         EntryChange parentChange = assertInstanceOf(EntryChange.class, changes.getFirst());
