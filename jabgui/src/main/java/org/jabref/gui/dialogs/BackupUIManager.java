@@ -176,7 +176,7 @@ public class BackupUIManager {
             Optional<ParserResult> reviewed = UiTaskExecutor.runInJavaFXThread(() -> {
                 DatabaseChangesResolverDialog reviewBackupDialog = new DatabaseChangesResolverDialog(
                         changes,
-                        originalDatabase, Localization.lang("Review backup")
+                        originalDatabase, Localization.lang("Review backup"), backupPath
                 );
                 Optional<Boolean> allChangesResolved = showForLibrary(tabContainer, stateManager, originalPath,
                         () -> dialogService.showCustomDialogAndWait(reviewBackupDialog));
@@ -186,8 +186,9 @@ public class BackupUIManager {
                     // library. Its change monitor is set up when the tab is created. The tab installs this very context once
                     // loading finished, so the merge lands in the journal that drives its modified marker and undo.
                     // [impl->req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1]
-                    stateManager.getUndoManager(originalDatabase).addEdit(Localization.lang("Merged external changes"), edit ->
-                            resolvedChanges.stream().filter(DatabaseChange::isAccepted).forEach(change -> change.applyChange(edit)));
+                    if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, stateManager.getUndoManager(originalDatabase))) {
+                        dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                    }
 
                     // In case any change of the backup is accepted, the in-memory file differs from the file on disk (which is not the backup file)
                     // This does NOT return the original ParserResult, but a modified version with all changes accepted or rejected

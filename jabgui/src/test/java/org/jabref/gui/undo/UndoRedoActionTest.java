@@ -235,7 +235,7 @@ class UndoRedoActionTest {
     }
 
     private UndoableFieldChange setAuthor(BibEntry entry, String value) {
-        String before = entry.getField(StandardField.AUTHOR).orElse(null);
+        String before = entry.getField(StandardField.AUTHOR).orElse("");
         entry.setField(StandardField.AUTHOR, value);
         return new UndoableFieldChange(entry, StandardField.AUTHOR, before, value);
     }

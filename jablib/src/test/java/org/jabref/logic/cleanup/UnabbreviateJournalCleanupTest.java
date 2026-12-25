@@ -20,7 +20,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 
-public class UnabbreviateJournalCleanupTest {
+class UnabbreviateJournalCleanupTest {
     private UnabbreviateJournalCleanup cleanup;
     private JournalAbbreviationRepository repositoryMock;
     private BibDatabase databaseMock;
@@ -147,7 +147,7 @@ public class UnabbreviateJournalCleanupTest {
 
         List<FieldChange> changes = cleanup.cleanup(entry);
         List<FieldChange> expected = List.of(
-                new FieldChange(entry, AMSField.FJOURNAL, "Journal of Foo", null),
+                new FieldChange(entry, AMSField.FJOURNAL, "Journal of Foo", ""),
                 new FieldChange(entry, StandardField.JOURNAL, "J. Foo", "Journal of Foo")
         );
         assertEquals(expected, changes);

@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 
 @Execution(ExecutionMode.SAME_THREAD)
 @ResourceLock("git")
-public class SemanticMergeAnalyzerTest {
+class SemanticMergeAnalyzerTest {
     @ParameterizedTest
     @MethodSource
     void semanticEntryLevelConflicts(String description,

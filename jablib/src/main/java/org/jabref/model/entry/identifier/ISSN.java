@@ -8,8 +8,6 @@ import java.util.regex.Pattern;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 
-import org.jspecify.annotations.NonNull;
-
 public class ISSN implements Identifier {
 
     private static final Pattern ISSN_PATTERN = Pattern.compile("^\\d{4}-\\d{3}[\\dxX]$");
@@ -17,7 +15,7 @@ public class ISSN implements Identifier {
 
     private final String issnString;
 
-    public ISSN(@NonNull String issnString) {
+    public ISSN(String issnString) {
         this.issnString = issnString.trim();
     }
 

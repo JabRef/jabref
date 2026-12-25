@@ -3,6 +3,7 @@ package org.jabref.gui.collab;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -53,14 +54,19 @@ public class ChangeScanner {
     }
 
     public List<DatabaseChange> getDatabaseChanges(Path fileToCompare) throws IOException {
+        return scanFile(fileToCompare).orElse(List.of());
+    }
+
+    /// An empty result means the file could not be compared. A successful comparison can yield an empty list.
+    Optional<List<DatabaseChange>> scanFile(Path fileToCompare) throws IOException {
         ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
         ParserResult result = OpenDatabase.loadDatabase(fileToCompare, importFormatPreferences, new DummyFileUpdateMonitor());
 
         if (result.isInvalid() || result.isEmpty()) {
-            return List.of();
+            return Optional.empty();
         }
 
         BibDatabaseContext databaseOnDisk = result.getDatabaseContext();
-        return DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory);
+        return Optional.of(DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory));
     }
 }
