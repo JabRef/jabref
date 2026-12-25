@@ -34,7 +34,7 @@ How should the extension fetcher be scheduled so that extension-only sources are
 
 Chosen option: **"Head start"**, because it removes the slow-fetcher latency for extension-only sources while keeping the tab-free behaviour for content the direct fetchers handle, and does so statelessly with a single tunable and no cold start.
 
-Concretely: launch the direct fetchers; wait a short grace period (proposed 4 s) for a usable result; if one arrives, return it and never touch the extension; otherwise launch the extension in parallel and take the first/most-trusted result, cancelling the loser by closing its connection.
+Concretely: launch the direct fetchers; wait a short grace period (proposed 4 s) for a usable result; if one arrives, return it and never touch the extension; otherwise launch the extension in parallel and take the most trusted result — returned as soon as no still-running fetcher has a higher trust level — cancelling the losers by closing their connections.
 
 ### Consequences
 
