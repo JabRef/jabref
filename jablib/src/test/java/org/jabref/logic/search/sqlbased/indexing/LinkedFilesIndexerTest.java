@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
 
 @Execution(ExecutionMode.SAME_THREAD)
 @ResourceLock("embeddedPostgres")
-public class LinkedFilesIndexerTest {
+class LinkedFilesIndexerTest {
     private final CliPreferences preferences = mock(CliPreferences.class);
     private final FilePreferences filePreferences = mock(FilePreferences.class);
 
@@ -243,7 +243,7 @@ public class LinkedFilesIndexerTest {
     }
 
     @Test
-    public void flushIndex() throws IOException {
+    void flushIndex() throws IOException {
         // given
         BibEntry entry = new BibEntry(StandardEntryType.PhdThesis)
                 .withCitationKey("Example2017")
