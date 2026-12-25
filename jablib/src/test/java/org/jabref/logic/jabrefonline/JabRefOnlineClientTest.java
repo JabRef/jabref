@@ -2,6 +2,7 @@ package org.jabref.logic.jabrefonline;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -102,6 +103,39 @@ class JabRefOnlineClientTest {
         client.delete(ID, 1);
 
         assertEquals(Optional.empty(), client.update(ID, 2, honey()));
+    }
+
+    @Test
+    void changesAreReadPageByPage() throws IOException {
+        List<OnlineDocument> added = new ArrayList<>();
+        for (int i = 0; i < ((2 * JabRefOnlineClient.PAGE_SIZE) + 1); i++) {
+            added.add(client.add("document%020d".formatted(i), honey().withField(StandardField.NUMBER, String.valueOf(i))).orElseThrow());
+        }
+
+        OnlineChanges changes = client.getChanges(null);
+
+        assertEquals(added, changes.documents());
+        assertEquals(3, server.getChangesRequests());
+        assertEquals(List.of(), client.getChanges(changes.checkpoint()).documents());
+    }
+
+    @Test
+    void sessionIsContinuedWithItsCookie() throws IOException {
+        client.add(ID, honey());
+
+        JabRefOnlineClient continued = new JabRefOnlineClient(server.getApi(), client.getSessionCookie().orElseThrow());
+
+        assertEquals(List.of(new OnlineDocument(ID, 1, honey())), continued.getChanges(null).documents());
+    }
+
+    @Test
+    void logoutEndsTheSession() throws IOException {
+        String sessionCookie = client.getSessionCookie().orElseThrow();
+
+        client.logout();
+
+        assertEquals(Optional.empty(), client.getSessionCookie());
+        assertThrows(IOException.class, () -> new JabRefOnlineClient(server.getApi(), sessionCookie).getChanges(null));
     }
 
     @Test

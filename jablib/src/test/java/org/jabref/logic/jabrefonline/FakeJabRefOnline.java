@@ -40,6 +40,8 @@ public class FakeJabRefOnline implements AutoCloseable {
     private final Map<String, Stored> documents = new HashMap<>();
     private final HttpServer server;
     private long clock = 1_000;
+    private boolean sessionEnded;
+    private int changesRequests;
 
     public FakeJabRefOnline() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -49,6 +51,11 @@ public class FakeJabRefOnline implements AutoCloseable {
 
     public URI getApi() {
         return URLUtil.createUri("http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort() + "/api");
+    }
+
+    /// @return how often the changes have been asked for
+    public synchronized int getChangesRequests() {
+        return changesRequests;
     }
 
     @Override
@@ -91,6 +98,7 @@ public class FakeJabRefOnline implements AutoCloseable {
             JsonObject login = new JsonObject();
             if (PASSWORD.equals(variables.getAsJsonObject("input").get("password").getAsString())) {
                 exchange.getResponseHeaders().add("Set-Cookie", SESSION + "; Path=/; HttpOnly");
+                sessionEnded = false;
                 login.addProperty("__typename", "UserReturned");
             } else {
                 login.addProperty("__typename", "InputValidationProblem");
@@ -98,9 +106,14 @@ public class FakeJabRefOnline implements AutoCloseable {
             }
             return data("login", login);
         }
-        boolean loggedIn = String.valueOf(exchange.getRequestHeaders().getFirst("Cookie")).contains(SESSION);
+        boolean loggedIn = !sessionEnded && String.valueOf(exchange.getRequestHeaders().getFirst("Cookie")).contains(SESSION);
+        if (query.contains("logout {")) {
+            sessionEnded = true;
+            return data("logout", gson.toJsonTree(Map.of("result", true)));
+        }
         if (query.contains("changes(")) {
-            return data("me", loggedIn ? changes(variables.get("after")) : JsonNull.INSTANCE);
+            changesRequests++;
+            return data("me", loggedIn ? changes(variables.get("after"), variables.get("first").getAsInt()) : JsonNull.INSTANCE);
         }
         if (!loggedIn) {
             return error("UNAUTHENTICATED");
@@ -144,13 +157,15 @@ public class FakeJabRefOnline implements AutoCloseable {
         return (node == null) ? JsonNull.INSTANCE : node;
     }
 
-    private JsonObject changes(@Nullable JsonElement after) {
+    private JsonObject changes(@Nullable JsonElement after, int first) {
         long afterModified = (after instanceof JsonObject cursor) ? Instant.parse(cursor.get("lastModified").getAsString()).toEpochMilli() : 0;
         String afterId = (after instanceof JsonObject cursor) ? cursor.get("id").getAsString() : "";
         List<Stored> changed = documents.values().stream()
                                         .filter(stored -> (stored.modified() > afterModified) || ((stored.modified() == afterModified) && (stored.id().compareTo(afterId) > 0)))
                                         .sorted(Comparator.comparingLong(Stored::modified).thenComparing(Stored::id))
                                         .toList();
+        boolean hasNextPage = changed.size() > first;
+        changed = changed.subList(0, Math.min(first, changed.size()));
         JsonArray edges = new JsonArray();
         for (Stored stored : changed) {
             JsonObject edge = new JsonObject();
@@ -162,7 +177,10 @@ public class FakeJabRefOnline implements AutoCloseable {
         JsonObject pageInfo = new JsonObject();
         pageInfo.add("endCursor", changed.isEmpty()
                                   ? JsonNull.INSTANCE
-                                  : gson.toJsonTree(Map.of("lastModified", Instant.ofEpochMilli(changed.getLast().modified()).toString())));
+                                  : gson.toJsonTree(Map.of(
+                                          "id", changed.getLast().id(),
+                                          "lastModified", Instant.ofEpochMilli(changed.getLast().modified()).toString())));
+        pageInfo.addProperty("hasNextPage", hasNextPage);
         JsonObject changes = new JsonObject();
         changes.add("edges", edges);
         changes.add("pageInfo", pageInfo);

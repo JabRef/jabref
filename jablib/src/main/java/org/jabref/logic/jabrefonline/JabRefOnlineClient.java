@@ -32,6 +32,9 @@ import org.jspecify.annotations.Nullable;
 @NullMarked
 public class JabRefOnlineClient {
 
+    /// The number of changes asked for with one request
+    static final int PAGE_SIZE = 100;
+
     private static final String DOCUMENT = """
             fragment DocumentParts on Document {
               __typename
@@ -73,17 +76,18 @@ public class JabRefOnlineClient {
             }
             """;
     private static final String CHANGES = """
-            query Changes($after: UserChangesCursorInput) {
+            query Changes($first: Int, $after: UserChangesCursorInput) {
               me {
                 id
-                changes(after: $after) {
+                changes(first: $first, after: $after) {
                   edges {
                     id
                     revision { generation }
                     node { ...DocumentParts }
                   }
                   pageInfo {
-                    endCursor { lastModified }
+                    endCursor { id lastModified }
+                    hasNextPage
                   }
                 }
               }
@@ -92,6 +96,11 @@ public class JabRefOnlineClient {
     private static final String ADD = "mutation Add($input: AddUserDocumentInput!) { addUserDocument(input: $input) { ...DocumentParts } }\n" + DOCUMENT;
     private static final String UPDATE = "mutation Update($input: UpdateUserDocumentInput!) { updateUserDocument(input: $input) { ...DocumentParts } }\n" + DOCUMENT;
     private static final String DELETE = "mutation Delete($input: DeleteUserDocumentInput!) { deleteUserDocument(input: $input) { generation } }";
+    private static final String LOGOUT = "mutation Logout { logout { result } }";
+
+    /// @param endCursor `null` if the page is empty
+    private record Page(String userId, @Nullable JsonObject endCursor, @Nullable Instant lastModified, boolean hasNextPage) {
+    }
 
     @FunctionalInterface
     private interface AnswerReader<T> {
@@ -111,18 +120,40 @@ public class JabRefOnlineClient {
         this.api = api;
     }
 
+    /// Continues the session of an earlier login.
+    ///
+    /// @param sessionCookie what [#getSessionCookie()] returned then - for the same `api`: the cookie is the login
+    public JabRefOnlineClient(URI api, String sessionCookie) {
+        this.api = api;
+        this.sessionCookie = sessionCookie;
+    }
+
+    /// @return what stands for the login, to continue the session later; empty before the login
+    public Optional<String> getSessionCookie() {
+        return Optional.ofNullable(sessionCookie);
+    }
+
     /// @throws IOException if JabRef Online cannot be reached or does not accept the credentials
     public void login(String email, String password) throws IOException {
         JsonObject input = new JsonObject();
         input.addProperty("email", email);
         input.addProperty("password", password);
-        request(LOGIN, "input", input, answer -> {
+        request(LOGIN, variable("input", input), answer -> {
             JsonObject login = data(answer).getAsJsonObject("login");
             if (!"UserReturned".equals(login.get("__typename").getAsString())) {
                 throw new IOException("JabRef Online refused the login: " + login.get("problems"));
             }
             return login;
         });
+    }
+
+    /// Ends the session, also if JabRef Online cannot be told so.
+    public void logout() throws IOException {
+        try {
+            request(LOGOUT, new JsonObject(), this::data);
+        } finally {
+            sessionCookie = null;
+        }
     }
 
     /// @param after the checkpoint of the changes that are already known; `null` for all documents
@@ -137,25 +168,38 @@ public class JabRefOnlineClient {
             cursor.addProperty("lastModified", after.plusMillis(1).toString());
             cursor.addProperty("id", "");
         }
-        // ponytail: all changes in one answer - `first` and following the cursor, once libraries get too big for that
-        return request(CHANGES, "after", cursor, answer -> {
-            if (!(data(answer).get("me") instanceof JsonObject me)) {
-                throw new IOException("Not logged in to JabRef Online");
+        List<OnlineDocument> documents = new ArrayList<>();
+        Instant checkpoint = after;
+        Page page;
+        do {
+            JsonObject variables = variable("after", cursor);
+            variables.addProperty("first", PAGE_SIZE);
+            page = request(CHANGES, variables, answer -> {
+                if (!(data(answer).get("me") instanceof JsonObject me)) {
+                    throw new IOException("Not logged in to JabRef Online");
+                }
+                JsonObject changes = me.getAsJsonObject("changes");
+                for (JsonElement element : changes.getAsJsonArray("edges")) {
+                    JsonObject edge = element.getAsJsonObject();
+                    documents.add(new OnlineDocument(
+                            edge.get("id").getAsString(),
+                            edge.getAsJsonObject("revision").get("generation").getAsInt(),
+                            (edge.get("node") instanceof JsonObject node) ? DocumentMapper.toEntry(node) : null));
+                }
+                JsonObject pageInfo = changes.getAsJsonObject("pageInfo");
+                String userId = me.get("id").getAsString();
+                boolean hasNextPage = pageInfo.get("hasNextPage").getAsBoolean();
+                return (pageInfo.get("endCursor") instanceof JsonObject endCursor)
+                       ? new Page(userId, endCursor, Instant.parse(endCursor.get("lastModified").getAsString()), hasNextPage)
+                       : new Page(userId, null, null, hasNextPage);
+            });
+            // A document changed while the pages are read is offered again on a later page, with its new revision
+            if (page.endCursor() != null) {
+                cursor = page.endCursor();
+                checkpoint = page.lastModified();
             }
-            JsonObject changes = me.getAsJsonObject("changes");
-            List<OnlineDocument> documents = new ArrayList<>();
-            for (JsonElement element : changes.getAsJsonArray("edges")) {
-                JsonObject edge = element.getAsJsonObject();
-                documents.add(new OnlineDocument(
-                        edge.get("id").getAsString(),
-                        edge.getAsJsonObject("revision").get("generation").getAsInt(),
-                        (edge.get("node") instanceof JsonObject node) ? DocumentMapper.toEntry(node) : null));
-            }
-            Instant checkpoint = (changes.getAsJsonObject("pageInfo").get("endCursor") instanceof JsonObject endCursor)
-                                 ? Instant.parse(endCursor.get("lastModified").getAsString())
-                                 : after;
-            return new OnlineChanges(me.get("id").getAsString(), checkpoint, documents);
-        });
+        } while (page.hasNextPage() && (page.endCursor() != null));
+        return new OnlineChanges(page.userId(), checkpoint, documents);
     }
 
     /// @param id generated by the caller (a CUID), so that adding again after a lost answer does not duplicate the document
@@ -198,7 +242,7 @@ public class JabRefOnlineClient {
 
     /// @return the answer to the mutation - or empty, if JabRef Online refused it because of the document's revision
     private Optional<JsonElement> mutate(String mutation, JsonObject input) throws IOException {
-        return request(mutation, "input", input, answer -> {
+        return request(mutation, variable("input", input), answer -> {
             if (answer.get("errors") instanceof JsonArray errors) {
                 for (JsonElement error : errors) {
                     if ((error.getAsJsonObject().get("extensions") instanceof JsonObject extensions)
@@ -220,9 +264,13 @@ public class JabRefOnlineClient {
         return data;
     }
 
-    private <T> T request(String query, String variable, @Nullable JsonElement value, AnswerReader<T> reader) throws IOException {
+    private static JsonObject variable(String name, @Nullable JsonElement value) {
         JsonObject variables = new JsonObject();
-        variables.add(variable, value);
+        variables.add(name, value);
+        return variables;
+    }
+
+    private <T> T request(String query, JsonObject variables, AnswerReader<T> reader) throws IOException {
         JsonObject body = new JsonObject();
         body.addProperty("query", query);
         body.add("variables", variables);
