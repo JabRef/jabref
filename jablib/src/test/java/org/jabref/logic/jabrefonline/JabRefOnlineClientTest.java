@@ -140,7 +140,8 @@ class JabRefOnlineClientTest {
 
     @Test
     void wrongPasswordIsRefused() {
-        assertThrows(IOException.class, () -> new JabRefOnlineClient(server.getApi()).login(FakeJabRefOnline.EMAIL, "chocolate"));
+        IOException refusal = assertThrows(IOException.class, () -> new JabRefOnlineClient(server.getApi()).login(FakeJabRefOnline.EMAIL, "chocolate"));
+        assertEquals("Wrong email or password", refusal.getMessage());
     }
 
     @Test

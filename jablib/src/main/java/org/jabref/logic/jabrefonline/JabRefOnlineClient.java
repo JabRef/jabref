@@ -133,7 +133,8 @@ public class JabRefOnlineClient {
         return Optional.ofNullable(sessionCookie);
     }
 
-    /// @throws IOException if JabRef Online cannot be reached or does not accept the credentials
+    /// @throws IOException if JabRef Online cannot be reached or does not accept the credentials - then with the
+    ///                     reason JabRef Online gives as message
     public void login(String email, String password) throws IOException {
         JsonObject input = new JsonObject();
         input.addProperty("email", email);
@@ -141,7 +142,12 @@ public class JabRefOnlineClient {
         request(LOGIN, variable("input", input), answer -> {
             JsonObject login = data(answer).getAsJsonObject("login");
             if (!"UserReturned".equals(login.get("__typename").getAsString())) {
-                throw new IOException("JabRef Online refused the login: " + login.get("problems"));
+                // In the words of JabRef Online: the message is shown to the user
+                List<String> problems = new ArrayList<>();
+                if (login.get("problems") instanceof JsonArray reported) {
+                    reported.forEach(problem -> problems.add(problem.getAsJsonObject().get("message").getAsString()));
+                }
+                throw new IOException(problems.isEmpty() ? "JabRef Online refused the login" : String.join(" ", problems));
             }
             return login;
         });
