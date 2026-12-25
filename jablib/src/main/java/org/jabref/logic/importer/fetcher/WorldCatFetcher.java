@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.importer.ImporterPreferences;
 import org.jabref.logic.importer.PagedSearchBasedParserFetcher;
+import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.Parser;
 import org.jabref.logic.importer.fetcher.transformers.WorldCatQueryTransformer;
 import org.jabref.logic.importer.util.JsonReader;
@@ -109,9 +110,10 @@ public class WorldCatFetcher implements PagedSearchBasedParserFetcher, Customiza
         importerPreferences.getApiKey(FETCHER_NAME).ifPresent(credentials -> {
             try {
                 urlDownload.addHeader("Authorization", "Bearer " + getAccessToken(credentials));
-            } catch (FetcherException | JSONException e) {
-                // Without the header, the search itself fails with "401 Unauthorized", which is shown to the user
-                LOGGER.warn("Could not get a WorldCat access token", e);
+            } catch (FetcherException | JSONException _) {
+                // Without the header, the search itself fails with "401 Unauthorized", which is shown to the user.
+                // The exception is not logged, because it carries the response of the token endpoint.
+                LOGGER.warn("Could not get a WorldCat access token. Check key and secret.");
             }
         });
         return urlDownload;
@@ -149,8 +151,12 @@ public class WorldCatFetcher implements PagedSearchBasedParserFetcher, Customiza
             JSONArray records = JsonReader.toJsonObject(inputStream).optJSONArray("bibRecords");
             List<BibEntry> entries = new ArrayList<>();
             if (records != null) {
-                for (int i = 0; i < records.length(); i++) {
-                    entries.add(parseRecord(records.getJSONObject(i)));
+                try {
+                    for (int i = 0; i < records.length(); i++) {
+                        entries.add(parseRecord(records.getJSONObject(i)));
+                    }
+                } catch (JSONException e) {
+                    throw new ParseException("Unexpected structure of WorldCat record", e);
                 }
             }
             return entries;
@@ -158,7 +164,7 @@ public class WorldCatFetcher implements PagedSearchBasedParserFetcher, Customiza
     }
 
     private static BibEntry parseRecord(JSONObject bibRecord) {
-        BibEntry entry = new BibEntry(getEntryType(text(bibRecord, "format", "generalFormat")));
+        BibEntry entry = new BibEntry(getEntryType(text(bibRecord, "format", "generalFormat"), text(bibRecord, "format", "specificFormat")));
 
         JSONObject identifier = object(bibRecord, "identifier");
         first(identifier.optJSONArray("isbns")).ifPresent(isbn -> entry.setField(StandardField.ISBN, isbn));
@@ -210,14 +216,14 @@ public class WorldCatFetcher implements PagedSearchBasedParserFetcher, Customiza
         return entry;
     }
 
-    private static EntryType getEntryType(String generalFormat) {
+    private static EntryType getEntryType(String generalFormat, String specificFormat) {
         return switch (generalFormat) {
             case "Book",
                  "AudioBook",
                  "Encyc" ->
                     StandardEntryType.Book;
             case "ArtChapter" ->
-                    StandardEntryType.Article;
+                    "Chptr".equals(specificFormat) ? StandardEntryType.InCollection : StandardEntryType.Article;
             case "Jrnl",
                  "News" ->
                     IEEETranEntryType.Periodical;
