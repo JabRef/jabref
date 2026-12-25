@@ -125,7 +125,10 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private boolean isReviewPendingFor(FileSnapshot scannedState) {
-        return comparison instanceof FileComparison.ReviewPending(FileSnapshot file, _) && file.equals(scannedState);
+        return comparison instanceof FileComparison.ReviewPending(
+                FileSnapshot file,
+                _
+        ) && file.equals(scannedState);
     }
 
     private boolean isClosed() {
@@ -244,7 +247,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             if (activeNotification != null && activeNotification.scannedState.equals(scannedState)) {
                 FileSnapshot replacementState = activeNotification.replacementState;
                 if (replacementState != null
-                        && comparison instanceof FileComparison.Settled(FileSnapshot file)
+                        && comparison instanceof FileComparison.Settled(
+                        FileSnapshot file
+                )
                         && replacementState.equals(file)
                         && monitoredPath.stream().anyMatch(replacementState::matches)) {
                     // The save replaced the reviewed version, so the review holds the remaining copy of those edits.
@@ -293,7 +298,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 reviewAtSaveStart = activeNotification;
                 return Optional.of(activeNotification.scannedState);
             }
-            if (comparison instanceof FileComparison.Settled(FileSnapshot file)
+            if (comparison instanceof FileComparison.Settled(
+                    FileSnapshot file
+            )
                     && file.equals(activeNotification.replacementState)
                     && monitoredPath.stream().anyMatch(file::matches)) {
                 reviewAtSaveStart = activeNotification;
@@ -524,7 +531,10 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private boolean isEditedAfterComparison() {
         synchronized (lock) {
-            return comparison instanceof FileComparison.ReviewPending(_, long comparedRevision)
+            return comparison instanceof FileComparison.ReviewPending(
+                    _,
+                    long comparedRevision
+            )
                     && undoManager.getHistoryRevision() != comparedRevision;
         }
     }
