@@ -12,6 +12,8 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
@@ -29,6 +31,7 @@ import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.search.NoOpSearchBackend;
 import org.jabref.logic.search.SearchContext;
+import org.jabref.logic.search.inmemory.InMemorySearchBackend;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
@@ -67,6 +70,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -135,6 +139,48 @@ class GroupTreeViewModelTest {
         when(bibEntryPreferences.getKeywordSeparator()).thenReturn(',');
         when(preferences.getBibEntryPreferences()).thenReturn(bibEntryPreferences);
         groupTree = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
+    }
+
+    @Test
+    void explainsSearchGroupForAnEntryOutsideTheGroup() {
+        JavaFxExtension.invokeAndWait(() -> {
+            BibEntry entry = new BibEntry().withCitationKey("Kim2024").withField(StandardField.YEAR, "2024");
+            databaseContext.getDatabase().insertEntry(entry);
+            when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(entry));
+            SearchContext context = new SearchContext(
+                    new SimpleBooleanProperty(false), NoOpSearchBackend::new,
+                    () -> new InMemorySearchBackend(databaseContext, preferences.getBibEntryPreferences()));
+            when(stateManager.getSearchContext(databaseContext)).thenReturn(context);
+
+            groupTree.explainMatch(searchGroupModel());
+
+            ArgumentCaptor<SearchGroupMatchDialog> dialog = ArgumentCaptor.forClass(SearchGroupMatchDialog.class);
+            verify(dialogService).showCustomDialogAndWait(dialog.capture());
+            DialogPane pane = dialog.getValue().getDialogPane();
+            pane.applyCss();
+            List<String> labels = JavaFxExtension.lookupAll(pane, ".label", Label.class).stream().map(Label::getText).toList();
+            assertTrue(labels.containsAll(List.of(
+                    Localization.lang("%0 does not match the search for \"%1\"", "Kim2024", "Recent"),
+                    Localization.lang("Matches"),
+                    Localization.lang("No match"))), labels::toString);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    void ignoresSearchGroupExplanationWithoutOneSelectedEntry(int count) {
+        JavaFxExtension.invokeAndWait(() -> {
+            when(stateManager.getSelectedEntries()).thenReturn(FXCollections.observableArrayList(Stream.generate(BibEntry::new).limit(count).toList()));
+
+            groupTree.explainMatch(searchGroupModel());
+
+            verify(dialogService, never()).showCustomDialogAndWait(any(SearchGroupMatchDialog.class));
+        });
+    }
+
+    private GroupNodeViewModel searchGroupModel() {
+        SearchGroup group = new SearchGroup("Recent", GroupHierarchyType.INDEPENDENT, "year=2024 AND author=Lee", EnumSet.noneOf(SearchFlags.class));
+        return new GroupNodeViewModel(databaseContext, stateManager, taskExecutor, group, new CustomLocalDragboard(), preferences);
     }
 
     @Test

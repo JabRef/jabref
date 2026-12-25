@@ -36,7 +36,10 @@ import org.jabref.logic.ai.ingestion.tasks.generateembeddingsforseveral.Generate
 import org.jabref.logic.ai.summarization.tasks.GenerateSummaryTaskRequest;
 import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.search.SearchContext;
+import org.jabref.logic.search.SearchMatchExplanation;
 import org.jabref.logic.search.query.GroupNameFilterVisitor;
+import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.ai.identifiers.FullBibEntry;
 import org.jabref.model.database.BibDatabaseContext;
@@ -55,6 +58,7 @@ import org.jabref.model.groups.WordKeywordGroup;
 import org.jabref.model.groups.event.GroupUpdatedEvent;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangeSource;
+import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableGroupTreeChange;
 
@@ -784,6 +788,32 @@ public class GroupTreeViewModel extends AbstractViewModel {
     public void removeSelectedEntries(GroupNodeViewModel group) {
         recordEntryChange(StandardActions.GROUP_ENTRIES_REMOVE.getText(),
                 edit -> edit.addAll(group.getGroupNode().removeEntriesFromGroup(stateManager.getSelectedEntries())));
+    }
+
+    void explainMatch(GroupNodeViewModel group) {
+        List<BibEntry> selection = stateManager.getSelectedEntries();
+        if (selection.size() != 1 || !(group.getGroupNode().getGroup() instanceof SearchGroup searchGroup)) {
+            return;
+        }
+
+        BibEntry entry = selection.getFirst();
+        SearchQuery query = searchGroup.getSearchQuery();
+        currentDatabase.ifPresent(database -> {
+            SearchContext context = stateManager.getSearchContext(database);
+            BackgroundTask.wrap(() -> SearchMatchExplanation.explain(context, entry, query))
+                          .onSuccess(result -> {
+                              List<BibEntry> currentSelection = stateManager.getSelectedEntries();
+                              if (currentDatabase.filter(active -> active == database).isEmpty()
+                                      || currentSelection.size() != 1 || currentSelection.getFirst() != entry) {
+                                  return;
+                              }
+                              result.ifPresentOrElse(
+                                      explanation -> dialogService.showCustomDialogAndWait(new SearchGroupMatchDialog(group.getDisplayName(), entry, explanation)),
+                                      () -> dialogService.showWarningDialogAndWait(Localization.lang("Invalid query"), Localization.lang("Enter a valid search expression for this group.")));
+                          })
+                          .onFailure(dialogService::showErrorDialogAndWait)
+                          .executeWith(taskExecutor);
+        });
     }
 
     public void clearGroup(GroupNodeViewModel group) {

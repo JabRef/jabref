@@ -53,6 +53,7 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.DragAndDropDataFormats;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
+import org.jabref.gui.actions.ActionHelper;
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -75,6 +76,7 @@ import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import com.tobiasdiez.easybind.EasyBind;
@@ -652,6 +654,10 @@ public class GroupTreeView extends BorderPane {
             removeGroup = factory.createMenuItem(StandardActions.GROUP_REMOVE, new GroupTreeView.ContextAction(StandardActions.GROUP_REMOVE, group));
         }
 
+        if (group.getGroupNode().getGroup() instanceof SearchGroup) {
+            contextMenu.getItems().add(factory.createMenuItem(StandardActions.GROUP_EXPLAIN_MATCH, new ContextAction(StandardActions.GROUP_EXPLAIN_MATCH, group)));
+        }
+
         if (preferences.getAiPreferences().getAiFeaturesEnabled() && preferences.getGroupsPreferences().showAiChatButton()) {
             contextMenu.getItems().add(factory.createMenuItem(StandardActions.GROUP_CHAT, new ContextAction(StandardActions.GROUP_CHAT, group)));
         }
@@ -761,6 +767,11 @@ public class GroupTreeView extends BorderPane {
             this.command = command;
             this.group = group;
 
+            if (command == StandardActions.GROUP_EXPLAIN_MATCH) {
+                this.executable.bind(ActionHelper.needsEntriesSelected(1, stateManager));
+                return;
+            }
+
             this.executable.bind(BindingsHelper.constantOf(
                     switch (command) {
                         case GROUP_EDIT,
@@ -793,6 +804,10 @@ public class GroupTreeView extends BorderPane {
         @Override
         public void execute() {
             switch (command) {
+                case GROUP_EXPLAIN_MATCH -> {
+                    viewModel.explainMatch(group);
+                    return;
+                }
                 case GROUP_REMOVE ->
                         viewModel.removeGroupNoSubgroups(group);
                 case GROUP_REMOVE_KEEP_SUBGROUPS ->
