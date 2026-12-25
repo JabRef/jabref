@@ -58,9 +58,7 @@ public class NavigationHistory {
             return;
         }
 
-        BibEntry effectiveAnchor = containsEntryWithId(distinctEntries, anchorEntry.getId())
-                ? anchorEntry
-                : distinctEntries.getLast();
+        BibEntry effectiveAnchor = containsEntryWithId(distinctEntries, anchorEntry.getId()) ? anchorEntry : distinctEntries.getLast();
 
         if (currentSelection == null) {
             nextSelections.clear();
@@ -80,9 +78,7 @@ public class NavigationHistory {
         if (isModifyingCurrentGroup(currentIds, newIds)) {
             boolean previousAnchorStillSelected = newIds.contains(currentSelection.anchorEntry().getId());
             boolean shrunk = newIds.size() < currentIds.size();
-            BibEntry updatedAnchor = (shrunk && previousAnchorStillSelected)
-                    ? currentSelection.anchorEntry()
-                    : effectiveAnchor;
+            BibEntry updatedAnchor = (shrunk && previousAnchorStillSelected) ? currentSelection.anchorEntry() : effectiveAnchor;
             currentSelection = new SelectionState(distinctEntries, updatedAnchor);
         } else {
             previousSelections.add(currentSelection);
@@ -104,8 +100,7 @@ public class NavigationHistory {
 
         while (!previousSelections.isEmpty()) {
             SelectionState candidate = previousSelections.removeLast();
-            Optional<SelectionState> resolved = resolveAvailableState(candidate)
-                    .filter(state -> !entryIds(state.entries()).equals(currentIds));
+            Optional<SelectionState> resolved = resolveAvailableState(candidate).filter(state -> !entryIds(state.entries()).equals(currentIds));
             if (resolved.isPresent()) {
                 currentSelection = candidate;
                 return resolved;
@@ -130,8 +125,7 @@ public class NavigationHistory {
 
         while (!nextSelections.isEmpty()) {
             SelectionState candidate = nextSelections.removeLast();
-            Optional<SelectionState> resolved = resolveAvailableState(candidate)
-                    .filter(state -> !entryIds(state.entries()).equals(currentIds));
+            Optional<SelectionState> resolved = resolveAvailableState(candidate).filter(state -> !entryIds(state.entries()).equals(currentIds));
             if (resolved.isPresent()) {
                 currentSelection = candidate;
                 return resolved;
@@ -152,32 +146,23 @@ public class NavigationHistory {
 
     private boolean hasAvailableDistinctSelection(List<SelectionState> stack) {
         Set<String> currentIds = resolveCurrentIds();
-        return stack.stream()
-                    .map(this::resolveAvailableState)
-                    .flatMap(Optional::stream)
-                    .anyMatch(state -> !entryIds(state.entries()).equals(currentIds));
+        return stack.stream().map(this::resolveAvailableState).flatMap(Optional::stream).anyMatch(state -> !entryIds(state.entries()).equals(currentIds));
     }
 
     private Set<String> resolveCurrentIds() {
         if (currentSelection == null) {
             return Set.of();
         }
-        return resolveAvailableState(currentSelection)
-                .map(state -> entryIds(state.entries()))
-                .orElseGet(Set::of);
+        return resolveAvailableState(currentSelection).map(state -> entryIds(state.entries())).orElseGet(Set::of);
     }
 
     private Optional<SelectionState> resolveAvailableState(SelectionState selection) {
-        List<BibEntry> availableEntries = selection.entries().stream()
-                                                   .filter(isEntryPresent)
-                                                   .toList();
+        List<BibEntry> availableEntries = selection.entries().stream().filter(isEntryPresent).toList();
         if (availableEntries.isEmpty()) {
             return Optional.empty();
         }
 
-        BibEntry anchor = containsEntryWithId(availableEntries, selection.anchorEntry().getId())
-                ? selection.anchorEntry()
-                : availableEntries.getLast();
+        BibEntry anchor = containsEntryWithId(availableEntries, selection.anchorEntry().getId()) ? selection.anchorEntry() : availableEntries.getLast();
         return Optional.of(new SelectionState(availableEntries, anchor));
     }
 
@@ -186,9 +171,7 @@ public class NavigationHistory {
         if (allCurrentRetained) {
             return true;
         }
-        boolean singleEntryDeselected = currentIds.containsAll(newIds)
-                && (currentIds.size() - newIds.size() == 1)
-                && (newIds.size() > 1);
+        boolean singleEntryDeselected = currentIds.containsAll(newIds) && (currentIds.size() - newIds.size() == 1) && (newIds.size() > 1);
         return singleEntryDeselected;
     }
 

@@ -219,8 +219,7 @@ class NavigationHistoryTest {
 
         SelectionState restored = history.back().orElseThrow();
         assertEquals(3, restored.entries().size());
-        assertEquals(List.of(first.getId(), second.getId(), third.getId()),
-                restored.entries().stream().map(BibEntry::getId).toList());
+        assertEquals(List.of(first.getId(), second.getId(), third.getId()), restored.entries().stream().map(BibEntry::getId).toList());
         assertEquals(third.getId(), restored.anchorEntry().getId());
     }
 
