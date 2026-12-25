@@ -75,6 +75,19 @@ class CopyOrMoveFieldContentTabViewModelTest {
     }
 
     @Test
+    void copyValueCountsOnlyChangedEntriesWhenOverwriting() {
+        entryB.setField(StandardField.YEAR, "1998");
+        copyOrMoveFieldContentTabViewModel.fromFieldProperty().set(StandardField.YEAR);
+        copyOrMoveFieldContentTabViewModel.toFieldProperty().set(StandardField.DATE);
+        copyOrMoveFieldContentTabViewModel.overwriteFieldContentProperty().set(true);
+
+        copyOrMoveFieldContentTabViewModel.copyValue();
+
+        assertEquals(Optional.of("2015"), entryA.getField(StandardField.DATE));
+        assertEquals("1 / 2 affected entries", notificationGroup.getNotifications().getLast().getSummary());
+    }
+
+    @Test
     void swapValuesShouldNotSwapFieldValuesIfOneOfTheValuesIsBlank() {
         copyOrMoveFieldContentTabViewModel.fromFieldProperty().set(StandardField.YEAR);
         copyOrMoveFieldContentTabViewModel.toFieldProperty().set(StandardField.DATE);

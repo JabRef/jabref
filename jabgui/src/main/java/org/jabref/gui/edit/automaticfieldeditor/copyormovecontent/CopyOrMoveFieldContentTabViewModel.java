@@ -112,7 +112,8 @@ public class CopyOrMoveFieldContentTabViewModel extends AbstractAutomaticFieldEd
         int affectedEntriesCount = 0;
         for (BibEntry entry : selectedEntries) {
             String fromFieldValue = entry.getField(fromField.get()).orElse("");
-            String toFieldValue = entry.getField(toField.get()).orElse(null);
+            String toFieldValue = entry.getField(toField.get()).orElse("");
+
             if (StringUtil.isBlank(fromFieldValue) || fromFieldValue.equals(toFieldValue)
                     || (!overwriteFieldContent.get() && StringUtil.isNotBlank(toFieldValue))) {
                 continue;
