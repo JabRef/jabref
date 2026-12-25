@@ -135,7 +135,7 @@ class JabRefOnlineClientTest {
         client.logout();
 
         assertEquals(Optional.empty(), client.getSessionCookie());
-        assertThrows(IOException.class, () -> new JabRefOnlineClient(server.getApi(), sessionCookie).getChanges(null));
+        assertThrows(NotLoggedInException.class, () -> new JabRefOnlineClient(server.getApi(), sessionCookie).getChanges(null));
     }
 
     @Test
@@ -145,11 +145,11 @@ class JabRefOnlineClientTest {
 
     @Test
     void changesNeedLogin() {
-        assertThrows(IOException.class, () -> new JabRefOnlineClient(server.getApi()).getChanges(null));
+        assertThrows(NotLoggedInException.class, () -> new JabRefOnlineClient(server.getApi()).getChanges(null));
     }
 
     @Test
     void addingNeedsLogin() {
-        assertThrows(IOException.class, () -> new JabRefOnlineClient(server.getApi()).add(ID, honey()));
+        assertThrows(NotLoggedInException.class, () -> new JabRefOnlineClient(server.getApi()).add(ID, honey()));
     }
 }

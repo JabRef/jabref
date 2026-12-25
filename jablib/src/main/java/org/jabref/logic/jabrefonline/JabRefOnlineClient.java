@@ -157,7 +157,8 @@ public class JabRefOnlineClient {
     }
 
     /// @param after the checkpoint of the changes that are already known; `null` for all documents
-    /// @throws IOException if JabRef Online cannot be reached or nobody is logged in
+    /// @throws NotLoggedInException if nobody is logged in - as for every other request but the login
+    /// @throws IOException          if JabRef Online cannot be reached
     public OnlineChanges getChanges(@Nullable Instant after) throws IOException {
         JsonObject cursor = null;
         if (after != null) {
@@ -176,7 +177,7 @@ public class JabRefOnlineClient {
             variables.addProperty("first", PAGE_SIZE);
             page = request(CHANGES, variables, answer -> {
                 if (!(data(answer).get("me") instanceof JsonObject me)) {
-                    throw new IOException("Not logged in to JabRef Online");
+                    throw new NotLoggedInException();
                 }
                 JsonObject changes = me.getAsJsonObject("changes");
                 for (JsonElement element : changes.getAsJsonArray("edges")) {
@@ -243,21 +244,31 @@ public class JabRefOnlineClient {
     /// @return the answer to the mutation - or empty, if JabRef Online refused it because of the document's revision
     private Optional<JsonElement> mutate(String mutation, JsonObject input) throws IOException {
         return request(mutation, variable("input", input), answer -> {
-            if (answer.get("errors") instanceof JsonArray errors) {
-                for (JsonElement error : errors) {
-                    if ((error.getAsJsonObject().get("extensions") instanceof JsonObject extensions)
-                            && (extensions.get("code") instanceof JsonPrimitive code)
-                            && "REVISION_CONFLICT".equals(code.getAsString())) {
-                        return Optional.empty();
-                    }
-                }
+            if (hasError(answer, "REVISION_CONFLICT")) {
+                return Optional.empty();
             }
             // A mutation has exactly one field
             return Optional.of(data(answer).entrySet().iterator().next().getValue());
         });
     }
 
+    private static boolean hasError(JsonObject answer, String code) {
+        if (answer.get("errors") instanceof JsonArray errors) {
+            for (JsonElement error : errors) {
+                if ((error.getAsJsonObject().get("extensions") instanceof JsonObject extensions)
+                        && (extensions.get("code") instanceof JsonPrimitive errorCode)
+                        && code.equals(errorCode.getAsString())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private JsonObject data(JsonObject answer) throws IOException {
+        if (hasError(answer, "UNAUTHENTICATED")) {
+            throw new NotLoggedInException();
+        }
         if (answer.has("errors") || !(answer.get("data") instanceof JsonObject data)) {
             throw new IOException("JabRef Online answered with an error: " + answer.get("errors"));
         }
