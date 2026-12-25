@@ -4,6 +4,7 @@ import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.importer.ImportFormatPreferences;
+import org.jabref.logic.importer.fetcher.DoiFetcher;
 import org.jabref.logic.importer.fileformat.pdf.RuleBasedBibliographyPdfImporter;
 import org.jabref.logic.importer.util.GrobidPreferences;
 
@@ -23,6 +24,8 @@ public class PlainCitationParserFactory {
                     new RuleBasedPlainCitationParser();
             case PlainCitationParserChoice.RULE_BASED_IEEE ->
                     new RuleBasedBibliographyPdfImporter(citationKeyPatternPreferences);
+            case PlainCitationParserChoice.DOI_LOOKUP ->
+                    new DoiLookupPlainCitationParser(new RuleBasedPlainCitationParser(), new DoiFetcher(importFormatPreferences));
             case PlainCitationParserChoice.GROBID ->
                     new GrobidPlainCitationParser(grobidPreferences, importFormatPreferences);
             case PlainCitationParserChoice.LLM ->

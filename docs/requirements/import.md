@@ -240,4 +240,13 @@ see: [JabRef issue #17549](https://github.com/JabRef/jabref/issues/17549)
 
 Needs: impl, utest
 
+## Plain citations can be imported from their DOI's metadata
+`req~import.plain-citation.doi-lookup~1`
+
+JabRef offers the plain citation parser "DOI lookup" next to the other parsers; no other parser looks up DOIs.
+For each citation containing a DOI, it imports the metadata registered for that DOI.
+When the citation contains no DOI or the lookup fails, it parses the citation text with the general rule-based parser.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

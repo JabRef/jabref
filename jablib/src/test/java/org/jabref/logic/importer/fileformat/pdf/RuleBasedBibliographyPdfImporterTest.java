@@ -3,6 +3,7 @@ package org.jabref.logic.importer.fileformat.pdf;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.jabref.logic.importer.ParserResult;
@@ -13,6 +14,7 @@ import org.jabref.model.entry.types.StandardEntryType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -298,5 +300,15 @@ class RuleBasedBibliographyPdfImporterTest {
         assertEquals(1, intermediateDataList.size());
         RuleBasedBibliographyPdfImporter.IntermediateData intermediateData = intermediateDataList.getFirst();
         assertEquals(expectedEntry, ruleBasedBibliographyPdfImporter.parsePlainCitation(intermediateData.number(), intermediateData.reference()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "10.1007/s10664-016-9438-4, First citation DOI:10.1007/s10664-016-9438-4",
+            "10.1109/ICWS.2007.59, Second citation 10.1109/ICWS.2007.59",
+            "10.1109/ICWS.2007.59, 'A. Author, Some title, DOI: 10.1109/ICWS.2007.59, 2007.'"
+    })
+    void doiWithoutLowercasePrefixIsRecognized(String expectedDoi, String reference) {
+        assertEquals(Optional.of(expectedDoi), ruleBasedBibliographyPdfImporter.parsePlainCitation(reference).flatMap(entry -> entry.getField(StandardField.DOI)));
     }
 }
