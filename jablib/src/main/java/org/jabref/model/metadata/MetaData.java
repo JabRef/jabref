@@ -319,7 +319,7 @@ public class MetaData {
         return Optional.ofNullable(formatting);
     }
 
-    public void setFormatting(@NonNull LintSettings formatting) {
+    public void setFormatting(LintSettings formatting) {
         this.formatting = formatting;
         postChange();
     }
@@ -642,7 +642,7 @@ public class MetaData {
         return Collections.unmodifiableSequencedMap(unknownJsonMetaData);
     }
 
-    public void putUnknownJsonMetaDataItem(@NonNull String key, @NonNull String json) {
+    public void putUnknownJsonMetaDataItem(String key, String json) {
         unknownJsonMetaData.put(key, json);
     }
 
