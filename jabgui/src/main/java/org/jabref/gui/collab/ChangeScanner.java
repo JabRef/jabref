@@ -23,6 +23,13 @@ import org.slf4j.LoggerFactory;
 
 public class ChangeScanner {
 
+    /// The library file was parsed, but its content is not a library, for example because of merge conflict markers.
+    public static class UnreadableLibraryFileException extends IOException {
+        public UnreadableLibraryFileException(Path file) {
+            super("Library file cannot be parsed: " + file);
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(ChangeScanner.class);
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
@@ -53,7 +60,7 @@ public class ChangeScanner {
 
     /// @param readyToParse consulted right before the file is parsed, e.g. to wait until a sync client has finished writing it; `false` abandons the scan
     /// @return the changes, or empty when the scan was abandoned
-    /// @throws IOException when the file could not be read; unlike no changes, a failed read must be retried
+    /// @throws IOException when the file could not be read or parsed; unlike no changes, a failed read must be retried
     public Optional<List<DatabaseChange>> scanForChanges(BooleanSupplier readyToParse) throws IOException {
         if (database.getDatabasePath().isEmpty()) {
             return Optional.of(List.of());
@@ -61,7 +68,13 @@ public class ChangeScanner {
         if (!readyToParse.getAsBoolean()) {
             return Optional.empty();
         }
-        return Optional.of(getDatabaseChanges(database.getDatabasePath().get()));
+        Path path = database.getDatabasePath().get();
+        ParserResult result = load(path);
+        if (result.isInvalid()) {
+            // No changes would mark the file as handled, and the next save would overwrite it
+            throw new UnreadableLibraryFileException(path);
+        }
+        return Optional.of(compare(result));
     }
 
     /// @return the given external changes sorted by the side they happened on, see [ChangeTriage#triage]
@@ -75,9 +88,15 @@ public class ChangeScanner {
     }
 
     public List<DatabaseChange> getDatabaseChanges(Path fileToCompare) throws IOException {
-        ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
-        ParserResult result = OpenDatabase.loadDatabase(fileToCompare, importFormatPreferences, new DummyFileUpdateMonitor());
+        return compare(load(fileToCompare));
+    }
 
+    private ParserResult load(Path fileToCompare) throws IOException {
+        ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
+        return OpenDatabase.loadDatabase(fileToCompare, importFormatPreferences, new DummyFileUpdateMonitor());
+    }
+
+    private List<DatabaseChange> compare(ParserResult result) {
         if (result.isInvalid() || result.isEmpty()) {
             return List.of();
         }

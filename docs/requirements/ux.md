@@ -218,6 +218,7 @@ Needs: impl, utest
 While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
 This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
 Autosave must wait until the review is completed or dismissed.
+A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review.
 
 Needs: impl, utest
 

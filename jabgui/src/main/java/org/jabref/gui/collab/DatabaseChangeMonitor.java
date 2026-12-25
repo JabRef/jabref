@@ -159,9 +159,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         private final int generation = scanGeneration;
         private final List<DatabaseChange> changes;
 
+        /// @param changes the changes to review; empty when the file cannot be read, so that there is nothing to compare
         public ExternalLibraryChangeNotification(List<DatabaseChange> changes) {
             super(Localization.lang("External changes detected"),
-                    Localization.lang("The library has been modified by another program.") + "\n" +
+                    (changes.isEmpty()
+                     ? Localization.lang("Another program changed the library file, and it cannot be read anymore, for example because of merge conflict markers. Saving overwrites it.")
+                     : Localization.lang("The library has been modified by another program.")) + "\n" +
                             database.getDatabasePath()
                                     .map(Path::toString)
                                     .orElse(""));
@@ -178,12 +181,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 return activeNotification == this ? OnClickBehaviour.NONE : OnClickBehaviour.REMOVE;
             });
 
-            getActions().addAll(dismissAction, reviewAction);
+            getActions().add(dismissAction);
+            if (!changes.isEmpty()) {
+                getActions().add(reviewAction);
+            }
         }
 
         /// @return whether the user decided on all changes and the decisions were applied
         private boolean review() {
-            if (generation != scanGeneration) {
+            if (changes.isEmpty() || generation != scanGeneration) {
                 LOGGER.debug("Not opening a review overtaken by a newer state of the library file");
                 clearActiveNotification(this);
                 scanForChanges();
@@ -314,11 +320,13 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     /// Synchronization switched on for an open library needs a baseline right away. An unmodified library still
-    /// matches its file. A modified one is compared with the file first: the same apart from the setting just switched
-    /// on, it becomes the baseline; otherwise the differences are offered for review, and the baseline follows from
-    /// the review or from the next save. Whether the library is modified says nothing about the undo journal: a
-    /// declined external change, a migration on load, or an undone edit after a save leave it modified without a step.
+    /// matches its file. A modified one is compared with the file first, and the file becomes the baseline: what the
+    /// library holds beyond it are unsaved edits, which are kept and not reported. Only a review that was still
+    /// pending is offered again, since its external changes cannot be told from unsaved edits without a baseline.
+    /// Whether the library is modified says nothing about the undo journal: a declined external change, a migration
+    /// on load, or an undone edit after a save leave it modified without a step.
     private void onSynchronizingChanged(boolean enabled) {
+        boolean reviewWasPending = isReviewPending();
         boolean captured = false;
         boolean verify = false;
         synchronized (lock) {
@@ -342,7 +350,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             withdrawActiveNotification();
             synchronized (lock) {
                 if (verify) {
-                    scanToVerifyMatch();
+                    scanToAdoptFile(reviewWasPending);
                 } else {
                     scanForChanges();
                 }
@@ -350,28 +358,36 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    /// Compares the modified library with its file: the same apart from the synchronization setting, the library
-    /// becomes the baseline; otherwise the differences are offered for review, as without synchronization.
-    private void scanToVerifyMatch() {
+    /// Compares the modified library with its file and takes the file as the baseline: every difference then counts
+    /// as an unsaved edit, as after a review in which all changes were declined ([ChangeTriage#advance]).
+    ///
+    /// @param reviewWasPending whether the user had not yet decided on external changes; those are offered again
+    // [impl->req~ux.external-library-changes.automatic-merge~1]
+    private void scanToAdoptFile(boolean reviewWasPending) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
         int generation = ++scanGeneration;
         BackgroundTask.wrap(() -> scanner.scanForChanges(() -> awaitStableLibraryFile(generation)))
                       .onSuccess(changes -> changes.ifPresent(scanned -> {
-                          if (ChangeTriage.matchesFile(scanned, preferences.getCitationKeyPatternPreferences().getKeyPatterns())) {
-                              captureIfCurrent(generation);
-                          } else {
+                          if (reviewWasPending && !ChangeTriage.matchesFile(scanned, preferences.getCitationKeyPatternPreferences().getKeyPatterns())) {
                               offerReview(generation, scanned);
+                          } else {
+                              adoptFileAsBaseline(generation, scanned);
                           }
                       }))
-                      .onFailure(e -> forgetDiskState("Error while comparing with the library file", e))
+                      .onFailure(e -> onScanFailed(generation, "Error while comparing with the library file", e))
                       .executeWith(taskExecutor);
     }
 
-    private void captureIfCurrent(int generation) {
+    private void adoptFileAsBaseline(int generation, List<DatabaseChange> scanned) {
         synchronized (lock) {
-            if (!isOvertaken(generation) && baseline == null) {
-                baseline = captureBaseline();
+            if (isOvertaken(generation) || baseline != null) {
+                return;
             }
+            LibraryBaseline adopted = captureBaseline();
+            if (adopted != null) {
+                ChangeTriage.advance(adopted, scanned, scanned);
+            }
+            baseline = adopted;
         }
     }
 
@@ -403,13 +419,13 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             // [impl->req~ux.external-library-changes.automatic-merge~1]
             BackgroundTask.wrap(() -> scanner.scanForChanges(() -> awaitStableLibraryFile(generation)))
                           .onSuccess(changes -> changes.ifPresent(scanned -> onScannedForSynchronization(generation, scanner, scannedBaseline, scanned)))
-                          .onFailure(e -> forgetDiskState("Error while synchronizing with the library file", e))
+                          .onFailure(e -> onScanFailed(generation, "Error while synchronizing with the library file", e))
                           .executeWith(taskExecutor);
             return;
         }
         BackgroundTask.wrap(() -> scanner.scanForChanges(() -> awaitStableLibraryFile(generation)))
                       .onSuccess(changes -> changes.ifPresent(scanned -> offerReview(generation, scanned)))
-                      .onFailure(e -> forgetDiskState("Error while watching for changes", e))
+                      .onFailure(e -> onScanFailed(generation, "Error while watching for changes", e))
                       .executeWith(taskExecutor);
     }
 
@@ -423,6 +439,21 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             return true;
         }
         return generation != scanGeneration;
+    }
+
+    /// A file that cannot be parsed is an external change the user has not seen: it is reported, and saving asks
+    /// first, as for a pending review.
+    // [impl->req~ux.external-library-changes.save-with-pending-review~1]
+    private void onScanFailed(int generation, String message, Exception exception) {
+        forgetDiskState(message, exception);
+        if (!(exception instanceof ChangeScanner.UnreadableLibraryFileException)) {
+            return;
+        }
+        synchronized (lock) {
+            if (!isOvertaken(generation)) {
+                notifyExternalChanges(List.of());
+            }
+        }
     }
 
     /// A scan that failed to read the file must not leave its state recorded as handled: forgetting it makes the next

@@ -942,18 +942,93 @@ class DatabaseChangeMonitorTest {
         Path path = tempDir.resolve("library.bib");
         Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
         BibDatabaseContext context = loadLibrary(path);
-        context.getDatabase().getEntryByCitationKey("Key").orElseThrow().setField(StandardField.TITLE, "Memory title");
-        LibraryTab libraryTab = mock(LibraryTab.class);
-        when(libraryTab.isModified()).thenReturn(true);
-        DatabaseChangeMonitor monitor = createMonitor(context, libraryTab, new JabRefUndoManager());
-        // Switched on for a modified library, the differences to the file are offered for review
         context.getMetaData().setSynchronizeWithFile(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager());
+        context.getDatabase().getEntryByCitationKey("Key").orElseThrow().setField(StandardField.TITLE, "Memory title");
+        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        monitor.fileUpdated();
         Object review = monitor.getActiveNotification();
         assertNotNull(review);
 
         context.getMetaData().setMode(BibDatabaseMode.BIBLATEX);
 
         assertSame(review, monitor.getActiveNotification());
+    }
+
+    /// The user's own unsaved edit is not an external change: nothing is reported, and it survives later merges.
+    @Test
+    void switchingOnKeepsUnsavedEditsWithoutAReview(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        String original = "@article{Key,\n  title = {Title},\n  year = {2020}\n}\n";
+        Files.writeString(path, original);
+        BibDatabaseContext context = loadLibrary(path);
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        when(libraryTab.isModified()).thenReturn(true);
+        DatabaseChangeMonitor monitor = createMonitor(context, libraryTab, new JabRefUndoManager());
+        entry.setField(StandardField.TITLE, "Memory title");
+
+        context.getMetaData().setSynchronizeWithFile(true);
+        assertNull(monitor.getActiveNotification());
+
+        Files.writeString(path, original.replace("2020", "2021 and later"));
+        monitor.fileUpdated();
+
+        assertNull(monitor.getActiveNotification());
+        assertEquals(Optional.of("Memory title"), entry.getField(StandardField.TITLE));
+        assertEquals(Optional.of("2021 and later"), entry.getField(StandardField.YEAR));
+    }
+
+    /// Git writes conflict markers into the file; saving must not replace them unseen.
+    // [utest->req~ux.external-library-changes.save-with-pending-review~1]
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void unreadableFileIsReportedUntilItCanBeReadAgain(boolean synchronizing, @TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(synchronizing);
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
+        DialogService dialogService = mock(DialogService.class);
+        doAnswer(invocation -> notifications.getNotifications().add(invocation.getArgument(0)))
+                .when(dialogService).notify(any(Notifications.FileNotification.class));
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), dialogService);
+
+        Files.writeString(path, "@article{Key,\n<<<<<<< HEAD\n  title = {Ours}\n=======\n  title = {Theirs}\n>>>>>>> branch\n}\n");
+        monitor.fileUpdated();
+
+        assertTrue(monitor.isReviewPending());
+        assertEquals(Optional.of("Title"), entry.getField(StandardField.TITLE));
+
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        monitor.fileUpdated();
+
+        assertFalse(monitor.isReviewPending());
+    }
+
+    /// Without a baseline, the external change of a pending review cannot be told from an unsaved edit.
+    @Test
+    void switchingOnOffersAPendingReviewAgain(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, "@article{Key,\n  title = {Title}\n}\n");
+        BibDatabaseContext context = loadLibrary(path);
+        BibEntry entry = context.getDatabase().getEntryByCitationKey("Key").orElseThrow();
+        LibraryTab libraryTab = mock(LibraryTab.class);
+        when(libraryTab.isModified()).thenReturn(true);
+        NotificationGroup<Path, Notifications.FileNotification> notifications = new NotificationGroup<>("Files");
+        DialogService dialogService = mock(DialogService.class);
+        doAnswer(invocation -> notifications.getNotifications().add(invocation.getArgument(0)))
+                .when(dialogService).notify(any(Notifications.FileNotification.class));
+        DatabaseChangeMonitor monitor = createMonitor(context, libraryTab, new JabRefUndoManager(), dialogService);
+        Files.writeString(path, "@article{Key,\n  title = {Disk title}\n}\n");
+        monitor.fileUpdated();
+        assertTrue(monitor.isReviewPending());
+
+        context.getMetaData().setSynchronizeWithFile(true);
+
+        assertTrue(monitor.isReviewPending());
+        assertEquals(Optional.of("Title"), entry.getField(StandardField.TITLE));
     }
 
     private static BibDatabaseContext loadLibrary(Path path) throws Exception {
