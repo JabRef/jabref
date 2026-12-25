@@ -46,6 +46,7 @@ import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.edit.EditAction;
+import org.jabref.gui.entryeditor.EntryEditor;
 import org.jabref.gui.externalfiles.ExternalFilesEntryLinker;
 import org.jabref.gui.externalfiles.FindUnlinkedFilesAction;
 import org.jabref.gui.externalfiles.ImportHandler;
@@ -82,6 +83,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import com.airhacks.afterburner.injection.Injector;
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
@@ -200,7 +202,8 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         this.setOnMouseClicked(event -> {
             // [impl->req~maintable.doubleclick-empty-space.add-entry~1]
             if ((event.getButton() == MouseButton.PRIMARY) && (event.getClickCount() == 2) && isOnEmptyRow(event)) {
-                new NewEntryAction(true, () -> libraryTab, dialogService, preferences, stateManager).execute();
+                // The table is built per library tab, far away from the frame owning the entry editor, so it is looked up on the click
+                new NewEntryAction(true, () -> libraryTab, dialogService, preferences, stateManager, Injector.instantiateModelOrService(EntryEditor.class)).execute();
             }
         });
 
@@ -285,6 +288,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
 
     /// Whether the click landed on one of the filler rows below the last entry.
     /// Clicks on an entry are already handled by the row factory, and clicks on the column headers never reach a row.
+    /// JavaFX offers no event for filler rows, so the row is found by walking up from the clicked node.
     private boolean isOnEmptyRow(MouseEvent event) {
         Node node = event.getPickResult().getIntersectedNode();
         while ((node != null) && (node != this)) {

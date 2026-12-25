@@ -18,7 +18,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.types.EntryType;
 
-import com.airhacks.afterburner.injection.Injector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +31,8 @@ public class NewEntryAction extends SimpleCommand {
 
     private final GuiPreferences preferences;
 
+    private final EntryEditor entryEditor;
+
     private NewEntryDialogTab initialApproach;
     private boolean isImmediate;
     private Optional<EntryType> immediateType;
@@ -40,10 +41,11 @@ public class NewEntryAction extends SimpleCommand {
     /// If `createImmediately` is `true`, a new entry will be immediately be created (using the last-selected entry type
     /// from the tool dialog was last run with).
     /// If `createImmediately` is `false`, a dialog will appear asking the user to specify inputs for the new entry.
-    public NewEntryAction(boolean createImmediately, Supplier<LibraryTab> tabSupplier, DialogService dialogService, GuiPreferences preferences, StateManager stateManager) {
+    public NewEntryAction(boolean createImmediately, Supplier<LibraryTab> tabSupplier, DialogService dialogService, GuiPreferences preferences, StateManager stateManager, EntryEditor entryEditor) {
         this.tabSupplier = tabSupplier;
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.entryEditor = entryEditor;
 
         this.initialApproach = null;
         this.isImmediate = createImmediately;
@@ -55,8 +57,8 @@ public class NewEntryAction extends SimpleCommand {
     /// Launches a dialog asking the user for inputs for the new entry to create.
     /// This dialog initially opens to the tab specified by `approach`. If `approach` is `null`, then the last-used tab
     /// from previous use of the tool is restored.
-    public NewEntryAction(NewEntryDialogTab approach, Supplier<LibraryTab> tabSupplier, DialogService dialogService, GuiPreferences preferences, StateManager stateManager) {
-        this(false, tabSupplier, dialogService, preferences, stateManager);
+    public NewEntryAction(NewEntryDialogTab approach, Supplier<LibraryTab> tabSupplier, DialogService dialogService, GuiPreferences preferences, StateManager stateManager, EntryEditor entryEditor) {
+        this(false, tabSupplier, dialogService, preferences, stateManager, entryEditor);
 
         this.initialApproach = approach;
     }
@@ -65,8 +67,8 @@ public class NewEntryAction extends SimpleCommand {
     /// inputs.
     /// If `immediateType` is `null`, the last-selected immediate type from the previous use of the tool to create an empty
     /// instance of a particular type is used (the `Article` standard entry type by default).
-    public NewEntryAction(EntryType immediateType, Supplier<LibraryTab> tabSupplier, DialogService dialogService, GuiPreferences preferences, StateManager stateManager) {
-        this(true, tabSupplier, dialogService, preferences, stateManager);
+    public NewEntryAction(EntryType immediateType, Supplier<LibraryTab> tabSupplier, DialogService dialogService, GuiPreferences preferences, StateManager stateManager, EntryEditor entryEditor) {
+        this(true, tabSupplier, dialogService, preferences, stateManager, entryEditor);
 
         this.immediateType = Optional.ofNullable(immediateType);
     }
@@ -117,6 +119,6 @@ public class NewEntryAction extends SimpleCommand {
             return;
         }
         // The entry editor loads the new entry in a later pulse, so the focus request has to queue behind it.
-        Platform.runLater(() -> Injector.instantiateModelOrService(EntryEditor.class).setFocusToField(InternalField.KEY_FIELD));
+        Platform.runLater(() -> entryEditor.setFocusToField(InternalField.KEY_FIELD));
     }
 }
