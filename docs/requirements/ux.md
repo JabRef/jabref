@@ -331,6 +331,8 @@ Needs: impl
 ## JabRef selects the last selected entries of the libraries on startup
 `req~ux.startup.last-selected-entries~1`
 
+When JabRef reopens the libraries of the last session, it selects in each library the entry that was selected when JabRef was closed. The entry is found by its citation key; an entry without a citation key, or with a citation key shared by several entries, is not restored.
+
 Needs: impl
 
 ## Preferences walkthroughs must open preferences dialog directly

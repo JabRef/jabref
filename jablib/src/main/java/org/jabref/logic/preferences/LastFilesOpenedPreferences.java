@@ -22,8 +22,7 @@ public class LastFilesOpenedPreferences {
 
     private final ObjectProperty<@Nullable Path> lastFocusedFile;
 
-    /// Citation keys of the entries that were selected in the libraries of [#lastFilesOpened], by the same index.
-    /// An empty string means "nothing to restore" (no selection, or an entry without a citation key).
+    // citation keys of the entries selected in lastFilesOpened (same index); empty string: nothing to restore
     private final ObservableList<String> lastSelectedEntries;
 
     // shared databases (by their id in SharedDatabasePreferences) that were connected without a local file when jabref closed
@@ -40,26 +39,6 @@ public class LastFilesOpenedPreferences {
                 List.of(),                // No shared databases connected
                 FileHistory.of(List.of()) // Empty file history
         );
-    }
-
-    public LastFilesOpenedPreferences(List<Path> lastFilesOpened,
-                                      @Nullable Path lastFocusedFile,
-                                      FileHistory fileHistory) {
-        this(lastFilesOpened, List.of(), lastFocusedFile, List.of(), fileHistory);
-    }
-
-    public LastFilesOpenedPreferences(List<Path> lastFilesOpened,
-                                      List<String> lastSelectedEntries,
-                                      @Nullable Path lastFocusedFile,
-                                      FileHistory fileHistory) {
-        this(lastFilesOpened, lastSelectedEntries, lastFocusedFile, List.of(), fileHistory);
-    }
-
-    public LastFilesOpenedPreferences(List<Path> lastFilesOpened,
-                                      @Nullable Path lastFocusedFile,
-                                      List<String> lastSharedDatabasesOpened,
-                                      FileHistory fileHistory) {
-        this(lastFilesOpened, List.of(), lastFocusedFile, lastSharedDatabasesOpened, fileHistory);
     }
 
     public LastFilesOpenedPreferences(List<Path> lastFilesOpened,
@@ -94,7 +73,6 @@ public class LastFilesOpenedPreferences {
         lastSelectedEntries.setAll(citationKeys);
     }
 
-    /// @return the citation key that was selected in the given library when JabRef was last closed
     public Optional<String> getLastSelectedEntry(Path file) {
         int index = lastFilesOpened.indexOf(file);
         if ((index < 0) || (index >= lastSelectedEntries.size())) {

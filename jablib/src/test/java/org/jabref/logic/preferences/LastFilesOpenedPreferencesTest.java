@@ -18,6 +18,7 @@ class LastFilesOpenedPreferencesTest {
             List.of(Path.of("first.bib"), Path.of("second.bib"), Path.of("third.bib")),
             List.of("Alpha2020", ""),
             null,
+            List.of(),
             FileHistory.of(List.of()));
 
     @Test

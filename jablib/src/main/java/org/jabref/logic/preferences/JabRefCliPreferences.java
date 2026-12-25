@@ -2369,11 +2369,6 @@ public class JabRefCliPreferences implements CliPreferences {
         bindCustomList(lastFilesOpenedPreferences.getLastSharedDatabasesOpened(), LAST_SHARED_DATABASES, defaultValues.getLastSharedDatabasesOpened(),
                 JabRefCliPreferences::convertListToString, JabRefCliPreferences::convertStringToList);
 
-        // The file history is the only preference a user expects to survive a crash: it changes on opening or saving a
-        // library, which are rare enough that writing the whole store through is cheap. Without this, a kill (task
-        // manager, power loss) before the next scheduled sync loses the just-opened library from "Recent libraries".
-        lastFilesOpenedPreferences.getFileHistory().addListener((ListChangeListener<Path>) _ -> flush());
-
         return lastFilesOpenedPreferences;
     }
 
