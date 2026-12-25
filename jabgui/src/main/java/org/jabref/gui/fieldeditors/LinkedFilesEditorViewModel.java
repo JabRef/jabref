@@ -264,7 +264,14 @@ public class LinkedFilesEditorViewModel extends AbstractEditorViewModel {
                     .onFinished(() -> EntryLookupsInProgress.FULLTEXT.finished(lookedUpEntry))
                     .onSuccess(result -> {
                         if (result.isPresent()) {
-                            addFromURLAndDownload(result.get().source(), result.get().headers());
+                            URL source = result.get().source();
+                            // Only a fetcher result may name a local file (a PDF the fetcher wrote to disk);
+                            // a file: URL from the URL field or "Download from URL" is not attached this way.
+                            if ("file".equalsIgnoreCase(source.getProtocol())) {
+                                LocalFulltextAttacher.attach(source, entry, databaseContext, preferences.getFilePreferences(), taskExecutor, dialogService, undoManager);
+                            } else {
+                                addFromURLAndDownload(source, result.get().headers());
+                            }
                         } else {
                             dialogService.notify(Localization.lang("No full text document found"));
                         }
@@ -283,12 +290,6 @@ public class LinkedFilesEditorViewModel extends AbstractEditorViewModel {
     }
 
     private void addFromURLAndDownload(URL url, Map<String, String> headers) {
-        // A file: URL points at a PDF already on disk; attach it directly instead of downloading,
-        // then move and rename it into the configured file directory like a completed HTTP download.
-        if ("file".equalsIgnoreCase(url.getProtocol())) {
-            LocalFulltextAttacher.attach(url, entry, databaseContext, preferences.getFilePreferences(), taskExecutor, dialogService);
-            return;
-        }
         LinkedFileViewModel onlineFile = new LinkedFileViewModel(
                 new LinkedFile(url, ""),
                 entry,

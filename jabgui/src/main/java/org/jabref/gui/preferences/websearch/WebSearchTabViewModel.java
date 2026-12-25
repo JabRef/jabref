@@ -1,7 +1,6 @@
 package org.jabref.gui.preferences.websearch;
 
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +46,12 @@ import org.jabref.logic.preferences.FetcherApiKey;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class WebSearchTabViewModel implements PreferenceTabViewModel {
+    private static final Logger LOGGER = LoggerFactory.getLogger(WebSearchTabViewModel.class);
+
     private final BooleanProperty enableWebSearchProperty = new SimpleBooleanProperty();
     private final BooleanProperty warnAboutDuplicatesOnImportProperty = new SimpleBooleanProperty();
     private final BooleanProperty shouldDownloadLinkedOnlineFiles = new SimpleBooleanProperty();
@@ -74,8 +78,7 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
 
     private final ObservableList<SearchEngineItem> searchEngines = FXCollections.observableArrayList();
 
-    private final ObservableList<BrowserExtensionProvider> externalFetchers = FXCollections.observableArrayList();
-    private final Map<BrowserExtensionProvider, StringProperty> externalFetcherStatus = new HashMap<>();
+    private final ObservableList<ExternalFetcherItem> externalFetchers = FXCollections.observableArrayList();
 
     private final DOIPreferences doiPreferences;
     private final GrobidPreferences grobidPreferences;
@@ -114,23 +117,24 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
         setupExternalFetchers();
     }
 
+    /// Reads the discovery files and probes each provider in the background: both block.
     private void setupExternalFetchers() {
-        externalFetchers.setAll(BrowserExtensionProviderDiscovery.discover());
-        for (BrowserExtensionProvider provider : externalFetchers) {
-            StringProperty status = new SimpleStringProperty(Localization.lang("Checking..."));
-            externalFetcherStatus.put(provider, status);
-            BackgroundTask.wrap(() -> BrowserExtensionProviderDiscovery.isReachable(provider))
-                          .onSuccess(reachable -> status.set(reachable ? Localization.lang("Reachable") : Localization.lang("Not running")))
-                          .executeWith(taskExecutor);
-        }
+        BackgroundTask.wrap(() -> BrowserExtensionProviderDiscovery
+                              .discover().stream()
+                              .map(provider -> new ExternalFetcherItem(provider, BrowserExtensionProviderDiscovery.isReachable(provider)))
+                              .toList())
+                      .onSuccess(externalFetchers::setAll)
+                      .onFailure(e -> LOGGER.warn("Could not list the browser-extension fulltext providers", e))
+                      .executeWith(taskExecutor);
     }
 
-    /// Result of the provider's health check, so a discovery file left behind by a stopped bridge is visible.
-    public StringProperty externalFetcherStatus(BrowserExtensionProvider provider) {
-        return externalFetcherStatus.get(provider);
+    /// A discovered provider and the result of its health check, so that a discovery file left behind by a
+    /// stopped bridge is visible as such.
+    public record ExternalFetcherItem(BrowserExtensionProvider provider, boolean reachable) {
     }
 
-    public ObservableList<BrowserExtensionProvider> getExternalFetchers() {
+    /// Empty until the background lookup has finished, and if no provider is installed.
+    public ObservableList<ExternalFetcherItem> getExternalFetchers() {
         return externalFetchers;
     }
 

@@ -30,7 +30,6 @@ import org.jabref.gui.preferences.forms.PreferencesFormBuilder;
 import org.jabref.gui.util.component.HelpButton;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.help.HelpFile;
-import org.jabref.logic.importer.fetcher.BrowserExtensionProvider;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserChoice;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.StringUtil;
@@ -52,7 +51,7 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
     /// tracks the configured font size.
     private final Label tableNote = new Label(Localization.lang("( Note: Press return to commit changes in the table! )"));
 
-    private final Label externalFetcherNote = new Label(Localization.lang("Browser-extension fulltext providers discovered in JabRef's fulltext-providers directory. Each provider runs locally and exposes the Browser-Extension Fulltext Protocol."));
+    private final Label externalFetcherNote = new Label(Localization.lang("These browser extensions can download a fulltext through your browser, for example if the publisher asks for a login."));
 
     /// @param workingAiPreferences the dialog-scoped working copy edited by the AI tab; this tab observes its master switch to offer or hide the LLM citation parser
     public WebSearchTab(AiPreferences workingAiPreferences, ReadOnlyBooleanProperty keyringAvailable) {
@@ -112,9 +111,12 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
                         .stringField(Localization.lang("Grobid URL"), viewModel.grobidURLProperty(),
                                 url -> url.disableWhen(viewModel.grobidEnabledProperty().not())))
 
-                .section(Localization.lang("External Fetchers"), externalFetchers -> externalFetchers
-                        .custom(externalFetcherNote)
-                        .custom(buildExternalFetcherTable()))
+                // Shown only if a provider is installed: without one there is nothing to list or to set.
+                .group(group -> group
+                                .section(Localization.lang("Fulltext via browser extension"), externalFetchers -> externalFetchers
+                                        .custom(externalFetcherNote)
+                                        .custom(buildExternalFetcherTable())),
+                        group -> group.visibleWhen(Bindings.isNotEmpty(viewModel.getExternalFetchers())))
 
                 .section(Localization.lang("Search Engine URL Templates"), searchEngines -> searchEngines
                         .custom(tableNote)
@@ -162,52 +164,37 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
 
     /// The providers found on disk, read-only: they are discovered, not configured here.
     private Node buildExternalFetcherTable() {
-        TableView<BrowserExtensionProvider> table = new TableView<>();
+        TableView<WebSearchTabViewModel.ExternalFetcherItem> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setItems(viewModel.getExternalFetchers());
 
-        TableColumn<BrowserExtensionProvider, String> name = new TableColumn<>(Localization.lang("Provider"));
+        TableColumn<WebSearchTabViewModel.ExternalFetcherItem, String> name = new TableColumn<>(Localization.lang("Provider"));
         name.setMinWidth(220.0);
-        name.setEditable(false);
-        name.setCellValueFactory(param -> new ReadOnlyStringWrapper(param.getValue().displayName()));
+        name.setCellValueFactory(param -> new ReadOnlyStringWrapper(param.getValue().provider().displayName()));
 
-        TableColumn<BrowserExtensionProvider, String> port = new TableColumn<>(Localization.lang("Port"));
+        TableColumn<WebSearchTabViewModel.ExternalFetcherItem, String> port = new TableColumn<>(Localization.lang("Port"));
         port.setMinWidth(80.0);
-        port.setEditable(false);
-        port.setCellValueFactory(param -> new ReadOnlyStringWrapper(Integer.toString(param.getValue().port())));
+        port.setCellValueFactory(param -> new ReadOnlyStringWrapper(Integer.toString(param.getValue().provider().port())));
 
-        TableColumn<BrowserExtensionProvider, String> status = new TableColumn<>(Localization.lang("Status"));
+        TableColumn<WebSearchTabViewModel.ExternalFetcherItem, String> status = new TableColumn<>(Localization.lang("Status"));
         status.setMinWidth(120.0);
-        status.setEditable(false);
-        status.setCellValueFactory(param -> viewModel.externalFetcherStatus(param.getValue()));
+        status.setCellValueFactory(param -> new ReadOnlyStringWrapper(
+                param.getValue().reachable() ? Localization.lang("Reachable") : Localization.lang("Not running")));
 
         table.getColumns().add(name);
         table.getColumns().add(port);
         table.getColumns().add(status);
         table.setRowFactory(_ -> new TableRow<>() {
             @Override
-            protected void updateItem(BrowserExtensionProvider provider, boolean empty) {
-                super.updateItem(provider, empty);
-                setTooltip(empty || provider == null
+            protected void updateItem(WebSearchTabViewModel.ExternalFetcherItem item, boolean empty) {
+                super.updateItem(item, empty);
+                setTooltip(empty || item == null
                            ? null
-                           : new Tooltip(Localization.lang("Discovery file: %0", provider.discoveryFile().toString())));
+                           : new Tooltip(Localization.lang("Discovery file: %0", item.provider().discoveryFile().toString())));
             }
         });
 
         sizeToContent(table, externalFetcherNote);
-
-        // Content fits prefHeight exactly, but JavaFX still reserves a vertical scrollbar gutter.
-        // Hide it once the skin is attached so the table reads as a tight read-only list.
-        table.skinProperty().addListener((_, _, newSkin) -> {
-            if (newSkin == null) {
-                return;
-            }
-            Node verticalBar = table.lookup(".scroll-bar:vertical");
-            if (verticalBar != null) {
-                verticalBar.setVisible(false);
-                verticalBar.setManaged(false);
-            }
-        });
         return table;
     }
 

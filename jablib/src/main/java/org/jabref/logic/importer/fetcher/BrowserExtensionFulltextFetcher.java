@@ -188,6 +188,7 @@ public class BrowserExtensionFulltextFetcher implements FileSchemeFulltextFetche
             return Optional.empty();
         }
         // [impl->req~bxf.fetch~1]
+        // [impl->req~bxf.message-format~1]
         HttpRequest request = HttpRequest.newBuilder(endpoint)
                                          .timeout(socketTimeout)
                                          .header("Content-Type", "application/json")
