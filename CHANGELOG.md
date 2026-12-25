@@ -16,6 +16,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Changed
 
+- We changed the unlinked files wizard’s sort label, removed the question mark, and hid the heading during unlinked file searches. [#16158](https://github.com/JabRef/jabref/issues/16158)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
 
 ### Fixed
