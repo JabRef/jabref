@@ -239,13 +239,22 @@ recipeList:
   # - org.openrewrite.java.testing.junit5.StaticImports
 
   # Logging
-  # cannot use "org.openrewrite.java.logging.slf4j.Slf4jBestPractices", because we sometimes really want "LOGGER.debug" instead of "LOGGER.error"
-  #   NOT: https://docs.openrewrite.org/recipes/java/logging/catchblockloglevel
   # Manual collection of https://docs.openrewrite.org/recipes/java/logging/slf4j/slf4jbestpractices
-  - org.openrewrite.java.logging.slf4j.LoggersNamedForEnclosingClass
-  - org.openrewrite.java.logging.slf4j.ParameterizedLogging
-  - org.openrewrite.java.logging.slf4j.Slf4jLogShouldBeConstant
+  - org.openrewrite.java.logging.ArgumentArrayToVarargs
+  # Raises log levels in catch blocks to "error"/"warn", but we sometimes really want "LOGGER.debug"
+  # - org.openrewrite.java.logging.CatchBlockLogLevel
+  - org.openrewrite.java.logging.ChangeLoggersToPrivate
   - org.openrewrite.java.logging.slf4j.CompleteExceptionLogging
+  - org.openrewrite.java.logging.slf4j.LoggersNamedForEnclosingClass
+  - org.openrewrite.java.logging.slf4j.MatchIsLogLevelEnabledWithLogStatements
+  - org.openrewrite.java.logging.slf4j.MessageFormatToParameterizedLogging
+  - org.openrewrite.java.logging.slf4j.ParameterizedLogging
+  - org.openrewrite.java.logging.slf4j.RemoveUnnecessaryLogLevelGuards
+  - org.openrewrite.java.logging.slf4j.Slf4jLogShouldBeConstant
+  - org.openrewrite.java.logging.slf4j.StringFormatToParameterizedLogging
+  - org.openrewrite.java.logging.slf4j.StripToStringFromArguments
+  # Unreadable code (LOGGER.atDebug().addArgument(() -> ...).log(...)), which sometimes does not compile
+  # - org.openrewrite.java.logging.slf4j.WrapExpensiveLogStatementsInConditionals
 
   - tech.picnic.errorprone.refasterrules.ClassRulesRecipes$ClassReferenceCastRecipe
   - tech.picnic.errorprone.refasterrules.ClassRulesRecipes$ClassReferenceIsInstancePredicateRecipe
