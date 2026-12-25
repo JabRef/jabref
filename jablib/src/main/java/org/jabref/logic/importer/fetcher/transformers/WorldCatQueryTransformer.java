@@ -55,7 +55,7 @@ public class WorldCatQueryTransformer extends YearAndYearRangeByFilteringQueryTr
             case "publisher" ->
                     Optional.of(createKeyValuePair("pb", term));
             default ->
-                    // WorldCat answers an unknown index with an error
+                // WorldCat answers an unknown index with an error
                     handleUnFieldedTerm(term);
         };
     }
