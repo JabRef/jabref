@@ -57,6 +57,11 @@ Write-Host "[install] chromium manifest: $chOut"
 function Register-Hive {
   param([string] $Hive, [string] $ManifestPath)
   if (-not (Test-Path -LiteralPath $ManifestPath)) { return }
+  # A browser without its registry key is not installed: create nothing for it.
+  if (-not (Test-Path -LiteralPath (Split-Path -Parent "HKCU:$Hive"))) {
+    Write-Host "[install] skipped, not found: $(Split-Path -Parent "HKCU:$Hive")"
+    return
+  }
   $key = "HKCU:$Hive\jabext_bridge"
   New-Item -Path $key -Force | Out-Null
   Set-ItemProperty -Path $key -Name "(default)" -Value $ManifestPath
