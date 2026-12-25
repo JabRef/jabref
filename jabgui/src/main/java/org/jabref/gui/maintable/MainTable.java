@@ -83,6 +83,7 @@ import org.jabref.model.entry.types.StandardEntryType;
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -326,6 +327,10 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
     }
 
     public void clearAndSelect(List<BibEntry> bibEntries) {
+        clearAndSelect(bibEntries, bibEntries.isEmpty() ? null : bibEntries.getFirst());
+    }
+
+    public void clearAndSelect(List<BibEntry> bibEntries, @Nullable BibEntry anchorEntry) {
         // check if entries merged from citation relations tab
         if (citationMergeMode) {
             // keep original entry selected and reset citation merge mode
@@ -348,7 +353,18 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                         LOGGER.debug("Could not select entry at index {} since it is out of bounds", index);
                     }
                 });
-                scrollTo(indices.getFirst());
+
+                int focusIndex = indices.getFirst();
+                if (anchorEntry != null) {
+                    int anchorIndex = findEntry(anchorEntry)
+                            .map(entry -> getItems().indexOf(entry))
+                            .orElse(-1);
+                    if (anchorIndex >= 0 && anchorIndex < getItems().size()) {
+                        focusIndex = anchorIndex;
+                    }
+                }
+                getFocusModel().focus(focusIndex);
+                scrollTo(focusIndex);
             }
         }
     }

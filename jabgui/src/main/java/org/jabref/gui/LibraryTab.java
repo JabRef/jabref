@@ -155,7 +155,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final NativeDesktop nativeDesktop;
 
     private final BooleanProperty changedProperty = new SimpleBooleanProperty(false);
-    private final NavigationHistory navigationHistory = new NavigationHistory();
+    private final NavigationHistory navigationHistory = new NavigationHistory(entry -> this.bibDatabaseContext.getDatabase().containsEntryWithId(entry.getId()));
     private final BooleanProperty canGoBackProperty = new SimpleBooleanProperty(false);
     private final BooleanProperty canGoForwardProperty = new SimpleBooleanProperty(false);
 
@@ -792,13 +792,17 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         }
     }
 
-    /// Keeps the navigation history in sync with the library, so that back and forward skip deleted entries.
+    /// Refreshes navigation button states when entries are removed from the library.
+    /// Entries remain in the history stack so an undo makes them reachable again.
     @Subscribe
     public void listen(EntriesRemovedEvent event) {
-        UiTaskExecutor.runNowOrInJavaFXThread(() -> {
-            navigationHistory.removeEntries(event.getBibEntries());
-            updateNavigationState();
-        });
+        UiTaskExecutor.runNowOrInJavaFXThread(this::updateNavigationState);
+    }
+
+    /// Refreshes navigation button states when entries are added back (e.g., via undo or shared database sync).
+    @Subscribe
+    public void listen(EntriesAddedEvent event) {
+        UiTaskExecutor.runNowOrInJavaFXThread(this::updateNavigationState);
     }
 
     /// Returns a collection of suggestion providers, which are populated from the current library.
@@ -832,15 +836,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             List<BibEntry> entries = event.getList().stream().map(BibEntryTableViewModel::getEntry).toList();
             stateManager.setSelectedEntries(entries);
 
-            // track navigation history for single selections
-            if (entries.size() == 1) {
-                newEntryShowing(entries.getFirst());
-            } else if (entries.isEmpty()) {
+            if (entries.isEmpty()) {
                 // an empty selection isn't a navigational step, so we don't alter the history list
                 // this avoids adding a "null" entry to the back/forward stack
                 // we just refresh the UI button states to ensure they are consistent with the latest history.
                 updateNavigationState();
+                return;
             }
+
+            BibEntry anchorEntry = resolveAnchorEntry(event, entries);
+            newSelectionShowing(entries, anchorEntry);
         });
     }
 
@@ -1545,16 +1550,24 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     public void back() {
-        navigationHistory.back().ifPresent(this::navigateToEntry);
+        navigationHistory.back().ifPresent(this::navigateToSelection);
     }
 
     public void forward() {
-        navigationHistory.forward().ifPresent(this::navigateToEntry);
+        navigationHistory.forward().ifPresent(this::navigateToSelection);
     }
 
-    private void navigateToEntry(BibEntry entry) {
+    private void navigateToSelection(NavigationHistory.SelectionState selection) {
         backOrForwardNavigationActionTriggered = true;
-        clearAndSelect(entry);
+        try {
+            if (selection.entries().size() == 1) {
+                clearAndSelect(selection.entries().getFirst());
+            } else {
+                mainTable.clearAndSelect(selection.entries(), selection.anchorEntry());
+            }
+        } finally {
+            backOrForwardNavigationActionTriggered = false;
+        }
         updateNavigationState();
     }
 
@@ -1566,15 +1579,30 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return navigationHistory.canGoForward();
     }
 
-    private void newEntryShowing(BibEntry entry) {
+    private void newSelectionShowing(List<BibEntry> entries, BibEntry anchorEntry) {
         // skip history updates if this is from a back/forward operation
         if (backOrForwardNavigationActionTriggered) {
-            backOrForwardNavigationActionTriggered = false;
             return;
         }
 
-        navigationHistory.add(entry);
+        navigationHistory.add(entries, anchorEntry);
         updateNavigationState();
+    }
+
+    private BibEntry resolveAnchorEntry(ListChangeListener.Change<? extends BibEntryTableViewModel> event, List<BibEntry> entries) {
+        if (entries.size() == 1) {
+            return entries.getFirst();
+        }
+        while (event.next()) {
+            if (event.wasAdded() && !event.getAddedSubList().isEmpty()) {
+                return event.getAddedSubList().getLast().getEntry();
+            }
+        }
+        BibEntryTableViewModel focusedItem = mainTable.getFocusModel().getFocusedItem();
+        if (focusedItem != null && entries.contains(focusedItem.getEntry())) {
+            return focusedItem.getEntry();
+        }
+        return entries.getLast();
     }
 
     /// Updates the StateManager with current navigation state
