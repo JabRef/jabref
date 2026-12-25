@@ -211,6 +211,7 @@ public final class ChatModelFactory {
             try {
                 return delegate.chat(messages);
             } catch (LangChain4jException | UncheckedIOException e) {
+                // Throwing an unchecked exception, because we can't add it to the method signature of `chat`, because it overrides the interface in langchain4j.
                 throw wrapConnectionFailureIfApplicable(e);
             }
         }
