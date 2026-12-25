@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,7 +56,7 @@ class EntryChangeTest {
 
     // [utest->req~ux.external-library-changes.entry-in-place~1]
     @Test
-    void undoingRestoresTheLocalContentAndChangedFlag() {
+    void undoingRestoresTheLocalContent() {
         BibEntry original = new BibEntry(localEntry);
         CompoundEdit edit = new CompoundEdit("Merge");
         new EntryChange(localEntry, diskEntry, databaseContext).applyChange(edit);
@@ -65,6 +64,5 @@ class EntryChangeTest {
         assertTrue(edit.toChangeSet().inverted().apply().complete());
 
         assertEquals(original, localEntry);
-        assertFalse(localEntry.hasChanged());
     }
 }

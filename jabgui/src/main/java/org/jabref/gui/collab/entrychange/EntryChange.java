@@ -13,7 +13,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableChangeType;
-import org.jabref.model.undo.UndoableChangedFlag;
 import org.jabref.model.undo.UndoableCommentsChange;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableReplaceEntry;
@@ -72,8 +71,6 @@ public final class EntryChange extends DatabaseChange {
             undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
             return;
         }
-        // First in the compound, so that undo restores it after the field edits have marked the entry changed again
-        undoEdit.applyEdit(UndoableChangedFlag.marking(oldEntry));
         if (!oldEntry.getType().equals(newEntry.getType())) {
             undoEdit.applyEdit(new UndoableChangeType(oldEntry, oldEntry.getType(), newEntry.getType()));
         }

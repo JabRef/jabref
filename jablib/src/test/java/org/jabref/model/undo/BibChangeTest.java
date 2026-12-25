@@ -46,7 +46,6 @@ class BibChangeTest {
                 new UndoableFieldChange(entry, StandardField.YEAR, "", "1905"),
                 new UndoableFieldChange(entry, StandardField.YEAR, "1905", ""),
                 new UndoableChangeType(entry, StandardEntryType.Article, StandardEntryType.Book),
-                UndoableChangedFlag.marking(entry),
                 new UndoableCommentsChange(entry, "", "% note"),
                 new UndoableInsertEntries(database, entry),
                 new UndoableRemoveEntries(database, entry),
@@ -467,32 +466,5 @@ class BibChangeTest {
 
         change.inverted().apply();
         assertEquals("% before", entry.getUserComments());
-    }
-
-    @Test
-    void theUnchangedMarkIsNotRestoredOverALaterEdit() {
-        BibEntry entry = entry();
-        entry.setChanged(false);
-        UndoableChangedFlag marking = UndoableChangedFlag.marking(entry);
-        assertTrue(marking.apply().complete());
-        entry.setField(StandardField.TITLE, "Edited later");
-
-        ApplyResult result = marking.inverted().apply();
-
-        assertFalse(result.complete());
-        assertTrue(entry.hasChanged());
-    }
-
-    @Test
-    void theUnchangedMarkIsRestoredWithTheContent() {
-        BibEntry entry = entry();
-        entry.setChanged(false);
-        UndoableChangedFlag marking = UndoableChangedFlag.marking(entry);
-        marking.apply();
-        entry.setField(StandardField.TITLE, "Edited later");
-        entry.setField(StandardField.TITLE, "Relativity");
-
-        assertTrue(marking.inverted().apply().complete());
-        assertFalse(entry.hasChanged());
     }
 }
