@@ -112,6 +112,11 @@
 .gap-8 { -fx-hgap: 0.667em; -fx-vgap: 0.667em; }
 .gap-12 { -fx-hgap: 1em; -fx-vgap: 1em; }
 
+/* Spacing between the children of a VBox / HBox */
+.spacing-4 { -fx-spacing: 0.333em; }
+.spacing-8 { -fx-spacing: 0.667em; }
+.spacing-12 { -fx-spacing: 1em; }
+
 /* Alignment */
 .align-center { -fx-alignment: center; }
 .align-center-left { -fx-alignment: center-left; }
@@ -372,17 +377,18 @@
     -fx-background-color: transparent;
 }
 
-.unchanged,
 .text-unchanged {
     -fx-fill: -color-fg-emphasis;
 }
 
-.addition {
-    -rtfx-background-color: -color-success;
+.diff-text-area .text-highlight-3,
+.three-way-merge .diff-text-area .text-highlight-3 {
+    -fx-fill: -color-success;
 }
 
-.deletion {
-    -rtfx-background-color: -color-danger;
+.diff-text-area .text-highlight-1,
+.three-way-merge .diff-text-area .text-highlight-1 {
+    -fx-fill: -color-danger;
 }
 
 .merge-header-cell {
@@ -432,8 +438,9 @@
     -fx-fill: -color-bg-tertiary !important;
 }
 
-.updated {
-    -rtfx-background-color: -color-info;
+.diff-text-area .text-highlight-2,
+.three-way-merge .diff-text-area .text-highlight-2 {
+    -fx-fill: -color-info;
 }
 
 .icon-button {
@@ -503,14 +510,8 @@
     -fx-highlight-text-fill: -fx-text-background-color;
 }
 
-.lib-change-text-area .text {
+.lib-change-text-area Text {
     -fx-fill: -fx-text-background-color;
-}
-
-.lib-change-scroll-pane,
-.lib-change-scroll-pane > .viewport {
-    -fx-background: -color-bg-secondary;
-    -fx-background-color: -color-bg-secondary;
 }
 
 .duplicate-entry {
@@ -613,6 +614,13 @@
     -fx-opacity: 1;
 }
 
+.global-search-bar .toggle-button {
+    -fx-padding: 0.25em;
+    -fx-min-width: 2em;
+    -fx-pref-width: 2em;
+    -fx-min-height: 2em;
+}
+
 /* search text */
 .global-search-bar .label {
     -fx-padding: 0em 1.8em 0em 0em;
@@ -653,10 +661,6 @@ We want to have a look that matches our icons in the tool-bar */
 
 .code-area .text {
     -fx-fill: -fx-text-background-color;
-}
-
-.code-area .lineno {
-    -fx-text-fill: -color-fg-default;
 }
 
 .source-preview-code-area {
@@ -968,9 +972,31 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-accent;
 }
 
+/* Leaves room for four sections side by side, but stops growing on ultra-wide screens to keep lines readable. */
 .welcome-main-container {
-    -fx-max-width: 96em;
-    -fx-padding: 2em;
+    -fx-max-width: 112em;
+    -fx-padding: 1.5em;
+}
+
+/* ResponsiveColumnsPane derives its column breakpoints from the section width and horizontal gap. */
+.welcome-sections {
+    -fx-hgap: 3em;
+}
+
+.welcome-sections > .row-spacer {
+    -fx-min-height: 2.5em;
+    -fx-pref-height: 2.5em;
+    -fx-max-height: 8em;
+}
+
+.welcome-section {
+    -fx-pref-width: 24em;
+}
+
+.welcome-block-spacer {
+    -fx-min-height: 2em;
+    -fx-pref-height: 2em;
+    -fx-max-height: 5em;
 }
 
 /* Welcome Community  */
@@ -1348,7 +1374,7 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-fill: -fx-text-background-color;
 }
 
-.preferences-dialog .code-area .lineno .text {
+.preferences-dialog .code-area .line-number-decorator {
     -fx-fill: -color-fg-default;
 }
 
@@ -1428,13 +1454,13 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 /* ThreeWayMergeView */
-.three-way-merge .merged-field .styled-text-area {
+.three-way-merge .merged-field .rich-text-area {
     -fx-background-color: -color-border-light, -color-bg-secondary;
     -fx-background-insets: 0, 1;
     -fx-prompt-text-fill: -color-fg-muted;
 }
 
-.three-way-merge .merged-field .styled-text-area:focused {
+.three-way-merge .merged-field .rich-text-area:focused {
     -fx-highlight-fill: derive(-color-accent-subtle, 20%);
     -fx-background-color: -color-accent, -color-bg-secondary;
     -fx-background-insets: 0, 2;
@@ -1458,7 +1484,7 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-width: 2.5;
 }
 
-.three-way-merge .styled-text-area .text {
+.three-way-merge .rich-text-area Text {
     -fx-fill: -fx-text-background-color;
 }
 

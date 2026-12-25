@@ -5,13 +5,12 @@ import java.util.Objects;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.types.EntryType;
 
-import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// A change of an entry's type.
 ///
 /// The types are held as [EntryType], not as the strings a [org.jabref.model.FieldChange]
 /// would carry, so that undo does not depend on re-parsing a display value.
-@NullMarked
 public record UndoableChangeType(BibEntry entry, EntryType before, EntryType after) implements BibChange {
 
     @Override
@@ -29,7 +28,7 @@ public record UndoableChangeType(BibEntry entry, EntryType before, EntryType aft
     }
 
     @Override
-    public boolean equals(Object object) {
+    public boolean equals(@Nullable Object object) {
         return (object instanceof UndoableChangeType other)
                 && ChangeIdentity.same(entry, other.entry)
                 && before.equals(other.before)

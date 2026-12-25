@@ -17,7 +17,7 @@ class AuthorTest {
     void absentUsePrefixDoesNotImposeADefault() {
         Author author = new Author("Hado P.", "H. P.", "van", "Hasselt", "");
 
-        assertEquals(Optional.empty(), author.getUsePrefix());
+        assertEquals(Author.UsePrefix.UNSPECIFIED, author.getUsePrefix());
         assertEquals(Optional.empty(), author.getInvalidUsePrefix());
     }
 
@@ -56,11 +56,11 @@ class AuthorTest {
         AuthorList authors = AuthorList.parse("family=Hasselt, given=Hado P., prefix=van, given-i=HP, useprefix=false"
                 + " and family=Ree, given=Michiel, prefix=van der, given-i=M, useprefix=true and Guez, Arthur");
 
-        assertEquals(Optional.of(false), authors.getAuthor(0).getUsePrefix());
+        assertEquals(Author.UsePrefix.EXCLUDE, authors.getAuthor(0).getUsePrefix());
         assertEquals(Optional.of("HP"), authors.getAuthor(0).getExplicitGivenNameInitials());
-        assertEquals(Optional.of(true), authors.getAuthor(1).getUsePrefix());
+        assertEquals(Author.UsePrefix.INCLUDE, authors.getAuthor(1).getUsePrefix());
         assertEquals(Optional.of("M"), authors.getAuthor(1).getExplicitGivenNameInitials());
-        assertEquals(Optional.empty(), authors.getAuthor(2).getUsePrefix());
+        assertEquals(Author.UsePrefix.UNSPECIFIED, authors.getAuthor(2).getUsePrefix());
         assertEquals(authors, AuthorList.parse(authors.getAsBibtex()));
         assertEquals(Optional.of("HP"), authors.latexFree().getAuthor(0).getExplicitGivenNameInitials());
     }

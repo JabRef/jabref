@@ -1,18 +1,21 @@
 package org.jabref.gui.bibtexhighlighter;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import org.jabref.gui.StateManager;
 import org.jabref.gui.search.Highlighter;
 import org.jabref.gui.search.SearchType;
 import org.jabref.model.entry.field.Field;
+import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.util.Range;
 
+import com.google.common.annotations.VisibleForTesting;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter.BibTeXHighlightRegion;
 import jfx.incubator.scene.control.richtext.SyntaxDecorator;
@@ -20,6 +23,7 @@ import jfx.incubator.scene.control.richtext.TextPos;
 import jfx.incubator.scene.control.richtext.model.CodeTextModel;
 import jfx.incubator.scene.control.richtext.model.RichParagraph;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// [SyntaxDecorator] that applies BibTeX syntax highlighting and search-term highlighting
 /// to the `CodeArea` used in [org.jabref.gui.entryeditor.SourceTab].
@@ -40,15 +44,30 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public class BibTeXHighlighter implements SyntaxDecorator {
 
-    private final StateManager stateManager;
+    private final @Nullable StateManager stateManager;
     private final BibTeXSyntaxHighlighter syntaxHighlighter;
 
-    private Supplier<Map<Field, Range>> fieldPositionsProvider = Map::of;
+    private String serializedSource = "";
+    private Map<Field, Range> fieldPositions = Map.of();
 
     private String cachedFullText = "";
     private List<BibTeXHighlightRegion> cachedRegions = List.of();
     private int[] lineStarts = {0};
     private volatile boolean cacheDirty = true;
+    private @Nullable SearchQuery cachedMatchQuery;
+    private Optional<String> unfieldedPattern = Optional.empty();
+    private final List<FieldSearch> fieldSearches = new ArrayList<>();
+    private final Map<FieldSearch, SourceMatches> matchesByField = new HashMap<>();
+    private final Map<Integer, List<Range>> fieldMatchesByLine = new HashMap<>();
+
+    @NullMarked
+    private record FieldSearch(Field field, Range range, String pattern) {
+    }
+
+    // Match ranges are 1-based and end-inclusive relative to offset.
+    @NullMarked
+    private record SourceMatches(int offset, List<Range> ranges) {
+    }
 
     /// Creates a new highlighter.
     ///
@@ -59,11 +78,15 @@ public class BibTeXHighlighter implements SyntaxDecorator {
         this.syntaxHighlighter = syntaxHighlighter;
     }
 
-    /// Sets the provider for BibTeX field ranges within the source text.
-    ///
-    /// @param fieldPositionsProvider supplier providing a mapping of fields to their global ranges
-    public void setFieldPositionsProvider(Supplier<Map<Field, Range>> fieldPositionsProvider) {
-        this.fieldPositionsProvider = fieldPositionsProvider;
+    BibTeXHighlighter(BibTeXSyntaxHighlighter syntaxHighlighter) {
+        this.stateManager = null;
+        this.syntaxHighlighter = syntaxHighlighter;
+    }
+
+    void setSourceFieldPositions(String source, Map<Field, Range> fieldPositions) {
+        this.serializedSource = source;
+        this.fieldPositions = Map.copyOf(fieldPositions);
+        cachedMatchQuery = null;
     }
 
     /// Builds the styled paragraph for a single line of the model, applying both BibTeX syntax
@@ -120,6 +143,7 @@ public class BibTeXHighlighter implements SyntaxDecorator {
         }
 
         cachedFullText = fullText;
+        cachedMatchQuery = null;
         // Veneer's lexer uses Unicode code-point offsets; Java strings use UTF-16 offsets.
         int[] utf16Offsets = new int[fullText.codePointCount(0, fullText.length()) + 1];
         for (int codePointIndex = 0, offset = 0; offset < fullText.length(); codePointIndex++) {
@@ -230,35 +254,230 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     }
 
     /// Finds search matches in the current line.
-    private List<Range> getSearchMatches(String text, int lineStart) {
-        Optional<SearchQuery> searchQuery = stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH).get();
+    @VisibleForTesting
+    List<Range> getSearchMatches(String text, int lineStart) {
+        Optional<SearchQuery> searchQuery = Optional.ofNullable(stateManager)
+                                                    .flatMap(manager -> manager.activeSearchQuery(SearchType.NORMAL_SEARCH).get());
         if (searchQuery.isEmpty()) {
             return List.of();
         }
 
-        Map<Optional<Field>, List<String>> termsMap = Highlighter.groupTermsByField(searchQuery.get());
-        Map<Field, Range> fieldPositions = fieldPositionsProvider.get();
+        if (Highlighter.shouldUsePostgresSearch()) {
+            return getPostgresSearchMatches(text, lineStart, searchQuery.get());
+        }
 
+        if (cachedMatchQuery != searchQuery.get()) {
+            cacheSearchMatches(searchQuery.get());
+        }
+
+        List<Range> fieldMatches = getFieldMatchesOnLine(lineStart, lineStart + text.length());
+        if (unfieldedPattern.isEmpty()) {
+            return fieldMatches;
+        }
+        List<Range> matches = Highlighter.findMatchPositions(text, unfieldedPattern.get());
+        if (!fieldMatches.isEmpty()) {
+            matches.addAll(fieldMatches);
+            matches.sort(Comparator.comparingInt(Range::start));
+        }
+        return matches;
+    }
+
+    // [impl->req~entry-editor.source-tab.current-field-highlights~1]
+    private void cacheSearchMatches(SearchQuery query) {
+        fieldSearches.clear();
+        matchesByField.clear();
+        fieldMatchesByLine.clear();
+        Map<Optional<Field>, List<String>> terms = Highlighter.groupTermsByField(query);
+        unfieldedPattern = Highlighter.buildSearchPattern(terms.getOrDefault(Optional.empty(), List.of()));
+        // The writer's offsets become stale as soon as the user edits the source.
+        if (serializedSource.equals(cachedFullText)) {
+            terms.forEach((field, fieldTerms) -> field.ifPresent(value -> {
+                Range fieldRange = fieldPositions.get(value);
+                if (fieldRange != null) {
+                    Highlighter.buildSearchPattern(fieldTerms)
+                               .ifPresent(pattern -> fieldSearches.add(new FieldSearch(value, fieldRange, pattern)));
+                }
+            }));
+        }
+        cachedMatchQuery = query;
+    }
+
+    // [impl->req~entry-editor.source-tab.complete-field-highlights~1,req~entry-editor.source-tab.field-content-highlights~1]
+    private SourceMatches findFieldMatches(FieldSearch search) {
+        List<Range> parts = switch (search.field()) {
+            case InternalField.KEY_FIELD,
+                 InternalField.TYPE_HEADER ->
+                    List.of(search.range());
+            default ->
+                    getFieldContentParts(search.range());
+        };
+        if (parts.isEmpty()) {
+            return new SourceMatches(0, List.of());
+        }
+        if (parts.size() == 1) {
+            Range part = parts.getFirst();
+            return new SourceMatches(part.start(),
+                    Highlighter.findMatchPositions(cachedFullText.substring(part.start(), part.end()), search.pattern()));
+        }
+
+        StringBuilder content = new StringBuilder();
+        for (Range part : parts) {
+            content.append(cachedFullText, part.start(), part.end());
+        }
+        List<Range> matches = Highlighter.findMatchPositions(content.toString(), search.pattern());
+
+        List<Range> sourceMatches = new ArrayList<>();
+        int contentStart = 0;
+        int matchIndex = 0;
+        for (Range part : parts) {
+            int contentEnd = contentStart + part.end() - part.start();
+            int sourceOffset = part.start() - contentStart;
+            while (matchIndex < matches.size()) {
+                Range match = matches.get(matchIndex);
+                if (match.start() - 1 >= contentEnd) {
+                    break;
+                }
+                int start = Math.max(match.start() - 1, contentStart);
+                int end = Math.min(match.end(), contentEnd);
+                if (start < end) {
+                    sourceMatches.add(new Range(start + sourceOffset + 1, end + sourceOffset));
+                }
+                if (match.end() > contentEnd) {
+                    break;
+                }
+                matchIndex++;
+            }
+            contentStart = contentEnd;
+        }
+        return new SourceMatches(0, sourceMatches);
+    }
+
+    private List<Range> getFieldContentParts(Range fieldRange) {
+        List<Range> parts = new ArrayList<>();
+        for (BibTeXHighlightRegion region : cachedRegions) {
+            if (region.start() >= fieldRange.end()) {
+                break;
+            }
+            if (region.start() < fieldRange.start() || region.end() > fieldRange.end()) {
+                continue;
+            }
+            switch (region.category()) {
+                case STRING ->
+                        parts.add(new Range(region.start() + 1, region.end() - 1));
+                case MACRO,
+                     NUMBER ->
+                        parts.add(new Range(region.start(), region.end()));
+                default -> {
+                }
+            }
+        }
+        return parts;
+    }
+
+    // [impl->req~entry-editor.source-tab.visible-field-highlights~1]
+    private List<Range> getFieldMatchesOnLine(int lineStart, int lineEnd) {
+        if (fieldSearches.isEmpty() || lineStart == lineEnd) {
+            return List.of();
+        }
+        List<Range> cached = fieldMatchesByLine.get(lineStart);
+        if (cached != null) {
+            return cached;
+        }
+        List<Range> lineMatches = List.of();
+        int lineLength = lineEnd - lineStart;
+        for (FieldSearch search : fieldSearches) {
+            if (search.range().start() >= lineEnd || search.range().end() <= lineStart) {
+                continue;
+            }
+            SourceMatches matches = matchesByField.computeIfAbsent(search, this::findFieldMatches);
+            int relativeLineStart = lineStart - matches.offset();
+            List<Range> ranges = matches.ranges();
+            for (int i = firstMatchEndingAfter(ranges, relativeLineStart); i < ranges.size(); i++) {
+                Range match = ranges.get(i);
+                int start = Math.max(match.start() - relativeLineStart, 1);
+                if (start > lineLength) {
+                    break;
+                }
+                int end = Math.min(match.end() - relativeLineStart, lineLength);
+                if (start <= end) {
+                    if (lineMatches.isEmpty()) {
+                        lineMatches = new ArrayList<>();
+                    }
+                    lineMatches.add(new Range(start, end));
+                }
+            }
+        }
+        if (!lineMatches.isEmpty()) {
+            lineMatches.sort(Comparator.comparingInt(Range::start));
+            fieldMatchesByLine.put(lineStart, lineMatches);
+        }
+        return lineMatches;
+    }
+
+    private int firstMatchEndingAfter(List<Range> matches, int position) {
+        int first = 0;
+        int end = matches.size();
+        while (first < end) {
+            int middle = (first + end) >>> 1;
+            if (matches.get(middle).end() <= position) {
+                first = middle + 1;
+            } else {
+                end = middle;
+            }
+        }
+        return first;
+    }
+
+    private List<Range> getPostgresSearchMatches(String text, int lineStart, SearchQuery query) {
+        Map<Optional<Field>, List<String>> termsMap = Highlighter.groupTermsByField(query);
         List<Range> matches = new ArrayList<>();
         termsMap.forEach((fieldOpt, terms) ->
                 Highlighter.buildSearchPattern(terms).ifPresent(pattern -> {
-                    List<Range> localMatches = Highlighter.findMatchPositions(text, pattern);
-                    for (Range localMatch : localMatches) {
-                        int globalStart = lineStart + localMatch.start() - 1;
-                        int globalEnd = lineStart + localMatch.end() - 1;
-
-                        if (fieldOpt.isEmpty()) {
-                            matches.add(localMatch);
-                        } else {
-                            Field field = fieldOpt.get();
-                            Range fieldRange = fieldPositions.get(field);
-                            if (fieldRange != null && globalStart >= fieldRange.start() && globalEnd <= fieldRange.end()) {
-                                matches.add(localMatch);
-                            }
-                        }
+                    if (fieldOpt.isEmpty()) {
+                        matches.addAll(Highlighter.findMatchPositions(text, pattern));
+                        return;
+                    }
+                    Range fieldRange = fieldPositions.get(fieldOpt.get());
+                    if (fieldRange != null) {
+                        matches.addAll(findMatchesInFieldContent(text, lineStart, fieldRange, pattern));
                     }
                 }));
+        matches.sort(Comparator.comparingInt(Range::start));
         return matches;
+    }
+
+    /// Finds matches of the pattern only inside the content of a field, so that a field-specific search
+    /// (e.g., `doi =~ .,`) does not highlight the delimiters `{`, `}`, `"` or the trailing comma.
+    ///
+    /// @param text       the plain text of the current line
+    /// @param lineStart  the offset of this line's first character within the full cached text
+    /// @param fieldRange the global range of the field value (start inclusive, end exclusive), including its delimiters
+    /// @param pattern    the search pattern
+    /// @return the matches in line-local, 1-based coordinates (as returned by [Highlighter#findMatchPositions])
+    private List<Range> findMatchesInFieldContent(String text, int lineStart, Range fieldRange, String pattern) {
+        int contentStart = fieldRange.start();
+        int contentEnd = fieldRange.end();
+        if (contentEnd - contentStart >= 2 && contentEnd <= cachedFullText.length()) {
+            char first = cachedFullText.charAt(contentStart);
+            char last = cachedFullText.charAt(contentEnd - 1);
+            if ((first == '{' && last == '}') || (first == '"' && last == '"')) {
+                contentStart++;
+                contentEnd--;
+            }
+        }
+
+        // Restrict the field content to the part lying on this line
+        int localStart = Math.max(contentStart - lineStart, 0);
+        int localEnd = Math.min(contentEnd - lineStart, text.length());
+        if (localStart >= localEnd) {
+            return List.of();
+        }
+
+        List<Range> result = new ArrayList<>();
+        for (Range match : Highlighter.findMatchPositions(text.substring(localStart, localEnd), pattern)) {
+            result.add(new Range(match.start() + localStart, match.end() + localStart));
+        }
+        return result;
     }
 
     /// Adds background highlight rectangles for matches in the current line.

@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
+import org.jabref.logic.exporter.JsonMetaDataSerializer;
 import org.jabref.logic.exporter.MetaDataSerializer;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.model.database.BibDatabase;
@@ -23,7 +24,8 @@ import org.jspecify.annotations.NullMarked;
 /// only. Two versions with equal non-entry content can be merged without losing any of it.
 ///
 /// Entries and strings compare by what the writer emits for them. Metadata is compared in its
-/// serialized form, because [MetaData#equals] ignores items JabRef does not know. The shared
+/// serialized form, because [MetaData#equals] ignores items JabRef does not know. That includes the
+/// embedded JSON metadata, which is serialized apart from the `jabref-meta:` items. The shared
 /// database ID and the encoding are written as file header, not as part of the metadata.
 @NullMarked
 record NonEntryContent(
@@ -35,7 +37,8 @@ record NonEntryContent(
         String sharedDatabaseId,
         Charset encoding,
         boolean encodingExplicitlySupplied,
-        Map<String, String> serializedMetaData) {
+        Map<String, String> serializedMetaData,
+        String jsonMetaData) {
 
     static NonEntryContent of(ParserResult version, GlobalCitationKeyPatterns keyPatterns) {
         BibDatabase database = version.getDatabase();
@@ -49,6 +52,7 @@ record NonEntryContent(
                 database.getSharedDatabaseID().orElse(""),
                 metaData.getEncoding().orElse(StandardCharsets.UTF_8),
                 metaData.getEncodingExplicitlySupplied(),
-                MetaDataSerializer.getSerializedStringMap(metaData, keyPatterns));
+                MetaDataSerializer.getSerializedStringMap(metaData, keyPatterns),
+                JsonMetaDataSerializer.serialize(metaData).orElse(""));
     }
 }

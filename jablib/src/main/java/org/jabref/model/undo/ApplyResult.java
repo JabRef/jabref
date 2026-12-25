@@ -2,8 +2,6 @@ package org.jabref.model.undo;
 
 import java.util.List;
 
-import org.jspecify.annotations.NullMarked;
-
 /// What applying a [BibChange] achieved.
 ///
 /// Two things stop a change from being applied. A [ChangeSet] applies best-effort, aborting
@@ -13,7 +11,6 @@ import org.jspecify.annotations.NullMarked;
 /// writing over whatever is there now.
 ///
 /// @param failures the changes that were not applied, in the order they were attempted
-@NullMarked
 public record ApplyResult(List<Failure> failures) {
     /// Everything asked for was applied.
     public static final ApplyResult SUCCESS = new ApplyResult(List.of());
