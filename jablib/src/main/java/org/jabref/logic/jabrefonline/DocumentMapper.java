@@ -74,8 +74,8 @@ public class DocumentMapper {
             "doi", StandardField.DOI,
             "publicationState", StandardField.PUBSTATE);
 
-    /// JabRef Online takes complete dates only
-    private static final Pattern ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    /// What JabRef Online understands as publication date - no ranges, no seasons
+    private static final Pattern PUBLISHED = Pattern.compile("\\d{4}(-\\d{2}(-\\d{2})?)?");
 
     private DocumentMapper() {
     }
@@ -166,7 +166,9 @@ public class DocumentMapper {
             properties.addProperty("electronicId", entry.getField(StandardField.EID).orElse(null));
         }
         if (JOURNAL_ARTICLE.equals(documentType)) {
-            properties.addProperty("published", entry.getField(StandardField.DATE).filter(date -> ISO_DATE.matcher(date).matches()).orElse(null));
+            properties.addProperty("published", entry.getField(StandardField.DATE).or(() -> entry.getField(StandardField.YEAR))
+                                                     .filter(date -> PUBLISHED.matcher(date).matches())
+                                                     .orElse(null));
             properties.add("in", entry.getField(StandardField.JOURNAL).or(() -> entry.getField(StandardField.JOURNALTITLE)).<JsonElement>map(name -> {
                 JsonObject journal = new JsonObject();
                 journal.addProperty("name", name);

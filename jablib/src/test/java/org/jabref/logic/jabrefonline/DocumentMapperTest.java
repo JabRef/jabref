@@ -42,7 +42,8 @@ class DocumentMapperTest {
                 // Nothing a journal article can hold besides the volume
                 new BibEntry(StandardEntryType.Article)
                         .withField(StandardField.VOLUME, "3")
-                        .withField(StandardField.DATE, "2019"),
+                        .withField(StandardField.DATE, "2019/2020")
+                        .withField(StandardField.YEAR, "2019"),
                 new BibEntry(StandardEntryType.Book)
                         .withCitationKey("moon")
                         .withField(StandardField.EDITOR, "Armstrong, Neil")
@@ -68,7 +69,7 @@ class DocumentMapperTest {
     }
 
     @Test
-    void fieldsHoldOnlyWhatTheTypedPropertiesDoNotReproduce() {
+    void fieldsHoldWhatTheTypedPropertiesDoNotReproduce() {
         BibEntry entry = new BibEntry(StandardEntryType.Article)
                 .withCitationKey("Knuth1984")
                 .withField(StandardField.AUTHOR, "Knuth, Donald E.")
@@ -94,10 +95,10 @@ class DocumentMapperTest {
                     "pageStart": "97",
                     "pageEnd": "111",
                     "electronicId": null,
-                    "published": null,
+                    "published": "1984",
                     "in": {"journal": {"name": "The Computer Journal"}, "volume": "27", "number": null}
                   },
-                  "fields": [{"field": "year", "value": "1984"}]
+                  "fields": [{"field": "date", "value": ""}, {"field": "year", "value": "1984"}]
                 }
                 """).getAsJsonObject();
         assertEquals(expected, DocumentMapper.toInput(entry));
