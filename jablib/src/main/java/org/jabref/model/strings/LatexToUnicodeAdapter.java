@@ -6,7 +6,6 @@ import org.jabref.latexconv.LatexConv;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import org.jspecify.annotations.NonNull;
 
 /// Caching adapter for the [latex-conv](https://github.com/JabRef/latex-conv) library: field
 /// values are converted repeatedly (every cell render), while the set of distinct values is
@@ -25,7 +24,7 @@ public class LatexToUnicodeAdapter {
     ///
     /// @param inField a string containing LaTeX
     /// @return a string with LaTeX resolved into Unicode, or the NFC-normalized input if the LaTeX could not be parsed.
-    public static String format(@NonNull String inField) {
+    public static String format(String inField) {
         return FORMAT_CACHE.get(inField, LatexToUnicodeAdapter::convert);
     }
 

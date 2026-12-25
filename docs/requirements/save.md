@@ -101,6 +101,16 @@ When the autosave manager is shut down, its periodic task must stop and pending 
 
 Needs: impl, utest
 
+## Closing a library must not wait for a running autosave
+`req~jabgui.autosaveandbackup.autosave-shutdown~1`
+
+Shutting down autosave, when a library is closed or saved to another file, must neither wait for a running autosave nor interrupt it, because the autosave may itself wait for the JavaFX thread.
+An autosave that has not started writing when JabRef asks whether to save the changes, or when the library is closed, must not write the library anymore, because the user may discard the changes.
+If the library stays open after all, the autosave must be made up for.
+If the user chooses to save the changes while closing and the library is still being saved, the library must stay open and the user must be asked to try again.
+
+Needs: impl, utest
+
 ## Library save must apply the library's lint rules instead of its own cleanups
 `req~logic.exporter.lint-on-save~1`
 
@@ -121,8 +131,6 @@ Needs: impl, utest
 The `entry-brackets` rule configures whether entries are enclosed in braces or in parentheses.
 While that rule runs, a save encloses every entry it writes anew in that bracket, so that a library following its configuration is left unchanged by a save and by `jabkit fix`.
 Otherwise, entries are written in braces, as before.
-
-Needs: impl, utest
 
 ## Library cleanup must normalize keyword delimiters using library separator
 `req~save.keywords.normalize-delimiters~1`
