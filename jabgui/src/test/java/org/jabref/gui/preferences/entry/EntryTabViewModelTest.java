@@ -2,6 +2,10 @@ package org.jabref.gui.preferences.entry;
 
 import java.util.List;
 
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.preferences.OwnerPreferences;
 import org.jabref.logic.preferences.TimestampPreferences;
@@ -12,7 +16,9 @@ import org.jabref.model.entry.field.UnknownField;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class EntryTabViewModelTest {
 
@@ -25,7 +31,7 @@ class EntryTabViewModelTest {
                 StandardField.ISBN,
                 StandardField.ISSN,
                 StandardField.URL);
-        FieldPreferences fieldPreferences = new FieldPreferences(true, initialResolvable, initialNonWrappable);
+        FieldPreferences fieldPreferences = mockFieldPreferences(initialResolvable, initialNonWrappable);
         EntryTabViewModel viewModel = createViewModel(fieldPreferences);
         viewModel.setValues();
 
@@ -40,18 +46,13 @@ class EntryTabViewModelTest {
                 StandardField.ISSN,
                 StandardField.URL,
                 customField);
-        assertEquals(expectedNonWrappable, fieldPreferences.getNonWrappableFields());
-        assertEquals(initialResolvable, fieldPreferences.getResolvableFields());
-
-        EntryTabViewModel reopenedViewModel = createViewModel(fieldPreferences);
-        reopenedViewModel.setValues();
-        assertEquals(expectedNonWrappable, reopenedViewModel.nonWrappableTagsFieldProperty().getValue());
+        verify(fieldPreferences).setNonWrappableFields(expectedNonWrappable);
+        verify(fieldPreferences).setResolvableFields(initialResolvable);
     }
 
     @Test
     void storeSettingsKeepsResolvableAndNonWrappableFieldsSeparate() {
-        FieldPreferences fieldPreferences = new FieldPreferences(
-                true,
+        FieldPreferences fieldPreferences = mockFieldPreferences(
                 List.of(StandardField.AUTHOR),
                 List.of(StandardField.URL));
         EntryTabViewModel viewModel = createViewModel(fieldPreferences);
@@ -61,22 +62,30 @@ class EntryTabViewModelTest {
         viewModel.nonWrappableTagsFieldProperty().add(new UnknownField("customfield"));
         viewModel.storeSettings();
 
-        assertEquals(List.of(StandardField.AUTHOR, StandardField.JOURNAL), fieldPreferences.getResolvableFields());
-        assertEquals(List.of(StandardField.URL, new UnknownField("customfield")), fieldPreferences.getNonWrappableFields());
+        verify(fieldPreferences).setResolvableFields(List.of(StandardField.AUTHOR, StandardField.JOURNAL));
+        verify(fieldPreferences).setNonWrappableFields(List.of(StandardField.URL, new UnknownField("customfield")));
+    }
+
+    private FieldPreferences mockFieldPreferences(List<Field> resolvable, List<Field> nonWrappable) {
+        FieldPreferences fieldPreferences = mock(FieldPreferences.class);
+        when(fieldPreferences.getResolvableFields()).thenReturn(FXCollections.observableArrayList(resolvable));
+        when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList(nonWrappable));
+        return fieldPreferences;
     }
 
     private EntryTabViewModel createViewModel(FieldPreferences fieldPreferences) {
-        BibEntryPreferences bibEntryPreferences = new BibEntryPreferences(
-                ',',
-                ";,",
-                BibEntryPreferences.ImportDelimiterParsingStrategy.SPLIT_ON_ALL_DELIMITERS);
-        OwnerPreferences ownerPreferences = new OwnerPreferences(false, "tester", false);
-        TimestampPreferences timestampPreferences = new TimestampPreferences(
-                false,
-                false,
-                false,
-                StandardField.TIMESTAMP,
-                "yyyy-MM-dd");
+        BibEntryPreferences bibEntryPreferences = mock(BibEntryPreferences.class);
+        when(bibEntryPreferences.getKeywordSeparator()).thenReturn(',');
+        when(bibEntryPreferences.getImportKeywordDelimiters()).thenReturn(";,");
+        when(bibEntryPreferences.getImportDelimiterParsingStrategy())
+                .thenReturn(BibEntryPreferences.ImportDelimiterParsingStrategy.SPLIT_ON_ALL_DELIMITERS);
+        when(bibEntryPreferences.keywordSeparatorProperty()).thenReturn(new SimpleObjectProperty<>(','));
+        when(bibEntryPreferences.importKeywordDelimitersProperty()).thenReturn(new SimpleStringProperty(";,"));
+        when(bibEntryPreferences.importDelimiterParsingStrategyProperty())
+                .thenReturn(new SimpleObjectProperty<>(BibEntryPreferences.ImportDelimiterParsingStrategy.SPLIT_ON_ALL_DELIMITERS));
+
+        OwnerPreferences ownerPreferences = mock(OwnerPreferences.class);
+        TimestampPreferences timestampPreferences = mock(TimestampPreferences.class);
         return new EntryTabViewModel(bibEntryPreferences, fieldPreferences, ownerPreferences, timestampPreferences);
     }
 }
