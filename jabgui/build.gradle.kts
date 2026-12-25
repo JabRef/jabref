@@ -184,6 +184,15 @@ val browserBridgeScripts =
         listOf("jabext_host.ps1", "jabext_host.bat")
     else
         listOf("jabext_host.py")
+// Target resources are copied into `Contents/` on macOS, but additional files have to live in
+// `Contents/Resources/`: the native-messaging manifests point there, next to jabrefHost.py.
+val browserBridgeMacosResources = tasks.register<Sync>("browserBridgeMacosResources") {
+    into(layout.buildDirectory.dir("browser-bridge-macos"))
+    from(browserBridgeDir) {
+        include(browserBridgeScripts)
+        into("Resources")
+    }
+}
 
 // Below should eventually replace the 'jlink {}' and doLast-copy configurations above
 javaModulePackaging {
@@ -293,7 +302,7 @@ javaModulePackaging {
         targetResources.from(layout.projectDirectory.dir("buildres/macos").asFileTree.matching {
             include("Resources/**")
         })
-        targetResources.from(browserBridgeDir.asFileTree.matching { browserBridgeScripts.forEach { include(it) } })
+        targetResources.from(browserBridgeMacosResources)
     }
 }
 
