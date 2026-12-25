@@ -2,7 +2,6 @@ package org.jabref.logic.importer.fetcher;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
@@ -17,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.jabref.logic.os.OS;
+import org.jabref.logic.util.URLUtil;
 import org.jabref.logic.util.strings.StringUtil;
 
 import com.google.gson.Gson;
@@ -123,7 +123,7 @@ public final class BrowserExtensionProviderDiscovery {
         if (token.isEmpty()) {
             return false;
         }
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + provider.port() + "/v1/health"))
+        HttpRequest request = HttpRequest.newBuilder(URLUtil.createUri("http://127.0.0.1:" + provider.port() + "/v1/health"))
                                          .timeout(HEALTH_TIMEOUT)
                                          .header("Authorization", "Bearer " + token.get())
                                          .GET()

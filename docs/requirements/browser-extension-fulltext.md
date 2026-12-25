@@ -98,6 +98,8 @@ All endpoints are prefixed `/v1`. Breaking changes go to `/v2`; providers MAY se
 
 JabRef calls this once per session per provider before sending the first fetch and on a configurable interval to update the "provider reachable" indicator in the UI.
 
+Needs: impl
+
 ## Endpoint: POST /v1/fulltext
 `req~bxf.fetch~1`
 
