@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExternalServicesTest
-public class SciteAiFetcherTest {
+class SciteAiFetcherTest {
     private SciteAiFetcher fetcher;
 
     @BeforeEach

@@ -46,6 +46,7 @@ import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.groups.event.GroupUpdatedEvent;
 import org.jabref.model.metadata.MetaData;
+import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.support.DatabaseTest;
 
@@ -553,6 +554,98 @@ class DBMSSynchronizerTest {
         actualEntries = dbmsProcessor.getSharedEntries();
         assertEquals(1, actualEntries.size());
         assertEquals(bibEntry, actualEntries.getFirst());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntryUpdatesTheExistingSharedEntry() throws SQLException {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        int sharedId = entry.getSharedBibEntryData().getSharedIdAsInt();
+        BibEntry original = new BibEntry(entry);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+        UndoableReplaceEntry change = new UndoableReplaceEntry(bibDatabase, entry, replacement);
+
+        change.apply();
+        assertEquals(List.of(replacement), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 2), dbmsProcessor.getSharedIDVersionMapping());
+
+        change.inverted().apply();
+        assertEquals(List.of(original), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 3), dbmsProcessor.getSharedIDVersionMapping());
+
+        change.apply();
+        assertEquals(List.of(replacement), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 4), dbmsProcessor.getSharedIDVersionMapping());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntryWithOutdatedVersionIsReportedAsConflict() throws Exception {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        BibEntry remoteEntry = dbmsProcessor.getSharedEntries().getFirst();
+        remoteEntry.setField(StandardField.TITLE, "Changed by another client");
+        dbmsProcessor.updateEntry(remoteEntry);
+        SynchronizationEventListenerTest events = new SynchronizationEventListenerTest();
+        dbmsSynchronizer.registerListener(events);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+
+        new UndoableReplaceEntry(bibDatabase, entry, replacement).apply();
+
+        assertEquals(List.of(remoteEntry), dbmsProcessor.getSharedEntries());
+        assertEquals(List.of(replacement), bibDatabase.getEntries());
+        assertNotNull(events.getUpdateRefusedEvent());
+        assertEquals(replacement, events.getUpdateRefusedEvent().localBibEntry());
+        assertEquals(remoteEntry, events.getUpdateRefusedEvent().sharedBibEntry());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void undoingReplacementKeepsPulledChangeOfAnotherClient() throws Exception {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+        UndoableReplaceEntry change = new UndoableReplaceEntry(bibDatabase, entry, replacement);
+        change.apply();
+        BibEntry remoteEntry = dbmsProcessor.getSharedEntries().getFirst();
+        remoteEntry.setField(StandardField.TITLE, "Changed by another client");
+        dbmsProcessor.updateEntry(remoteEntry);
+        dbmsSynchronizer.synchronizeLocalDatabase();
+
+        assertFalse(change.inverted().apply().complete());
+
+        assertEquals(List.of(remoteEntry), bibDatabase.getEntries());
+        assertEquals(List.of(remoteEntry), dbmsProcessor.getSharedEntries());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntriesWhileDisconnectedIsSynchronizedAfterReconnect() throws Exception {
+        BibDatabase database = new BibDatabase();
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database));
+        DBMSConnection connection = connectorTest.getTestDBMSConnection();
+        synchronizer.openSharedDatabase(connection);
+        try {
+            BibEntry sharedEntry = createExampleBibEntry(1);
+            database.insertEntry(sharedEntry);
+            int sharedId = sharedEntry.getSharedBibEntryData().getSharedIdAsInt();
+            connection.getConnection().close();
+            BibEntry unsharedEntry = new BibEntry(StandardEntryType.Book).withField(StandardField.TITLE, "Added offline");
+            database.insertEntry(unsharedEntry);
+
+            BibEntry sharedReplacement = new BibEntry(sharedEntry).withField(StandardField.TITLE, "Accepted title");
+            BibEntry unsharedReplacement = new BibEntry(unsharedEntry).withField(StandardField.TITLE, "Accepted offline title");
+            new UndoableReplaceEntry(database, sharedEntry, sharedReplacement).apply();
+            new UndoableReplaceEntry(database, unsharedEntry, unsharedReplacement).apply();
+
+            waitUntil(() -> OfflineChanges.load(offlineChangesDirectory, connection.getProperties()).isEmpty());
+            assertEquals(List.of(sharedReplacement, unsharedReplacement), dbmsProcessor.getSharedEntries());
+            assertEquals(Optional.of(sharedReplacement), dbmsProcessor.getSharedEntry(sharedId));
+            assertEquals(List.of(sharedReplacement, unsharedReplacement), database.getEntries());
+        } finally {
+            synchronizer.closeSharedDatabase();
+        }
     }
 
     @Test

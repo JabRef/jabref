@@ -22,6 +22,7 @@ public final class CompoundEdit {
 
     private final String name;
     private final List<BibChange> changes = new ArrayList<>();
+    private final List<ApplyResult.Failure> failures = new ArrayList<>();
 
     /// @param name what the user did, as they would recognise it — see [ChangeSet]. It travels
     ///             unchanged into the set that [#toChangeSet] builds, so whatever is passed here
@@ -44,11 +45,18 @@ public final class CompoundEdit {
     /// @return what was applied, and what was not — see [BibChange#apply]
     public ApplyResult applyEdit(BibChange change) {
         ApplyResult result = change.apply();
+        failures.addAll(result.failures());
         // Only what happened: see the same rule in the journal's applyEdit.
         if (result.complete() || (change instanceof ChangeSet)) {
             addEdit(change);
         }
         return result;
+    }
+
+    /// What could not be applied by any [#applyEdit] of this step. Lets the owner of the step find out about a
+    /// refused change without every command in between having to pass the result on.
+    public ApplyResult applyResult() {
+        return new ApplyResult(failures);
     }
 
     /// Records a field change if one happened. An empty [Optional] means the model rejected
