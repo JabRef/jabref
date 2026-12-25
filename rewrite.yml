@@ -253,7 +253,8 @@ recipeList:
   - org.openrewrite.java.logging.slf4j.Slf4jLogShouldBeConstant
   - org.openrewrite.java.logging.slf4j.StringFormatToParameterizedLogging
   - org.openrewrite.java.logging.slf4j.StripToStringFromArguments
-  # Unreadable code (LOGGER.atDebug().addArgument(() -> ...).log(...)), which sometimes does not compile
+  # Generates non-compiling lambdas (checked exceptions, non-final locals) in rewrite-logging-frameworks 3.32.0, the newest version on Maven Central.
+  # Fixed upstream (https://github.com/openrewrite/rewrite-logging-frameworks/pull/307 and /pull/340); re-evaluate once a fixed version is available.
   # - org.openrewrite.java.logging.slf4j.WrapExpensiveLogStatementsInConditionals
 
   - tech.picnic.errorprone.refasterrules.ClassRulesRecipes$ClassReferenceCastRecipe
