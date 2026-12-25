@@ -77,6 +77,9 @@ class DocumentMapper {
     /// What JabRef Online understands as publication date - no ranges, no seasons
     private static final Pattern PUBLISHED = Pattern.compile("\\d{4}(-\\d{2}(-\\d{2})?)?");
 
+    /// `97--111`, also written with one hyphen
+    private static final Pattern PAGE_RANGE = Pattern.compile("--?");
+
     private DocumentMapper() {
     }
 
@@ -161,7 +164,7 @@ class DocumentMapper {
                                                  .filter(keyword -> !keyword.isEmpty())));
 
         if (JOURNAL_ARTICLE.equals(documentType) || PROCEEDINGS_ARTICLE.equals(documentType)) {
-            String[] pages = entry.getField(StandardField.PAGES).orElse("").split("--?", 2);
+            String[] pages = PAGE_RANGE.split(entry.getField(StandardField.PAGES).orElse(""), 2);
             properties.addProperty("pageStart", pages[0].isEmpty() ? null : pages[0]);
             properties.addProperty("pageEnd", (pages.length > 1) ? pages[1] : null);
             properties.addProperty("electronicId", entry.getField(StandardField.EID).orElse(null));
