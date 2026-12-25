@@ -778,6 +778,37 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Second disk edit arrives"), change.getNewEntry().getField(StandardField.TITLE));
     }
 
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    // [utest->req~ux.external-library-changes.comparison-state~1]
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void oldRecheckCompletionLeavesNewerRecheckQueued(boolean olderRecheckFails, @TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.write("Second disk edit arrives");
+        fixture.executor().runNext();
+
+        fixture.monitor().fileUpdated();
+        fixture.write("A third disk edit arrives");
+        fixture.executor().runLatest();
+
+        assertEquals(2, fixture.executor().pending.size());
+        if (olderRecheckFails) {
+            fixture.executor().failNext(new IOException("Outdated file recheck failed"));
+        } else {
+            fixture.executor().runNext();
+        }
+        assertEquals(1, fixture.executor().pending.size());
+        assertEquals(List.of(), fixture.notifications().getNotifications());
+
+        fixture.executor().runNext();
+        fixture.executor().runNext();
+
+        EntryChange change = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
+        assertEquals(Optional.of("A third disk edit arrives"), change.getNewEntry().getField(StandardField.TITLE));
+    }
+
     // [utest->req~jabgui.autosaveandbackup.report-unreadable-external-file~1]
     @Test
     void missingFileIsReportedOnceAndIsNotReparsedOnEverySaveAttempt(@TempDir Path tempDir) throws IOException {
@@ -1025,6 +1056,10 @@ class DatabaseChangeMonitorTest {
 
         void runNext() {
             super.execute(pending.removeFirst());
+        }
+
+        void runLatest() {
+            super.execute(pending.removeLast());
         }
 
         void failNext(Exception exception) {

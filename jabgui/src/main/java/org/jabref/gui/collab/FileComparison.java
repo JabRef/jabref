@@ -23,7 +23,8 @@ sealed interface FileComparison {
     }
 
     /// The state of the file could not be confirmed. It is checked again shortly, even without a file event.
-    record RecheckScheduled() implements FileComparison {
+    /// Each instance identifies one recheck so a delayed callback cannot complete a later one.
+    final class RecheckScheduled implements FileComparison {
         @Override
         public boolean covers(FileSnapshot file) {
             return false;

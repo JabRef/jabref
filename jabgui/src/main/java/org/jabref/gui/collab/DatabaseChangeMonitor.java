@@ -423,40 +423,41 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         if (comparison instanceof FileComparison.RecheckScheduled) {
             return;
         }
-        comparison = new FileComparison.RecheckScheduled();
+        FileComparison.RecheckScheduled recheck = new FileComparison.RecheckScheduled();
+        comparison = recheck;
         taskExecutor.schedule(BackgroundTask.wrap(() -> Optional.ofNullable(FileSnapshot.read(path)))
                                             .onSuccess(state -> state.ifPresentOrElse(
-                                                    snapshot -> completeFileRecheck(path, snapshot),
-                                                    () -> failFileRecheck(path)))
+                                                    snapshot -> completeFileRecheck(path, recheck, snapshot),
+                                                    () -> failFileRecheck(path, recheck)))
                                             .onFailure(exception -> {
                                                 LOGGER.error("Could not check {} for changes", path, exception);
-                                                failFileRecheck(path);
+                                                failFileRecheck(path, recheck);
                                             }),
                 FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     /// Schedules a comparison when the recheck still applies and finds a new file version.
-    private void completeFileRecheck(Path path, FileSnapshot snapshot) {
+    private void completeFileRecheck(Path path, FileComparison.RecheckScheduled recheck, FileSnapshot snapshot) {
         synchronized (lock) {
-            if (finishRecheck()) {
+            if (finishRecheck(recheck)) {
                 scanIfNewSnapshot(path, snapshot);
             }
         }
     }
 
-    private void failFileRecheck(Path path) {
+    private void failFileRecheck(Path path, FileComparison.RecheckScheduled recheck) {
         synchronized (lock) {
-            if (finishRecheck()) {
+            if (finishRecheck(recheck)) {
                 reportScanFailure(path);
             }
         }
     }
 
-    /// Ends the scheduled recheck, so that a later one can be scheduled.
+    /// Ends the recheck if it still owns the comparison state.
     ///
     /// @return whether its result is still needed; while saving, it is not, because resuming checks the file anyway
-    private boolean finishRecheck() {
-        if (!(comparison instanceof FileComparison.RecheckScheduled)) {
+    private boolean finishRecheck(FileComparison.RecheckScheduled recheck) {
+        if (comparison != recheck) {
             return false;
         }
         comparison = new FileComparison.Due();
