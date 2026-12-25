@@ -46,6 +46,13 @@ class FulltextFetchersTest {
         }
     }
 
+    /// A fetcher of the highest trust level that may return local `file:` URLs.
+    private interface SourceFileFetcher extends FileSchemeFulltextFetcher {
+        default TrustLevel getTrustLevel() {
+            return TrustLevel.SOURCE;
+        }
+    }
+
     /// A fallback fetcher that is also trusted to return local `file:` URLs (marker interfaces).
     private interface FallbackFileFetcher extends FallbackFulltextFetcher, FileSchemeFulltextFetcher {
         default TrustLevel getTrustLevel() {
@@ -211,23 +218,16 @@ class FulltextFetchersTest {
 
     /// A direct fetcher of the highest trust level that answers only after `delayMillis`.
     private static FulltextFetcher slowSourceFetcher(URL result, long delayMillis) {
-        return new FileSchemeFulltextFetcher() {
-            @Override
-            public Optional<URL> findFullText(BibEntry entry) {
-                try {
-                    Thread.sleep(delayMillis);
-                } catch (InterruptedException _) {
-                    Thread.currentThread().interrupt();
-                    return Optional.empty();
-                }
-                return Optional.of(result);
+        SourceFileFetcher fetcher = _ -> {
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return Optional.empty();
             }
-
-            @Override
-            public TrustLevel getTrustLevel() {
-                return TrustLevel.SOURCE;
-            }
+            return Optional.of(result);
         };
+        return fetcher;
     }
 
     private static URL placeholderPdf(Path tempDir, String name) throws IOException {

@@ -54,6 +54,7 @@ class WebFetchersTest {
             "org.jabref.logic.importer.FulltextFetchersTest$FulltextFetcherWithTrustLevel",
             "org.jabref.logic.importer.FulltextFetchersTest$TrustedFileFetcher",
             "org.jabref.logic.importer.FulltextFetchersTest$FallbackFileFetcher",
+            "org.jabref.logic.importer.FulltextFetchersTest$SourceFileFetcher",
             "org.jabref.logic.importer.SearchBasedFetcherTest$StubSearchBasedFetcher");
 
     private ImportFormatPreferences importFormatPreferences;
