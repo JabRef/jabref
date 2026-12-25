@@ -1,11 +1,20 @@
 package org.jabref.gui.collab.entrychange;
 
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.SequencedSet;
+
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.undo.CompoundEdit;
+import org.jabref.model.undo.UndoableChangeType;
+import org.jabref.model.undo.UndoableCommentsChange;
+import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableReplaceEntry;
 
 import org.jspecify.annotations.Nullable;
@@ -48,16 +57,34 @@ public final class EntryChange extends DatabaseChange {
         return !isInLibraryWithContent(oldEntry, oldEntrySnapshot);
     }
 
-    // [impl->req~ux.external-library-changes.preserve-entry-links~1]
-
-    /// Applies the accepted entry version while preserving citation links in other entries.
+    /// Changes the entry in place rather than replacing it, so it keeps its identity: table position, selection, and
+    /// an open entry editor stay as they are.
     ///
-    /// A parent-only edit on disk can change the citation key while children still refer to the
-    /// original key. Clearing those links during replacement would let the resolver mark the
-    /// library clean with different child links on disk. The resolver applies child edits
-    /// from disk as separate changes.
+    /// A new citation key needs a replacement to keep the links in other entries. In a shared library, a replacement
+    /// is published as a single version-checked update, whereas every field edit would be published on its own.
+    // [impl->req~ux.external-library-changes.entry-in-place~1]
+    // [impl->req~ux.external-library-changes.preserve-entry-links~1]
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
+        if (databaseContext.getLocation() == DatabaseLocation.SHARED
+                || !oldEntry.getCitationKey().equals(newEntry.getCitationKey())) {
+            undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
+            return;
+        }
+        if (!oldEntry.getType().equals(newEntry.getType())) {
+            undoEdit.applyEdit(new UndoableChangeType(oldEntry, oldEntry.getType(), newEntry.getType()));
+        }
+        SequencedSet<Field> fields = new LinkedHashSet<>(oldEntry.getFields());
+        fields.addAll(newEntry.getFields());
+        for (Field field : fields) {
+            Optional<String> before = oldEntry.getField(field);
+            Optional<String> after = newEntry.getField(field);
+            if (!before.equals(after)) {
+                undoEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before.orElse(""), after.orElse("")));
+            }
+        }
+        if (!oldEntry.getUserComments().equals(newEntry.getUserComments())) {
+            undoEdit.applyEdit(new UndoableCommentsChange(oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
+        }
     }
 }

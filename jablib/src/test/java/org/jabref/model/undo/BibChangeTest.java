@@ -46,6 +46,7 @@ class BibChangeTest {
                 new UndoableFieldChange(entry, StandardField.YEAR, "", "1905"),
                 new UndoableFieldChange(entry, StandardField.YEAR, "1905", ""),
                 new UndoableChangeType(entry, StandardEntryType.Article, StandardEntryType.Book),
+                new UndoableCommentsChange(entry, "", "% note"),
                 new UndoableInsertEntries(database, entry),
                 new UndoableRemoveEntries(database, entry),
                 new UndoableReplaceEntry(database, entry, entry()),
@@ -453,5 +454,17 @@ class BibChangeTest {
         UndoableFieldChange onSecond = new UndoableFieldChange(entry(), StandardField.AUTHOR, "Einstein", "Bohr");
 
         assertNotEquals(onFirst, onSecond);
+    }
+
+    @Test
+    void undoingACommentsChangePutsTheCommentsBack() {
+        BibEntry entry = entry().withUserComments("% before");
+        UndoableCommentsChange change = new UndoableCommentsChange(entry, "% before", "% after");
+
+        change.apply();
+        assertEquals("% after", entry.getUserComments());
+
+        change.inverted().apply();
+        assertEquals("% before", entry.getUserComments());
     }
 }
