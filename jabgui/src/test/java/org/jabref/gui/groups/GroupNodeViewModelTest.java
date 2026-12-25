@@ -627,8 +627,8 @@ class GroupNodeViewModelTest {
 
         assertEquals(childNode1, foundVm1.getGroupNode());
         assertEquals(childNode2, foundVm2.getGroupNode());
-        assertSame(foundVm1.getGroupNode(), childNode1);
-        assertSame(foundVm2.getGroupNode(), childNode2);
+        assertSame(childNode1, foundVm1.getGroupNode());
+        assertSame(childNode2, foundVm2.getGroupNode());
     }
 
     @Test
