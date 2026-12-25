@@ -261,6 +261,7 @@ public final class ChangeTriage {
 
     private static void keepSynchronizationSetting(MetaData local, MetaData fromDisk) {
         local.getSynchronizeWithFile().ifPresentOrElse(fromDisk::setSynchronizeWithFile, fromDisk::clearSynchronizeWithFile);
+        local.getMergeConflictedCopies().ifPresentOrElse(fromDisk::setMergeConflictedCopies, fromDisk::clearMergeConflictedCopies);
     }
 
     /// The two-way diff pairs entries by similarity, so an entry whose citation key changed on one side while fields

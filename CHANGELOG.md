@@ -14,6 +14,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
 - We added an option to automatically merge changes made to the library file outside JabRef into the open library. [#8431](https://github.com/JabRef/jabref/issues/8431)
+- We added merging of conflicted copies left by sync clients, per library or as a global default (off by default). [#16827](https://github.com/JabRef/jabref/pull/16827)
 
 ### Changed
 
