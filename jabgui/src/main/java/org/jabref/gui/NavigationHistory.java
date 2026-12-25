@@ -97,13 +97,15 @@ public class NavigationHistory {
             return Optional.empty();
         }
 
+        Set<String> currentIds = resolveCurrentIds();
         if (currentSelection != null) {
             nextSelections.add(currentSelection);
         }
 
         while (!previousSelections.isEmpty()) {
             SelectionState candidate = previousSelections.removeLast();
-            Optional<SelectionState> resolved = resolveAvailableState(candidate);
+            Optional<SelectionState> resolved = resolveAvailableState(candidate)
+                    .filter(state -> !entryIds(state.entries()).equals(currentIds));
             if (resolved.isPresent()) {
                 currentSelection = candidate;
                 return resolved;
@@ -121,13 +123,15 @@ public class NavigationHistory {
             return Optional.empty();
         }
 
+        Set<String> currentIds = resolveCurrentIds();
         if (currentSelection != null) {
             previousSelections.add(currentSelection);
         }
 
         while (!nextSelections.isEmpty()) {
             SelectionState candidate = nextSelections.removeLast();
-            Optional<SelectionState> resolved = resolveAvailableState(candidate);
+            Optional<SelectionState> resolved = resolveAvailableState(candidate)
+                    .filter(state -> !entryIds(state.entries()).equals(currentIds));
             if (resolved.isPresent()) {
                 currentSelection = candidate;
                 return resolved;
@@ -139,16 +143,28 @@ public class NavigationHistory {
     }
 
     public boolean canGoBack() {
-        return hasAvailableSelection(previousSelections);
+        return hasAvailableDistinctSelection(previousSelections);
     }
 
     public boolean canGoForward() {
-        return hasAvailableSelection(nextSelections);
+        return hasAvailableDistinctSelection(nextSelections);
     }
 
-    private boolean hasAvailableSelection(List<SelectionState> stack) {
-        return stack.stream().anyMatch(selection ->
-                selection.entries().stream().anyMatch(isEntryPresent));
+    private boolean hasAvailableDistinctSelection(List<SelectionState> stack) {
+        Set<String> currentIds = resolveCurrentIds();
+        return stack.stream()
+                    .map(this::resolveAvailableState)
+                    .flatMap(Optional::stream)
+                    .anyMatch(state -> !entryIds(state.entries()).equals(currentIds));
+    }
+
+    private Set<String> resolveCurrentIds() {
+        if (currentSelection == null) {
+            return Set.of();
+        }
+        return resolveAvailableState(currentSelection)
+                .map(state -> entryIds(state.entries()))
+                .orElseGet(Set::of);
     }
 
     private Optional<SelectionState> resolveAvailableState(SelectionState selection) {

@@ -223,4 +223,26 @@ class NavigationHistoryTest {
                 restored.entries().stream().map(BibEntry::getId).toList());
         assertEquals(third.getId(), restored.anchorEntry().getId());
     }
+
+    @Test
+    void deletingEntryAndReSelectingPreviousDisablesNoOpBackUntilUndo() {
+        Set<String> presentIds = new HashSet<>();
+        NavigationHistory history = new NavigationHistory(entry -> presentIds.contains(entry.getId()));
+        BibEntry first = new BibEntry().withCitationKey("First");
+        BibEntry second = new BibEntry().withCitationKey("Second");
+        presentIds.addAll(Set.of(first.getId(), second.getId()));
+
+        history.add(first);
+        history.add(second);
+        presentIds.remove(second.getId());
+        // TableView shifts selection to the remaining entry after deletion.
+        history.add(first);
+
+        assertFalse(history.canGoBack());
+        assertFalse(history.canGoForward());
+
+        presentIds.add(second.getId());
+        assertTrue(history.canGoBack());
+        assertEquals(Optional.of(SelectionState.of(second)), history.back());
+    }
 }
