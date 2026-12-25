@@ -199,10 +199,10 @@ public class DownloadFullTextAction extends SimpleCommand {
     /// @param entry           the entry "value"
     void addLinkedFileFromURL(BibDatabaseContext databaseContext, FetcherResult result, BibEntry entry, Optional<String> brokenPdfLink) {
         URL source = result.source();
-        // A file: URL points at a PDF already on disk; attach it locally so it runs through the
-        // same move-and-rename pipeline as an HTTP download. Online URLs use the download path below.
+        // A file: URL points at a PDF a fetcher already wrote to disk; it is copied and renamed
+        // like a finished HTTP download. Online URLs use the download path below.
         if ("file".equalsIgnoreCase(source.getProtocol())) {
-            LocalFulltextAttacher.attach(source, entry, databaseContext, preferences.getFilePreferences(), taskExecutor, dialogService);
+            LocalFulltextAttacher.attach(source, entry, databaseContext, preferences.getFilePreferences(), taskExecutor, dialogService, stateManager.getUndoManager(databaseContext));
             return;
         }
 
