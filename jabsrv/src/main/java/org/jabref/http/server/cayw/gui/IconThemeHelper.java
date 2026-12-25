@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 
 public class IconThemeHelper {
 
-    public static final Logger LOGGER = LoggerFactory.getLogger(IconThemeHelper.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(IconThemeHelper.class);
 
     static void applyLogo(Stage dialogStage) {
         try (InputStream inputStream = IconThemeHelper.class.getResourceAsStream("/JabRef-icon-64.png")) {
