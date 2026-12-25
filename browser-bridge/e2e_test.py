@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end test for the merged native-messaging host.
+"""End-to-end test for the fulltext native-messaging host.
 
 Spawns the host as a real subprocess and plays *both* peers the host talks to:
 
@@ -49,9 +49,10 @@ def write_frame(stream, obj):
 
 class HostRun:
     """A running host subprocess + the browser/extension standing in for it."""
-    def __init__(self, name, argv, pdf_path):
+    def __init__(self, name, argv, pdf_path, config=None):
         self.name, self.pdf = name, pdf_path
-        self.config = Path(tempfile.mkdtemp(prefix=f"jabext-{name}-"))
+        # A second host (another browser/profile) shares the config directory of the first.
+        self.config = config or Path(tempfile.mkdtemp(prefix=f"jabext-{name}-"))
         env = {**os.environ, "JABEXT_CONFIG_BASE": str(self.config)}
         self.proc = subprocess.Popen(argv, cwd=HERE, env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -79,6 +80,8 @@ class HostRun:
                 if "fail" in target:
                     reply = {"requestId": rid, "error": "no-adapter", "message": "no adapter for host"}
                 else:
+                    if "slow" in target:
+                        time.sleep(2)
                     reply = {"requestId": rid, "id": "e1", "path": str(self.pdf),
                              "sourceUrl": "https://example.org/paper.pdf"}
             elif msg.get("type") == "openMathSciNet":
@@ -90,11 +93,11 @@ class HostRun:
             except (OSError, ValueError):
                 break
 
-    def discovery(self):
+    def discovery(self, exclude=()):
         d_dir = self.config / "fulltext-providers"
         for _ in range(100):                          # up to ~10s (pwsh cold start)
             # Per-instance filename: jabext-bridge.<port>.json (one host per browser).
-            matches = sorted(d_dir.glob("jabext-bridge.*.json")) if d_dir.is_dir() else []
+            matches = [f for f in sorted(d_dir.glob("jabext-bridge.*.json")) if f not in exclude] if d_dir.is_dir() else []
             if matches and matches[0].stat().st_size > 0:
                 f = matches[0]
                 d = json.loads(f.read_text("utf-8"))
@@ -153,6 +156,14 @@ def check(host_name, argv):
         s, _ = httpreq(port, "POST", "/v1/fulltext", {}, auth)
         assert s == 400, f"no doi/url -> {s}"
 
+        s, _ = httpreq(port, "POST", "/v1/fulltext", [1], auth)
+        assert s == 400, f"non-object body -> {s}"
+        s, _ = httpreq(port, "POST", "/v1/fulltext", {"doi": "x" * 70000}, auth)
+        assert s == 413, f"oversized body -> {s}"
+        if os.name == "posix" and host_name == "python":   # the PowerShell host is Windows-only (user-only %APPDATA%)
+            mode = Path(disc["tokenFile"]).stat().st_mode & 0o777
+            assert mode == 0o600, f"token file mode {oct(mode)}"
+
         # happy path: full HTTP -> NM -> extension -> NM -> HTTP round trip
         s, b = httpreq(port, "POST", "/v1/fulltext", {"doi": "10.1/abc"}, auth)
         assert s == 200 and b["path"] == str(pdf) and b["sourceUrl"], (s, b)
@@ -167,12 +178,38 @@ def check(host_name, argv):
         s, _ = httpreq(port, "POST", "/v1/mathscinet/open", {}, auth)
         assert s == 400, f"no mrNumber -> {s}"
 
+        # a fetch that takes long must not block the health check
+        slow = []
+        t = threading.Thread(target=lambda: slow.append(httpreq(port, "POST", "/v1/fulltext", {"doi": "10.1/slow"}, auth)))
+        t.start()
+        time.sleep(0.5)
+        started = time.monotonic()
+        s, _ = httpreq(port, "GET", "/v1/health", None, auth)
+        assert s == 200 and time.monotonic() - started < 1 and not slow, "health blocked by a running fetch"
+        t.join(15)
+        assert slow and slow[0][0] == 200, slow
+
+        # a second host (another browser/profile) publishes its own discovery file
+        # and shares the token; when it exits, the first host stays discoverable
+        second = HostRun(host_name, argv, pdf, run.config)
+        try:
+            disc2 = second.discovery(exclude=(disc["_file"],))
+            assert disc2["port"] != port and disc2["_token"] == token, disc2
+            s, _ = httpreq(disc2["port"], "GET", "/v1/health", None, auth)
+            assert s == 200, f"second host health -> {s}"
+        finally:
+            rc = second.close()
+        assert rc == 0, f"second host exit code {rc}"
+        assert not disc2["_file"].exists() and disc["_file"].exists(), "second host's exit must remove only its own discovery file"
+        s, _ = httpreq(port, "GET", "/v1/health", None, auth)
+        assert s == 200, f"first host after second exited -> {s}"
+
         # clean shutdown on stdin EOF + discovery cleanup
         rc = run.close()
         assert rc == 0, f"exit code {rc}\n" + "\n".join(run.stderr)
         assert not disc["_file"].exists(), "discovery file not cleaned up"
-        print(f"  PASS {host_name}: 9 assertions (health, auth, origin, validation, "
-              f"fetch, error-prop, mathscinet, shutdown, cleanup)")
+        print(f"  PASS {host_name}: health, auth, origin, validation, body limits, fetch, error-prop, "
+              f"mathscinet, concurrency, second instance, shutdown, cleanup")
         return True
     except Exception as e:
         print(f"  FAIL {host_name}: {e}")

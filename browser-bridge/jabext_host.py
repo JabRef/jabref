@@ -12,6 +12,8 @@ binary to build/bundle. Stdlib only.
 
 Run the self-check (no browser needed):  python3 jabext_host.py --selftest
 """
+from __future__ import annotations   # `dict | None` on Python 3.9 (macOS system python3)
+
 import json, os, secrets, struct, sys, threading, platform
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,6 +24,7 @@ PROTOCOL_VERSION = 1
 FETCH_TIMEOUT = 300.0            # seconds; req~bxf.sync-hold / cancellation fallback
 MATHSCINET_TIMEOUT = 10.0
 MAX_NM_MESSAGE = 1 << 20
+MAX_HTTP_BODY = 1 << 16          # requests carry a DOI/URL/MR number; anything bigger is refused (413)
 
 # error-code -> HTTP status (per docs/requirements/browser-extension-fulltext.md)
 _STATUS = {"no-pdf-found": 404, "no-adapter": 404, "auth-required": 403,
@@ -51,11 +54,22 @@ def ensure_token() -> tuple[Path, str]:
     if f.exists() and f.stat().st_size > 0:
         return f, f.read_text("utf-8").strip()
     token = secrets.token_urlsafe(32)
-    f.write_text(token + "\n", "utf-8")
+    # Written under a private name created with mode 0600 (never readable by others, not
+    # even briefly), then linked into place: all hosts share the token file, and of two
+    # hosts starting at once exactly one link succeeds; the other adopts that token.
+    tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+        out.write(token + "\n")
     try:
-        os.chmod(f, 0o600)                       # POSIX; Windows inherits user-only ACL
-    except OSError:
-        pass
+        if f.exists() and f.stat().st_size == 0:
+            f.unlink()                           # empty leftover of a crashed start
+        os.link(tmp, f)
+    except FileExistsError:
+        token = f.read_text("utf-8").strip()
+    except OSError:                              # file system without hard links
+        os.replace(tmp, f)
+        return f, token
+    tmp.unlink()
     return f, token
 
 
@@ -163,9 +177,27 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
-    def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+    def _body(self) -> dict | None:
+        """The JSON object of the request; None (and the error is sent) if there is none."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0:
+            return self._error(400, "bad-request", "Malformed Content-Length")
+        if n > MAX_HTTP_BODY:
+            if n <= MAX_NM_MESSAGE:
+                self.rfile.read(n)               # drain, so the client reads the 413 instead of a reset
+            else:
+                self.close_connection = True     # the body stays unread
+            return self._error(413, "bad-request", "Request body too large")
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return self._error(400, "bad-request", "Malformed request body")
+        if not isinstance(body, dict):
+            return self._error(400, "bad-request", "Request body must be a JSON object")
+        return body
 
     def _json(self, status: int, obj: dict) -> None:
         data = json.dumps(obj).encode("utf-8")
@@ -189,10 +221,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self._reject_origin() or self._reject_bearer():
             return
-        try:
-            body = self._body()
-        except ValueError:
-            return self._error(400, "bad-request", "Malformed request body")
+        body = self._body()
+        if body is None:
+            return
 
         if self.path == "/v1/fulltext":
             if not (body.get("doi") or body.get("url")):
@@ -281,7 +312,7 @@ def main() -> int:
 
 # ---- self-check: stands in for the browser + extension ----
 def _selftest() -> None:
-    import http.client, os as _os, tempfile
+    import http.client, tempfile
     global BEARER, send_nm
     BEARER = "test-token"
     srv = start_http()
@@ -312,10 +343,11 @@ def _selftest() -> None:
     s, _ = req("POST", "/v1/fulltext", {}, auth);            assert s == 400, "no doi/url -> 400"
     s, b = req("POST", "/v1/fulltext", {"doi": "10/x"}, auth); assert (s, b["path"]) == (200, str(pdf)), b
     s, b = req("POST", "/v1/mathscinet/open", {"mrNumber": "MR123"}, auth); assert (s, b["tabId"]) == (200, 7), b
-    _os.chmod  # touch import so linters stay quiet
+    s, _ = req("POST", "/v1/fulltext", [1], auth);           assert s == 400, "non-object body -> 400"
+    s, _ = req("POST", "/v1/fulltext", {"doi": "x" * MAX_HTTP_BODY}, auth); assert s == 413, "oversized body -> 413"
     pdf.unlink()
     srv.shutdown()
-    print("selftest OK: health, auth+origin gating, fulltext correlation, mathscinet")
+    print("selftest OK: health, auth+origin gating, body validation, fulltext correlation, mathscinet")
 
 
 if __name__ == "__main__":
