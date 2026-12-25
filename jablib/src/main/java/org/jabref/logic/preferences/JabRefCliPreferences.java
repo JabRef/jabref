@@ -2365,6 +2365,10 @@ public class JabRefCliPreferences implements CliPreferences {
         bindCustomList(lastFilesOpenedPreferences.getLastSharedDatabasesOpened(), LAST_SHARED_DATABASES, defaultValues.getLastSharedDatabasesOpened(),
                 JabRefCliPreferences::convertListToString, JabRefCliPreferences::convertStringToList);
 
+        // Preferences reach the disk at a regular shutdown only. Opening or saving a library is rare enough to write the
+        // store through right away, so that a killed JabRef still lists the library under "Recent libraries".
+        lastFilesOpenedPreferences.getFileHistory().addListener((ListChangeListener<Path>) _ -> flush());
+
         return lastFilesOpenedPreferences;
     }
 
