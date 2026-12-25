@@ -12,6 +12,7 @@ import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import org.jabref.logic.l10n.Localization;
@@ -39,7 +40,21 @@ public class PdfDocumentViewer extends StackPane {
         placeholderLabel.getStyleClass().add("message");
         placeholderLabel.setAlignment(Pos.CENTER);
 
-        getChildren().addAll(pdfView, placeholderLabel);
+        Region placeholderBackground = new Region();
+        placeholderBackground.getStyleClass().add("pdf-document-viewer-placeholder");
+
+        // Show themed background only when PDF is not visible
+        placeholderBackground.visibleProperty().bind(
+                pdfView.visibleProperty().not()
+        );
+
+        placeholderBackground.setMouseTransparent(true);
+
+        getChildren().addAll(
+                pdfView,
+                placeholderBackground,
+                placeholderLabel
+        );
 
         pdfView.setVisible(false);
         placeholderLabel.setVisible(true);

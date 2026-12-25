@@ -26,6 +26,8 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -140,9 +142,38 @@ public class FileSelectionPage extends WizardPane {
 
         fileCountLabel = new Label();
         fileCountLabel.getStyleClass().add("bold");
-
         unlinkedFilesList = new CheckTreeView<>();
-        unlinkedFilesList.setCellFactory(_ -> new UnlinkedFilesCellFactory(stateManager, viewModel));
+
+        unlinkedFilesList.setCellFactory(
+                _ -> new UnlinkedFilesCellFactory(stateManager, viewModel)
+        );
+
+        // Allow Space to toggle the focused item's checkbox
+        unlinkedFilesList.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() != KeyCode.SPACE) {
+                return;
+            }
+
+            if (unlinkedFilesList.getScene() != null
+                    && unlinkedFilesList.getScene().getFocusOwner() != unlinkedFilesList) {
+                return;
+            }
+
+            TreeItem<FileNodeViewModel> focusedItem =
+                    unlinkedFilesList.getFocusModel().getFocusedItem();
+
+            if (!(focusedItem instanceof CheckBoxTreeItem<?>)) {
+                return;
+            }
+
+            if (unlinkedFilesList.getCheckModel().isChecked(focusedItem)) {
+                unlinkedFilesList.getCheckModel().clearCheck(focusedItem);
+            } else {
+                unlinkedFilesList.getCheckModel().check(focusedItem);
+            }
+
+            event.consume();
+        });
 
         unlinkedFilesList.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         unlinkedFilesList.setContextMenu(createContextMenu());
@@ -211,6 +242,13 @@ public class FileSelectionPage extends WizardPane {
     private void setupBindings() {
         progressPane.managedProperty().bind(viewModel.taskActiveProperty());
         progressPane.visibleProperty().bind(viewModel.taskActiveProperty());
+        viewModel.searchActiveProperty().addListener((_, _, isSearching) -> {
+            if (isSearching) {
+                setHeaderText(Localization.lang("Searching for files..."));
+            } else {
+                setHeaderText(Localization.lang("Select files to import"));
+            }
+        });
 
         unlinkedFilesList.rootProperty().bind(EasyBind.map(viewModel.treeRootProperty(), fileNode -> fileNode.map(fileNodeViewModel -> new RecursiveTreeItem<>(fileNodeViewModel, FileNodeViewModel::getChildren)).orElse(null)));
 
@@ -408,6 +446,12 @@ public class FileSelectionPage extends WizardPane {
 
     @Override
     public void onEnteringPage(Wizard wizard) {
+        Platform.runLater(() -> {
+            lookupAll(".graphic-container").forEach(node -> {
+                node.setVisible(false);
+                node.setManaged(false);
+            });
+        });
         // Start search if not already done
         if (viewModel.treeRootProperty().get().isEmpty()) {
             ((BorderPane) getContent()).setCenter(progressPane);

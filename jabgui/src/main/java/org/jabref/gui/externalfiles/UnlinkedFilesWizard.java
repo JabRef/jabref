@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import javafx.application.Platform;
 import javafx.scene.control.ButtonType;
+import javafx.stage.Stage;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -19,6 +20,10 @@ import jakarta.inject.Inject;
 import org.controlsfx.dialog.Wizard;
 
 public class UnlinkedFilesWizard {
+
+    private static final double WIZARD_WIDTH = 650;
+    private static final double WIZARD_HEIGHT = 550;
+
     @Inject private GuiPreferences preferences;
     @Inject private DialogService dialogService;
     @Inject private StateManager stateManager;
@@ -43,15 +48,20 @@ public class UnlinkedFilesWizard {
         }
 
         Platform.runLater(() -> {
-            if (page1.getScene() != null && page1.getScene().getWindow() instanceof javafx.stage.Stage stage) {
+            if (page1.getScene() != null
+                    && page1.getScene().getWindow() instanceof Stage stage) {
+
                 stage.setResizable(true);
-                stage.setWidth(650);
-                stage.setHeight(550);
+                stage.setWidth(WIZARD_WIDTH);
+                stage.setHeight(WIZARD_HEIGHT);
+
                 IconTheme.applyLogo(stage);
             }
         });
 
-        Optional<ButtonType> result = dialogService.showCustomDialogAndWait(wizard.getDialog());
+        Optional<ButtonType> result =
+                dialogService.showCustomDialogAndWait(wizard.getDialog());
+
         page2.shutdown();
 
         if (result.isPresent()) {
@@ -66,45 +76,99 @@ public class UnlinkedFilesWizard {
     }
 
     private boolean initializeWizard() {
-        Optional<BibDatabaseContext> activeDatabase = stateManager.getActiveDatabase();
+        Optional<BibDatabaseContext> activeDatabase =
+                stateManager.getActiveDatabase();
+
         if (activeDatabase.isEmpty()) {
             dialogService.showErrorDialogAndWait(
                     Localization.lang("No library selected"),
-                    Localization.lang("Please open or select a library before searching for unlinked files."));
+                    Localization.lang(
+                            "Please open or select a library before searching for unlinked files."));
+
             return false;
         }
-        this.bibDatabaseContext = activeDatabase.get();
 
-        viewModel = new UnlinkedFilesDialogViewModel(dialogService, stateManager.getUndoManager(bibDatabaseContext), fileUpdateMonitor, preferences, stateManager, taskExecutor, nativeDesktop);
+        bibDatabaseContext = activeDatabase.get();
+
+        viewModel = new UnlinkedFilesDialogViewModel(
+                dialogService,
+                stateManager.getUndoManager(bibDatabaseContext),
+                fileUpdateMonitor,
+                preferences,
+                stateManager,
+                taskExecutor,
+                nativeDesktop);
 
         page1 = new SearchConfigurationPage(viewModel, bibDatabaseContext, preferences);
-        page2 = new FileSelectionPage(stateManager, viewModel, preferences.getImportFormatPreferences(), taskExecutor);
+        page2 = new FileSelectionPage(
+                stateManager,
+                viewModel,
+                preferences.getImportFormatPreferences(),
+                taskExecutor);
+
         page3 = new ImportResultsPage(viewModel);
 
-        page1.setPrefSize(650, 550);
-        page2.setPrefSize(650, 550);
-        page3.setPrefSize(650, 550);
+        configurePageSizes();
+        wizard = new Wizard();
+        wizard.setTitle(Localization.lang("Search for unlinked local files"));
+        wizard.setFlow(new Wizard.LinearFlow(page1, page2, page3));
+        removeWizardGraphics();
+        return true;
+    }
+
+    private void configurePageSizes() {
+        page1.setPrefSize(WIZARD_WIDTH, WIZARD_HEIGHT);
+        page2.setPrefSize(WIZARD_WIDTH, WIZARD_HEIGHT);
+        page3.setPrefSize(WIZARD_WIDTH, WIZARD_HEIGHT);
 
         page1.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         page2.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         page3.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+    }
 
-        wizard = new Wizard();
-        wizard.setTitle(Localization.lang("Search for unlinked local files"));
-        wizard.setFlow(new Wizard.LinearFlow(page1, page2, page3));
+    private void removeWizardGraphics() {
+        page1.setGraphic(null);
+        page2.setGraphic(null);
+        page3.setGraphic(null);
 
-        return true;
+        var dialogPane = wizard.getDialog().getDialogPane();
+        dialogPane.setGraphic(null);
+
+        wizard.getDialog().setOnShown(event ->
+                Platform.runLater(this::hideHeaderGraphics));
+
+        dialogPane.graphicProperty().addListener((_, _, _) ->
+                Platform.runLater(this::hideHeaderGraphics));
+    }
+
+    private void hideHeaderGraphics() {
+        var dialogPane = wizard.getDialog().getDialogPane();
+
+        dialogPane.lookupAll(".graphic-container").forEach(node -> {
+            node.setVisible(false);
+            node.setManaged(false);
+        });
     }
 
     private void saveConfiguration() {
         if (viewModel.selectedExtensionProperty().get() != null) {
-            preferences.getUnlinkedFilesDialogPreferences().setUnlinkedFilesSelectedExtension(viewModel.selectedExtensionProperty().get().getName());
+            preferences.getUnlinkedFilesDialogPreferences()
+                       .setUnlinkedFilesSelectedExtension(
+                               viewModel.selectedExtensionProperty()
+                                        .get()
+                                        .getName());
         }
+
         if (viewModel.selectedDateProperty().get() != null) {
-            preferences.getUnlinkedFilesDialogPreferences().setUnlinkedFilesSelectedDateRange(viewModel.selectedDateProperty().get());
+            preferences.getUnlinkedFilesDialogPreferences()
+                       .setUnlinkedFilesSelectedDateRange(
+                               viewModel.selectedDateProperty().get());
         }
+
         if (viewModel.selectedSortProperty().get() != null) {
-            preferences.getUnlinkedFilesDialogPreferences().setUnlinkedFilesSelectedSort(viewModel.selectedSortProperty().get());
+            preferences.getUnlinkedFilesDialogPreferences()
+                       .setUnlinkedFilesSelectedSort(
+                               viewModel.selectedSortProperty().get());
         }
     }
 }
