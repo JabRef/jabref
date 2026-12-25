@@ -20,6 +20,7 @@ import org.jabref.gui.autosaveandbackup.BackupManager;
 import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
 import org.jabref.gui.collab.entrydelete.EntryDelete;
+import org.jabref.gui.collab.stringadd.BibTexStringAdd;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
@@ -36,6 +37,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.undo.UndoableFieldChange;
@@ -643,6 +645,70 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Disk edit"), fixture.entry().getField(StandardField.TITLE));
         assertTrue(fixture.undoManager().hasChanged());
         assertEquals(Optional.of(savedState), fixture.monitor().getAutosaveFileState());
+    }
+
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void reviewOfOverwrittenChangesKeepsOnlyTheConflictingEditForRetry(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        Files.writeString(fixture.path(), bibFile("External edit") + "\n@article{Added, title = {External addition}}");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        FileSnapshot reviewedState = snapshot(fixture.path());
+        List<DatabaseChange> changes = fixture.comparisons().getFirst();
+        DatabaseChangeMonitor.ExternalLibraryChangeNotification notification = assertInstanceOf(
+                DatabaseChangeMonitor.ExternalLibraryChangeNotification.class, fixture.notifications().getNotifications().getFirst());
+
+        assertEquals(Optional.of(reviewedState), fixture.monitor().suspendChangeDetection());
+        fixture.write("Original");
+        fixture.monitor().markConsistentWithDisk(snapshot(fixture.path()));
+        fixture.monitor().resumeChangeDetection();
+        fixture.entry().setField(StandardField.TITLE, "Later local edit");
+        changes.forEach(DatabaseChange::accept);
+
+        assertEquals(OnClickBehaviour.NONE, notification.completeReview(changes, true, reviewedState));
+
+        assertEquals(Optional.of("Later local edit"), fixture.entry().getField(StandardField.TITLE));
+        assertEquals(List.of("Added", "Key"), fixture.context().getEntries().stream()
+                                                   .flatMap(entry -> entry.getCitationKey().stream()).sorted().toList());
+        verify(fixture.dialogService()).notify("Some changes could not be applied because the library was changed in the meantime.");
+        List<DatabaseChange> pending = notification.getPendingChanges();
+        assertEquals(1, pending.size());
+        EntryChange pendingChange = assertInstanceOf(EntryChange.class, pending.getFirst());
+        assertEquals(Optional.of("Later local edit"), pendingChange.getOldEntry().getField(StandardField.TITLE));
+        assertEquals(Optional.of("External edit"), pendingChange.getNewEntry().getField(StandardField.TITLE));
+        assertFalse(pendingChange.isAccepted());
+
+        pendingChange.accept();
+        assertEquals(OnClickBehaviour.REMOVE, notification.completeReview(pending, true, reviewedState));
+
+        assertEquals(Optional.of("External edit"), fixture.entry().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void reviewOfOverwrittenChangesKeepsAnAdditionThatFailedToApply(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        Files.writeString(fixture.path(), "@string{alias = {External string}}\n" + bibFile("Original"));
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+        FileSnapshot reviewedState = snapshot(fixture.path());
+        DatabaseChange change = fixture.comparisons().getFirst().getFirst();
+        DatabaseChangeMonitor.ExternalLibraryChangeNotification notification = assertInstanceOf(
+                DatabaseChangeMonitor.ExternalLibraryChangeNotification.class, fixture.notifications().getNotifications().getFirst());
+
+        assertEquals(Optional.of(reviewedState), fixture.monitor().suspendChangeDetection());
+        fixture.write("Original");
+        fixture.monitor().markConsistentWithDisk(snapshot(fixture.path()));
+        fixture.monitor().resumeChangeDetection();
+        fixture.context().getDatabase().addString(new BibtexString("alias", "Local string"));
+        change.accept();
+
+        assertEquals(OnClickBehaviour.NONE, notification.completeReview(List.of(change), true, reviewedState));
+
+        assertEquals(Optional.of("Local string"), fixture.context().getDatabase().getStringByName("alias").map(BibtexString::getContent));
+        BibTexStringAdd pendingChange = assertInstanceOf(BibTexStringAdd.class, notification.getPendingChanges().getFirst());
+        assertEquals("External string", pendingChange.getAddedString().getContent());
     }
 
     // [utest->req~ux.external-library-changes.current-review~1]

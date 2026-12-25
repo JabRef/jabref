@@ -192,6 +192,7 @@ Needs: impl
 If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
 If a save is in progress, JabRef must leave the pending review available until the save finishes.
 If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+If part of that review cannot be applied, JabRef must keep the unapplied edits available for another review using the changes it captured before the save.
 A save over an intervening external version must not make an older review actionable.
 If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
 Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
