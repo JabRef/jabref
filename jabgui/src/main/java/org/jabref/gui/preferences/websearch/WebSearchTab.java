@@ -7,12 +7,14 @@ import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.DoubleBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -49,6 +51,8 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
     /// tracks the configured font size.
     private final Label tableNote = new Label(Localization.lang("( Note: Press return to commit changes in the table! )"));
 
+    private final Label externalFetcherNote = new Label(Localization.lang("These browser extensions can download a fulltext through your browser, for example if the publisher asks for a login."));
+
     /// @param workingAiPreferences the dialog-scoped working copy edited by the AI tab; this tab observes its master switch to offer or hide the LLM citation parser
     public WebSearchTab(AiPreferences workingAiPreferences, ReadOnlyBooleanProperty keyringAvailable) {
         this.viewModel = new WebSearchTabViewModel(
@@ -82,6 +86,8 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
     }
 
     private void buildView() {
+        externalFetcherNote.setWrapText(true);
+
         setContent(form()
 
                 .section(Localization.lang("General"), general -> general
@@ -104,6 +110,13 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
                         .checkbox(Localization.lang("Allow sending PDF files and raw citation strings to a JabRef online service (Grobid) to determine Metadata. This produces better results."), viewModel.grobidEnabledProperty())
                         .stringField(Localization.lang("Grobid URL"), viewModel.grobidURLProperty(),
                                 url -> url.disableWhen(viewModel.grobidEnabledProperty().not())))
+
+                // Shown only if a provider is installed: without one there is nothing to list or to set.
+                .group(group -> group
+                                .section(Localization.lang("Fulltext via browser extension"), externalFetchers -> externalFetchers
+                                        .custom(externalFetcherNote)
+                                        .custom(buildExternalFetcherTable())),
+                        group -> group.visibleWhen(Bindings.isNotEmpty(viewModel.getExternalFetchers())))
 
                 .section(Localization.lang("Search Engine URL Templates"), searchEngines -> searchEngines
                         .custom(tableNote)
@@ -149,6 +162,42 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
         return field;
     }
 
+    /// The providers found on disk, read-only: they are discovered, not configured here.
+    private Node buildExternalFetcherTable() {
+        TableView<WebSearchTabViewModel.ExternalFetcherItem> table = new TableView<>();
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.setItems(viewModel.getExternalFetchers());
+
+        TableColumn<WebSearchTabViewModel.ExternalFetcherItem, String> name = new TableColumn<>(Localization.lang("Provider"));
+        name.setMinWidth(220.0);
+        name.setCellValueFactory(param -> new ReadOnlyStringWrapper(param.getValue().provider().displayName()));
+
+        TableColumn<WebSearchTabViewModel.ExternalFetcherItem, String> port = new TableColumn<>(Localization.lang("Port"));
+        port.setMinWidth(80.0);
+        port.setCellValueFactory(param -> new ReadOnlyStringWrapper(Integer.toString(param.getValue().provider().port())));
+
+        TableColumn<WebSearchTabViewModel.ExternalFetcherItem, String> status = new TableColumn<>(Localization.lang("Status"));
+        status.setMinWidth(120.0);
+        status.setCellValueFactory(param -> new ReadOnlyStringWrapper(
+                param.getValue().reachable() ? Localization.lang("Reachable") : Localization.lang("Not running")));
+
+        table.getColumns().add(name);
+        table.getColumns().add(port);
+        table.getColumns().add(status);
+        table.setRowFactory(_ -> new TableRow<>() {
+            @Override
+            protected void updateItem(WebSearchTabViewModel.ExternalFetcherItem item, boolean empty) {
+                super.updateItem(item, empty);
+                setTooltip(empty || item == null
+                           ? null
+                           : new Tooltip(Localization.lang("Discovery file: %0", item.provider().discoveryFile().toString())));
+            }
+        });
+
+        sizeToContent(table, externalFetcherNote);
+        return table;
+    }
+
     private Node buildSearchEngineTable() {
         TableView<SearchEngineItem> table = new TableView<>();
         table.setEditable(true);
@@ -170,16 +219,21 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
         table.getColumns().add(name);
         table.getColumns().add(urlTemplate);
 
-        // Size the table to its content so it never scrolls inside the already scrolling dialog.
+        sizeToContent(table, tableNote);
+        return table;
+    }
+
+    /// Sizes a table to its content so it never scrolls inside the already scrolling dialog. The row
+    /// height follows `fontSource`, a themed control in the tree, so it tracks the configured font size.
+    private static void sizeToContent(TableView<?> table, Label fontSource) {
         DoubleBinding rowHeight = Bindings.createDoubleBinding(
-                () -> tableNote.getFont() != null ? tableNote.getFont().getSize() * FONT_HEIGHT_MULTIPLIER : DEFAULT_ROW_HEIGHT,
-                tableNote.fontProperty());
+                () -> fontSource.getFont() != null ? fontSource.getFont().getSize() * FONT_HEIGHT_MULTIPLIER : DEFAULT_ROW_HEIGHT,
+                fontSource.fontProperty());
         table.fixedCellSizeProperty().bind(rowHeight);
         table.prefHeightProperty().bind(
                 Bindings.size(table.getItems())
                         .add(HEADER_HEIGHT_ESTIMATE)
                         .multiply(rowHeight));
-        return table;
     }
 
     private Node createFetcherNode(WebSearchTabViewModel.FetcherViewModel item) {

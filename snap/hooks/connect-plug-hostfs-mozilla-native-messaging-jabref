@@ -6,4 +6,7 @@ if [ ! -d /var/lib/snapd/hostfs/usr/lib/mozilla/native-messaging-hosts ]; then
     exit 1
 fi
 
-cp "$SNAP/lib/native-messaging-host/firefox/org.jabref.jabref.json" /var/lib/snapd/hostfs/usr/lib/mozilla/native-messaging-hosts/org.jabref.jabref.json
+# org.jabref.jabref: import host, jabext_bridge: fulltext host
+for MANIFEST in org.jabref.jabref.json jabext_bridge.json; do
+    cp "$SNAP/lib/native-messaging-host/firefox/$MANIFEST" "/var/lib/snapd/hostfs/usr/lib/mozilla/native-messaging-hosts/$MANIFEST"
+done

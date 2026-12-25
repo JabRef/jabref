@@ -6,14 +6,12 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
-import org.jabref.logic.os.OS;
-import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.logic.importer.fetcher.BrowserExtensionProvider;
+import org.jabref.logic.importer.fetcher.BrowserExtensionProviderDiscovery;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /// Talks to the loopback HTTP bridge the JabRef Browser Extension
-/// (experimental) starts on demand (`bridge/JabExtBridge.java`, see
+/// (experimental) starts on demand (`browser-bridge/`, see
 /// `docs/requirements/mathscinet.md`, `req~mathscinet.sync.transport~1`).
 ///
 /// The bridge is discovered, not configured: it writes a small JSON file
@@ -34,10 +32,11 @@ import tools.jackson.databind.ObjectMapper;
 public class BrowserExtensionBridgeClient {
     private static final Logger LOGGER = LoggerFactory.getLogger(BrowserExtensionBridgeClient.class);
 
-    // Same provider name/discovery file as the fulltext-fetch bridge — this command is served by the same
-    // process, not a second bridge.
+    // Same provider name and discovery files as the fulltext-fetch bridge (`browser-bridge/`) — this command is
+    // served by the same process, not a second bridge. The files are read by the shared
+    // [BrowserExtensionProviderDiscovery].
     // [impl->req~mathscinet.sync.transport~1]
-    private static final String PROVIDER_NAME = "jabext-experimental";
+    private static final String PROVIDER_NAME = "jabext-bridge";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -53,11 +52,8 @@ public class BrowserExtensionBridgeClient {
     public record MathSciNetOpenResult(String action, int tabId) {
     }
 
-    private record Discovery(int port, String token) {
-    }
-
     public BrowserExtensionBridgeClient() {
-        this(defaultDiscoveryDirectory());
+        this(BrowserExtensionProviderDiscovery.discoveryDirectory());
     }
 
     /// Visible for tests, to point at a temporary discovery directory instead of the real OS-specific one.
@@ -70,18 +66,31 @@ public class BrowserExtensionBridgeClient {
     /// empty if the bridge isn't running or the request fails for any reason.
     // [impl->req~mathscinet.sync.open-or-focus~1]
     public Optional<MathSciNetOpenResult> openMathSciNet(String mrNumber) {
-        Optional<Discovery> discovery = readDiscovery();
-        if (discovery.isEmpty()) {
-            LOGGER.debug("No browser-extension bridge discovery file found; skipping MathSciNet browser sync");
+        // The bridge publishes one discovery file per running instance (one per browser); a file left
+        // behind by a stopped instance just fails to connect, so the next one is tried.
+        Optional<MathSciNetOpenResult> result = BrowserExtensionProviderDiscovery
+                .discoverIn(discoveryDirectory).stream()
+                .filter(provider -> PROVIDER_NAME.equals(provider.name()))
+                .map(provider -> openMathSciNet(provider, mrNumber))
+                .flatMap(Optional::stream)
+                .findFirst();
+        if (result.isEmpty()) {
+            LOGGER.debug("No running browser-extension bridge found; skipping MathSciNet browser sync");
+        }
+        return result;
+    }
+
+    private Optional<MathSciNetOpenResult> openMathSciNet(BrowserExtensionProvider bridge, String mrNumber) {
+        Optional<String> token = BrowserExtensionProviderDiscovery.readToken(bridge);
+        if (token.isEmpty()) {
             return Optional.empty();
         }
-        Discovery bridge = discovery.get();
 
         String requestBody = MAPPER.createObjectNode().put("mrNumber", mrNumber).toString();
         try {
             HttpRequest request = HttpRequest.newBuilder()
                                              .uri(new URI("http://127.0.0.1:%d/v1/mathscinet/open".formatted(bridge.port())))
-                                             .header("Authorization", "Bearer " + bridge.token())
+                                             .header("Authorization", "Bearer " + token.get())
                                              .header("Content-Type", "application/json")
                                              .timeout(REQUEST_TIMEOUT)
                                              .POST(HttpRequest.BodyPublishers.ofString(requestBody))
@@ -100,58 +109,11 @@ public class BrowserExtensionBridgeClient {
             }
             return Optional.of(new MathSciNetOpenResult(action.asString(), tabId.asInt()));
         } catch (IOException | JacksonException | URISyntaxException e) {
-            LOGGER.warn("Could not reach browser-extension bridge for MathSciNet browser sync", e);
+            LOGGER.debug("Could not reach browser-extension bridge on port {} for MathSciNet browser sync", bridge.port(), e);
             return Optional.empty();
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return Optional.empty();
         }
-    }
-
-    private Optional<Discovery> readDiscovery() {
-        Path discoveryFile = discoveryDirectory.resolve(PROVIDER_NAME + ".json");
-        if (!Files.isReadable(discoveryFile)) {
-            return Optional.empty();
-        }
-        try {
-            JsonNode node = MAPPER.readTree(discoveryFile.toFile());
-            JsonNode port = node.get("port");
-            JsonNode tokenFile = node.get("tokenFile");
-            if (port == null || tokenFile == null) {
-                LOGGER.warn("Browser-extension bridge discovery file {} missing port/tokenFile", discoveryFile);
-                return Optional.empty();
-            }
-            String token = Files.readString(Path.of(tokenFile.asString()), StandardCharsets.UTF_8).strip();
-            return Optional.of(new Discovery(port.asInt(), token));
-        } catch (IOException | JacksonException e) {
-            LOGGER.debug("Could not read browser-extension bridge discovery file {}", discoveryFile, e);
-            return Optional.empty();
-        }
-    }
-
-    /// Mirrors the path resolution in the JabRef Browser Extension's
-    /// `bridge/JabExtBridge.java` (there: `JabRefPaths.jabrefConfigBase()`).
-    /// The two repos share no code, so this **must** be kept in sync by hand
-    /// with that method if either side changes.
-    private static Path defaultDiscoveryDirectory() {
-        return configBase().resolve("fulltext-providers");
-    }
-
-    private static Path configBase() {
-        if (OS.WINDOWS) {
-            String appData = System.getenv("APPDATA");
-            Path base = StringUtil.isBlank(appData)
-                        ? Path.of(System.getProperty("user.home"), "AppData", "Roaming")
-                        : Path.of(appData);
-            return base.resolve("JabRef");
-        }
-        if (OS.OS_X) {
-            return Path.of(System.getProperty("user.home"), "Library", "Application Support", "JabRef");
-        }
-        String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
-        Path base = StringUtil.isBlank(xdgConfigHome)
-                    ? Path.of(System.getProperty("user.home"), ".config")
-                    : Path.of(xdgConfigHome);
-        return base.resolve("jabref");
     }
 }

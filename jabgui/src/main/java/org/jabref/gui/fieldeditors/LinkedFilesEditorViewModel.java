@@ -35,6 +35,7 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.EntryLookupsInProgress;
 import org.jabref.logic.bibtex.FileFieldWriter;
+import org.jabref.logic.externalfiles.LocalFulltextAttacher;
 import org.jabref.logic.importer.FulltextFetchers;
 import org.jabref.logic.importer.util.FileFieldParser;
 import org.jabref.logic.integrity.FieldCheckers;
@@ -263,7 +264,14 @@ public class LinkedFilesEditorViewModel extends AbstractEditorViewModel {
                     .onFinished(() -> EntryLookupsInProgress.FULLTEXT.finished(lookedUpEntry))
                     .onSuccess(result -> {
                         if (result.isPresent()) {
-                            addFromURLAndDownload(result.get().source(), result.get().headers());
+                            URL source = result.get().source();
+                            // Only a fetcher result may name a local file (a PDF the fetcher wrote to disk);
+                            // a file: URL from the URL field or "Download from URL" is not attached this way.
+                            if ("file".equalsIgnoreCase(source.getProtocol())) {
+                                LocalFulltextAttacher.attach(source, entry, databaseContext, preferences.getFilePreferences(), taskExecutor, dialogService, undoManager);
+                            } else {
+                                addFromURLAndDownload(source, result.get().headers());
+                            }
                         } else {
                             dialogService.notify(Localization.lang("No full text document found"));
                         }
