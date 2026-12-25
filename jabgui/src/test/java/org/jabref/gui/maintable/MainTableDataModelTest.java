@@ -1,6 +1,8 @@
 package org.jabref.gui.maintable;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -8,6 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
@@ -27,36 +30,53 @@ import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.scene.control.TableView;
 
+import org.jabref.gui.StateManager;
+import org.jabref.gui.collab.DatabaseChange;
+import org.jabref.gui.collab.entrychange.EntryChange;
+import org.jabref.gui.groups.GroupNodeViewModel;
 import org.jabref.gui.groups.GroupsPreferences;
 import org.jabref.gui.maintable.columns.NameColumn;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
+import org.jabref.gui.util.CustomLocalDragboard;
+import org.jabref.logic.FilePreferences;
 import org.jabref.logic.bibtex.comparator.EntryComparator;
+import org.jabref.logic.search.NoOpSearchBackend;
 import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.search.SearchPreferences;
+import org.jabref.logic.search.inmemory.InMemoryLuceneSearchBackend;
 import org.jabref.logic.search.inmemory.InMemorySearchBackend;
+import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.database.event.EntriesAddedEvent;
+import org.jabref.model.database.event.EntriesRemovedEvent;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryPreferences;
 import org.jabref.model.entry.BibtexString;
+import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
+import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.groups.WordKeywordGroup;
 import org.jabref.model.search.SearchDisplayMode;
+import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.event.IndexAddedOrUpdatedEvent;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.search.query.SearchResults;
 
+import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.EasyBind;
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,10 +84,114 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(JavaFxExtension.class)
 class MainTableDataModelTest {
+
+    // [utest->req~groups.search-membership-updates~1]
+    @Test
+    void externalFieldMergeRefreshesSelectedInMemorySearchGroup(@TempDir Path tempDir) {
+        BibDatabaseContext context = spy(new BibDatabaseContext());
+        when(context.getFulltextIndexPath()).thenReturn(tempDir.resolve("index"));
+        BibEntry entry = new BibEntry().withCitationKey("Paper").withField(StandardField.YEAR, "1995");
+        context.getDatabase().insertEntries(entry);
+        GuiPreferences preferences = mock(GuiPreferences.class);
+        when(preferences.getGroupsPreferences()).thenReturn(GroupsPreferences.getDefault());
+        when(preferences.getSearchPreferences()).thenReturn(SearchPreferences.getDefault());
+        when(preferences.getNameDisplayPreferences()).thenReturn(NameDisplayPreferences.getDefault());
+        StateManager stateManager = mock(StateManager.class);
+        var selected = new SimpleListProperty<GroupTreeNode>(FXCollections.observableArrayList());
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.emptyObservableList());
+        when(stateManager.getSelectedGroups(context)).thenReturn(selected);
+
+        var executor = new CurrentThreadTaskExecutor();
+        var metadataExecutor = new CurrentThreadTaskExecutor() {
+            @Override
+            public <V> Future<V> execute(BackgroundTask<V> task) {
+                var deferred = new FutureTask<>(() -> super.execute(task).get());
+                // EntriesAddedEvent is posted before insertion. Metadata notifications run on the next JavaFX turn.
+                Platform.runLater(deferred);
+                return deferred;
+            }
+        };
+        FilePreferences filePreferences = FilePreferences.getDefault();
+        filePreferences.fulltextIndexLinkedFilesProperty().set(false);
+        SearchContext searchContext = new SearchContext(new SimpleBooleanProperty(false), NoOpSearchBackend::new,
+                () -> new InMemoryLuceneSearchBackend(context, BibEntryPreferences.getDefault(), filePreferences, metadataExecutor));
+        when(stateManager.getSearchContext(context)).thenReturn(searchContext);
+        context.getDatabase().registerListener(new InMemorySearchUpdates(searchContext));
+        var group = new SearchGroup("Recent", GroupHierarchyType.INDEPENDENT, "year=2025", EnumSet.noneOf(SearchFlags.class));
+        var undoManager = new JabRefUndoManager();
+        var tableReady = new CompletableFuture<MainTableDataModel>();
+        try {
+            JavaFxExtension.invokeAndWait(() -> {
+                var groupViewModel = new GroupNodeViewModel(context, stateManager, executor, group, new CustomLocalDragboard(), preferences);
+                var table = new MainTableDataModel(context, preferences, executor, searchContext,
+                        selected, OptionalObjectProperty.empty(), new SimpleIntegerProperty());
+                selected.add(groupViewModel.getGroupNode());
+                tableReady.complete(table);
+            });
+            var table = tableReady.join();
+            try {
+                JavaFxExtension.invokeAndWait(() -> {
+                    assertEquals(List.of(), table.getEntriesFilteredAndSorted());
+                    var change = new EntryChange(entry, new BibEntry(entry).withField(StandardField.YEAR, "2025"), context);
+                    change.accept();
+                    assertTrue(DatabaseChange.applyAcceptedChanges(List.of(change), undoManager));
+                });
+                JavaFxExtension.awaitEvents();
+                JavaFxExtension.invokeAndWait(() -> {
+                    assertEquals(List.of(entry), table.getEntriesFilteredAndSorted().stream().map(BibEntryTableViewModel::getEntry).toList());
+                    assertTrue(group.contains(entry));
+                    undoManager.undo().orElseThrow();
+                });
+                JavaFxExtension.awaitEvents();
+                BibEntry matching = new BibEntry().withCitationKey("New").withField(StandardField.YEAR, "2025");
+                BibEntry nonMatching = new BibEntry().withCitationKey("Other").withField(StandardField.YEAR, "1994");
+                JavaFxExtension.invokeAndWait(() -> {
+                    assertEquals(List.of(), table.getEntriesFilteredAndSorted());
+                    assertFalse(group.contains(entry));
+                    context.getDatabase().insertEntries(List.of(matching, nonMatching));
+                });
+                JavaFxExtension.awaitEvents();
+                JavaFxExtension.invokeAndWait(() -> {
+                    assertEquals(List.of(matching), table.getEntriesFilteredAndSorted().stream().map(BibEntryTableViewModel::getEntry).toList());
+                    context.getDatabase().removeEntry(matching);
+                });
+                JavaFxExtension.awaitEvents();
+                JavaFxExtension.invokeAndWait(() -> {
+                    assertEquals(List.of(), table.getEntriesFilteredAndSorted());
+                    assertFalse(group.contains(matching));
+                });
+            } finally {
+                JavaFxExtension.invokeAndWait(table::unbind);
+            }
+        } finally {
+            searchContext.close();
+            metadataExecutor.shutdown();
+            executor.shutdown();
+        }
+    }
+
+    @NullMarked
+    private record InMemorySearchUpdates(SearchContext searchContext) {
+        @Subscribe
+        public void listen(FieldChangedEvent event) {
+            searchContext.updateEntry(event);
+        }
+
+        @Subscribe
+        public void listen(EntriesAddedEvent event) {
+            searchContext.addToIndex(event.getBibEntries());
+        }
+
+        @Subscribe
+        public void listen(EntriesRemovedEvent event) {
+            searchContext.removeFromIndex(event.getBibEntries());
+        }
+    }
 
     @Test
     void formatterRefreshReportsAllRowsInSourceOrder() {

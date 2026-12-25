@@ -17,12 +17,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
+import java.util.stream.IntStream;
 
 import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -259,6 +261,47 @@ class LibraryTabRetentionTest {
         JavaFxExtension.invokeAndWait(Mockito::validateMockitoUsage);
         Mockito.validateMockitoUsage();
         Mockito.framework().clearInlineMocks();
+    }
+
+    /// Removing many entries replaces all rows, for which the table clears its selection.
+    @Test
+    void selectionSurvivesRemovalOfManyOtherEntries() {
+        setUpTabPane();
+        LibraryTab tab = openTab();
+        BibDatabase database = tab.getBibDatabaseContext().getDatabase();
+        List<BibEntry> entries = IntStream.range(0, 40).mapToObj(i -> new BibEntry().withCitationKey("Entry" + i)).toList();
+        List<List<BibEntry>> reportedSelections = new ArrayList<>();
+        JavaFxExtension.invokeAndWait(() -> {
+            database.insertEntries(entries);
+            tab.clearAndSelect(List.of(entries.get(30), entries.get(35)));
+            stateManager.getSelectedEntries().addListener((ListChangeListener<BibEntry>) change -> reportedSelections.add(List.copyOf(change.getList())));
+
+            tab.suspendSelectionUpdates();
+            database.removeEntries(entries.subList(0, 20));
+            tab.resumeSelectionUpdates();
+
+            assertEquals(List.of(entries.get(30), entries.get(35)), tab.getSelectedEntries());
+            assertEquals(List.of(), reportedSelections);
+        });
+    }
+
+    @Test
+    void removedEntryIsNoLongerSelected() {
+        setUpTabPane();
+        LibraryTab tab = openTab();
+        BibDatabase database = tab.getBibDatabaseContext().getDatabase();
+        List<BibEntry> entries = IntStream.range(0, 40).mapToObj(i -> new BibEntry().withCitationKey("Entry" + i)).toList();
+        JavaFxExtension.invokeAndWait(() -> {
+            database.insertEntries(entries);
+            tab.clearAndSelect(List.of(entries.get(5), entries.get(30)));
+
+            tab.suspendSelectionUpdates();
+            database.removeEntries(entries.subList(0, 20));
+            tab.resumeSelectionUpdates();
+
+            assertEquals(List.of(entries.get(30)), tab.getSelectedEntries());
+            assertEquals(List.of(entries.get(30)), stateManager.getSelectedEntries());
+        });
     }
 
     @Test

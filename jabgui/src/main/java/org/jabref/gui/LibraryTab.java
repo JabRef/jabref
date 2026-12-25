@@ -170,6 +170,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private MainTableDataModel tableModel;
     private FileAnnotationCache annotationCache;
     private MainTable mainTable;
+    /// The selection at the time of [#suspendSelectionUpdates]; `null` while selection changes are passed on.
+    private @Nullable List<BibEntry> suspendedSelection;
     private AutoRenameFileOnEntryChange autoRenameFileOnEntryChange;
 
     // Indicates whether the tab is loading data using a dataloading task
@@ -568,6 +570,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             // installed: until then, journal() answers for the loading placeholder, whose journal
             // setDatabaseContext then discards.
             journal().markChanged();
+            changeMonitor.ifPresent(DatabaseChangeMonitor::forgetBaseline);
         }
         // Notify listeners that the auto-completer may have changed
         if (autoCompleterChangedListener != null) {
@@ -657,7 +660,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
-            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter);
+            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, this::isReviewPending);
             autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository));
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
@@ -672,6 +675,21 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 gitHandlerRegistry,
                 this::isModified,
                 nativeDesktop);
+    }
+
+    /// See [DatabaseChangeMonitor#isReviewPending].
+    public boolean isReviewPending() {
+        return changeMonitor.map(DatabaseChangeMonitor::isReviewPending).orElse(false);
+    }
+
+    /// See [DatabaseChangeMonitor#reviewPendingChanges].
+    public boolean reviewPendingChanges() {
+        return changeMonitor.map(DatabaseChangeMonitor::reviewPendingChanges).orElse(true);
+    }
+
+    /// See [DatabaseChangeMonitor#withdrawReview].
+    public void withdrawReview() {
+        changeMonitor.ifPresent(DatabaseChangeMonitor::withdrawReview);
     }
 
     private boolean isDatabaseReadyForAutoSave(BibDatabaseContext context) {
@@ -829,19 +847,44 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         // Add the listener that binds selection to state manager (TODO: should be replaced by proper JavaFX binding as soon as table is implemented in JavaFX)
         // content binding between StateManager#getselectedEntries and mainTable#getSelectedEntries does not work here as it does not trigger the ActionHelper#needsEntriesSelected checker for the menubar
         mainTable.addSelectionListener(event -> {
-            List<BibEntry> entries = event.getList().stream().map(BibEntryTableViewModel::getEntry).toList();
-            stateManager.setSelectedEntries(entries);
-
-            // track navigation history for single selections
-            if (entries.size() == 1) {
-                newEntryShowing(entries.getFirst());
-            } else if (entries.isEmpty()) {
-                // an empty selection isn't a navigational step, so we don't alter the history list
-                // this avoids adding a "null" entry to the back/forward stack
-                // we just refresh the UI button states to ensure they are consistent with the latest history.
-                updateNavigationState();
+            if (suspendedSelection == null) {
+                onSelectionChanged(event.getList().stream().map(BibEntryTableViewModel::getEntry).toList());
             }
         });
+    }
+
+    private void onSelectionChanged(List<BibEntry> entries) {
+        stateManager.setSelectedEntries(entries);
+
+        // track navigation history for single selections
+        if (entries.size() == 1) {
+            newEntryShowing(entries.getFirst());
+        } else if (entries.isEmpty()) {
+            // an empty selection isn't a navigational step, so we don't alter the history list
+            // this avoids adding a "null" entry to the back/forward stack
+            // we just refresh the UI button states to ensure they are consistent with the latest history.
+            updateNavigationState();
+        }
+    }
+
+    /// Changing many entries at once clears the selection of the table. A change the user did not make must not do
+    /// that, so call this before applying such a change, and [#resumeSelectionUpdates] afterwards.
+    public void suspendSelectionUpdates() {
+        suspendedSelection = mainTable.getSelectedEntries();
+    }
+
+    /// Selects the entries again that were selected before, and reports the selection only if it is a different one.
+    public void resumeSelectionUpdates() {
+        List<BibEntry> previousSelection = suspendedSelection;
+        if (previousSelection == null) {
+            return;
+        }
+        mainTable.restoreSelection(previousSelection);
+        suspendedSelection = null;
+        List<BibEntry> selection = mainTable.getSelectedEntries();
+        if (!selection.equals(previousSelection)) {
+            onSelectionChanged(selection);
+        }
     }
 
     public void setupMainPanel() {
