@@ -802,7 +802,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// Refreshes navigation button states when entries are added back (e.g., via undo or shared database sync).
     @Subscribe
     public void listen(EntriesAddedEvent event) {
-        UiTaskExecutor.runNowOrInJavaFXThread(this::updateNavigationState);
+        Platform.runLater(this::updateNavigationState);
     }
 
     /// Returns a collection of suggestion providers, which are populated from the current library.
@@ -1593,14 +1593,17 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (entries.size() == 1) {
             return entries.getFirst();
         }
+        BibEntryTableViewModel focusedItem = mainTable.getFocusModel().getFocusedItem();
+        if (focusedItem != null) {
+            BibEntry focusedEntry = focusedItem.getEntry();
+            if (entries.stream().anyMatch(entry -> entry.getId().equals(focusedEntry.getId()))) {
+                return focusedEntry;
+            }
+        }
         while (event.next()) {
             if (event.wasAdded() && !event.getAddedSubList().isEmpty()) {
                 return event.getAddedSubList().getLast().getEntry();
             }
-        }
-        BibEntryTableViewModel focusedItem = mainTable.getFocusModel().getFocusedItem();
-        if (focusedItem != null && entries.contains(focusedItem.getEntry())) {
-            return focusedItem.getEntry();
         }
         return entries.getLast();
     }

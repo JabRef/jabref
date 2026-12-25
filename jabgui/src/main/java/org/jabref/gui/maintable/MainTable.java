@@ -83,7 +83,6 @@ import org.jabref.model.entry.types.StandardEntryType;
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.Subscription;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -327,10 +326,13 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
     }
 
     public void clearAndSelect(List<BibEntry> bibEntries) {
-        clearAndSelect(bibEntries, bibEntries.isEmpty() ? null : bibEntries.getFirst());
+        if (bibEntries.isEmpty()) {
+            return;
+        }
+        clearAndSelect(bibEntries, bibEntries.getFirst());
     }
 
-    public void clearAndSelect(List<BibEntry> bibEntries, @Nullable BibEntry anchorEntry) {
+    public void clearAndSelect(List<BibEntry> bibEntries, BibEntry anchorEntry) {
         // check if entries merged from citation relations tab
         if (citationMergeMode) {
             // keep original entry selected and reset citation merge mode
@@ -354,15 +356,10 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                     }
                 });
 
-                int focusIndex = indices.getFirst();
-                if (anchorEntry != null) {
-                    int anchorIndex = findEntry(anchorEntry)
-                            .map(entry -> getItems().indexOf(entry))
-                            .orElse(-1);
-                    if (anchorIndex >= 0 && anchorIndex < getItems().size()) {
-                        focusIndex = anchorIndex;
-                    }
-                }
+                int focusIndex = findEntry(anchorEntry)
+                        .map(entry -> getItems().indexOf(entry))
+                        .filter(index -> (index >= 0) && (index < getItems().size()))
+                        .orElse(indices.getFirst());
                 getFocusModel().focus(focusIndex);
                 scrollTo(focusIndex);
             }
