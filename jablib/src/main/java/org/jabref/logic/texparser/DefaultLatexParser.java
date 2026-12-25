@@ -142,7 +142,7 @@ public class DefaultLatexParser implements LatexParser {
         Matcher commands = CITE_PATTERN.matcher(masked);
         while (commands.find()) {
             Matcher keys = CITATION_KEY_INSIDE_PATTERN.matcher(masked)
-                                                       .region(commands.start(CITATION_KEYS_GROUP), commands.end(CITATION_KEYS_GROUP));
+                                                      .region(commands.start(CITATION_KEYS_GROUP), commands.end(CITATION_KEYS_GROUP));
             while (keys.find()) {
                 int start = keys.start();
                 int end = keys.end();
