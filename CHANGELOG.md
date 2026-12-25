@@ -13,6 +13,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
+- We added an option to automatically merge changes made to the library file outside JabRef into the open library. [#8431](https://github.com/JabRef/jabref/issues/8431)
 
 ### Changed
 
@@ -35,6 +36,9 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
 - We fixed missing warnings and incomplete error messages when importing multiple files. [#18160](https://github.com/JabRef/jabref/issues/18160)
 - We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
+- We fixed an issue where accepting an external change to an entry lost its table position, selection, and open entry editor. [#16813](https://github.com/JabRef/jabref/pull/16813)
+- We fixed an issue where saving a library silently overwrote external changes that were still waiting for review. [#16813](https://github.com/JabRef/jabref/pull/16813)
+- We fixed an issue where JabRef froze when another program added or deleted many entries of a large library. [#16813](https://github.com/JabRef/jabref/pull/16813)
 
 ### Removed
 

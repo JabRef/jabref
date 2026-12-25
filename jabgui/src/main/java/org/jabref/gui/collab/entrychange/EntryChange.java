@@ -1,11 +1,20 @@
 package org.jabref.gui.collab.entrychange;
 
+import java.util.LinkedHashSet;
+import java.util.Objects;
+import java.util.SequencedSet;
+
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangeResolverFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.undo.CompoundEdit;
+import org.jabref.model.undo.UndoableChangeType;
+import org.jabref.model.undo.UndoableCommentsChange;
+import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableReplaceEntry;
 
 import org.jspecify.annotations.Nullable;
@@ -42,6 +51,19 @@ public final class EntryChange extends DatabaseChange {
         return newEntry;
     }
 
+    /// A new citation key needs a replacement to keep the links in other entries. In a shared library, a replacement
+    /// is published as a single version-checked update, whereas every field edit would be published on its own.
+    private boolean replacesEntry() {
+        return databaseContext.getLocation() == DatabaseLocation.SHARED
+                || !oldEntry.getCitationKey().equals(newEntry.getCitationKey());
+    }
+
+    /// The entry the library holds once this change is applied: the old entry edited in place, or the new entry, which
+    /// has an id of its own.
+    public BibEntry getEntryAfterApplying() {
+        return replacesEntry() ? newEntry : oldEntry;
+    }
+
     // [impl->req~ux.external-library-changes.refused-changes~1]
     @Override
     protected boolean isOutdated() {
@@ -49,15 +71,28 @@ public final class EntryChange extends DatabaseChange {
     }
 
     // [impl->req~ux.external-library-changes.preserve-entry-links~1]
-
-    /// Applies the accepted entry version while preserving citation links in other entries.
-    ///
-    /// A parent-only edit on disk can change the citation key while children still refer to the
-    /// original key. Clearing those links during replacement would let the resolver mark the
-    /// library clean with different child links on disk. The resolver applies child edits
-    /// from disk as separate changes.
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
+        if (replacesEntry()) {
+            undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
+            return;
+        }
+        CompoundEdit entryEdit = new CompoundEdit(getName());
+        if (!Objects.equals(oldEntry.getType(), newEntry.getType())) {
+            entryEdit.applyEdit(new UndoableChangeType(oldEntry, oldEntry.getType(), newEntry.getType()));
+        }
+        SequencedSet<Field> fields = new LinkedHashSet<>(oldEntry.getFields());
+        fields.addAll(newEntry.getFields());
+        for (Field field : fields) {
+            String before = oldEntry.getField(field).orElse("");
+            String after = newEntry.getField(field).orElse("");
+            if (!before.equals(after)) {
+                entryEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before, after));
+            }
+        }
+        if (!oldEntry.getUserComments().equals(newEntry.getUserComments())) {
+            entryEdit.applyEdit(new UndoableCommentsChange(databaseContext.getDatabase(), oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
+        }
+        undoEdit.addEdit(entryEdit);
     }
 }

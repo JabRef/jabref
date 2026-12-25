@@ -72,6 +72,7 @@ public final class CompoundEdit {
     /// Folds another recorder in as a nested change, so one user action stays one undo step
     /// even when a command delegates its collecting.
     public void addEdit(CompoundEdit nested) {
+        failures.addAll(nested.failures);
         if (nested.hasEdits()) {
             changes.add(nested.toChangeSet());
         }

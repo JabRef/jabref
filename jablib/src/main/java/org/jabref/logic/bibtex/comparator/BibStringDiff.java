@@ -64,8 +64,10 @@ public class BibStringDiff {
         for (Iterator<BibtexString> iterator = notMatched.iterator(); iterator.hasNext(); ) {
             BibtexString original = iterator.next();
 
+            // A string already matched is no candidate: it would be reported both as changed and as the new name
             Optional<BibtexString> match = newDatabase
                     .getStringValues().stream()
+                    .filter(test -> !used.contains(test))
                     .filter(test -> test.getContent().equals(original.getContent()))
                     .findAny();
             if (match.isPresent()) {

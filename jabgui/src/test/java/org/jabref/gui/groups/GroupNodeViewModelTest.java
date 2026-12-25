@@ -560,9 +560,30 @@ class GroupNodeViewModelTest {
         List<BibEntry> entriesToRemove = IntStream.range(0, 11)
                                                   .mapToObj(_ -> new BibEntry().withField(StandardField.TITLE, "search"))
                                                   .toList();
-        databaseContext.getDatabase().insertEntries(entriesToRemove);
+        // Each part is too small to schedule a refresh itself
+        databaseContext.getDatabase().insertEntries(entriesToRemove.subList(0, 5));
+        databaseContext.getDatabase().insertEntries(entriesToRemove.subList(5, 11));
+        verify(recordingTaskExecutor, never()).schedule(any(BackgroundTask.class), eq(0L), eq(TimeUnit.MILLISECONDS));
 
         databaseContext.getDatabase().removeEntries(entriesToRemove);
+
+        verify(recordingTaskExecutor).schedule(any(BackgroundTask.class), eq(0L), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    void addingManyEntriesSchedulesGroupRefresh() {
+        TaskExecutor recordingTaskExecutor = mock(TaskExecutor.class);
+        new GroupNodeViewModel(
+                databaseContext,
+                stateManager,
+                recordingTaskExecutor,
+                new WordKeywordGroup("Test group", GroupHierarchyType.INDEPENDENT, StandardField.TITLE, "search", true, ',', false),
+                new CustomLocalDragboard(),
+                preferences);
+
+        databaseContext.getDatabase().insertEntries(IntStream.range(0, 11)
+                                                             .mapToObj(_ -> new BibEntry().withField(StandardField.TITLE, "search"))
+                                                             .toList());
 
         verify(recordingTaskExecutor).schedule(any(BackgroundTask.class), eq(0L), eq(TimeUnit.MILLISECONDS));
     }
