@@ -73,6 +73,22 @@ class LatexToUnicodeFormatterTest {
         assertEquals("σ", formatter.format("$\\sigma$"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\\(\\Sigma\\Delta\\)",
+            "{\\(\\Sigma\\)}{\\(\\Delta\\)}",
+            "{{$\\Sigma$}}{{$\\Delta$}}"
+    })
+    void equationsWithAlternativeDelimitersAndGrouping(String input) {
+        assertEquals("ΣΔ", formatter.format(input));
+    }
+
+    @Test
+    void formatLongTitleWithProtectedAbbreviations() {
+        assertEquals("Linear programming design of semi-digital FIR filter and ΣΔ modulator for VDSL2 transmitter",
+                formatter.format("Linear programming design of semi-digital {FIR} filter and {\\(\\Sigma\\)}{\\(\\Delta\\)} modulator for {VDSL2} transmitter"));
+    }
+
     @Test
     void equationsMoreComplicatedFormatting() {
         assertEquals("A 32\u00a0mA ΣΔ-modulator", formatter.format("A 32~{mA} {$\\Sigma\\Delta$}-modulator"));
@@ -139,6 +155,11 @@ class LatexToUnicodeFormatterTest {
     }
 
     @Test
+    void formatNameWithProtectedSlashedO() {
+        assertEquals("Øie, Gunvor", formatter.format("{\\O}ie, Gunvor"));
+    }
+
+    @Test
     void doubleCombiningAccents() {
         assertEquals("ώ", formatter.format("$\\acute{\\omega}$"));
     }
@@ -167,6 +188,16 @@ class LatexToUnicodeFormatterTest {
     @Test
     void keepUnknownCommandWithEmptyArgument() {
         assertEquals("\\aaaa{}", formatter.format("\\aaaa{}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Readable text before \\aaaa and after",
+            "Readable text before \\aaaa{bbbb} and after",
+            "Readable text before \\aaaa{} and after"
+    })
+    void keepUnknownCommandSurroundedByReadableText(String input) {
+        assertEquals(input, formatter.format(input));
     }
 
     @Test

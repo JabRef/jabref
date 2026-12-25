@@ -15,11 +15,13 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.entry.types.UnknownEntryType;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -77,6 +79,93 @@ class BstPreviewLayoutTest {
                                        .withField(StandardField.TITLE, "{{$\\Sigma$}}{{$\\Delta$}} Modulator");
         String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
         assertEquals("O.&nbsp;Kopp. \u03a3\u0394 modulator.", preview);
+    }
+
+    // [utest->adr~use-latex-conv-for-bst-previews~1]
+    @ParameterizedTest
+    @MethodSource
+    void generatePreviewConvertsAlternativeMathDelimiters(String style, String title, String expectedPreview) throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource(style).toURI()));
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
+                                       .withField(StandardField.TITLE, title);
+
+        String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
+
+        assertEquals(expectedPreview, Jsoup.parse(preview).body().text());
+    }
+
+    private static Stream<Arguments> generatePreviewConvertsAlternativeMathDelimiters() {
+        return Stream.of(
+                Arguments.of("abbrv.bst", "{{$\\Sigma$}}{{$\\Delta$}} Modulator", "O. Kopp. ΣΔ modulator."),
+                Arguments.of("abbrv.bst", "{\\(\\Sigma\\)}{\\(\\Delta\\)} Modulator", "O. Kopp. ΣΔ modulator."),
+                Arguments.of("IEEEtran.bst", "{{$\\Sigma$}}{{$\\Delta$}} Modulator", "O. Kopp, \"ΣΔ modulator\""),
+                Arguments.of("IEEEtran.bst", "{\\(\\Sigma\\)}{\\(\\Delta\\)} Modulator", "O. Kopp, \"ΣΔ modulator\""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abbrv.bst", "IEEEtran.bst"})
+    void generatePreviewConvertsProtectedSlashedOInAuthor(String style) throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource(style).toURI()));
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "{\\O}ie, Gunvor");
+
+        String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
+
+        assertEquals("G. Øie.", Jsoup.parse(preview).body().text());
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void generatePreviewKeepsTextAroundUnknownCommands(String title, String expectedPreview) throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("abbrv.bst").toURI()));
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
+                                       .withField(StandardField.TITLE, title);
+
+        String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
+
+        assertEquals(expectedPreview, Jsoup.parse(preview).body().text());
+    }
+
+    private static Stream<Arguments> generatePreviewKeepsTextAroundUnknownCommands() {
+        return Stream.of(
+                Arguments.of("Before \\unknown after", "O. Kopp. Before unknown after."),
+                Arguments.of("Before \\unknown{middle} after", "O. Kopp. Before middle after."),
+                Arguments.of("Before \\unknown{} after", "O. Kopp. Before after."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<img src=x onerror=alert(1)> \\emph{broken}",
+            "<img src=x onerror=alert(1)> \\emph{broken"
+    })
+    void generatePreviewEscapesMarkupInValidAndMalformedTitles(String title) throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("abbrv.bst").toURI()));
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Oliver Kopp")
+                                       .withField(StandardField.TITLE, title);
+
+        String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
+
+        assertEquals("O. Kopp. <img src=x onerror=alert(1)> broken.", Jsoup.parse(preview).body().text());
+    }
+
+    @Test
+    void generatePreviewForOriginalSigmaDeltaIssueUsingIEEE() throws URISyntaxException {
+        BstPreviewLayout bstPreviewLayout = new BstPreviewLayout(Path.of(BstPreviewLayoutTest.class.getResource("IEEEtran.bst").toURI()));
+        BibEntry entry = new BibEntry(StandardEntryType.InProceedings)
+                .withCitationKey("Sadeghifar2014")
+                .withField(StandardField.AUTHOR, "Mohammad Reza Sadeghifar and J. Jacob Wikner and Oscar Gustafsson")
+                .withField(StandardField.BOOKTITLE, "IEEE International Symposium on Circuits and Systemss, ISCAS 2014, Melbourne, Victoria, Australia, June 1-5, 2014")
+                .withField(StandardField.TITLE, "Linear programming design of semi-digital FIR filter and {{$\\Sigma$}}{{$\\Delta$}} modulator for VDSL2 transmitter")
+                .withField(StandardField.YEAR, "2014")
+                .withField(StandardField.MONTH, "jun")
+                .withField(StandardField.PAGES, "2465--2468")
+                .withField(StandardField.PUBLISHER, "{{IEEE}}")
+                .withField(StandardField.DOI, "10.1109/ISCAS.2014.6865672")
+                .withField(StandardField.URL, "http://dx.doi.org/10.1109/ISCAS.2014.6865672");
+
+        String preview = bstPreviewLayout.generatePreview(entry, bibDatabaseContext);
+
+        assertEquals("M. R. Sadeghifar, J. J. Wikner, and O. Gustafsson, \"Linear programming design of semi-digital fir filter and ΣΔ modulator for vdsl2 transmitter,\" in IEEE International Symposium on Circuits and Systemss, ISCAS 2014, Melbourne, Victoria, Australia, June 1-5, 2014. IEEE, Jun. 2014, pp. 2465–2468. [Online]. Available: http://dx.doi.org/10.1109/ISCAS.2014.6865672",
+                Jsoup.parse(preview).body().text());
     }
 
     @ParameterizedTest

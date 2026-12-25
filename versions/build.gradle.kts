@@ -165,7 +165,8 @@ dependencies.constraints {
     api("org.jabref:afterburner.fx:2.0.0")
     api("org.jabref:easybind:2.3.0")
     api("org.jabref:html-to-node:0.3.0")
-    api("org.jabref:latex-conv:0.1.0")
+    // Requires https://github.com/JabRef/latex-conv/pull/33; pin its published release before merging.
+    api("org.jabref:latex-conv:0.2.0-SNAPSHOT")
     api("org.jabref:mslinks:1.2.1")
     api("org.jetbrains:annotations:26.1.0")
     api("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0")

@@ -10,12 +10,11 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jabref.latexconv.LatexConv;
 import org.jabref.logic.bst.BstVM;
 import org.jabref.logic.cleanup.ConvertToBibtexCleanup;
 import org.jabref.logic.formatter.bibtexfields.RemoveNewlinesFormatter;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.layout.format.HTMLChars;
-import org.jabref.logic.layout.format.LatexToUnicodeFormatter;
 import org.jabref.logic.layout.format.RemoveLatexCommandsFormatter;
 import org.jabref.logic.openoffice.bst.BSTFormatUtils;
 import org.jabref.logic.openoffice.bst.BstStyle;
@@ -147,13 +146,10 @@ public final class BstPreviewLayout implements PreviewLayout {
         result = result.replace("\\newblock", " ");
         // Remove all latex commands statements - assumption: command in a separate line
         result = LATEX_COMMAND_PATTERN.matcher(result).replaceAll("");
-        // HTMLChars would turn line breaks into <br>
         result = new RemoveNewlinesFormatter().format(result);
-        // Before LatexToUnicodeFormatter, which would turn italic and bold into Unicode mathematical letters
-        // (not searchable, read out letter by letter by screen readers)
-        result = new HTMLChars().format(result);
-        // Have quotes right - and more
-        result = new LatexToUnicodeFormatter().format(result);
+        // HTML keeps emphasis searchable instead of using mathematical Unicode letters.
+        // [impl->adr~use-latex-conv-for-bst-previews~1]
+        result = LatexConv.toHtml(result);
         result = result.replace("``", "\"");
         result = result.replace("''", "\"");
         // Final cleanup
