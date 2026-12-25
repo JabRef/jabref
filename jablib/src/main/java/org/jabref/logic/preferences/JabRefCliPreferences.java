@@ -337,6 +337,7 @@ public class JabRefCliPreferences implements CliPreferences {
     private static final String LAST_FOCUSED = "lastFocused";
     private static final String LAST_SHARED_DATABASES = "lastSharedDatabases";
     private static final String RECENT_DATABASES = "recentDatabases";
+    private static final String LAST_SELECTED_ENTRIES = "lastSelectedEntries";
     // endregion
 
     // region ProxyPreferences
@@ -2355,11 +2356,14 @@ public class JabRefCliPreferences implements CliPreferences {
 
         lastFilesOpenedPreferences = new LastFilesOpenedPreferences(
                 getStringList(LAST_EDITED).stream().map(Path::of).toList(),
+                getStringList(LAST_SELECTED_ENTRIES),
                 getPath(LAST_FOCUSED, defaultValues.getLastFocusedFile()),
                 getStringList(LAST_SHARED_DATABASES),
                 FileHistory.of(getStringList(RECENT_DATABASES).stream().map(Path::of).toList()));
 
         bindPathList(lastFilesOpenedPreferences.getLastFilesOpened(), LAST_EDITED, defaultValues.getLastFilesOpened());
+        bindCustomList(lastFilesOpenedPreferences.getLastSelectedEntries(), LAST_SELECTED_ENTRIES, defaultValues.getLastSelectedEntries(),
+                JabRefCliPreferences::convertListToString, JabRefCliPreferences::convertStringToList);
         bindPathList(lastFilesOpenedPreferences.getFileHistory(), RECENT_DATABASES, defaultValues.getFileHistory());
         bindPath(lastFilesOpenedPreferences.lastFocusedFileProperty(), LAST_FOCUSED, defaultValues.getLastFocusedFile());
         bindCustomList(lastFilesOpenedPreferences.getLastSharedDatabasesOpened(), LAST_SHARED_DATABASES, defaultValues.getLastSharedDatabasesOpened(),

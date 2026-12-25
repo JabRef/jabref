@@ -29,6 +29,7 @@ class SharedDatabaseSessionServiceTest {
         SharedDatabaseSessionService sessionService = new SharedDatabaseSessionService(mock(SharedDatabasePreferences.class), _ -> connectionProperties);
         LastFilesOpenedPreferences lastFilesOpenedPreferences = new LastFilesOpenedPreferences(
                 List.of(),
+                List.of(),
                 null,
                 FXCollections.observableArrayList("shared-database-id"),
                 FileHistory.of(List.of()));
