@@ -114,11 +114,14 @@ public class CopyOrMoveFieldContentTabViewModel extends AbstractAutomaticFieldEd
             String fromFieldValue = entry.getField(fromField.get()).orElse("");
             String toFieldValue = entry.getField(toField.get()).orElse("");
 
-            if (overwriteFieldContent.get() || StringUtil.isBlank(toFieldValue)) {
-                if (StringUtil.isNotBlank(fromFieldValue)) {
-                    copyFieldValueEdit.applyEdit(new UndoableFieldChange(entry, toField.get(), toFieldValue, fromFieldValue));
-                    affectedEntriesCount++;
-                }
+            if (StringUtil.isBlank(fromFieldValue) || fromFieldValue.equals(toFieldValue)
+                    || (!overwriteFieldContent.get() && StringUtil.isNotBlank(toFieldValue))) {
+                continue;
+            }
+
+            UndoableFieldChange change = new UndoableFieldChange(entry, toField.get(), toFieldValue, fromFieldValue);
+            if (copyFieldValueEdit.applyEdit(change).complete()) {
+                affectedEntriesCount++;
             }
         }
 
