@@ -297,6 +297,7 @@ class AiTabViewModelTest {
 
     @Test
     void clearingTemperatureStoresNullAndPassesNullToConnectionTest() throws Exception {
+        // [utest->req~ai.expert-settings.chat-inference-global.temperature~1]
         viewModel.setValues();
         viewModel.selectedAiProviderProperty().set(AiProvider.ANTHROPIC);
         viewModel.selectedChatModelProperty().set("claude-sonnet-5");

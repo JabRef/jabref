@@ -87,6 +87,7 @@ public final class ChatModelFactory {
                 .logRequests(true)
                 .logResponses(true);
 
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
             builder.temperature(temperature);
         }
@@ -107,6 +108,7 @@ public final class ChatModelFactory {
                 .logRequests(true)
                 .logResponses(true);
 
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
             builder.temperature(temperature);
         }
@@ -125,6 +127,7 @@ public final class ChatModelFactory {
                 .modelName(modelName)
                 .logRequestsAndResponses(true);
 
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
             builder.temperature(temperature);
         }
@@ -147,6 +150,7 @@ public final class ChatModelFactory {
                 .logRequests(true)
                 .logResponses(true);
 
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         if (temperature != null) {
             builder.temperature(temperature);
         }

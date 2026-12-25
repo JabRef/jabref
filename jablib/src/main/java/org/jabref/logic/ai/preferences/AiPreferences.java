@@ -612,6 +612,7 @@ public class AiPreferences {
         return temperature;
     }
 
+    // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
     public @Nullable Double getTemperature() {
         if (getCustomizeExpertSettings()) {
             return temperature.get();

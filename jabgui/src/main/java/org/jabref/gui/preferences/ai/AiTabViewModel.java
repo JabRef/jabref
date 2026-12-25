@@ -413,6 +413,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 model -> !StringUtil.isBlank(model),
                 ValidationMessage.error(Localization.lang("Embedding model has to be provided")));
 
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         this.temperatureTypeValidator = new FunctionBasedValidator<>(
                 temperature,
                 temp -> StringUtil.isBlank(temp) || LocalizedNumbersUtils.stringToDouble(temp).isPresent(),
