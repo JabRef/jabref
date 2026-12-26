@@ -203,4 +203,18 @@ The `normalize_names` modifier in a citation key pattern uses the names without 
 
 Needs: impl, utest
 
+## Save must not rewrite an unchanged library
+`req~jabgui.save.skip-unchanged-library~1`
+
+Saving a library that has no unsaved changes must not write the file or rotate its backup.
+A normal save reports "No changes to save" instead of "Library saved"; an autosave of an unchanged library reports nothing.
+A save that is already running takes precedence, so the caller still learns that the library is being saved.
+"Saving as" to a new path and saving selected entries always write, even without unsaved changes.
+When the library file no longer exists on disk, the save writes it again so the file is recreated.
+A save that writes nothing also runs no save actions and does not reformat the library.
+
+See [JabRef/jabref#8316](https://github.com/JabRef/jabref/issues/8316).
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

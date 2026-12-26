@@ -18,6 +18,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 ### Changed
 
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
+- We changed saving an unchanged library to not rewrite the file and show "No changes to save" instead. [#8316](https://github.com/JabRef/jabref/issues/8316)
 
 ### Fixed
 
