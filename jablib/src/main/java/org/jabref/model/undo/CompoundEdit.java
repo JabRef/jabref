@@ -59,7 +59,10 @@ public final class CompoundEdit {
         return new ApplyResult(failures);
     }
 
-    /// Lets callers identify which operation in a batch registered a new failure.
+    /// Lets callers detect whether a specific operation in a batch registered a failure by comparing
+    /// the count before and after the operation.
+    ///
+    /// @return the number of failures recorded in this edit so far
     public int getFailureCount() {
         return failures.size();
     }

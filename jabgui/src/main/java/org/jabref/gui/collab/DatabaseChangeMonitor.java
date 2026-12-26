@@ -88,9 +88,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 undoManager, stateManager, libraryTab, nativeDesktop, FileSnapshot::read);
     }
 
-    /// Starts monitoring a loaded library using the file version the parser read.
+    /// Starts monitoring a loaded library using the snapshot captured during parsing as its baseline.
     ///
-    /// @param loadedState the file snapshot from parsing, or `null` if it could not be established
+    /// The baseline is set before registering the file watcher. The file is then checked again to catch
+    /// edits made before the watcher could report them.
+    ///
+    /// @param loadedState the snapshot captured during parsing, or `null` to require a comparison before autosave
     // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
     public DatabaseChangeMonitor(BibDatabaseContext database,
                                  FileUpdateMonitor fileMonitor,
@@ -276,7 +279,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         return change;
     }
 
-    /// @return whether to remove the review notification. It stays available during a save and while it holds unapplied edits that were overwritten.
+    /// Applies a review if its file version is still current or if a manual save replaced that version.
+    /// When the review is applied after such a save, the notification retains only the accepted changes
+    /// that could not be applied.
+    /// The next review compares pending entry edits and deletions with the live library when the entry still exists.
+    ///
+    /// @param resolvedChanges the changes with the user's review decisions
+    /// @param resolvedChangesMatchDisk whether applying the review makes the library match the reviewed file
+    /// @param scannedState the file snapshot the review was based on
+    /// @return `true` to remove the notification, or `false` to keep it available for retry
     // [impl->req~ux.external-library-changes.current-review~1]
     boolean applyReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {
         synchronized (lock) {
