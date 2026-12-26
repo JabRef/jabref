@@ -1986,6 +1986,28 @@ class BibtexParserTest {
                             .toList());
     }
 
+    @Test
+    void bibDeskStaticGroupsDoNotExpandEntities() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test,
+                    author = {Author},
+                    title = {Title}}
+
+                @comment{BibDesk Static Groups{<?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE plist [
+                    <!ENTITY group "BlockedGroup">
+                ]>
+                <plist version="1.0"><array><dict>
+                    <key>group name</key><string>&group;</string>
+                    <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+
+        BibEntry entry = result.getDatabase().getEntryByCitationKey("test").orElseThrow();
+        assertEquals(Optional.empty(), entry.getField(StandardField.GROUPS));
+    }
+
     /// Checks that BibDesk Smart Groups are available after parsing the library
     @Test
     @Disabled("Not yet supported")

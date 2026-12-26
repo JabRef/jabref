@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
@@ -93,7 +94,7 @@ public class BibtexParser implements Parser {
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexParser.class);
     private static final int LOOKAHEAD = 1024;
     private static final String BIB_DESK_ROOT_GROUP_NAME = "BibDeskGroups";
-    private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
+    private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = createSafeDocumentBuilderFactory();
     private static final Pattern EPILOG_PATTERN = Pattern.compile("\\w+\\s*=.*,");
     private static final Pattern INTEGER_LITERAL = Pattern.compile("[0-9]+");
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
@@ -469,6 +470,28 @@ public class BibtexParser implements Parser {
         bibDeskGroupTreeNode = GroupTreeNode.fromGroup(new ExplicitGroup(BIB_DESK_ROOT_GROUP_NAME, GroupHierarchyType.INDEPENDENT, keywordSeparator));
         parsedBibDeskGroups.keySet().forEach(groupName ->
                 bibDeskGroupTreeNode.addSubgroup(new ExplicitGroup(groupName, GroupHierarchyType.INDEPENDENT, keywordSeparator)));
+    }
+
+    private static DocumentBuilderFactory createSafeDocumentBuilderFactory() {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        String feature = null;
+        try {
+            feature = XMLConstants.FEATURE_SECURE_PROCESSING;
+            factory.setFeature(feature, true);
+            // BibDesk plist comments legitimately declare <!DOCTYPE plist ...>, so disallowing DOCTYPE would break them;
+            // disable external entities and DTD loading instead.
+            feature = "http://xml.org/sax/features/external-general-entities";
+            factory.setFeature(feature, false);
+            feature = "http://xml.org/sax/features/external-parameter-entities";
+            factory.setFeature(feature, false);
+            feature = "http://apache.org/xml/features/nonvalidating/load-external-dtd";
+            factory.setFeature(feature, false);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+        } catch (ParserConfigurationException e) {
+            LOGGER.warn("Builder not fully configured. Feature '{}' is probably not supported by current XML processor.", feature, e);
+        }
+        return factory;
     }
 
     /// Parses comment types found in BibDesk, to migrate BibDesk Static Groups to JabRef.
