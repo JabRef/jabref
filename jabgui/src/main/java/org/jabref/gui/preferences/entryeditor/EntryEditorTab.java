@@ -31,6 +31,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.entryeditor.EntryEditorTabModel;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.CustomLocalDragboard;
@@ -41,7 +42,6 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 
-import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import org.controlsfx.control.textfield.TextFields;
 
@@ -57,14 +57,15 @@ public class EntryEditorTab extends AbstractPreferenceTabView<EntryEditorTabView
 
     private final CustomLocalDragboard localDragboard;
 
-    public EntryEditorTab() {
+    public EntryEditorTab(PreferencesTabServices services, StateManager stateManager) {
+        super(services);
         this.viewModel = new EntryEditorTabViewModel(
                 dialogService,
                 preferences.getEntryEditorPreferences(),
                 preferences.getMrDlibPreferences(),
                 preferences.getAbbreviationPreferences(),
                 taskExecutor);
-        this.localDragboard = Injector.instantiateModelOrService(StateManager.class).getLocalDragboard();
+        this.localDragboard = stateManager.getLocalDragboard();
         buildView();
     }
 

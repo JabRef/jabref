@@ -21,6 +21,7 @@ import javafx.scene.layout.VBox;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.preferences.keybindings.presets.KeyBindingPreset;
 import org.jabref.gui.util.RecursiveTreeItem;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
@@ -35,7 +36,8 @@ public class KeyBindingsTab extends AbstractPreferenceTabView<KeyBindingsTabView
 
     private final TreeTableView<KeyBindingViewModel> keyBindingsTable = new TreeTableView<>();
 
-    public KeyBindingsTab() {
+    public KeyBindingsTab(PreferencesTabServices services) {
+        super(services);
         viewModel = new KeyBindingsTabViewModel(preferences.getKeyBindingRepository(), dialogService);
         buildView();
     }

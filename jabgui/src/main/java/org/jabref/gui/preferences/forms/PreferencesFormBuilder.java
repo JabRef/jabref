@@ -391,11 +391,11 @@ public class PreferencesFormBuilder {
     }
 
     /// Places a setting tile with `control` beside `caption`. Whatever kind of setting it is, the
-    /// caption names the control and is what the search highlights.
+    /// caption names the control; a search match in it highlights the tile's whole row.
     private SettingTile placeTile(String caption, Node control) {
         SettingTile tile = new SettingTile(caption, control);
         tile.title().setLabelFor(control);
-        searchable(caption, tile.title());
+        searchable(caption, tile.title(), tile.header());
         addTile(tile);
         return tile;
     }
@@ -585,6 +585,10 @@ public class PreferencesFormBuilder {
 
     private void searchable(String text, Node node) {
         searchableElements.add(new SearchableElement(text, node));
+    }
+
+    private void searchable(String text, Node node, Node highlighted) {
+        searchableElements.add(new SearchableElement(text, node, highlighted));
     }
 
     /// Registers the text of every [Labeled] inside `current`, each highlighting the labeled itself.
@@ -1054,8 +1058,9 @@ public class PreferencesFormBuilder {
         /// Like the caption, it follows the control's disabled state and is found by the search.
         public InputElement<N> description(String text) {
             Label description = new Label(text);
-            form.searchable(text, description);
-            tile("description()").addDescription(description);
+            SettingTile tile = tile("description()");
+            form.searchable(text, description, tile.header());
+            tile.addDescription(description);
             return this;
         }
 

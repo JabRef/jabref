@@ -20,6 +20,7 @@ import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
+import org.jabref.gui.StateManager;
 import org.jabref.gui.preferences.ai.AiTab;
 import org.jabref.gui.preferences.appearance.AppearanceTab;
 import org.jabref.gui.preferences.autocompletion.AutoCompletionTab;
@@ -49,18 +50,25 @@ import org.jabref.gui.preferences.table.TableTab;
 import org.jabref.gui.preferences.websearch.WebSearchTab;
 import org.jabref.gui.preferences.xmp.XmpPrivacyTab;
 import org.jabref.gui.util.FileDialogConfiguration;
+import org.jabref.http.server.manager.HttpServerManager;
+import org.jabref.languageserver.controller.LanguageServerController;
 import org.jabref.logic.JabRefException;
+import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.preferences.AiPreferences;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
+import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.preferences.CliPreferences.CredentialSave;
 import org.jabref.logic.preferences.CliPreferences.CredentialSaveException;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
+import org.jabref.logic.remote.server.RemoteListenerServerManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.entry.BibEntryTypesManager;
 
-import com.airhacks.afterburner.injection.Injector;
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,13 +88,25 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
     private final DialogService dialogService;
     private final GuiPreferences preferences;
     private final TaskExecutor taskExecutor;
+    private final BibEntryTypesManager entryTypesManager;
     private final ObservableList<PreferencesTab> preferenceTabs = FXCollections.observableArrayList();
     private final Map<PreferencesTab, PreferencesGroup> groups = new HashMap<>();
 
-    public PreferencesDialogViewModel(DialogService dialogService, GuiPreferences preferences, TaskExecutor taskExecutor) {
-        this.dialogService = dialogService;
-        this.preferences = preferences;
-        this.taskExecutor = taskExecutor;
+    public PreferencesDialogViewModel(PreferencesTabServices services,
+                                      AiService aiService,
+                                      BibEntryTypesManager entryTypesManager,
+                                      JournalAbbreviationRepository abbreviationRepository,
+                                      ProtectedTermsLoader protectedTermsLoader,
+                                      StateManager stateManager,
+                                      HttpServerManager httpServerManager,
+                                      LanguageServerController languageServerController,
+                                      UiMessageHandler uiMessageHandler,
+                                      OAuthSessionRegistry oAuthSessionRegistry,
+                                      RemoteListenerServerManager remoteListenerServerManager) {
+        this.dialogService = services.dialogService();
+        this.preferences = services.preferences();
+        this.taskExecutor = services.taskExecutor();
+        this.entryTypesManager = entryTypesManager;
 
         // Dialog-scoped working copy of the AI preferences: the AI tab edits it and flushes it to
         // the live preferences on save; the web search tab observes its master switch meanwhile.
@@ -94,39 +114,46 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
 
         // The order of the side pane: the groups as listed here, each with its tabs in this order.
         group(PreferencesGroup.GENERAL,
-                new AppearanceTab(),
-                new KeyBindingsTab(),
-                new NetworkTab(keyringAvailable.getReadOnlyProperty()));
+                new AppearanceTab(services),
+                new KeyBindingsTab(services),
+                new NetworkTab(services,
+                        keyringAvailable.getReadOnlyProperty(),
+                        httpServerManager,
+                        languageServerController,
+                        uiMessageHandler,
+                        oAuthSessionRegistry,
+                        remoteListenerServerManager,
+                        stateManager));
         group(PreferencesGroup.ENTRIES,
-                new LibrariesTab(),
-                new EntryTab(),
-                new CustomEntryTypesTab(),
-                new CitationKeyPatternTab(),
-                new NameFormatterTab(),
-                new ProtectedTermsTab(),
-                new JournalAbbreviationsTab(),
-                new AiTab(workingAiPreferences));
+                new LibrariesTab(services),
+                new EntryTab(services),
+                new CustomEntryTypesTab(services, stateManager),
+                new CitationKeyPatternTab(services, entryTypesManager),
+                new NameFormatterTab(services),
+                new ProtectedTermsTab(services, protectedTermsLoader),
+                new JournalAbbreviationsTab(services, abbreviationRepository),
+                new AiTab(services, aiService, workingAiPreferences));
         group(PreferencesGroup.MAIN_WINDOW,
-                new TableTab(),
-                new EntryEditorTab(),
-                new PreviewTab(),
-                new GroupsTab(),
-                new AutoCompletionTab());
+                new TableTab(services),
+                new EntryEditorTab(services, stateManager),
+                new PreviewTab(services, stateManager, abbreviationRepository, entryTypesManager),
+                new GroupsTab(services),
+                new AutoCompletionTab(services));
         group(PreferencesGroup.FILES,
-                new LinkedFilesTab(),
-                new ExternalFileTypesTab(),
-                new ExternalTab(),
-                new XmpPrivacyTab(),
-                new OcrTab());
+                new LinkedFilesTab(services),
+                new ExternalFileTypesTab(services),
+                new ExternalTab(services),
+                new XmpPrivacyTab(services),
+                new OcrTab(services));
         group(PreferencesGroup.IMPORT_AND_EXPORT,
-                new ExportTab(),
-                new CustomImporterTab(),
-                new CustomExporterTab(),
-                new WebSearchTab(workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
-                new OpenOfficeTab());
+                new ExportTab(services),
+                new CustomImporterTab(services),
+                new CustomExporterTab(services),
+                new WebSearchTab(services, workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
+                new OpenOfficeTab(services, abbreviationRepository));
         group(PreferencesGroup.SYNC_AND_STORAGE,
-                new GitTab(keyringAvailable.getReadOnlyProperty()),
-                new ExternalStoragesTab());
+                new GitTab(services, keyringAvailable.getReadOnlyProperty()),
+                new ExternalStoragesTab(services));
 
         BackgroundTask.wrap(OS::isKeyringAvailable)
                       .onSuccess(available -> {
@@ -346,8 +373,7 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
 
         // [impl->req~ux.external-library-changes.updated-entry-types~1]
         // Open libraries and their change monitors hold the shared instance, thus it is updated instead of replaced
-        Injector.instantiateModelOrService(BibEntryTypesManager.class)
-                .replaceCustomOrModifiedTypes(preferences.getCustomEntryTypesRepository());
+        entryTypesManager.replaceCustomOrModifiedTypes(preferences.getCustomEntryTypesRepository());
     }
 
     /// Inserts the preference values into the Properties of the ViewModel

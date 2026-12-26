@@ -11,7 +11,6 @@ import org.jabref.gui.preferences.forms.PreferencesFormBuilder;
 import org.jabref.logic.preferences.CliPreferences.CredentialSave;
 import org.jabref.logic.util.TaskExecutor;
 
-import com.airhacks.afterburner.injection.Injector;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -36,11 +35,13 @@ public abstract class AbstractPreferenceTabView<T extends PreferenceTabViewModel
 
     private @Nullable Node content;
 
-    protected AbstractPreferenceTabView() {
-        this.preferences = Injector.instantiateModelOrService(GuiPreferences.class);
-        this.dialogService = Injector.instantiateModelOrService(DialogService.class);
-        this.taskExecutor = Injector.instantiateModelOrService(TaskExecutor.class);
-        this.nativeDesktop = Injector.instantiateModelOrService(NativeDesktop.class);
+    /// The services are handed in by [PreferencesDialogViewModel], which creates the tabs: a tab is
+    /// no FXML view, so constructor injection applies (ADR 0055).
+    protected AbstractPreferenceTabView(PreferencesTabServices services) {
+        this.preferences = services.preferences();
+        this.dialogService = services.dialogService();
+        this.taskExecutor = services.taskExecutor();
+        this.nativeDesktop = services.nativeDesktop();
     }
 
     /// Creates the tab's builder, pre-wired with the services needed for section help buttons. A tab

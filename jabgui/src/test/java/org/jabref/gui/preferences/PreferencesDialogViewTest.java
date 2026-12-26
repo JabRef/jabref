@@ -21,11 +21,22 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import org.jabref.gui.DialogService;
+import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.testutils.JavaFxTest;
+import org.jabref.http.server.manager.HttpServerManager;
+import org.jabref.languageserver.controller.LanguageServerController;
+import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.ai.AiService;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
+import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
+import org.jabref.logic.remote.server.RemoteListenerServerManager;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.model.entry.BibEntryTypesManager;
 
 import com.airhacks.afterburner.injection.Injector;
 import org.jspecify.annotations.NullMarked;
@@ -53,6 +64,13 @@ class PreferencesDialogViewTest extends JavaFxTest {
         Injector.setModelOrService(GuiPreferences.class, mock(GuiPreferences.class));
         Injector.setModelOrService(KeyBindingRepository.class, new KeyBindingRepository());
         Injector.setModelOrService(TaskExecutor.class, mock(TaskExecutor.class));
+        // The services the dialog hands to its tabs; the tabs are mocked here, so none is used.
+        for (Class<?> service : List.of(NativeDesktop.class, AiService.class, BibEntryTypesManager.class,
+                JournalAbbreviationRepository.class, ProtectedTermsLoader.class, StateManager.class,
+                HttpServerManager.class, LanguageServerController.class, UiMessageHandler.class,
+                OAuthSessionRegistry.class, RemoteListenerServerManager.class)) {
+            bindMock(service);
+        }
 
         PreferencesTab firstTab = tab("First", new Label("First setting"));
         target = new Label("A setting near the bottom");
@@ -77,6 +95,10 @@ class PreferencesDialogViewTest extends JavaFxTest {
         dialog.show();
         dialog.getDialogPane().applyCss();
         dialog.getDialogPane().layout();
+    }
+
+    private static <S> void bindMock(Class<S> service) {
+        Injector.setModelOrService(service, mock(service));
     }
 
     @AfterAll
@@ -121,6 +143,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
         });
     }
 
+    // [utest->req~ux.preferences.grouped-navigation~1]
     @Test
     void tabsOfOneGroupAreListedUnderItsHeading() {
         interact(() -> {
@@ -136,6 +159,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
         });
     }
 
+    // [utest->req~ux.preferences.grouped-navigation~1]
     @Test
     void closedGroupKeepsItsTabShownAndOpensForASearch() {
         interact(() -> {

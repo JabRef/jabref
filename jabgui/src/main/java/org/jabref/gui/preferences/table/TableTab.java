@@ -15,6 +15,7 @@ import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.maintable.MainTableColumnModel;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.gui.util.ViewModelListCellFactory;
@@ -28,7 +29,8 @@ public class TableTab extends AbstractPreferenceTabView<TableTabViewModel> {
 
     private final TableView<MainTableColumnModel> columnsList = new TableView<>();
 
-    public TableTab() {
+    public TableTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new TableTabViewModel(
                 dialogService,
                 preferences.getSpecialFieldsPreferences(),

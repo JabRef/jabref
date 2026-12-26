@@ -3,6 +3,7 @@ package org.jabref.gui.preferences.git;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
 import org.jabref.logic.l10n.Localization;
 
@@ -14,7 +15,8 @@ public class GitTab extends AbstractPreferenceTabView<GitTabViewModel> {
     private static final String GITHUB_PAT_DOCS_URL =
             "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens";
 
-    public GitTab(ReadOnlyBooleanProperty keyringAvailable) {
+    public GitTab(PreferencesTabServices services, ReadOnlyBooleanProperty keyringAvailable) {
+        super(services);
         this.viewModel = new GitTabViewModel(preferences, keyringAvailable);
         buildView();
     }

@@ -1,13 +1,15 @@
 package org.jabref.gui.preferences.xmp;
 
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.preferences.forms.TagsFieldEditor;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.entry.field.FieldFactory;
 
 public class XmpPrivacyTab extends AbstractPreferenceTabView<XmpPrivacyTabViewModel> {
 
-    public XmpPrivacyTab() {
+    public XmpPrivacyTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new XmpPrivacyTabViewModel(dialogService, preferences.getXmpPreferences());
         buildView();
     }

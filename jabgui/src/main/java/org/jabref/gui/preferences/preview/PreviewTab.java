@@ -18,14 +18,15 @@ import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TestEntry;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntryTypesManager;
 
-import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import jfx.incubator.scene.control.richtext.CodeArea;
 import jfx.incubator.scene.control.richtext.LineEnding;
@@ -41,16 +42,19 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
 
     private final ContextMenu contextMenu = new ContextMenu();
 
-    public PreviewTab() {
-        StateManager stateManager = Injector.instantiateModelOrService(StateManager.class);
-        JournalAbbreviationRepository abbreviationRepository = Injector.instantiateModelOrService(JournalAbbreviationRepository.class);
+    public PreviewTab(PreferencesTabServices services,
+                      StateManager stateManager,
+                      JournalAbbreviationRepository abbreviationRepository,
+                      BibEntryTypesManager entryTypesManager) {
+        super(services);
         this.viewModel = new PreviewTabViewModel(
                 dialogService,
                 preferences.getPreviewPreferences(),
                 preferences.getLayoutFormatterPreferences(),
                 taskExecutor,
                 stateManager,
-                abbreviationRepository);
+                abbreviationRepository,
+                entryTypesManager);
 
         PreviewStyleSelector styleSelector = new PreviewStyleSelector(viewModel, dialogService, preferences.getFilePreferences(), preferences.getKeyBindingRepository());
         Node editorRegion = buildEditorRegion();

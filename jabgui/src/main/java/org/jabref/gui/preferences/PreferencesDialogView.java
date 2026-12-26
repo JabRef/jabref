@@ -31,14 +31,25 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
+import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.search.SearchTextField;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ScrollUtils;
+import org.jabref.http.server.manager.HttpServerManager;
+import org.jabref.languageserver.controller.LanguageServerController;
+import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.ai.AiService;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
+import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
+import org.jabref.logic.remote.server.RemoteListenerServerManager;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.model.entry.BibEntryTypesManager;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
@@ -67,6 +78,17 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
     @Inject private GuiPreferences preferences;
     @Inject private TaskExecutor taskExecutor;
     @Inject private KeyBindingRepository keyBindingRepository;
+    @Inject private NativeDesktop nativeDesktop;
+    @Inject private AiService aiService;
+    @Inject private BibEntryTypesManager entryTypesManager;
+    @Inject private JournalAbbreviationRepository abbreviationRepository;
+    @Inject private ProtectedTermsLoader protectedTermsLoader;
+    @Inject private StateManager stateManager;
+    @Inject private HttpServerManager httpServerManager;
+    @Inject private LanguageServerController languageServerController;
+    @Inject private UiMessageHandler uiMessageHandler;
+    @Inject private OAuthSessionRegistry oAuthSessionRegistry;
+    @Inject private RemoteListenerServerManager remoteListenerServerManager;
 
     private TextField searchBox;
     private PreferencesDialogViewModel viewModel;
@@ -112,7 +134,18 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     @FXML
     private void initialize() {
-        viewModel = new PreferencesDialogViewModel(dialogService, preferences, taskExecutor);
+        viewModel = new PreferencesDialogViewModel(
+                new PreferencesTabServices(preferences, dialogService, taskExecutor, nativeDesktop),
+                aiService,
+                entryTypesManager,
+                abbreviationRepository,
+                protectedTermsLoader,
+                stateManager,
+                httpServerManager,
+                languageServerController,
+                uiMessageHandler,
+                oAuthSessionRegistry,
+                remoteListenerServerManager);
 
         // The search field of JabRef's other searches: clearable, cleared by the "clear search" key binding.
         searchBox = SearchTextField.create(keyBindingRepository);
@@ -160,11 +193,12 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     /// Lists `tabs` in the side pane, each under the heading of its group. A group is open unless the
     /// user closed it; `openAllGroups` opens every group, so that no search result is hidden.
+    // [impl->req~ux.preferences.grouped-navigation~1]
     private void showTabs(List<PreferencesTab> tabs, boolean openAllGroups) {
         TreeItem<PreferencesNavigationItem> root = new TreeItem<>();
         Map<PreferencesGroup, TreeItem<PreferencesNavigationItem>> headings = new HashMap<>();
         for (PreferencesTab tab : tabs) {
-            @Nullable PreferencesGroup group = viewModel.getGroup(tab).orElse(null);
+            PreferencesGroup group = viewModel.getGroup(tab).orElse(null);
             TreeItem<PreferencesNavigationItem> tabItem = new TreeItem<>(new PreferencesNavigationItem.Tab(tab, group));
             if (group == null) {
                 root.getChildren().add(tabItem);
@@ -300,7 +334,7 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
         int row = preferencesTabList.getRow(newItem);
         boolean movingUp = oldItem != null && preferencesTabList.getRow(oldItem) > row;
         int target = movingUp && row > 0 ? row - 1 : row + 1;
-        @Nullable TreeItem<PreferencesNavigationItem> fallback = oldItem;
+        TreeItem<PreferencesNavigationItem> fallback = oldItem;
         // Changing the selection from within its own change notification confuses the selection model.
         Platform.runLater(() -> {
             if (target < preferencesTabList.getExpandedItemCount()) {

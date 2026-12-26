@@ -5,10 +5,9 @@ import javafx.scene.control.Label;
 
 import org.jabref.gui.commonfxcontrols.CitationKeyPatternsPanel;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.entry.BibEntryTypesManager;
-
-import com.airhacks.afterburner.injection.Injector;
 
 public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKeyPatternTabViewModel> {
 
@@ -16,8 +15,11 @@ public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKey
     private static final String REGEX_HELP_URL = KEY_PATTERNS_HELP_URL + "#replace-via-regular-expression";
 
     private final CitationKeyPatternsPanel keyPatternsPanel = new CitationKeyPatternsPanel();
+    private final BibEntryTypesManager entryTypesManager;
 
-    public CitationKeyPatternTab() {
+    public CitationKeyPatternTab(PreferencesTabServices services, BibEntryTypesManager entryTypesManager) {
+        super(services);
+        this.entryTypesManager = entryTypesManager;
         this.viewModel = new CitationKeyPatternTabViewModel(
                 preferences.getCitationKeyPatternPreferences(),
                 preferences.getImporterPreferences());
@@ -85,7 +87,6 @@ public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKey
     @Override
     public void setValues() {
         viewModel.setValues();
-        BibEntryTypesManager entryTypesManager = Injector.instantiateModelOrService(BibEntryTypesManager.class);
         keyPatternsPanel.setValues(
                 entryTypesManager.getAllTypes(preferences.getLibraryPreferences().getDefaultBibDatabaseMode()),
                 preferences.getCitationKeyPatternPreferences().getKeyPatterns());

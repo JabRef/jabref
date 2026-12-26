@@ -4,13 +4,15 @@ import javafx.beans.property.SimpleBooleanProperty;
 
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.walkthrough.declarative.WalkthroughNodeIds;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
 
 public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabViewModel> {
 
-    public LinkedFilesTab() {
+    public LinkedFilesTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new LinkedFilesTabViewModel(
                 dialogService,
                 preferences.getFilePreferences(),

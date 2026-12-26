@@ -2,21 +2,19 @@ package org.jabref.gui.preferences.openoffice;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.openoffice.OpenOfficePreferences;
 
-import com.airhacks.afterburner.injection.Injector;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public class OpenOfficeTab extends AbstractPreferenceTabView<OpenOfficeTabViewModel> {
 
-    public OpenOfficeTab() {
-        JournalAbbreviationRepository journalAbbreviationRepository =
-                Injector.instantiateModelOrService(JournalAbbreviationRepository.class);
-
+    public OpenOfficeTab(PreferencesTabServices services, JournalAbbreviationRepository journalAbbreviationRepository) {
+        super(services);
         OpenOfficePreferences openOfficePreferences =
                 preferences.getOpenOfficePreferences(journalAbbreviationRepository);
 

@@ -7,6 +7,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
 
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.preferences.forms.PreferencesFormBuilder;
 import org.jabref.gui.preferences.forms.TagsFieldEditor;
 import org.jabref.logic.help.HelpFile;
@@ -18,7 +19,8 @@ import com.dlsc.gemsfx.TagsField;
 
 public class EntryTab extends AbstractPreferenceTabView<EntryTabViewModel> {
 
-    public EntryTab() {
+    public EntryTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new EntryTabViewModel(
                 preferences.getBibEntryPreferences(),
                 preferences.getFieldPreferences(),

@@ -9,6 +9,7 @@ import javafx.scene.control.TextFormatter;
 import javafx.util.converter.IntegerStringConverter;
 
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.theme.ThemeColorScheme;
 import org.jabref.gui.theme.ThemeGalleryView;
 import org.jabref.gui.util.URLs;
@@ -27,7 +28,8 @@ public class AppearanceTab extends AbstractPreferenceTabView<AppearanceTabViewMo
                 return change;
             });
 
-    public AppearanceTab() {
+    public AppearanceTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new AppearanceTabViewModel(dialogService, preferences, nativeDesktop);
         buildView();
     }

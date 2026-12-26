@@ -19,13 +19,13 @@ import javafx.util.Duration;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 
-import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import org.controlsfx.control.textfield.CustomTextField;
 
@@ -40,12 +40,13 @@ public class JournalAbbreviationsTab extends AbstractPreferenceTabView<JournalAb
 
     private Timeline invalidateSearch;
 
-    public JournalAbbreviationsTab() {
+    public JournalAbbreviationsTab(PreferencesTabServices services, JournalAbbreviationRepository abbreviationRepository) {
+        super(services);
         viewModel = new JournalAbbreviationsTabViewModel(
                 preferences.getAbbreviationPreferences(),
                 dialogService,
                 taskExecutor,
-                Injector.instantiateModelOrService(JournalAbbreviationRepository.class));
+                abbreviationRepository);
         filteredAbbreviations = new FilteredList<>(viewModel.abbreviationsProperty());
 
         buildView();

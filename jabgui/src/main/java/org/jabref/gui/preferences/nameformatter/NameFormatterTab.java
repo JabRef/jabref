@@ -18,6 +18,7 @@ import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.help.HelpAction;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.logic.help.HelpFile;
@@ -25,7 +26,8 @@ import org.jabref.logic.l10n.Localization;
 
 public class NameFormatterTab extends AbstractPreferenceTabView<NameFormatterTabViewModel> {
 
-    public NameFormatterTab() {
+    public NameFormatterTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new NameFormatterTabViewModel(preferences.getNameFormatterPreferences());
         buildView();
     }

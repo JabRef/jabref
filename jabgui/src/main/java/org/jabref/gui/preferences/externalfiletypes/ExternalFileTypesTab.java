@@ -6,6 +6,7 @@ import javafx.scene.control.TableView;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ValueTableCellFactory;
@@ -16,7 +17,8 @@ public class ExternalFileTypesTab extends AbstractPreferenceTabView<ExternalFile
 
     private TableView<ExternalFileTypeItemViewModel> fileTypesTable;
 
-    public ExternalFileTypesTab() {
+    public ExternalFileTypesTab(PreferencesTabServices services) {
+        super(services);
         viewModel = new ExternalFileTypesTabViewModel(preferences.getExternalApplicationsPreferences(), dialogService);
         buildView();
     }

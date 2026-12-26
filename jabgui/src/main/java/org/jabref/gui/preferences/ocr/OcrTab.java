@@ -7,6 +7,7 @@ import javafx.util.StringConverter;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.ocr.EngineSelection;
@@ -16,7 +17,8 @@ import org.jabref.logic.ocr.PagesWithTextHandling;
 import org.controlsfx.control.CheckComboBox;
 
 public class OcrTab extends AbstractPreferenceTabView<OcrTabViewModel> {
-    public OcrTab() {
+    public OcrTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new OcrTabViewModel(dialogService, preferences.getFilePreferences(), preferences.getOcrPreferences(), taskExecutor);
         buildView();
     }

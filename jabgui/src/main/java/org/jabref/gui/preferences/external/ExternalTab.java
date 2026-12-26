@@ -16,6 +16,7 @@ import javafx.scene.layout.VBox;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.push.GuiPushToApplication;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ViewModelListCellFactory;
@@ -26,7 +27,8 @@ import org.controlsfx.control.SearchableComboBox;
 
 public class ExternalTab extends AbstractPreferenceTabView<ExternalTabViewModel> {
 
-    public ExternalTab() {
+    public ExternalTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new ExternalTabViewModel(
                 dialogService,
                 preferences.getExternalApplicationsPreferences(),

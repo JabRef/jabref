@@ -11,6 +11,7 @@ import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ValueTableCellFactory;
@@ -19,13 +20,11 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.protectedterms.ProtectedTermsList;
 import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 
-import com.airhacks.afterburner.injection.Injector;
-
 /// Tab for managing term list files.
 public class ProtectedTermsTab extends AbstractPreferenceTabView<ProtectedTermsTabViewModel> {
 
-    public ProtectedTermsTab() {
-        ProtectedTermsLoader termsLoader = Injector.instantiateModelOrService(ProtectedTermsLoader.class);
+    public ProtectedTermsTab(PreferencesTabServices services, ProtectedTermsLoader termsLoader) {
+        super(services);
         viewModel = new ProtectedTermsTabViewModel(
                 termsLoader,
                 dialogService,

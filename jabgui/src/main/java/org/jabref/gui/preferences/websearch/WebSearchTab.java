@@ -24,6 +24,7 @@ import javafx.scene.layout.VBox;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.preferences.forms.PreferencesFormBuilder;
 import org.jabref.gui.util.component.HelpButton;
 import org.jabref.logic.ai.preferences.AiPreferences;
@@ -50,7 +51,8 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
     private final Label tableNote = new Label(Localization.lang("( Note: Press return to commit changes in the table! )"));
 
     /// @param workingAiPreferences the dialog-scoped working copy edited by the AI tab; this tab observes its master switch to offer or hide the LLM citation parser
-    public WebSearchTab(AiPreferences workingAiPreferences, ReadOnlyBooleanProperty keyringAvailable) {
+    public WebSearchTab(PreferencesTabServices services, AiPreferences workingAiPreferences, ReadOnlyBooleanProperty keyringAvailable) {
+        super(services);
         this.viewModel = new WebSearchTabViewModel(
                 preferences,
                 preferences.getGrobidPreferences(),

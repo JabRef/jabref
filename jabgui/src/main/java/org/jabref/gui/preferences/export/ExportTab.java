@@ -2,11 +2,13 @@ package org.jabref.gui.preferences.export;
 
 import org.jabref.gui.commonfxcontrols.SaveOrderConfigPanel;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.logic.l10n.Localization;
 
 public class ExportTab extends AbstractPreferenceTabView<ExportTabViewModel> {
 
-    public ExportTab() {
+    public ExportTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new ExportTabViewModel(preferences.getExportPreferences());
         buildView();
     }

@@ -1,11 +1,13 @@
 package org.jabref.gui.preferences.groups;
 
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.logic.l10n.Localization;
 
 public class GroupsTab extends AbstractPreferenceTabView<GroupsTabViewModel> {
 
-    public GroupsTab() {
+    public GroupsTab(PreferencesTabServices services) {
+        super(services);
         this.viewModel = new GroupsTabViewModel(preferences.getGroupsPreferences());
         buildView();
     }

@@ -7,6 +7,7 @@ import javafx.scene.control.TableView;
 import org.jabref.gui.exporter.ExporterViewModel;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.logic.l10n.Localization;
 
@@ -16,7 +17,8 @@ import static org.jabref.gui.preferences.forms.FormMetrics.BUTTON_WIDTH;
 
 public class CustomExporterTab extends AbstractPreferenceTabView<CustomExporterTabViewModel> {
 
-    public CustomExporterTab() {
+    public CustomExporterTab(PreferencesTabServices services) {
+        super(services);
         viewModel = new CustomExporterTabViewModel(preferences.getExportPreferences(), dialogService);
         buildView();
     }

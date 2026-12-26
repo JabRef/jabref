@@ -9,6 +9,7 @@ import javafx.scene.control.Tooltip;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.importer.ImporterViewModel;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.PreferencesTabServices;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ViewModelTableRowFactory;
 import org.jabref.logic.l10n.Localization;
@@ -19,7 +20,8 @@ import static org.jabref.gui.preferences.forms.FormMetrics.BUTTON_WIDTH;
 
 public class CustomImporterTab extends AbstractPreferenceTabView<CustomImporterTabViewModel> {
 
-    public CustomImporterTab() {
+    public CustomImporterTab(PreferencesTabServices services) {
+        super(services);
         viewModel = new CustomImporterTabViewModel(
                 preferences.getImporterPreferences(),
                 preferences.getFilePreferences(),
