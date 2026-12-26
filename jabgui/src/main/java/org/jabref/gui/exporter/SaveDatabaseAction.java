@@ -82,8 +82,12 @@ public class SaveDatabaseAction {
 
     /// `ALREADY_SAVING` reports that another thread is writing the very same library: nothing was written by this call,
     /// and the file on disk is not yet the state the user sees.
+    ///
+    /// `DEFERRED` is only returned by a [SaveDatabaseMode#SILENT] save to the library's own file. Nothing was written,
+    /// because the file changed and the change has not been compared or reviewed yet. This is not a failure: the caller
+    /// should try again later.
     public enum SaveResult {
-        SUCCESS, FAILURE, ALREADY_SAVING
+        SUCCESS, FAILURE, ALREADY_SAVING, DEFERRED
     }
 
     public SaveDatabaseAction(LibraryTab libraryTab,
@@ -274,6 +278,7 @@ public class SaveDatabaseAction {
         return save(databasePath.get(), mode, mayAutoCommit);
     }
 
+    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
     private SaveResult save(Path targetPath, SaveDatabaseMode mode, boolean mayAutoCommit) {
         if (mode == SaveDatabaseMode.NORMAL && libraryTab.getBibDatabaseContext().getEntries().size() > 2_000) {
             dialogService.notify("%s...".formatted(Localization.lang("Saving library")));
@@ -292,10 +297,19 @@ public class SaveDatabaseAction {
             libraryTab.setSaving(true);
         }
 
-        libraryTab.suspendChangeMonitor();
-
         boolean fileChangedDuringSave = false;
+        boolean savingOriginal = libraryTab.getBibDatabaseContext().getDatabasePath().filter(targetPath::equals).isPresent();
+        boolean autosavingOriginal = mode == SaveDatabaseMode.SILENT && savingOriginal;
         try {
+            Optional<FileSnapshot> reviewState = libraryTab.suspendChangeMonitor();
+            FileSnapshot expectedState = savingOriginal ? reviewState.orElse(null) : null;
+            if (autosavingOriginal) {
+                expectedState = libraryTab.getAutosaveFileState().orElse(null);
+                if (expectedState == null || !expectedState.matches(targetPath)) {
+                    return SaveResult.DEFERRED;
+                }
+            }
+
             Charset encoding = libraryTab.getBibDatabaseContext()
                                          .getMetaData()
                                          .getEncoding()
@@ -304,7 +318,7 @@ public class SaveDatabaseAction {
             // Make sure to remember which encoding we used
             libraryTab.getBibDatabaseContext().getMetaData().setEncoding(encoding, ChangePropagation.DO_NOT_POST_EVENT);
 
-            FileSnapshot committedState = saveDatabase(targetPath, false, encoding, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, getSaveOrder(), null);
+            FileSnapshot committedState = saveDatabase(targetPath, false, encoding, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, getSaveOrder(), expectedState);
 
             stateManager.getUndoManager(libraryTab.getBibDatabaseContext()).markUnchanged();
             libraryTab.resetChangedProperties(committedState);
@@ -317,6 +331,9 @@ public class SaveDatabaseAction {
             if (ex.getCause() instanceof FileChangedException) {
                 LOGGER.info("Library {} was modified by another program while saving; save aborted", targetPath, ex);
                 fileChangedDuringSave = true;
+                if (autosavingOriginal) {
+                    return SaveResult.DEFERRED;
+                }
             } else {
                 LOGGER.error("A problem occurred when trying to save the file {}", targetPath, ex);
                 dialogService.showErrorDialogAndWait(Localization.lang("Save library"), Localization.lang("Could not save file."), ex);

@@ -258,7 +258,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             if (tab.dropIfAlreadyOpen(loadedContext)) {
                 return;
             }
-            tab.setDatabaseContext(loadedContext);
+            tab.setDatabaseContext(loadedContext, readCurrentFileState(loadedContext));
             tab.tabContainer.removeSharedDatabaseErrorTabFor(loadedContext);
             Optional.ofNullable(tab.autoCompleterChangedListener).ifPresent(Runnable::run);
             tab.loading.set(false);
@@ -368,7 +368,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         titleLabel.textProperty().bind(textProperty());
         titleLabel.textFillProperty().bind(tabLabel.flatMap(Labeled::textFillProperty));
         titleLabel.fontProperty().bind(tabLabel.flatMap(Labeled::fontProperty));
-        initializeComponentsAndListeners(isDummyContext);
+        initializeComponentsAndListeners(isDummyContext, readCurrentFileState(bibDatabaseContext));
 
         // set LibraryTab ID for drag'n'drop
         // ID content doesn't matter, we only need different tabs to have different ID
@@ -388,7 +388,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         importHandler.importEntriesWithDuplicateCheckPreservingCitationKeys(entries);
     }
 
-    private void initializeComponentsAndListeners(boolean isDummyContext) {
+    private void initializeComponentsAndListeners(boolean isDummyContext, @Nullable FileSnapshot initialFileState) {
         if (!isDummyContext) {
             createSearchContext();
         }
@@ -415,6 +415,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 nativeDesktop);
 
         setupMainPanel();
+        if (bibDatabaseContext.getDatabasePath().isPresent()) {
+            resetChangeMonitor(initialFileState);
+        }
         setupAutoCompletion();
 
         this.coarseChangeFilter = new CoarseChangeFilter(bibDatabaseContext);
@@ -562,7 +565,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (closed) {
             return;
         }
-        setDatabaseContext(result.getDatabaseContext());
+        setDatabaseContext(result.getDatabaseContext(), result.getLoadedFileState().orElse(null));
         if (result.getChangedOnMigration()) {
             // Rewritten while loading, so there is no step to undo it with. After the context is
             // installed: until then, journal() answers for the loading placeholder, whose journal
@@ -613,7 +616,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         dialogService.showErrorDialogAndWait(title, content, ex);
     }
 
-    private void setDatabaseContext(@NonNull BibDatabaseContext bibDatabaseContext) {
+    private void setDatabaseContext(@NonNull BibDatabaseContext bibDatabaseContext, @Nullable FileSnapshot initialFileState) {
         TabPane tabPane = this.getTabPane();
         boolean isSelectedTab = false;
         BibDatabaseContext previousDatabaseContext = this.bibDatabaseContext;
@@ -639,7 +642,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         this.bibDatabaseContext = bibDatabaseContext;
 
-        initializeComponentsAndListeners(false);
+        initializeComponentsAndListeners(false, initialFileState);
 
         stateManager.getOpenDatabases().add(bibDatabaseContext);
 
@@ -657,8 +660,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
-            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter);
-            autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository));
+            AutosaveUiManager autosaveUiManager = new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
+            AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, autosaveUiManager::save);
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
             BackupManager.start(this, bibDatabaseContext, coarseChangeFilter, Injector.instantiateModelOrService(BibEntryTypesManager.class), preferences);
@@ -672,6 +675,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 gitHandlerRegistry,
                 this::isModified,
                 nativeDesktop);
+    }
+
+    public boolean isAutosaveEnabled() {
+        return isDatabaseReadyForAutoSave(bibDatabaseContext);
     }
 
     private boolean isDatabaseReadyForAutoSave(BibDatabaseContext context) {
@@ -848,17 +855,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         createMainTable();
         setContent(mainTable);
 
-        // Add changePane in case a file is present - otherwise just add the splitPane to the panel
-        Optional<Path> file = bibDatabaseContext.getDatabasePath();
-        if (file.isPresent()) {
-            resetChangeMonitor();
-        } else {
-            if (bibDatabaseContext.getDatabase().hasEntries()) {
-                // if the database is not empty and no file is assigned,
-                // the database came from an import and has to be treated somehow
-                // -> mark as changed
-                journal().markChanged();
-            }
+        if (bibDatabaseContext.getDatabasePath().isEmpty() && bibDatabaseContext.getDatabase().hasEntries()) {
+            // An imported library with entries needs a save to get its own file.
+            journal().markChanged();
         }
     }
 
@@ -1302,7 +1301,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return annotationCache;
     }
 
+    @Nullable
+    private static FileSnapshot readCurrentFileState(BibDatabaseContext context) {
+        return context.getDatabasePath().map(FileSnapshot::read).orElse(null);
+    }
+
     public void resetChangeMonitor() {
+        resetChangeMonitor(readCurrentFileState(bibDatabaseContext));
+    }
+
+    private void resetChangeMonitor(@Nullable FileSnapshot initialFileState) {
         changeMonitor.ifPresent(DatabaseChangeMonitor::unregister);
         assert bibDatabaseContext.getDatabasePath().isEmpty() || fileUpdateMonitor != null;
         changeMonitor = Optional.of(new DatabaseChangeMonitor(bibDatabaseContext,
@@ -1314,11 +1322,19 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 getUndoManager(),
                 stateManager,
                 this,
-                nativeDesktop));
+                nativeDesktop,
+                initialFileState));
     }
 
-    public void suspendChangeMonitor() {
-        changeMonitor.ifPresent(DatabaseChangeMonitor::suspendChangeDetection);
+    public Optional<FileSnapshot> getAutosaveFileState() {
+        return changeMonitor.flatMap(DatabaseChangeMonitor::getAutosaveFileState);
+    }
+
+    /// Pauses file comparisons during a save while keeping the file watcher registered.
+    ///
+    /// @return the expected snapshot for a save to the current path that would replace the version behind an open review
+    public Optional<FileSnapshot> suspendChangeMonitor() {
+        return changeMonitor.flatMap(DatabaseChangeMonitor::suspendChangeDetection);
     }
 
     /// Resuming also scans for external changes that arrived while the monitor was suspended, e.g. a concurrent write
@@ -1530,13 +1546,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changedProperty.getValue();
     }
 
-    public void resetChangedProperties() {
-        resetChangedProperties(null);
-    }
-
     /// All call sites mean "in-memory library now matches the disk", so file events for that state need no scan.
     ///
-    /// @param diskState the on-disk state the library matches, as reported by the writer that committed it; `null` to determine it from the file (e.g. after merging all external changes)
+    /// @param diskState the snapshot from the save or comparison, or `null` when unknown
     public void resetChangedProperties(@Nullable FileSnapshot diskState) {
         // The marker derives from the saved position, so stamping it is what clears the marker -
         // including a change the journal could not have taken back.
