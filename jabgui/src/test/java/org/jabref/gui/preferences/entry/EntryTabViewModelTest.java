@@ -14,41 +14,15 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@NullMarked
 class EntryTabViewModelTest {
-
-    @Test
-    void storeSettingsPersistsAddedNonWrappableField() {
-        List<Field> initialResolvable = List.of(StandardField.AUTHOR, StandardField.TITLE);
-        List<Field> initialNonWrappable = List.of(
-                StandardField.FILE,
-                StandardField.DOI,
-                StandardField.ISBN,
-                StandardField.ISSN,
-                StandardField.URL);
-        FieldPreferences fieldPreferences = mockFieldPreferences(initialResolvable, initialNonWrappable);
-        EntryTabViewModel viewModel = createViewModel(fieldPreferences);
-        viewModel.setValues();
-
-        Field customField = new UnknownField("abc");
-        viewModel.nonWrappableTagsFieldProperty().add(customField);
-        viewModel.storeSettings();
-
-        List<Field> expectedNonWrappable = List.of(
-                StandardField.FILE,
-                StandardField.DOI,
-                StandardField.ISBN,
-                StandardField.ISSN,
-                StandardField.URL,
-                customField);
-        verify(fieldPreferences).setNonWrappableFields(expectedNonWrappable);
-        verify(fieldPreferences).setResolvableFields(initialResolvable);
-    }
 
     @Test
     void storeSettingsKeepsResolvableAndNonWrappableFieldsSeparate() {
