@@ -5,9 +5,8 @@ import java.util.Set;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
 
-import org.jabref.gui.exporter.SaveDatabaseAction;
 import org.jabref.logic.util.CoarseChangeFilter;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.event.BibDatabaseContextChangedEvent;
@@ -26,15 +25,15 @@ public class AutosaveManager {
 
     private final ScheduledThreadPoolExecutor executor;
     private final CoarseChangeFilter coarseChangeFilter;
-    private final Supplier<SaveDatabaseAction.SaveResult> saveOperation;
+    private final BooleanSupplier saveOperation;
     private final AtomicBoolean needsSave = new AtomicBoolean(false);
 
-    private AutosaveManager(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, Supplier<SaveDatabaseAction.SaveResult> saveOperation) {
+    private AutosaveManager(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, BooleanSupplier saveOperation) {
         this(bibDatabaseContext, coarseChangeFilter, saveOperation, new ScheduledThreadPoolExecutor(2));
     }
 
     // [impl->req~jabgui.autosaveandbackup.direct-save-callback~1]
-    AutosaveManager(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, Supplier<SaveDatabaseAction.SaveResult> saveOperation, ScheduledThreadPoolExecutor executor) {
+    AutosaveManager(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, BooleanSupplier saveOperation, ScheduledThreadPoolExecutor executor) {
         this.bibDatabaseContext = bibDatabaseContext;
         this.coarseChangeFilter = coarseChangeFilter;
         this.saveOperation = saveOperation;
@@ -49,7 +48,7 @@ public class AutosaveManager {
 
     /// Runs on the scheduler thread. The callback can wait for JavaFX, so invoke it after releasing the scheduler lock.
     private void saveIfPending() {
-        if (shouldSaveNow() && saveOperation.get() == SaveDatabaseAction.SaveResult.DEFERRED) {
+        if (shouldSaveNow() && saveOperation.getAsBoolean()) {
             needsSave.set(true);
         }
     }
@@ -92,10 +91,9 @@ public class AutosaveManager {
     /// @param bibDatabaseContext library to autosave
     /// @param coarseChangeFilter source of library change notifications
     /// @param saveOperation      save callback invoked on the scheduler thread, outside the scheduler lock.
-    ///        Return [SaveDatabaseAction.SaveResult#DEFERRED] to retry on the next eligible tick.
-    ///        Report a failed save through the result so the periodic task can continue.
+    ///        Returns `true` if the save was deferred and should be retried on the next eligible tick.
     /// @return the autosave manager for the library
-    public static AutosaveManager start(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, Supplier<SaveDatabaseAction.SaveResult> saveOperation) {
+    public static AutosaveManager start(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, BooleanSupplier saveOperation) {
         AutosaveManager autosaveManager = new AutosaveManager(bibDatabaseContext, coarseChangeFilter, saveOperation);
         coarseChangeFilter.registerListener(autosaveManager);
         runningInstances.add(autosaveManager);

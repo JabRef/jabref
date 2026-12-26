@@ -21,13 +21,16 @@ public class AutosaveUiManager {
         this.saveDatabaseAction = new SaveDatabaseAction(libraryTab, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
     }
 
-    public SaveDatabaseAction.SaveResult save() {
+    /// @return `true` if the save was deferred and should be retried on a later tick
+    // [impl->req~jabgui.autosaveandbackup.direct-save-callback~1]
+    public boolean save() {
         try {
             // Autosave runs while the user types, committing and pushing here would produce a stream of near identical commits
-            return saveDatabaseAction.saveWithoutGitAutoCommit(SaveDatabaseAction.SaveDatabaseMode.SILENT);
+            return saveDatabaseAction.saveWithoutGitAutoCommit(SaveDatabaseAction.SaveDatabaseMode.SILENT)
+                    == SaveDatabaseAction.SaveResult.DEFERRED;
         } catch (Throwable e) {
             LOGGER.error("Problem occurred while saving.", e);
-            return SaveDatabaseAction.SaveResult.FAILURE;
+            return false;
         }
     }
 }

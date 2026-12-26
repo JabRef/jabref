@@ -110,10 +110,11 @@ Install the parsed file snapshot before starting the watcher so a file update du
 
 Needs: impl, utest
 
-## The autosave scheduler must receive the save result directly
+## The autosave scheduler must receive the deferral status directly
 `req~jabgui.autosaveandbackup.direct-save-callback~1`
 
 The scheduler must call a per-library save callback on a background thread, outside the scheduler lock.
+The callback must report whether the attempt was deferred without exposing the save action's result type to the scheduler.
 A deferred result must leave the save pending for the next eligible tick.
 Edits made during the callback must remain pending when it returns, including after a successful save.
 Closing a library must be able to shut down the scheduler while the callback is running.
