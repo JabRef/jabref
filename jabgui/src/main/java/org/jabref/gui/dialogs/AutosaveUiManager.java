@@ -6,15 +6,12 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.exporter.SaveDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
-import org.jabref.model.database.event.AutosaveEvent;
 import org.jabref.model.entry.BibEntryTypesManager;
 
-import com.google.common.eventbus.Subscribe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/// This class has an abstract UI role as it listens for an [AutosaveEvent] and saves the bib file associated with
-/// the given [LibraryTab].
+/// Saves the bib file associated with the given [LibraryTab] without user interaction.
 public class AutosaveUiManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutosaveUiManager.class);
 
@@ -24,13 +21,16 @@ public class AutosaveUiManager {
         this.saveDatabaseAction = new SaveDatabaseAction(libraryTab, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
     }
 
-    @Subscribe
-    public void listen(AutosaveEvent event) {
+    /// @return `true` if the save was deferred and should be retried on a later tick
+    // [impl->req~jabgui.autosaveandbackup.direct-save-callback~1]
+    public boolean save() {
         try {
             // Autosave runs while the user types, committing and pushing here would produce a stream of near identical commits
-            this.saveDatabaseAction.saveWithoutGitAutoCommit(SaveDatabaseAction.SaveDatabaseMode.SILENT);
+            return saveDatabaseAction.saveWithoutGitAutoCommit(SaveDatabaseAction.SaveDatabaseMode.SILENT)
+                    == SaveDatabaseAction.SaveResult.DEFERRED;
         } catch (Throwable e) {
             LOGGER.error("Problem occurred while saving.", e);
+            return false;
         }
     }
 }

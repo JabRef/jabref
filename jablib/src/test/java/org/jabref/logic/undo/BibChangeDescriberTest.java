@@ -26,6 +26,7 @@ import org.jabref.model.undo.UndoableMetaDataChange;
 import org.jabref.model.undo.UndoablePreambleChange;
 import org.jabref.model.undo.UndoableRemoveEntries;
 import org.jabref.model.undo.UndoableRemoveString;
+import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.undo.UndoableStringChange;
 
 import org.jspecify.annotations.NullMarked;
@@ -54,6 +55,7 @@ class BibChangeDescriberTest {
                 Arguments.of("Insert entries", new UndoableInsertEntries(database, List.of(entry, entry()), EntriesEventSource.LOCAL)),
                 Arguments.of("Remove entry", new UndoableRemoveEntries(database, List.of(entry), EntriesEventSource.LOCAL)),
                 Arguments.of("Remove entries", new UndoableRemoveEntries(database, List.of(entry, entry()), EntriesEventSource.LOCAL)),
+                Arguments.of("Replace entry", new UndoableReplaceEntry(database, entry, entry())),
                 Arguments.of("Edit groups", new UndoableGroupTreeChange(
                         new MetaData(),
                         Optional.empty(),

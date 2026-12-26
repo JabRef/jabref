@@ -293,16 +293,16 @@ public class SourceTab extends EntryEditorTab {
             String fieldValue = field.getValue();
 
             if (!newEntry.hasField(fieldName)) {
-                compound.applyEdit(new UndoableFieldChange(outOfFocusEntry, fieldName, fieldValue, null));
+                compound.applyEdit(new UndoableFieldChange(outOfFocusEntry, fieldName, fieldValue, ""));
             }
         }
 
         // Then set all fields that have been set by the user.
         for (Map.Entry<Field, String> field : newEntry.getFieldMap().entrySet()) {
             Field fieldName = field.getKey();
-            String oldValue = outOfFocusEntry.getField(fieldName).orElse(null);
+            String oldValue = outOfFocusEntry.getField(fieldName).orElse("");
             String newValue = field.getValue();
-            if (!Objects.equals(oldValue, newValue)) {
+            if (!oldValue.equals(newValue)) {
                 // Test if the field is legally set.
                 List<String> errors = FieldWriter.checkBalancedBraces(newValue);
                 if (!errors.isEmpty()) {

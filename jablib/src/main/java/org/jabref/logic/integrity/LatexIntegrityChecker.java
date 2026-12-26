@@ -15,7 +15,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.InternalField;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import uk.ac.ed.ph.snuggletex.ErrorCode;
@@ -131,7 +130,6 @@ public class LatexIntegrityChecker implements EntryChecker {
                                     .findFirst();
     }
 
-    @NullMarked
     private record ReportedOffsets(String input, Set<Integer> offsets, Set<String> unclosedDelimiters) {
         private boolean covers(InputError error) {
             return switch (error.getErrorCode()) {
