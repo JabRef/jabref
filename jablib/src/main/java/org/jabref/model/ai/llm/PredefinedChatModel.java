@@ -30,6 +30,19 @@ public enum PredefinedChatModel {
     GEMINI_2_5_PRO(AiProvider.GEMINI, "gemini-2.5-pro", 2097152),
     GEMINI_2_5_FLASH(AiProvider.GEMINI, "gemini-2.5-flash", 1048576),
 
+    // Anthropic
+    CLAUDE_OPUS_5_6(AiProvider.ANTHROPIC, "claude-opus-5-6", 200000),
+    CLAUDE_SONNET_5_6(AiProvider.ANTHROPIC, "claude-sonnet-5-6", 200000),
+    CLAUDE_HAIKU_5_5(AiProvider.ANTHROPIC, "claude-haiku-5-5", 200000),
+    CLAUDE_FABLE_5_2(AiProvider.ANTHROPIC, "claude-fable-5-2", 200000),
+    CLAUDE_OPUS_5(AiProvider.ANTHROPIC, "claude-opus-5", 200000),
+    CLAUDE_SONNET_5(AiProvider.ANTHROPIC, "claude-sonnet-5", 200000),
+    CLAUDE_OPUS_4_6(AiProvider.ANTHROPIC, "claude-opus-4-6", 200000),
+    CLAUDE_SONNET_4_6(AiProvider.ANTHROPIC, "claude-sonnet-4-6", 200000),
+    CLAUDE_HAIKU_4_5(AiProvider.ANTHROPIC, "claude-haiku-4-5-20251001", 200000),
+    CLAUDE_SONNET_4_5(AiProvider.ANTHROPIC, "claude-sonnet-4-5-20250929", 200000),
+    CLAUDE_OPUS_4_5(AiProvider.ANTHROPIC, "claude-opus-4-5-20251101", 200000),
+
     // Dummy variant for Hugging Face models.
     // Blank entry is used for cases where the model name is not specified.
     BLANK_HUGGING_FACE(AiProvider.HUGGING_FACE, "", 0),

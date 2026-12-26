@@ -129,7 +129,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     }
 
     private void setupBindings() {
-        this.chatModel.bind(ObservablesHelper.createClosableObjectBinding(
+        this.chatModel.bind(ObservablesHelper.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
                 aiPreferences.getChatProperties()
         ));

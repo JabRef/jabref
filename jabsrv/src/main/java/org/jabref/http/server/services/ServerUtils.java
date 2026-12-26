@@ -87,15 +87,12 @@ public class ServerUtils {
     public static Optional<BibEntry> parsePlainCitation(CliPreferences preferences, String citationText) throws FetcherException {
         PlainCitationParserChoice choice = preferences.getImporterPreferences().getDefaultPlainCitationParser();
         if (choice == PlainCitationParserChoice.LLM) {
-            // The LLM parser needs a ChatModel; build one for this request and
-            // close it afterwards so the underlying HTTP client is released.
-            try (ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences())) {
-                return PlainCitationParserFactory.getLlmPlainCitationParser(
-                                                         preferences.getImportFormatPreferences(),
-                                                         preferences.getAiPreferences(),
-                                                         chatModel)
-                                                 .parsePlainCitation(citationText);
-            }
+            ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences());
+            return PlainCitationParserFactory.getLlmPlainCitationParser(
+                                                     preferences.getImportFormatPreferences(),
+                                                     preferences.getAiPreferences(),
+                                                     chatModel)
+                                             .parsePlainCitation(citationText);
         }
         return PlainCitationParserFactory.getPlainCitationParser(
                 choice,

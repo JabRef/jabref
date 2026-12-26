@@ -154,7 +154,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
             }
         });
 
-        this.chatModel.bind(ObservablesHelper.createClosableObjectBinding(
+        this.chatModel.bind(ObservablesHelper.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
                 aiPreferences.getChatProperties()
         ));

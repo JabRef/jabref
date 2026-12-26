@@ -1,33 +1,39 @@
 package org.jabref.logic.ai.chatting.util;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
+import java.nio.channels.UnresolvedAddressException;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
-import org.jabref.logic.ai.chatting.JvmOpenAiChatLanguageModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.tokenization.logic.TokenEstimator;
 import org.jabref.logic.ai.tokenization.util.TokenEstimatorFactory;
+import org.jabref.logic.importer.FetcherException;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.model.ai.llm.AiProvider;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import dev.langchain4j.exception.LangChain4jException;
+import dev.langchain4j.http.client.jdk.JdkHttpClient;
+import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
+import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import dev.langchain4j.model.mistralai.MistralAiChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Static factory for creating [ChatModel] instances.
 ///
-/// Each call creates its own [HttpClient] and [ExecutorService].
-/// The returned model implements [AutoCloseable]; callers should close it
-/// when it is no longer needed so the underlying resources are released.
-///
 /// Returns `null` when AI is disabled or the API key is empty.
 public final class ChatModelFactory {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ChatModelFactory.class);
     private static final Duration CONNECTION_TIMEOUT = Duration.ofSeconds(5);
 
     private ChatModelFactory() {
@@ -40,7 +46,7 @@ public final class ChatModelFactory {
             AiProvider provider,
             String modelName,
             String apiKey,
-            double temperature,
+            @Nullable Double temperature,
             // [impl->req~ai.llms.custom.base-url~1]
             // [impl->feat~ai.llms.custom~1]
             String baseUrl,
@@ -49,40 +55,112 @@ public final class ChatModelFactory {
     ) {
         TokenEstimator tokenEstimator = TokenEstimatorFactory.create(tokenEstimatorKind);
 
-        ExecutorService executorService = Executors.newSingleThreadExecutor(
-                new ThreadFactoryBuilder().setNameFormat("ai-api-connection-pool-%d").build()
-        );
-        HttpClient httpClient = HttpClient.newBuilder()
-                                          .connectTimeout(CONNECTION_TIMEOUT)
-                                          .executor(executorService)
-                                          .build();
+        JdkHttpClientBuilder httpClientBuilder = JdkHttpClient.builder()
+                                                              .httpClientBuilder(HttpClient.newBuilder()
+                                                                                           .connectTimeout(CONNECTION_TIMEOUT));
 
         dev.langchain4j.model.chat.ChatModel langchainModel = switch (provider) {
-            case OPEN_AI ->
-                    new JvmOpenAiChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
-            case HUGGING_FACE -> // NOTE: Hugging Face is implemented via OpenAI API.
-                    new JvmOpenAiChatLanguageModel(apiKey, modelName, temperature, baseUrl, httpClient);
+            case OPEN_AI,
+                 HUGGING_FACE ->
+                    createOpenAiModel(modelName, apiKey, temperature, baseUrl, httpClientBuilder);
             case MISTRAL_AI ->
-                    MistralAiChatModel.builder()
-                                      .apiKey(apiKey)
-                                      .modelName(modelName)
-                                      .temperature(temperature)
-                                      .baseUrl(baseUrl)
-                                      .logRequests(true)
-                                      .logResponses(true)
-                                      .build();
-            case GEMINI -> // NOTE: GoogleAiGeminiChatModel doesn't support API base URL.
-                    GoogleAiGeminiChatModel.builder()
-                                           .apiKey(apiKey)
-                                           .modelName(modelName)
-                                           .temperature(temperature)
-                                           .logRequestsAndResponses(true)
-                                           .build();
+                    createMistralAiModel(modelName, apiKey, temperature, baseUrl);
+            case GEMINI ->
+                    createGeminiModel(modelName, apiKey, temperature);
+            case ANTHROPIC ->
+                    createAnthropicModel(modelName, apiKey, temperature, baseUrl, httpClientBuilder);
             case DEBUG ->
                     new DebugAiProvider();
         };
 
-        return new ChatModelImpl(langchainModel, tokenEstimator, provider, modelName, contextWindowSize, httpClient, executorService);
+        return new ChatModelImpl(langchainModel, tokenEstimator, provider, modelName, baseUrl, contextWindowSize);
+    }
+
+    private static dev.langchain4j.model.chat.ChatModel createOpenAiModel(
+            String modelName,
+            String apiKey,
+            @Nullable Double temperature,
+            String baseUrl,
+            JdkHttpClientBuilder httpClientBuilder
+    ) {
+        // NOTE: Hugging Face is implemented via OpenAI API.
+        OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
+                                                                        .apiKey(apiKey)
+                                                                        .modelName(modelName)
+                                                                        .baseUrl(baseUrl)
+                                                                        .httpClientBuilder(httpClientBuilder)
+                                                                        .logRequests(true)
+                                                                        .logResponses(true);
+
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
+        if (temperature != null) {
+            builder.temperature(temperature);
+        }
+
+        return builder.build();
+    }
+
+    private static dev.langchain4j.model.chat.ChatModel createMistralAiModel(
+            String modelName,
+            String apiKey,
+            @Nullable Double temperature,
+            String baseUrl
+    ) {
+        MistralAiChatModel.MistralAiChatModelBuilder builder = MistralAiChatModel.builder()
+                                                                                 .apiKey(apiKey)
+                                                                                 .modelName(modelName)
+                                                                                 .baseUrl(baseUrl)
+                                                                                 .logRequests(true)
+                                                                                 .logResponses(true);
+
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
+        if (temperature != null) {
+            builder.temperature(temperature);
+        }
+
+        return builder.build();
+    }
+
+    private static dev.langchain4j.model.chat.ChatModel createGeminiModel(
+            String modelName,
+            String apiKey,
+            @Nullable Double temperature
+    ) {
+        // NOTE: GoogleAiGeminiChatModel doesn't support API base URL.
+        GoogleAiGeminiChatModel.GoogleAiGeminiChatModelBuilder builder = GoogleAiGeminiChatModel.builder()
+                                                                                                .apiKey(apiKey)
+                                                                                                .modelName(modelName)
+                                                                                                .logRequestsAndResponses(true);
+
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
+        if (temperature != null) {
+            builder.temperature(temperature);
+        }
+
+        return builder.build();
+    }
+
+    private static dev.langchain4j.model.chat.ChatModel createAnthropicModel(
+            String modelName,
+            String apiKey,
+            @Nullable Double temperature,
+            String baseUrl,
+            JdkHttpClientBuilder httpClientBuilder
+    ) {
+        AnthropicChatModel.AnthropicChatModelBuilder builder = AnthropicChatModel.builder()
+                                                                                 .apiKey(apiKey)
+                                                                                 .modelName(modelName)
+                                                                                 .baseUrl(baseUrl)
+                                                                                 .httpClientBuilder(httpClientBuilder)
+                                                                                 .logRequests(true)
+                                                                                 .logResponses(true);
+
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
+        if (temperature != null) {
+            builder.temperature(temperature);
+        }
+
+        return builder.build();
     }
 
     public static ChatModel create(AiPreferences aiPreferences) {
@@ -114,31 +192,66 @@ public final class ChatModelFactory {
         private final TokenEstimator tokenEstimator;
         private final AiProvider provider;
         private final String name;
+        private final String baseUrl;
         private final int contextWindowSize;
-        private final HttpClient httpClient;
-        private final ExecutorService executorService;
 
         ChatModelImpl(
                 dev.langchain4j.model.chat.ChatModel delegate,
                 TokenEstimator tokenEstimator,
                 AiProvider provider,
                 String name,
-                int contextWindowSize,
-                HttpClient httpClient,
-                ExecutorService executorService
+                String baseUrl,
+                int contextWindowSize
         ) {
             this.delegate = delegate;
             this.tokenEstimator = tokenEstimator;
             this.provider = provider;
             this.name = name;
+            this.baseUrl = baseUrl;
             this.contextWindowSize = contextWindowSize;
-            this.httpClient = httpClient;
-            this.executorService = executorService;
         }
 
         @Override
         public ChatResponse chat(List<dev.langchain4j.data.message.ChatMessage> messages) {
-            return delegate.chat(messages);
+            try {
+                return delegate.chat(messages);
+            } catch (LangChain4jException | UncheckedIOException e) {
+                // Throwing an unchecked exception, because we can't add it to the method signature of `chat`, because it overrides the interface in langchain4j.
+                throw wrapConnectionFailureIfApplicable(e);
+            }
+        }
+
+        private RuntimeException wrapConnectionFailureIfApplicable(RuntimeException exception) {
+            Throwable connectionCause = findCause(exception, IOException.class);
+            if (connectionCause == null) {
+                connectionCause = findCause(exception, UnresolvedAddressException.class);
+            }
+            if (connectionCause == null) {
+                return exception;
+            }
+            Throwable rootCause = connectionCause;
+            while (rootCause.getCause() != null) {
+                rootCause = rootCause.getCause();
+            }
+            String reason = rootCause.getMessage() == null ? rootCause.getClass().getSimpleName() : rootCause.getMessage();
+            // [impl->req~ai.llms.base-url-redacted~1]
+            String redactedUrl = FetcherException.getRedactedUrl(baseUrl);
+            LOGGER.debug("Could not connect to {}", redactedUrl, exception);
+            return new UncheckedIOException(
+                    Localization.lang("Could not connect to %0.\n\n%1", redactedUrl, reason),
+                    connectionCause instanceof IOException ioException ? ioException : new IOException(connectionCause)
+            );
+        }
+
+        private static <T extends Throwable> @Nullable T findCause(Throwable throwable, Class<T> type) {
+            Throwable current = throwable;
+            while (current != null) {
+                if (type.isInstance(current)) {
+                    return type.cast(current);
+                }
+                current = current.getCause();
+            }
+            return null;
         }
 
         @Override
@@ -159,12 +272,6 @@ public final class ChatModelFactory {
         @Override
         public int getContextWindowSize() {
             return contextWindowSize;
-        }
-
-        @Override
-        public void close() {
-            httpClient.shutdownNow();
-            executorService.shutdownNow();
         }
     }
 }

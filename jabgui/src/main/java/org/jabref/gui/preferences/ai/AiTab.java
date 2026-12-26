@@ -139,6 +139,7 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                                                 .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
                                                                         chunkSize -> chunkSize.validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
                                                         .group(rightColumn -> rightColumn
+                                                                // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
                                                                 .stackedField(Localization.lang("Temperature"), textField(viewModel.temperatureProperty()),
                                                                         temperature -> temperature.validate(viewModel.getTemperatureTypeValidationStatus())
                                                                                                   .validate(viewModel.getTemperatureRangeValidationStatus()))
