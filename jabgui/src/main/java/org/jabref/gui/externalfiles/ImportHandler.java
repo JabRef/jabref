@@ -132,11 +132,13 @@ public class ImportHandler {
     private record DuplicateDecisionRequest(BibEntry originalEntry,
                                             BibEntry duplicateEntry,
                                             DuplicateResolverDialog.DuplicateResolverResult decision,
-                                            CompletableFuture<DuplicateDecisionResult> result) {
+                                            CompletableFuture<DuplicateDecisionResult> result,
+                                            boolean keyWillBeRegenerated) {
         private DuplicateDecisionRequest(BibEntry originalEntry,
                                          BibEntry duplicateEntry,
-                                         DuplicateResolverDialog.DuplicateResolverResult decision) {
-            this(originalEntry, duplicateEntry, decision, new CompletableFuture<>());
+                                         DuplicateResolverDialog.DuplicateResolverResult decision,
+                                         boolean keyWillBeRegenerated) {
+            this(originalEntry, duplicateEntry, decision, new CompletableFuture<>(), keyWillBeRegenerated);
         }
     }
 
@@ -656,7 +658,7 @@ public class ImportHandler {
                                                 return continueImportAfterDuplicateHandling(transferInformation, entryToInsert, tracker, keyGenerationPolicy, reservedCitationKeys, documentKey);
                                             }
                                             BibEntry duplicateInLibrary = existingDuplicateInLibrary.orElseThrow();
-                                            return getDuplicateDecision(entryToInsert, duplicateInLibrary, decision)
+                                            return getDuplicateDecision(entryToInsert, duplicateInLibrary, decision, shouldRegenerateKeyOnImport(keyGenerationPolicy))
                                                     .thenCompose(decisionResult -> {
                                                         if (!canPreserveCitationKeyAfterDecision(documentKey, entryToInsert, duplicateInLibrary, decisionResult, reservedCitationKeys)) {
                                                             tracker.markSkipped();
@@ -840,8 +842,12 @@ public class ImportHandler {
     }
 
     public CompletableFuture<DuplicateDecisionResult> getDuplicateDecision(BibEntry originalEntry, BibEntry duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult decision) {
+        return getDuplicateDecision(originalEntry, duplicateEntry, decision, false);
+    }
+
+    public CompletableFuture<DuplicateDecisionResult> getDuplicateDecision(BibEntry originalEntry, BibEntry duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult decision, boolean keyWillBeRegenerated) {
         assert Platform.isFxApplicationThread();
-        DuplicateDecisionRequest request = new DuplicateDecisionRequest(originalEntry, duplicateEntry, decision);
+        DuplicateDecisionRequest request = new DuplicateDecisionRequest(originalEntry, duplicateEntry, decision, keyWillBeRegenerated);
         enqueueDuplicateDecisionRequest(request);
         return request.result();
     }
@@ -863,7 +869,7 @@ public class ImportHandler {
         }
 
         try {
-            DuplicateDecisionResult result = resolveDuplicateDecision(request.originalEntry(), request.duplicateEntry(), request.decision());
+            DuplicateDecisionResult result = resolveDuplicateDecision(request.originalEntry(), request.duplicateEntry(), request.decision(), request.keyWillBeRegenerated());
             request.result().complete(result);
         } catch (RuntimeException exception) {
             request.result().completeExceptionally(exception);
@@ -872,7 +878,7 @@ public class ImportHandler {
         processDuplicateDecisionQueue();
     }
 
-    private DuplicateDecisionResult resolveDuplicateDecision(BibEntry originalEntry, BibEntry duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult decision) {
+    private DuplicateDecisionResult resolveDuplicateDecision(BibEntry originalEntry, BibEntry duplicateEntry, DuplicateResolverDialog.DuplicateResolverResult decision, boolean keyWillBeRegenerated) {
         DuplicateResolverDialog dialog = new DuplicateResolverDialog(
                 duplicateEntry,
                 originalEntry,
@@ -882,6 +888,9 @@ public class ImportHandler {
                 preferences,
                 nativeDesktop
         );
+        if (keyWillBeRegenerated) {
+            dialog.setCitationKeyHint(Localization.lang("When imported, the citation key is replaced by a key generated from your citation key pattern (Preferences > Citation key generator)."));
+        }
         DuplicateResolverDialog.DuplicateResolverResult effectiveDecision = decision;
         if (effectiveDecision == BREAK && rememberedBatchDuplicateDecision != BREAK) {
             effectiveDecision = rememberedBatchDuplicateDecision;
@@ -1168,5 +1177,10 @@ public class ImportHandler {
                                                             .findFirst())
                                          .ifPresent(importGroup -> importGroup.addEntriesToGroup(entriesToInsert));
         }
+    }
+
+    boolean shouldRegenerateKeyOnImport(KeyGenerationPolicy policy) {
+        return policy == KeyGenerationPolicy.RESPECT_IMPORT_PREFERENCE
+                && preferences.getImporterPreferences().shouldGenerateNewKeyOnImport();
     }
 }
