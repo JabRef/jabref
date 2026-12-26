@@ -14,9 +14,8 @@ import org.jabref.model.database.event.BibDatabaseContextChangedEvent;
 
 import com.google.common.eventbus.Subscribe;
 
-/// Saves the given [BibDatabaseContext] on every [BibDatabaseContextChangedEvent] by calling the given save operation.
-/// An intelligent [ScheduledThreadPoolExecutor] prevents a high load while saving and rejects all redundant save tasks.
-/// The scheduled action is stored and canceled if a newer save action is proposed.
+/// Coalesces library changes and calls the save operation on the next scheduled tick.
+/// A deferred save remains pending for a later tick.
 public class AutosaveManager {
 
     private static final int DELAY_BETWEEN_AUTOSAVE_ATTEMPTS_IN_SECONDS = 31;
