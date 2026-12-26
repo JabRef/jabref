@@ -241,7 +241,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private static String removeAccents(String text) {
         String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
-                String stripped = COMBINING_MARKS.matcher(decomposed).replaceAll("");
+        String stripped = COMBINING_MARKS.matcher(decomposed).replaceAll("");
         return Normalizer.normalize(stripped, Normalizer.Form.NFC);
     }
 
