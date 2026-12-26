@@ -220,7 +220,9 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
     /// heading the selection is on moves the selection back to a tab: the shown one if it is in this
     /// group, else the group's first.
     private void groupToggled(TreeItem<PreferencesNavigationItem> heading, boolean expanded) {
-        if (!(heading.getValue() instanceof PreferencesNavigationItem.Group(PreferencesGroup group))) {
+        if (!(heading.getValue() instanceof PreferencesNavigationItem.Group(
+                PreferencesGroup group
+        ))) {
             return;
         }
         if (searchBox.getText().isBlank()) {
