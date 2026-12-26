@@ -10,7 +10,6 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
-import org.jabref.gui.exporter.SaveDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
@@ -29,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +48,7 @@ class AutosaveUiManagerTest {
     }
 
     // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
     @Test
     void autosaveOfAnExternallyChangedFileIsDeferred(@TempDir Path tempDir) throws IOException {
         Path file = tempDir.resolve("library.bib");
@@ -68,7 +69,7 @@ class AutosaveUiManagerTest {
                 mock(StateManager.class),
                 mock(JournalAbbreviationRepository.class));
 
-        assertEquals(SaveDatabaseAction.SaveResult.DEFERRED, autosaveUiManager.save());
+        assertTrue(autosaveUiManager.save());
         assertEquals(externalEdit, Files.readString(file));
     }
 }

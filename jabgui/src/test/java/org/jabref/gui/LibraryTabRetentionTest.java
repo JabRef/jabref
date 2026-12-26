@@ -352,10 +352,10 @@ class LibraryTabRetentionTest {
         Path file = tempDir.resolve("library.bib");
         LibraryTab tab = openTabWithSaveAction(file);
         AutosaveUiManager autosave = createAutosave(tab);
-        List<CompletableFuture<Void>> runningAutosave = new ArrayList<>();
+        List<CompletableFuture<Boolean>> runningAutosave = new ArrayList<>();
 
         JavaFxExtension.invokeAndWait(() -> {
-            runningAutosave.add(CompletableFuture.runAsync(() -> autosave.save()));
+            runningAutosave.add(CompletableFuture.supplyAsync(autosave::save));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (!tab.isSaving() && System.nanoTime() < deadline) {
                 Thread.onSpinWait();
@@ -364,7 +364,7 @@ class LibraryTabRetentionTest {
             tabPane.getTabs().remove(tab);
             Event.fireEvent(tab, new Event(tabPane, tab, Tab.CLOSED_EVENT));
         });
-        runningAutosave.getFirst().get(10, TimeUnit.SECONDS);
+        assertFalse(runningAutosave.getFirst().get(10, TimeUnit.SECONDS));
 
         assertTrue(Files.readString(file).contains("{uppercase title}"));
         assertFalse(tab.isSaving());
@@ -381,7 +381,7 @@ class LibraryTabRetentionTest {
         AutosaveUiManager autosave = createAutosave(tab);
         closeTab(tab);
 
-        CompletableFuture.runAsync(() -> autosave.save()).get(10, TimeUnit.SECONDS);
+        assertFalse(CompletableFuture.supplyAsync(autosave::save).get(10, TimeUnit.SECONDS));
 
         assertEquals("content on disk", Files.readString(file));
         assertFalse(hasUndoManager);
@@ -399,7 +399,7 @@ class LibraryTabRetentionTest {
         stateManager.getUndoManager(tab.getBibDatabaseContext()).markChanged();
         JavaFxExtension.awaitEvents();
         when(dialogService.showCustomDialogAndWait(any(FXDialog.class))).thenAnswer(invocation -> {
-            CompletableFuture.runAsync(() -> autosave.save()).get(10, TimeUnit.SECONDS);
+            assertFalse(CompletableFuture.supplyAsync(autosave::save).get(10, TimeUnit.SECONDS));
             FXDialog dialog = invocation.getArgument(0);
             return dialog.getButtonTypes().stream().filter(button -> button.getButtonData() == choice).findFirst();
         });
