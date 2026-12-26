@@ -7,7 +7,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jspecify.annotations.NullMarked;
 
 /// A heading of the preferences dialog's side pane, under which related tabs are listed. Which tab
-/// belongs to which group is declared in [PreferencesDialogViewModel], where the tabs are created, so
+/// belongs to which group is declared in [PreferencesTabFactory], where the tabs are created, so
 /// that the grouping can be read in one place.
 @NullMarked
 public enum PreferencesGroup {

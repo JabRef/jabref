@@ -35,7 +35,7 @@ public abstract class AbstractPreferenceTabView<T extends PreferenceTabViewModel
 
     private @Nullable Node content;
 
-    /// The services are handed in by [PreferencesDialogViewModel], which creates the tabs: a tab is
+    /// The services are handed in by [PreferencesTabFactory], which creates the tabs: a tab is
     /// no FXML view, so constructor injection applies (ADR 0055).
     protected AbstractPreferenceTabView(GuiPreferences preferences,
                                         DialogService dialogService,
