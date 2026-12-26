@@ -19,7 +19,18 @@ Needs: impl
 
 User needs to adjust the underlying settings of the inference to refine AI outputs and behavior patterns.
 
-Needs: impl
+Needs: req, impl
+
+### Chat inference temperature must be configurable and optional
+`req~ai.expert-settings.chat-inference-global.temperature~1`
+
+The user can configure the temperature of chat inference, or leave it unset because not all models support the temperature parameter.
+
+Needs: impl, utest
+
+Covers:
+
+- feat~ai.expert-settings.chat-inference-global~1
 
 ## User can modify global RAG parameters
 `feat~ai.expert-settings.rag-global~1`
