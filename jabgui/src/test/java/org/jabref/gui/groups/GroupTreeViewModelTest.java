@@ -686,6 +686,23 @@ class GroupTreeViewModelTest {
         verify(stateManager, never()).clearSelectedGroups(databaseContext);
     }
 
+    /// As after an external change replaced the node of the selected group: the group at its place is stored as selected.
+    @Test
+    void storedSelectionChangedFromOutsideIsShownAfterAGroupUpdate() {
+        GroupTreeNode selectedGroup = setUpLibraryWithGroup(databaseContext, "A");
+        GroupTreeNode root = selectedGroup.getRoot();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            selectedGroup.removeFromParent();
+            GroupTreeNode replacement = root.addSubgroup(new ExplicitGroup("A", GroupHierarchyType.INCLUDING, ','));
+            stateManager.getSelectedGroups(databaseContext).setAll(replacement);
+        });
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        assertEquals(List.of(root.getChildren().getFirst()), selectedGroupNodes());
+    }
+
     private GroupTreeNode setUpLibraryWithGroup(BibDatabaseContext library, String name) {
         var root = GroupTreeNode.fromGroup(new AllEntriesGroup("All entries"));
         GroupTreeNode group = root.addSubgroup(new ExplicitGroup(name, GroupHierarchyType.INDEPENDENT, ','));

@@ -15,7 +15,9 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
@@ -112,7 +114,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS),
                 mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
-                mock(StateManager.class),
+                stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
         monitor.notifyExternalChanges(List.of());
@@ -142,7 +144,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS),
                 mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
-                mock(StateManager.class),
+                stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
 
@@ -165,7 +167,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
-                mock(StateManager.class),
+                stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
     }
@@ -290,7 +292,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 mock(BibEntryTypesManager.class),
                 undoManager,
-                mock(StateManager.class),
+                stateManager(),
                 libraryTab,
                 mock(NativeDesktop.class));
 
@@ -324,7 +326,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 mock(BibEntryTypesManager.class),
                 undoManager,
-                mock(StateManager.class),
+                stateManager(),
                 libraryTab,
                 mock(NativeDesktop.class));
 
@@ -364,7 +366,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 mock(BibEntryTypesManager.class),
                 undoManager,
-                mock(StateManager.class),
+                stateManager(),
                 libraryTab,
                 mock(NativeDesktop.class));
 
@@ -509,7 +511,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 mock(BibEntryTypesManager.class),
                 undoManager,
-                mock(StateManager.class),
+                stateManager(),
                 libraryTab,
                 mock(NativeDesktop.class));
 
@@ -560,7 +562,7 @@ class DatabaseChangeMonitorTest {
         BibEntryTypesManager entryTypesManager = new BibEntryTypesManager();
         JabRefUndoManager undoManager = new JabRefUndoManager();
         LibraryTab libraryTab = mock(LibraryTab.class);
-        StateManager stateManager = mock(StateManager.class);
+        StateManager stateManager = stateManager();
         NativeDesktop nativeDesktop = mock(NativeDesktop.class);
         DatabaseChangeMonitor monitor = new DatabaseChangeMonitor(
                 context, mock(FileUpdateMonitor.class), mock(TaskExecutor.class), dialogService,
@@ -614,7 +616,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 new BibEntryTypesManager(),
                 undoManager,
-                mock(StateManager.class),
+                stateManager(),
                 libraryTab,
                 mock(NativeDesktop.class));
 
@@ -1046,6 +1048,41 @@ class DatabaseChangeMonitorTest {
         }
     }
 
+    /// A group changed in the file gets a new node; the group panel shows the stored selection.
+    @ParameterizedTest
+    @CsvSource({"Recent, year > 2010, 0xff0000ff", "Renamed, year > 2000, ''"})
+    void groupChangedOnDiskStaysSelected(String name, String query, String color, @TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        writeLibrary(path, libraryWithGroups("Papers", GROUPS));
+        BibDatabaseContext context = loadLibrary(path);
+        context.getMetaData().setSynchronizeWithFile(true);
+        StateManager stateManager = stateManager();
+        DatabaseChangeMonitor monitor = createMonitor(context, mock(LibraryTab.class), new JabRefUndoManager(), mock(DialogService.class), new CurrentThreadTaskExecutor(), stateManager);
+        GroupTreeNode root = context.getMetaData().getGroups().orElseThrow();
+        stateManager.setSelectedGroups(context, List.of(root.getChildByPath("Recent").orElseThrow()));
+
+        writeLibrary(path, libraryWithGroups("Papers", List.of(
+                staticGroup(1, "Books", ""),
+                staticGroup(2, "Novels", ""),
+                staticGroup(1, "Papers", ""),
+                searchGroup(name, query, color),
+                keywordGroup("Physics", ""))));
+        monitor.fileUpdated();
+
+        GroupTreeNode selected = stateManager.getSelectedGroups(context).getFirst();
+        assertEquals(name, selected.getName());
+        assertSame(root, selected.getRoot());
+    }
+
+    private static StateManager stateManager() {
+        StateManager stateManager = mock(StateManager.class);
+        ObservableList<GroupTreeNode> selectedGroups = FXCollections.observableArrayList();
+        when(stateManager.getSelectedGroups(any())).thenReturn(selectedGroups);
+        doAnswer(invocation -> selectedGroups.setAll(invocation.<List<GroupTreeNode>>getArgument(1)))
+                .when(stateManager).setSelectedGroups(any(), any());
+        return stateManager;
+    }
+
     private static BibDatabaseContext loadLibrary(Path path) throws Exception {
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         return OpenDatabase.loadDatabase(path, preferences.getImportFormatPreferences(), new DummyFileUpdateMonitor()).getDatabaseContext();
@@ -1060,6 +1097,10 @@ class DatabaseChangeMonitorTest {
     }
 
     private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager, DialogService dialogService, TaskExecutor taskExecutor) {
+        return createMonitor(context, libraryTab, undoManager, dialogService, taskExecutor, stateManager());
+    }
+
+    private static DatabaseChangeMonitor createMonitor(BibDatabaseContext context, LibraryTab libraryTab, UndoManager undoManager, DialogService dialogService, TaskExecutor taskExecutor, StateManager stateManager) {
         GuiPreferences preferences = mock(GuiPreferences.class, RETURNS_DEEP_STUBS);
         when(preferences.getCitationKeyPatternPreferences().getKeyPatterns()).thenReturn(GlobalCitationKeyPatterns.fromPattern("[auth][year]"));
         return new DatabaseChangeMonitor(
@@ -1070,7 +1111,7 @@ class DatabaseChangeMonitorTest {
                 preferences,
                 new BibEntryTypesManager(),
                 undoManager,
-                mock(StateManager.class),
+                stateManager,
                 libraryTab,
                 mock(NativeDesktop.class));
     }
@@ -1116,7 +1157,7 @@ class DatabaseChangeMonitorTest {
                 mock(GuiPreferences.class),
                 mock(BibEntryTypesManager.class),
                 mock(UndoManager.class),
-                mock(StateManager.class),
+                stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
 

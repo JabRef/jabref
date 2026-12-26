@@ -85,12 +85,14 @@ public final class GroupChange extends DatabaseChange {
                 current.removeChild(i);
             }
         }
-        added.forEach(current::addChild);
         // Reordered in place: the group panel would take a node removed and added again for a new one
         Comparator<GroupTreeNode> byPosition = Comparator.comparing(positions::get);
         if (!Comparators.isInOrder(current.getChildren(), byPosition)) {
             current.reorderChildren(byPosition);
         }
+        // Inserted where they belong: appended and sorted into place, they would reorder their siblings, and the
+        // group panel drops its selection on a reordering
+        added.forEach(child -> current.addChild(child, positions.get(child)));
     }
 
     /// The group as written to the library file, without its subgroups. Unlike equality, this covers details such as the color.

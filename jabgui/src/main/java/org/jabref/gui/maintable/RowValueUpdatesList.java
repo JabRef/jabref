@@ -1,5 +1,6 @@
 package org.jabref.gui.maintable;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -32,6 +33,8 @@ import org.jspecify.annotations.NullMarked;
 /// A field edit leaves row positions intact.
 @NullMarked
 class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, BibEntryTableViewModel> {
+
+    private static final int MAX_ROWS_REPORTED_SEPARATELY = 10;
 
     private final Map<String, List<BibEntryTableViewModel>> rowsById = new HashMap<>();
     private final Map<BibEntryTableViewModel, Integer> rowIndices = new IdentityHashMap<>();
@@ -127,12 +130,20 @@ class RowValueUpdatesList extends TransformationList<BibEntryTableViewModel, Bib
             rows = List.copyOf(changedRows);
             changedRows.clear();
         }
+        int[] indices = rows.stream()
+                            .mapToInt(this::indexOfCurrentRow)
+                            .filter(index -> index >= 0)
+                            .sorted()
+                            .toArray();
         beginChange();
-        rows.stream()
-            .mapToInt(this::indexOfCurrentRow)
-            .filter(index -> index >= 0)
-            .sorted()
-            .forEachOrdered(this::nextUpdate);
+        if (indices.length > MAX_ROWS_REPORTED_SEPARATELY) {
+            // One range including the unchanged rows in between: a sorted list sorts once for every separate range,
+            // which blocks the UI for seconds if thousands of scattered entries change at once, as after an
+            // external change
+            IntStream.rangeClosed(indices[0], indices[indices.length - 1]).forEach(this::nextUpdate);
+        } else {
+            Arrays.stream(indices).forEach(this::nextUpdate);
+        }
         endChange();
     }
 

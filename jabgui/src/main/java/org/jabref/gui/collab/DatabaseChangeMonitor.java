@@ -4,12 +4,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 
 import javafx.beans.value.ChangeListener;
 
@@ -29,6 +33,7 @@ import org.jabref.logic.util.io.ConflictedCopies;
 import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
@@ -831,11 +836,17 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     ApplyOutcome applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk) {
         boolean matchesDisk = resolvedChangesMatchDisk && !libraryTab.isModified();
         boolean allApplied;
+        List<SelectedGroup> selectedGroups = stateManager.getSelectedGroups(database).stream()
+                                                         .map(node -> new SelectedGroup(node, node.getPath(), node.getIndexedPathFromRoot()))
+                                                         .toList();
+        Set<GroupTreeNode> groupNodes = Collections.newSetFromMap(new IdentityHashMap<>());
+        database.getMetaData().getGroups().ifPresent(root -> root.iterateOverTree().forEach(groupNodes::add));
         libraryTab.suspendSelectionUpdates();
         try {
             allApplied = DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager);
         } finally {
             libraryTab.resumeSelectionUpdates();
+            restoreGroupSelection(selectedGroups, groupNodes);
         }
         if (!allApplied) {
             undoManager.markChanged();
@@ -852,6 +863,42 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         // file no longer matches what the user chose to keep, so the library still needs saving.
         undoManager.markChanged();
         return ApplyOutcome.NEEDS_SAVING;
+    }
+
+    /// A group selected in the group panel: its node, its path of names, and its position in the tree.
+    private record SelectedGroup(GroupTreeNode node, String path, List<Integer> position) {
+    }
+
+    /// The group panel drops or moves its selection when the group tree is rearranged underneath it, and a group
+    /// changed in the file gets a new node. The groups selected before are selected again: a replaced one by its
+    /// path, a renamed one by the new node at its position. The group panel follows the selection stored here.
+    ///
+    /// @param nodesBefore all nodes of the group tree before the changes were applied, by identity
+    private void restoreGroupSelection(List<SelectedGroup> selectedBefore, Set<GroupTreeNode> nodesBefore) {
+        Optional<GroupTreeNode> root = database.getMetaData().getGroups();
+        if (root.isEmpty() || selectedBefore.isEmpty()) {
+            return;
+        }
+        List<GroupTreeNode> restored = new ArrayList<>();
+        for (SelectedGroup selected : selectedBefore) {
+            if (selected.node().getRoot() == root.get()) {
+                restored.add(selected.node());
+            } else {
+                root.get().getChildByPath(selected.path())
+                    .or(() -> root.get().getDescendant(selected.position()).filter(node -> !nodesBefore.contains(node)))
+                    .ifPresent(restored::add);
+            }
+        }
+        if (restored.isEmpty()) {
+            // All selected groups were removed: all entries are shown, not those of the group that happens to be next
+            restored.add(root.get());
+        }
+        List<GroupTreeNode> current = stateManager.getSelectedGroups(database);
+        boolean unchanged = (restored.size() == current.size())
+                && IntStream.range(0, restored.size()).allMatch(i -> restored.get(i) == current.get(i));
+        if (!unchanged) {
+            stateManager.setSelectedGroups(database, restored);
+        }
     }
 
     public void addListener(DatabaseChangeListener listener) {
