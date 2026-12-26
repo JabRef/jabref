@@ -19,11 +19,12 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -88,7 +89,7 @@ class AiTabViewModelTest {
         viewModel.apiKeyProperty().set("key");
         viewModel.customizeExpertSettingsProperty().set(true);
         viewModel.apiBaseUrlProperty().set("http://localhost:11434/v1");
-        when(aiModelService.testConnection(eq(AiProvider.OPEN_AI), eq("granite4.2:8b"), eq("key"), anyDouble(), eq("http://localhost:11434/v1"), anyInt(), any()))
+        when(aiModelService.testConnection(eq(AiProvider.OPEN_AI), eq("granite4.2:8b"), eq("key"), any(), eq("http://localhost:11434/v1"), anyInt(), any()))
                 .thenReturn("OK");
 
         assertEquals("OK", viewModel.testConnectionTask().call());
@@ -100,7 +101,7 @@ class AiTabViewModelTest {
         viewModel.selectedChatModelProperty().set("gpt-4o");
         viewModel.apiKeyProperty().set("key");
         viewModel.apiBaseUrlProperty().set("http://localhost:11434/v1");
-        when(aiModelService.testConnection(eq(AiProvider.OPEN_AI), eq("gpt-4o"), eq("key"), anyDouble(), eq(AiProvider.OPEN_AI.getApiUrl()), anyInt(), any()))
+        when(aiModelService.testConnection(eq(AiProvider.OPEN_AI), eq("gpt-4o"), eq("key"), any(), eq(AiProvider.OPEN_AI.getApiUrl()), anyInt(), any()))
                 .thenReturn("OK");
 
         assertEquals("OK", viewModel.testConnectionTask().call());
@@ -110,7 +111,7 @@ class AiTabViewModelTest {
     void connectionTestSucceeds() {
         viewModel.selectedAiProviderProperty().set(AiProvider.OPEN_AI);
         viewModel.selectedChatModelProperty().set("gpt-4o");
-        when(aiModelService.testConnection(any(), any(), any(), anyDouble(), any(), anyInt(), any())).thenReturn("OK");
+        when(aiModelService.testConnection(any(), any(), any(), any(), any(), anyInt(), any())).thenReturn("OK");
 
         viewModel.testConnection();
 
@@ -122,7 +123,7 @@ class AiTabViewModelTest {
     void connectionTestShowsOllamaPullCommandForMissingModel() {
         viewModel.selectedAiProviderProperty().set(AiProvider.OPEN_AI);
         viewModel.selectedChatModelProperty().set("gpt-oss20b");
-        when(aiModelService.testConnection(any(), any(), any(), anyDouble(), any(), anyInt(), any()))
+        when(aiModelService.testConnection(any(), any(), any(), any(), any(), anyInt(), any()))
                 .thenThrow(new RuntimeException("404 - message: model 'gpt-oss20b' not found"));
 
         viewModel.testConnection();
@@ -134,7 +135,7 @@ class AiTabViewModelTest {
     @Test
     void connectionTestResultResetsWhenApiKeyChanges() {
         viewModel.selectedAiProviderProperty().set(AiProvider.OPEN_AI);
-        when(aiModelService.testConnection(any(), any(), any(), anyDouble(), any(), anyInt(), any()))
+        when(aiModelService.testConnection(any(), any(), any(), any(), any(), anyInt(), any()))
                 .thenThrow(new RuntimeException("401"));
         viewModel.testConnection();
 
@@ -280,7 +281,7 @@ class AiTabViewModelTest {
         viewModel.selectedAiProviderProperty().set(AiProvider.OPEN_AI);
         viewModel.customizeExpertSettingsProperty().set(true);
         viewModel.enableAiDebugProviderProperty().set(true);
-        when(aiModelService.testConnection(eq(AiProvider.DEBUG), eq(PredefinedChatModel.DEBUG.getName()), eq(""), anyDouble(), eq(AiProvider.DEBUG.getApiUrl()), anyInt(), any()))
+        when(aiModelService.testConnection(eq(AiProvider.DEBUG), eq(PredefinedChatModel.DEBUG.getName()), eq(""), any(), eq(AiProvider.DEBUG.getApiUrl()), anyInt(), any()))
                 .thenReturn("OK");
 
         assertEquals("OK", viewModel.testConnectionTask().call());
@@ -292,5 +293,26 @@ class AiTabViewModelTest {
         aiPreferences.setAiProvider(AiProvider.DEBUG);
         viewModel.setValues();
         assertEquals(AiDefaultEnums.AI_PROVIDER, viewModel.selectedAiProviderProperty().get());
+    }
+
+    @Test
+    void clearingTemperatureStoresNullAndPassesNullToConnectionTest() throws Exception {
+        // [utest->req~ai.expert-settings.chat-inference-global.temperature~1]
+        viewModel.setValues();
+        viewModel.selectedAiProviderProperty().set(AiProvider.ANTHROPIC);
+        viewModel.selectedChatModelProperty().set("claude-sonnet-5");
+        viewModel.apiKeyProperty().set("key");
+        viewModel.customizeExpertSettingsProperty().set(true);
+        viewModel.temperatureProperty().set("");
+
+        assertTrue(viewModel.getTemperatureTypeValidationStatus().isValid());
+        assertTrue(viewModel.getTemperatureRangeValidationStatus().isValid());
+
+        when(aiModelService.testConnection(eq(AiProvider.ANTHROPIC), eq("claude-sonnet-5"), eq("key"), isNull(), eq(AiProvider.ANTHROPIC.getApiUrl()), anyInt(), any()))
+                .thenReturn("OK");
+        assertEquals("OK", viewModel.testConnectionTask().call());
+
+        viewModel.storeSettings();
+        assertNull(aiPreferences.getTemperature());
     }
 }

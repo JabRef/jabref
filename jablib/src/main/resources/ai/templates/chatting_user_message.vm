@@ -16,7 +16,7 @@ Valid citationkeys for this request (use only these):
 - $k
 #end
 
-Citation is REQUIRED: append the citation link(s) at the end of every paragraph that uses snippet content, formatted as [@citationkey](entries/citationkey) — or [@citationkey](entries/citationkey#page=N) if that snippet has a page — as specified in the system instructions.
+Citation is REQUIRED: append the citation link(s) at the end of every paragraph that uses snippet content, formatted as [@citationkey](entries/citationkey) — or [@citationkey](entries/citationkey#page=N) (or [@citationkey (p. N)](entries/citationkey#page=N) when citing the same key multiple times) if that snippet has a page — as specified in the system instructions.
 Citation is Optional: If in-text citations are used, they have to be formatted the same way, as specified in the system instructions.
 
 ### Metadata

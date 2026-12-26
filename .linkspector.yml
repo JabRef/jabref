@@ -24,3 +24,5 @@ ignorePatterns:
   - pattern: "sourceforge\\.net"
   # Automated access blocked by W3C (HTTP 403)
   - pattern: "www\\.w3\\.org"
+  # Automated access blocked by OCLC (HTTP 403)
+  - pattern: "oclc\\.org"
