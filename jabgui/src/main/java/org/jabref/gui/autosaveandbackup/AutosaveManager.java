@@ -12,10 +12,14 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.event.BibDatabaseContextChangedEvent;
 
 import com.google.common.eventbus.Subscribe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Coalesces library changes and calls the save operation on the next scheduled tick.
 /// A deferred save remains pending for a later tick.
 public class AutosaveManager {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AutosaveManager.class);
 
     private static final int DELAY_BETWEEN_AUTOSAVE_ATTEMPTS_IN_SECONDS = 31;
 
@@ -48,7 +52,19 @@ public class AutosaveManager {
 
     /// Runs on the scheduler thread. The callback can wait for JavaFX, so invoke it after releasing the scheduler lock.
     private void saveIfPending() {
-        if (shouldSaveNow() && saveOperation.getAsBoolean()) {
+        if (!shouldSaveNow()) {
+            return;
+        }
+
+        boolean retry;
+        try {
+            retry = saveOperation.getAsBoolean();
+        } catch (RuntimeException e) {
+            LOGGER.error("Autosave callback failed", e);
+            retry = true;
+        }
+
+        if (retry) {
             needsSave.set(true);
         }
     }
@@ -92,6 +108,7 @@ public class AutosaveManager {
     /// @param coarseChangeFilter source of library change notifications
     /// @param saveOperation      save callback invoked on the scheduler thread, outside the scheduler lock.
     ///        Returns `true` if the save was deferred and should be retried on the next eligible tick.
+    ///        If the callback throws a [RuntimeException], the scheduler logs it and retries the save.
     /// @return the autosave manager for the library
     public static AutosaveManager start(BibDatabaseContext bibDatabaseContext, CoarseChangeFilter coarseChangeFilter, BooleanSupplier saveOperation) {
         AutosaveManager autosaveManager = new AutosaveManager(bibDatabaseContext, coarseChangeFilter, saveOperation);
