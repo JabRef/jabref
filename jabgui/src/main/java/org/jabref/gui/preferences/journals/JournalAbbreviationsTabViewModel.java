@@ -15,6 +15,7 @@ import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
@@ -167,12 +168,14 @@ public class JournalAbbreviationsTabViewModel implements PreferenceTabViewModel 
 
     /// This method shall be used to add a new journal abbreviation file to the set of journal abbreviation files. It
     /// basically just calls the [#openFile(Path)] method.
-    public void addNewFile() {
+    ///
+    /// @param owner window the dialog belongs to
+    public void addNewFile(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.CSV)
                 .build();
 
-        dialogService.showFileSaveDialog(fileDialogConfiguration).ifPresent(this::openFile);
+        dialogService.showFileSaveDialog(fileDialogConfiguration, owner).ifPresent(this::openFile);
     }
 
     /// Checks whether the file exists or if a new file should be opened. The file will be added to the set of journal
@@ -205,12 +208,12 @@ public class JournalAbbreviationsTabViewModel implements PreferenceTabViewModel 
         journalFiles.add(abbreviationsFile);
     }
 
-    public void openFile() {
+    public void openFile(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.CSV)
                 .build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(this::openFile);
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(this::openFile);
     }
 
     /// This method removes the currently selected file from the set of journal abbreviation files. This will not remove

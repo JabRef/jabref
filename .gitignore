@@ -627,3 +627,6 @@ extension 'reporting' property 'baseDirectory'
 
 # junie stuff
 .junie
+
+.scratch
+.codex

@@ -1,7 +1,9 @@
 package org.jabref.logic.xmp;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -22,6 +24,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDMetadata;
 import org.apache.xmpbox.XMPMetadata;
 import org.apache.xmpbox.schema.DublinCoreSchema;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,6 +130,43 @@ class XmpUtilReaderTest {
     void readNoDescriptionMetadata() throws IOException, URISyntaxException {
         List<BibEntry> entries = xmpUtilReader.readXmp(Path.of(XmpUtilShared.class.getResource("no_description_metadata.pdf").toURI()), xmpPreferences);
         assertEquals(List.of(), entries);
+    }
+
+    // [utest->req~import.pdf.xmp-url-from-rdf-resource~1]
+    @Test
+    void readXmpReadsUrlFromRelationResource() throws IOException {
+        String xmp = """
+                <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+                <x:xmpmeta xmlns:x="adobe:ns:meta/">
+                  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                    <rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" rdf:about="">
+                      <dc:title>
+                        <rdf:Alt>
+                          <rdf:li xml:lang="x-default">Markdown Architectural Decision Records</rdf:li>
+                        </rdf:Alt>
+                      </dc:title>
+                      <dc:relation>
+                        <rdf:Bag>
+                          <rdf:li rdf:resource="https://adr.github.io/madr/"/>
+                        </rdf:Bag>
+                      </dc:relation>
+                    </rdf:Description>
+                  </rdf:RDF>
+                </x:xmpmeta>
+                <?xpacket end="w"?>
+                """;
+        Path pathPdf = Path.of("madr.pdf");
+        List<BibEntry> entries;
+        try (PDDocument document = new PDDocument()) {
+            document.getDocumentCatalog().setMetadata(new PDMetadata(document, new ByteArrayInputStream(xmp.getBytes(StandardCharsets.UTF_8))));
+            entries = xmpUtilReader.readXmp(pathPdf, document, xmpPreferences);
+        }
+
+        BibEntry expected = new BibEntry()
+                .withField(StandardField.TITLE, "Markdown Architectural Decision Records")
+                .withField(StandardField.URL, "https://adr.github.io/madr/")
+                .withFiles(List.of(new LinkedFile("", pathPdf, "PDF")));
+        assertEquals(List.of(expected), entries);
     }
 
     @Test

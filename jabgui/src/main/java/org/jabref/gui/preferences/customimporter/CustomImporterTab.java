@@ -72,7 +72,7 @@ public class CustomImporterTab extends AbstractPreferenceTabView<CustomImporterT
     /// importer class and where it may live is not obvious from the caption.
     private Button buildAddButton() {
         Button addButton = ControlHelper.labelledIconButton(
-                IconTheme.JabRefIcons.ADD_NOBOX, Localization.lang("Add"), BUTTON_WIDTH, viewModel::addImporter);
+                IconTheme.JabRefIcons.ADD_NOBOX, Localization.lang("Add"), BUTTON_WIDTH, () -> viewModel.addImporter(this.getContent().getScene().getWindow()));
         addButton.setTooltip(new Tooltip(
                 Localization.lang("Add a (compiled) custom Importer class from a class path.")
                         + "\n" + Localization.lang("The path need not be on the classpath of JabRef.")));

@@ -4,8 +4,6 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangeSource;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Replaces a library's settings as a whole, which is how they arrive from a file, and how the
 /// library properties dialog writes them. Only the contents are replaced, never the [MetaData]
 /// instance, to keep listeners registered on it.
@@ -19,7 +17,6 @@ import org.jspecify.annotations.NullMarked;
 /// lazily and which keys the stored chat history, and the `.blg` paths, which the integrity
 /// check writes. Both are copied from the live instance before the snapshot is installed, so
 /// undoing the properties dialog after opening the chat does not orphan the chats.
-@NullMarked
 public record UndoableMetaDataChange(BibDatabaseContext databaseContext, MetaData before, MetaData after) implements BibChange {
 
     public UndoableMetaDataChange {

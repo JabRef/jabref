@@ -7,7 +7,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.event.EntriesEventSource;
 
-import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// Insertion of entries into the library.
 ///
@@ -20,7 +20,6 @@ import org.jspecify.annotations.NullMarked;
 /// the same event as adding them: entries re-inserted by an undo must not be auto-assigned to
 /// the group that happens to be selected, which the listener in `LibraryTab` decides by
 /// looking for [EntriesEventSource#UNDO].
-@NullMarked
 public record UndoableInsertEntries(BibDatabase database, List<BibEntry> entries, EntriesEventSource source) implements BibChange {
 
     public UndoableInsertEntries {
@@ -47,7 +46,7 @@ public record UndoableInsertEntries(BibDatabase database, List<BibEntry> entries
     }
 
     @Override
-    public boolean equals(Object object) {
+    public boolean equals(@Nullable Object object) {
         return (object instanceof UndoableInsertEntries other)
                 && ChangeIdentity.same(database, other.database)
                 && ChangeIdentity.sameAll(entries, other.entries)

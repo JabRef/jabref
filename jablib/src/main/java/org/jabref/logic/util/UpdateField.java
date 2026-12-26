@@ -33,8 +33,8 @@ public class UpdateField {
     /// @param nullFieldIfValueIsTheSame If true the field value is removed when the current value is equals to newValue
     public static Optional<FieldChange> updateField(BibEntry be, Field field, String newValue,
                                                     Boolean nullFieldIfValueIsTheSame) {
-        String writtenValue = null;
-        String oldValue = null;
+        String writtenValue = "";
+        String oldValue = "";
         if (be.hasField(field)) {
             oldValue = be.getField(field).get();
             if ((newValue == null) || (oldValue.equals(newValue) && nullFieldIfValueIsTheSame)) {

@@ -23,6 +23,7 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ButtonBar.ButtonData;
 import javafx.scene.control.ButtonType;
+import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
@@ -571,13 +572,13 @@ public class SharedDatabaseLoginDialogViewModel extends AbstractViewModel {
     public record SavedConnection(String id, String label) {
     }
 
-    public void showSaveDbToFileDialog() {
+    public void showSaveDbToFileDialog(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.BIBTEX_DB)
                 .withDefaultExtension(StandardFileType.BIBTEX_DB)
                 .withInitialDirectory(preferences.getFilePreferences().getWorkingDirectory())
                 .build();
-        Optional<Path> exportPath = dialogService.showFileSaveDialog(fileDialogConfiguration);
+        Optional<Path> exportPath = dialogService.showFileSaveDialog(fileDialogConfiguration, owner);
         exportPath.ifPresent(path -> folder.setValue(path.toString()));
     }
 

@@ -17,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -106,6 +107,84 @@ class BracketedPatternTest {
     @MethodSource
     void authorsAlpha(String expected, AuthorList list) {
         assertEquals(expected, BracketedPattern.authorsAlpha(list));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "auth", "authForeIni", "authFirstFull", "author", "authors", "authorsAlpha", "authorsAlphaLNI",
+            "authorLast", "authorLastForeIni", "authorIni", "auth.auth.ea", "auth.etal", "authEtAl", "authshort",
+            "authIni2", "auth3_1", "auth3", "authors2",
+            "pureauth", "pureauthForeIni", "pureauthFirstFull", "pureauthor", "pureauthors", "pureauthorsAlpha",
+            "pureauthorsAlphaLNI", "pureauthorLast", "pureauthorLastForeIni", "pureauthorIni",
+            "pureauth.auth.ea", "pureauth.etal", "pureauthEtAl", "pureauthshort",
+            "pureauthIni2", "pureauth3_1", "pureauth3", "pureauthors2",
+            "edtr", "edtrForeIni", "editor", "editors", "editorLast", "editorLastForeIni", "editorIni",
+            "edtr.edtr.ea", "edtrshort", "edtrIni2", "edtr3_1", "edtr3",
+            "firstpage", "pageprefix", "lastpage", "title", "fulltitle", "shorttitle", "shorttitleINI",
+            "veryshorttitle", "camel3", "camel", "year", "shortyear", "keyword1", "keyword0", "keywords", "keywords2",
+            "journal", "publisher"
+    })
+    void fieldPatternExpandsToEmptyStringForBlankArticle(String marker) {
+        BibEntry entry = new BibEntry(StandardEntryType.Article);
+        assertEquals("", new BracketedPattern("[" + marker + "]").expand(entry));
+    }
+
+    @Test
+    void entryTypePatternExpandsToArticleForBlankArticle() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article);
+        assertEquals("Article", new BracketedPattern("[entrytype]").expand(entry));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "auth2147483648", "authIni2147483648", "authors2147483648", "auth2147483648_1", "auth3_2147483648",
+            "pureauth2147483648", "pureauthIni2147483648", "pureauthors2147483648",
+            "pureauth2147483648_1", "pureauth3_2147483648",
+            "edtr2147483648", "edtrIni2147483648", "edtr2147483648_1", "edtr3_2147483648",
+            "camel2147483648", "keyword2147483648", "keywords2147483648"
+    })
+    void numericMarkerWithOverflowingArgumentExpandsToEmptyString(String marker) {
+        assertEquals("2017", new BracketedPattern("[" + marker + "][year]").expand(bibentry));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "auth-1, ''",
+            "auth0, ''",
+            "auth2147483647, Newton",
+            "authIni0, ''",
+            "authIni2147483647, NewtonMaxwell",
+            "authors0, EtAl",
+            "authors2147483647, NewtonMaxwell",
+            "auth3_0, ''",
+            "auth3_2147483647, ''",
+            "auth2147483647_2, Maxwell",
+            "edtr0, ''",
+            "edtr2147483647, Bohr",
+            "edtrIni0, ''",
+            "edtrIni2147483647, BohrPlanck",
+            "edtr3_0, ''",
+            "edtr3_2147483647, ''",
+            "edtr2147483647_2, Planck",
+            "camel0, ''",
+            "camel2147483647, FirstSecond",
+            "keyword0, ''",
+            "keyword2147483647, ''",
+            "keywords2147483647, alphabeta",
+            "fulltitle:camel0, ''",
+            "fulltitle:camel2147483647, FirstSecond",
+            "fulltitle:truncate-1, First Second",
+            "fulltitle:truncate0, ''",
+            "fulltitle:truncate2147483647, First Second"
+    })
+    void numericPatternsHandleBoundaryValues(String pattern, String expected) {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.AUTHOR, "Isaac Newton and James Maxwell")
+                .withField(StandardField.EDITOR, "Niels Bohr and Max Planck")
+                .withField(StandardField.TITLE, "First Second")
+                .withField(StandardField.KEYWORDS, "alpha; beta");
+
+        assertEquals(expected, new BracketedPattern("[" + pattern + "]").expand(entry));
     }
 
     static Stream<Arguments> authorsAlphaLNI() {
@@ -657,6 +736,20 @@ class BracketedPatternTest {
     void expandBracketsDoesNotTruncateWithoutAnArgumentToTruncateModifier() {
         assertEquals("Open Source Software and the \"Private-Collective\" Innovation Model: Issues for Organization Science",
                 BracketedPattern.expandBrackets("[fulltitle:truncate]", ';', dbentry, database));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "camelCase",
+            "notcamel",
+            "camel-1",
+            "camelcamel",
+            "camel99999999999",
+            "truncate99999999999"
+    })
+    void expandBracketsIgnoresMalformedNumericModifiers(String modifier) {
+        assertEquals("Open Source Software and the \"Private-Collective\" Innovation Model: Issues for Organization Science",
+                BracketedPattern.expandBrackets("[fulltitle:" + modifier + "]", ';', dbentry, database));
     }
 
     /// Test the [:camel] modifier

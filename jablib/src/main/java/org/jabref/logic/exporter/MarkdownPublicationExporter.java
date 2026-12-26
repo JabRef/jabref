@@ -485,8 +485,9 @@ public class MarkdownPublicationExporter extends Exporter {
                 || (day.isPresent() && month.isEmpty())) {
             return Optional.empty();
         }
-        // Date.parse otherwise silently discards unparseable month/day fields.
-        return Date.parse(entry.getField(StandardField.YEAR), month, day);
+        // Date.parse otherwise silently discards unparseable month/day fields and days that do not exist (e.g. February 31).
+        return Date.parse(entry.getField(StandardField.YEAR), month, day)
+                   .filter(date -> day.isEmpty() || date.getDay().isPresent());
     }
 
     private record PublicationLayouts(Layout publication, Layout typeHeading) {

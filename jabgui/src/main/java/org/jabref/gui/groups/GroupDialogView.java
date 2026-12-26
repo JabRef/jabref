@@ -286,7 +286,7 @@ public class GroupDialogView extends BaseDialog<AbstractGroup> {
 
     @FXML
     private void texGroupBrowse() {
-        viewModel.texGroupBrowse();
+        viewModel.texGroupBrowse(getDialogPane().getScene().getWindow());
     }
 
     @FXML

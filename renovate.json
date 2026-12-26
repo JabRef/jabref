@@ -69,7 +69,7 @@
     },
     {
       "groupName": "all dependencies",
-      "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest"],
+      "matchUpdateTypes": ["minor", "patch"],
       "matchDepTypes": ["*"]
     },
     {"allowedVersions": "!/ea/i", "matchPackageNames": ["org.openjfx:{/,}**"]},
@@ -87,6 +87,11 @@
       "matchPackageNames": ["us.hebi.graalvm:jfx-static-libs"],
       "allowedVersions": "/^\\d+(?:\\.\\d+)*$/",
       "groupName": "JavaFX and static libraries"
+    },
+    {
+      "description": "Keep major updates in individual pull requests",
+      "matchUpdateTypes": ["major"],
+      "groupName": null
     }
   ]
 }

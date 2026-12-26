@@ -8,9 +8,6 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
-
 public class MonthChecker implements ValueChecker {
 
     private static final Predicate<String> ONLY_AN_INTEGER = Pattern.compile("^(0?[1-9]|10|11|12)$")
@@ -21,7 +18,7 @@ public class MonthChecker implements ValueChecker {
 
     private final BibDatabaseContext bibDatabaseContextMonth;
 
-    public MonthChecker(@NonNull BibDatabaseContext bibDatabaseContext) {
+    public MonthChecker(BibDatabaseContext bibDatabaseContext) {
         this.bibDatabaseContextMonth = bibDatabaseContext;
     }
 
@@ -32,7 +29,7 @@ public class MonthChecker implements ValueChecker {
     /// jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec.
     /// Note that these abbreviations are BibTeX strings which must be given without any braces or quotes.
     @Override
-    public Optional<String> checkValue(@Nullable String value) {
+    public Optional<String> checkValue(String value) {
         if (StringUtil.isBlank(value)) {
             return Optional.empty();
         }
