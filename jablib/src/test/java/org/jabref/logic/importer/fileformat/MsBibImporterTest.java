@@ -2,7 +2,7 @@ package org.jabref.logic.importer.fileformat;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.StringReader;
+import java.io.Reader;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -66,7 +66,7 @@ class MsBibImporterTest {
                 </b:Sources>
                 """;
         MSBibDatabase database = new MSBibDatabase();
-        List<BibEntry> entries = database.importEntriesFromXml(new BufferedReader(new StringReader(xmlWithDoctype)));
+        List<BibEntry> entries = database.importEntriesFromXml(new BufferedReader(Reader.of(xmlWithDoctype)));
         assertEquals(List.of(), entries);
     }
 }
