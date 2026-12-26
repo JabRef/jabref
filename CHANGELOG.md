@@ -11,7 +11,9 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added a [WorldCat](https://search.worldcat.org/) fetcher, which requires an OCLC WSKey entered as `key:secret` in the web search preferences. [#1065](https://github.com/JabRef/jabref/issues/1065)
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
+- We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
 
 ### Changed
 
@@ -21,6 +23,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 - We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
 - We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
+- We fixed an issue where autosave could overwrite external edits before JabRef reviewed them. [#18210](https://github.com/JabRef/jabref/pull/18210)
+- We fixed an issue where accepting external changes marked a library as saved despite later unsaved edits. [#18210](https://github.com/JabRef/jabref/pull/18210)
 - We fixed a crash when creating a blank entry with the `[authorsAlpha]` citation key pattern. [#11877](https://github.com/JabRef/jabref/issues/11877)
 - We fixed crashes when citation key patterns used out-of-range numbers. [#18183](https://github.com/JabRef/jabref/pull/18183)
 - We fixed an issue where renaming or deleting an entry did not update the links in all identical entries. [#18199](https://github.com/JabRef/jabref/issues/18199)
@@ -28,11 +32,14 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed links to referenced entries disappearing when accepting external edits to those entries. [#18016](https://github.com/JabRef/jabref/pull/18016)
 - We fixed an issue where accepting external changes could overwrite edits made meanwhile in JabRef or by other users. [#18016](https://github.com/JabRef/jabref/pull/18016)
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
+- We fixed an issue where messages garbled file names and URLs containing a percent sign followed by a digit. [#17948](https://github.com/JabRef/jabref/pull/17948)
 - We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
 - We fixed missing warnings and incomplete error messages when importing multiple files. [#18160](https://github.com/JabRef/jabref/issues/18160)
 - We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
+
+- We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)
 
 ### Removed
 
