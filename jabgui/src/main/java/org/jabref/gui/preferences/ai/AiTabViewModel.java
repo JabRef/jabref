@@ -609,9 +609,12 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 .executeWith(taskExecutor);
     }
 
+    public void resetApiBaseUrl() {
+        currentApiBaseUrl.set(selectedAiProvider.get().getApiUrl());
+    }
+
     public void resetExpertSettings() {
-        String resetApiBaseUrl = selectedAiProvider.get().getApiUrl();
-        currentApiBaseUrl.set(resetApiBaseUrl);
+        resetApiBaseUrl();
 
         contextWindowSize.set(PredefinedChatModelUtil.getContextWindowSize(selectedAiProvider.get(), currentChatModel.get()));
 
