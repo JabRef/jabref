@@ -405,7 +405,9 @@ class StudyRepositoryTest {
 
         assertEquals(Optional.of("ArXiv, Springer, " + FIRST_CRAWL_DATE), existingEntry.getField(StandardField.GROUPS));
         assertEquals(Optional.of("ArXiv, " + SECOND_CRAWL_DATE), persistedNewEntry.getField(StandardField.GROUPS));
-        assertThat(getGroupNames(studyResult), hasItems(FIRST_CRAWL_DATE, SECOND_CRAWL_DATE));
+        List<String> studyGroupNames = getGroupNames(studyResult);
+        assertTrue(studyGroupNames.contains(FIRST_CRAWL_DATE));
+        assertTrue(studyGroupNames.contains(SECOND_CRAWL_DATE));
     }
 
     @Test
@@ -457,8 +459,8 @@ class StudyRepositoryTest {
 
         BibDatabaseContext studyResult = getTestStudyRepository().getStudyResultEntries();
         long dateGroupCount = getGroupNames(studyResult).stream()
-                                                          .filter(FIRST_CRAWL_DATE::equals)
-                                                          .count();
+                                                        .filter(FIRST_CRAWL_DATE::equals)
+                                                        .count();
         assertEquals(1, dateGroupCount);
         assertEquals(
                 Optional.of("ArXiv, Springer, " + FIRST_CRAWL_DATE),
@@ -507,6 +509,57 @@ class StudyRepositoryTest {
         BibEntry inStudy = getTestStudyRepository().getStudyResultEntries()
                                                    .getDatabase().getEntryByCitationKey("Blaha").orElseThrow();
         assertEquals(Optional.of("ArXiv; " + FIRST_CRAWL_DATE), inStudy.getField(StandardField.GROUPS));
+    }
+
+    @Test
+    void dateGroupUsesTargetFileKeywordSeparatorOverGlobalPreference() throws Exception {
+        // First create a studyResult.bib declaring ';' as its keyword separator
+        Path studyFile = tempRepositoryDirectory.resolve(Crawler.FILENAME_STUDY_RESULT_BIB);
+        Files.writeString(studyFile, """
+                @Article{Existing,
+                  author = {Jane Doe},
+                  title  = {Existing Paper},
+                }
+
+                @Comment{jabref-meta: databaseType:bibtex;}
+
+                @Comment{jabref-meta: keypatterndefault:[auth][year];}
+
+                @Comment{jabref-meta: keywordSeparator:\\;;}
+                """);
+
+        // Global preference stays ',', while studyResult.bib declares ';'
+        QueryResult crawl = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst())))));
+        studyRepository.persist(List.of(crawl));
+
+        BibEntry inStudy = getTestStudyRepository().getStudyResultEntries()
+                                                   .getDatabase().getEntryByCitationKey("Blaha").orElseThrow();
+        assertEquals(Optional.of("ArXiv; " + FIRST_CRAWL_DATE), inStudy.getField(StandardField.GROUPS));
+    }
+
+    @Test
+    void existingNestedGroupWithCrawlDateNameIsReusedWithoutDuplicate() throws Exception {
+        Path studyFile = tempRepositoryDirectory.resolve(Crawler.FILENAME_STUDY_RESULT_BIB);
+        Files.writeString(studyFile, """
+                @Comment{jabref-meta: databaseType:bibtex;}
+
+                @Comment{jabref-meta: grouping:
+                0 AllEntriesGroup:;
+                1 ExplicitGroup:Parent\\;0\\;\\;\\;\\;1\\;;
+                2 ExplicitGroup:2026-12-26\\;0\\;\\;\\;\\;1\\;;
+                }
+                """);
+
+        QueryResult crawl = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst())))));
+        studyRepository.persist(List.of(crawl));
+
+        GroupTreeNode root = getTestStudyRepository().getStudyResultEntries().getMetaData().getGroups().orElseThrow();
+        long dateGroupCount = root.iterateOverTree()
+                                  .filter(node -> FIRST_CRAWL_DATE.equals(node.getName()))
+                                  .count();
+        assertEquals(1, dateGroupCount);
     }
 
     private List<String> getGroupNames(BibDatabaseContext context) {

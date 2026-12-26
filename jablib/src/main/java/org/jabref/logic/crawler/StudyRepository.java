@@ -43,8 +43,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.KeywordList;
 import org.jabref.model.entry.field.StandardField;
-import org.jabref.model.groups.ExplicitGroup;
-import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.SaveOrder;
 import org.jabref.model.metadata.SelfContainedSaveOrder;
@@ -418,10 +416,11 @@ public class StudyRepository {
                 allFetcherNames.add(fetcherName);
 
                 // Tag entries with their source fetcher BEFORE any merging
-                tagEntriesWithGroup(fetcherEntries.getEntries(), fetcherName);
+                char globalSeparator = preferences.getBibEntryPreferences().getKeywordSeparator();
+                tagEntriesWithGroup(fetcherEntries.getEntries(), fetcherName, globalSeparator);
 
                 // Add fetcher group to per-fetcher .bib metadata
-                addGroupToMetaData(existingFetcherResult, fetcherName);
+                addGroupToMetaData(existingFetcherResult, fetcherName, existingFetcherResult.getKeywordSeparator(globalSeparator));
 
                 Set<BibEntry> existingInFetcher = identitySetOf(existingFetcherResult.getDatabase().getEntries());
 
@@ -460,8 +459,9 @@ public class StudyRepository {
         tagNewlyAddedEntries(existingStudyResultEntries, existingInStudy, crawlDate);
 
         // Add all fetcher groups to study result metadata
+        char studySeparator = existingStudyResultEntries.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator());
         for (String fetcherName : allFetcherNames) {
-            addGroupToMetaData(existingStudyResultEntries, fetcherName);
+            addGroupToMetaData(existingStudyResultEntries, fetcherName, studySeparator);
         }
         writeResultToFile(getPathToStudyResultFile(), existingStudyResultEntries);
 
@@ -537,8 +537,9 @@ public class StudyRepository {
                                                  .filter(entry -> !existingEntries.contains(entry))
                                                  .toList();
         if (!newlyAddedEntries.isEmpty()) {
-            tagEntriesWithGroup(newlyAddedEntries, dateGroup);
-            addGroupToMetaData(target, dateGroup);
+            char separator = target.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator());
+            tagEntriesWithGroup(newlyAddedEntries, dateGroup, separator);
+            addGroupToMetaData(target, dateGroup, separator);
         }
     }
 
@@ -557,8 +558,7 @@ public class StudyRepository {
     }
 
     /// Tags each entry's groups field with `groupName`, preserving any existing groups.
-    private void tagEntriesWithGroup(Collection<BibEntry> entries, String groupName) {
-        char separator = preferences.getBibEntryPreferences().getKeywordSeparator();
+    private void tagEntriesWithGroup(Collection<BibEntry> entries, String groupName, char separator) {
         entries.forEach(entry -> {
             String existing = entry.getField(StandardField.GROUPS).orElse("");
             String merged = KeywordList.merge(existing, groupName, separator).getAsString(separator);
@@ -567,8 +567,8 @@ public class StudyRepository {
     }
 
     /// Adds a group node to the database context metadata.
-    /// If the group already exists, does nothing.
-    private void addGroupToMetaData(BibDatabaseContext context, String groupName) {
+    /// If a group with the same name already exists anywhere in the tree, does nothing.
+    private void addGroupToMetaData(BibDatabaseContext context, String groupName, char separator) {
         GroupTreeNode rootNode = context.getMetaData()
                                         .getGroups()
                                         .orElseGet(() -> {
@@ -578,17 +578,7 @@ public class StudyRepository {
                                             return newRoot;
                                         });
 
-        boolean groupExists = rootNode.getChildren().stream()
-                                      .anyMatch(child -> child.getGroup() instanceof ExplicitGroup
-                                              && child.getGroup().getName().equals(groupName));
-
-        if (!groupExists) {
-            ExplicitGroup group = new ExplicitGroup(
-                    groupName,
-                    GroupHierarchyType.INDEPENDENT,
-                    preferences.getBibEntryPreferences().getKeywordSeparator());
-            rootNode.addSubgroup(group);
-        }
+        rootNode.findOrCreateExplicitGroup(groupName, separator);
     }
 
     private Path getPathToFetcherResultFile(String query, String fetcherName) {
