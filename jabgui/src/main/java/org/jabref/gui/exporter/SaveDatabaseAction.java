@@ -286,6 +286,15 @@ public class SaveDatabaseAction {
     private boolean confirmSavingWithPendingReview() {
         ButtonType review = new ButtonType(Localization.lang("Review changes"), ButtonBar.ButtonData.YES);
         ButtonType overwrite = new ButtonType(Localization.lang("Overwrite"), ButtonBar.ButtonData.NO);
+        if (libraryTab.hasUnreadableExternalChanges()) {
+            return dialogService.showCustomButtonDialogAndWait(
+                                        Alert.AlertType.WARNING,
+                                        Localization.lang("Could not read file."),
+                                        Localization.lang("Another program changed the library file. Saving now overwrites changes that you have not reviewed yet."),
+                                        overwrite, ButtonType.CANCEL)
+                                .filter(overwrite::equals)
+                                .isPresent();
+        }
         Optional<ButtonType> choice = dialogService.showCustomButtonDialogAndWait(
                 Alert.AlertType.WARNING,
                 Localization.lang("External changes detected"),

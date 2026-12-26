@@ -50,13 +50,13 @@ public final class ChangeTriage {
     /// @param memoryOnly     not external changes at all: differences caused by unsaved in-memory edits; to be dropped
     /// @param ancestors      the ancestor of every entry changed in `diskOnly` once that change is applied, which for a merged entry is not what memory holds then
     /// @param partialMerges  for changes in `bothSides` of which a part could be merged, the change in `diskOnly` that applies this part
-    /// @param deletedOrigins for entries that are only on disk because they were deleted in memory, the id of the deleted entry
+    /// @param deletedOrigins for entries that are only on disk because they were deleted in memory, the possible ids of the deleted entry
     public record Triage(List<DatabaseChange> diskOnly,
                          List<DatabaseChange> bothSides,
                          List<DatabaseChange> memoryOnly,
                          Map<EntryChange, BibEntry> ancestors,
                          Map<EntryChange, EntryChange> partialMerges,
-                         Map<EntryAdd, String> deletedOrigins) {
+                         Map<EntryAdd, List<String>> deletedOrigins) {
     }
 
     private ChangeTriage() {
@@ -87,8 +87,12 @@ public final class ChangeTriage {
                     if (merge.conflicting() && merge.merged().equals(entryChange.getOldEntry())) {
                         yield Side.BOTH;
                     }
-                    EntryChange mergedChange = new EntryChange(entryChange.getOldEntry(), merge.merged(), local, resolverFactory);
-                    triage.ancestors().put(mergedChange, merge.ancestor());
+                    EntryChange mergedChange = merge.merged().equals(entryChange.getNewEntry())
+                                               ? entryChange
+                                               : new EntryChange(entryChange.getOldEntry(), merge.merged(), local, resolverFactory);
+                    if (!merge.conflicting() || baseline.hasEntry(entryChange.getOldEntry().getId())) {
+                        triage.ancestors().put(mergedChange, merge.ancestor());
+                    }
                     if (merge.conflicting()) {
                         mergedChange.accept();
                         triage.diskOnly().add(mergedChange);
@@ -99,9 +103,14 @@ public final class ChangeTriage {
                     yield Side.DISK;
                 }
                 case EntryAdd entryAdd -> {
-                    Optional<String> deletedOrigin = lookup.deletedOriginOf(entryAdd.getAddedEntry(), id -> local.getDatabase().getEntryById(id).isPresent());
-                    deletedOrigin.ifPresent(id -> triage.deletedOrigins().put(entryAdd, id));
-                    yield deletedOrigin.map(id -> baseline.sideOfEntryDeletedInMemory(id, entryAdd.getAddedEntry())).orElse(Side.DISK);
+                    List<String> origins = lookup.deletedOriginsOf(entryAdd.getAddedEntry(), id -> local.getDatabase().getEntryById(id).isPresent());
+                    if (origins.isEmpty()) {
+                        yield Side.DISK;
+                    }
+                    triage.deletedOrigins().put(entryAdd, origins);
+                    yield origins.size() == 1
+                          ? baseline.sideOfEntryDeletedInMemory(origins.getFirst(), entryAdd.getAddedEntry())
+                          : Side.BOTH;
                 }
                 case EntryDelete entryDelete ->
                         baseline.sideOfDeletedEntry(entryDelete.getDeletedEntry());
@@ -162,7 +171,7 @@ public final class ChangeTriage {
     /// the same divergence again instead of mistaking the current in-memory version for the common ancestor.
     ///
     /// @param deletedOrigins see [Triage#deletedOrigins]
-    public static void keepUnresolved(LibraryBaseline updated, LibraryBaseline previous, List<DatabaseChange> unresolved, Map<EntryAdd, String> deletedOrigins) {
+    public static void keepUnresolved(LibraryBaseline updated, LibraryBaseline previous, List<DatabaseChange> unresolved, Map<EntryAdd, List<String>> deletedOrigins) {
         for (DatabaseChange change : unresolved) {
             switch (change) {
                 case EntryChange entryChange ->
@@ -170,7 +179,7 @@ public final class ChangeTriage {
                 case EntryDelete entryDelete ->
                         updated.keepEntry(previous, entryDelete.getDeletedEntry().getId());
                 case EntryAdd entryAdd ->
-                        Optional.ofNullable(deletedOrigins.get(entryAdd)).ifPresent(id -> updated.keepEntry(previous, id));
+                        deletedOrigins.getOrDefault(entryAdd, List.of()).forEach(id -> updated.keepEntry(previous, id));
                 case MetadataChange _ ->
                         updated.keepSettings(previous);
                 case GroupChange _ ->
@@ -198,7 +207,7 @@ public final class ChangeTriage {
     ///
     /// @param scanned  the changes as scanned, whose entry changes hold the disk version; a merge by hand replaces such a change by one holding the result
     /// @param resolved the changes as judged
-    public static void advance(LibraryBaseline baseline, List<DatabaseChange> scanned, List<DatabaseChange> resolved) {
+    public static void advance(LibraryBaseline baseline, List<DatabaseChange> scanned, List<DatabaseChange> resolved, Map<EntryAdd, List<String>> deletedOrigins) {
         Map<String, BibEntry> diskEntries = new HashMap<>();
         for (DatabaseChange change : scanned) {
             if (change instanceof EntryChange entryChange) {
@@ -217,8 +226,13 @@ public final class ChangeTriage {
                     }
                     baseline.recordEntry(id, diskEntry);
                 }
-                case EntryAdd entryAdd ->
-                        baseline.recordEntry(entryAdd.getAddedEntry().getId(), entryAdd.getAddedEntry());
+                case EntryAdd entryAdd -> {
+                    List<String> origins = deletedOrigins.getOrDefault(entryAdd, List.of());
+                    if (origins.size() == 1) {
+                        baseline.forgetEntry(origins.getFirst());
+                    }
+                    baseline.recordEntry(entryAdd.getAddedEntry().getId(), entryAdd.getAddedEntry());
+                }
                 case EntryDelete entryDelete ->
                         baseline.forgetEntry(entryDelete.getDeletedEntry().getId());
                 case MetadataChange metadataChange ->
@@ -279,24 +293,33 @@ public final class ChangeTriage {
         if (deletesByBaseId.isEmpty()) {
             return changes;
         }
-        Map<EntryAdd, DatabaseChange> replacements = new HashMap<>();
-        Set<EntryDelete> pairedDeletes = new HashSet<>();
+        Map<String, List<EntryAdd>> additionsByOrigin = new HashMap<>();
+        Set<EntryAdd> identified = new HashSet<>();
         for (DatabaseChange change : changes) {
             if (change instanceof EntryAdd entryAdd) {
-                // By identity first; an entry whose key and a field changed on disk matches neither, so among the
-                // entries deleted on disk the one closest in content is taken, if that is unambiguous
                 Optional<String> byIdentity = lookup.baseIdOf(entryAdd.getAddedEntry());
-                Optional<String> baseId = byIdentity.or(() -> baseline.closestOf(deletesByBaseId.keySet(), entryAdd.getAddedEntry()));
-                baseId.map(deletesByBaseId::remove).ifPresent(entryDelete -> {
-                    pairedDeletes.add(entryDelete);
-                    EntryChange pair = new EntryChange(entryDelete.getDeletedEntry(), entryAdd.getAddedEntry(), local, resolverFactory);
-                    replacements.put(entryAdd, pair);
-                    if (byIdentity.isEmpty()) {
-                        pairedBySimilarity.add(pair);
-                    }
-                });
+                byIdentity.ifPresent(_ -> identified.add(entryAdd));
+                byIdentity.or(() -> baseline.closestOf(deletesByBaseId.keySet(), entryAdd.getAddedEntry()))
+                          .filter(deletesByBaseId::containsKey)
+                          .ifPresent(id -> additionsByOrigin.computeIfAbsent(id, _ -> new ArrayList<>()).add(entryAdd));
             }
         }
+        Map<EntryAdd, DatabaseChange> replacements = new HashMap<>();
+        Set<EntryDelete> pairedDeletes = new HashSet<>();
+        additionsByOrigin.forEach((id, additions) -> {
+            List<EntryAdd> identityMatches = additions.stream().filter(identified::contains).toList();
+            List<EntryAdd> candidates = identityMatches.isEmpty() ? additions : identityMatches;
+            if (candidates.size() == 1) {
+                EntryAdd addition = candidates.getFirst();
+                EntryDelete deletion = deletesByBaseId.get(id);
+                EntryChange pair = new EntryChange(deletion.getDeletedEntry(), addition.getAddedEntry(), local, resolverFactory);
+                pairedDeletes.add(deletion);
+                replacements.put(addition, pair);
+                if (identityMatches.isEmpty()) {
+                    pairedBySimilarity.add(pair);
+                }
+            }
+        });
         List<DatabaseChange> paired = new ArrayList<>(changes.size());
         for (DatabaseChange change : changes) {
             if (change instanceof EntryDelete entryDelete && pairedDeletes.contains(entryDelete)) {

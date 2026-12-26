@@ -291,6 +291,26 @@ class LibraryTabRetentionTest {
     }
 
     @Test
+    void removingTheOnlySelectedEntryClearsSelectionEvenWhenASecondRowRemains() {
+        setUpTabPane();
+        LibraryTab tab = openTab();
+        BibDatabase database = tab.getBibDatabaseContext().getDatabase();
+        BibEntry first = new BibEntry().withCitationKey("First");
+        BibEntry second = new BibEntry().withCitationKey("Second");
+        JavaFxExtension.invokeAndWait(() -> {
+            database.insertEntries(first, second);
+            tab.clearAndSelect(List.of(first));
+
+            tab.suspendSelectionUpdates();
+            database.removeEntry(first);
+            tab.resumeSelectionUpdates();
+
+            assertEquals(List.of(), tab.getSelectedEntries());
+            assertEquals(List.of(), stateManager.getSelectedEntries());
+        });
+    }
+
+    @Test
     void removedEntryIsNoLongerSelected() {
         setUpTabPane();
         LibraryTab tab = openTab();

@@ -946,6 +946,7 @@ class BibtexParserTest {
                 """));
 
         assertEquals(List.of(), result.getDatabase().getEntries());
+        assertTrue(result.hasSkippedEntries());
         assertEquals(List.of("Error occurred when parsing entry: 'Error in line 14: EOF in mid-string'. \n\nJabRef skipped the entry."),
                 result.warnings());
     }

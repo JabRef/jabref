@@ -417,6 +417,21 @@ class SaveDatabaseActionTest {
         assertEquals("external content", Files.readString(file));
     }
 
+    @Test
+    void savingOverAnUnreadableFileOffersOverwriteAndCancel() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.hasUnreadableExternalChanges()).thenReturn(true);
+        when(dialogService.showCustomButtonDialogAndWait(any(), any(), any(),
+                any(ButtonType.class), any(ButtonType.class))).thenAnswer(invocation -> {
+            assertEquals("Overwrite", invocation.getArgument(3, ButtonType.class).getText());
+            assertEquals(ButtonType.CANCEL, invocation.getArgument(4));
+            return Optional.of(ButtonType.CANCEL);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+        assertEquals("external content", Files.readString(file));
+    }
+
     private SaveDatabaseAction createSaveDatabaseActionWithPendingReview() throws IOException {
         SaveDatabaseAction action = createSaveDatabaseActionForBibDatabase(new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first"))));
         Files.writeString(file, "external content");

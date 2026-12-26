@@ -3,6 +3,7 @@ package org.jabref.gui.collab;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.jabref.gui.collab.entryadd.EntryAdd;
@@ -88,6 +89,103 @@ class ChangeTriageTest {
         assertEquals(1, triage.memoryOnly().size());
         assertEquals(List.of(), triage.diskOnly());
         assertEquals(List.of(), triage.bothSides());
+    }
+
+    // [utest->req~ux.external-library-changes.automatic-merge~1]
+    @Test
+    void independentlyAddedEntryWithDifferentTypeStillNeedsReviewAfterPartialMerge() {
+        BibEntry inMemory = new BibEntry(StandardEntryType.Article).withCitationKey("New");
+        BibEntry onDisk = new BibEntry(StandardEntryType.Book).withCitationKey("New").withField(StandardField.YEAR, "2025");
+        localContext.getDatabase().insertEntry(inMemory);
+        diskContext.getDatabase().insertEntry(onDisk);
+
+        synchronize(triage());
+
+        assertEquals(StandardEntryType.Article, inMemory.getType());
+        assertEquals(Optional.of("2025"), inMemory.getField(StandardField.YEAR));
+        ChangeTriage.Triage next = triage();
+        assertEquals(List.of(), next.diskOnly());
+        assertInstanceOf(EntryChange.class, next.bothSides().getFirst());
+    }
+
+    @Test
+    void acceptedDiskEditKeepsItsParsedSerialization() {
+        String serialization = "@article{Key, year = 2020, title = {Disk title}}";
+        disk.setField(StandardField.TITLE, "Disk title");
+        disk.setParsedSerialization(serialization);
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        undoManager.addEdit("External changes", edit -> triage().diskOnly().getFirst().applyChange(edit));
+
+        assertEquals(serialization, local.getParsedSerialization());
+        assertFalse(local.hasChanged());
+
+        undoManager.undo();
+        assertEquals(Optional.of("Title"), local.getField(StandardField.TITLE));
+        assertTrue(local.hasChanged());
+    }
+
+    @Test
+    void mixedEntryMergeDoesNotReuseStaleParsedSerialization() {
+        local.setField(StandardField.TITLE, "Local title");
+        local.setParsedSerialization("@article{Key, year = 2020, title = {Local title}}");
+        disk.setCommentsBeforeEntry("% New disk comment");
+
+        synchronize(triage());
+
+        assertEquals(Optional.of("Local title"), local.getField(StandardField.TITLE));
+        assertEquals("% New disk comment", local.getUserComments());
+        assertTrue(local.hasChanged());
+    }
+
+    @Test
+    void similarityMatchDoesNotBecomeUniqueAfterAnotherAdditionClaimsAnOrigin() {
+        BibEntry second = new BibEntry(local).withCitationKey("Second").withField(StandardField.YEAR, "2021");
+        localContext.getDatabase().insertEntry(second);
+        baseline = LibraryBaseline.of(localContext, PATTERNS);
+        BibEntry firstRename = new BibEntry(local).withCitationKey("FirstRename").withField(StandardField.TITLE, "New title");
+        BibEntry ambiguousRename = new BibEntry(local).withCitationKey("AmbiguousRename").withField(StandardField.YEAR, "2022");
+        List<DatabaseChange> changes = List.of(
+                new EntryDelete(local, localContext, null),
+                new EntryDelete(second, localContext, null),
+                new EntryAdd(firstRename, localContext, null),
+                new EntryAdd(ambiguousRename, localContext, null));
+
+        ChangeTriage.Triage result = ChangeTriage.triage(baseline, changes, localContext, null);
+
+        assertEquals(1, result.bothSides().size());
+        EntryChange matched = assertInstanceOf(EntryChange.class, result.bothSides().getFirst());
+        assertEquals(firstRename, matched.getNewEntry());
+        assertEquals(List.of(changes.get(1), changes.getLast()), result.diskOnly());
+    }
+
+    @Test
+    void ambiguousDiskRenameOfLocallyDeletedEntriesStaysInReview() {
+        BibEntry second = new BibEntry(local).withCitationKey("Second").withField(StandardField.YEAR, "2021");
+        localContext.getDatabase().insertEntry(second);
+        baseline = LibraryBaseline.of(localContext, PATTERNS);
+        localContext.getDatabase().removeEntries(List.of(local, second));
+        disk.withCitationKey("Renamed").withField(StandardField.YEAR, "2022");
+
+        synchronize(triage());
+
+        ChangeTriage.Triage next = triage();
+        assertEquals(List.of(), next.diskOnly());
+        assertInstanceOf(EntryAdd.class, next.bothSides().getFirst());
+    }
+
+    @Test
+    void acceptedDiskRenameOfLocallyDeletedEntryRetiresItsOldKey() {
+        localContext.getDatabase().removeEntry(local);
+        disk.withCitationKey("Renamed").withField(StandardField.TITLE, "Renamed title");
+        ChangeTriage.Triage first = triage();
+        EntryAdd addition = assertInstanceOf(EntryAdd.class, first.bothSides().getFirst());
+        addition.accept();
+        addition.applyChange(new CompoundEdit("test"));
+        ChangeTriage.advance(baseline, first.bothSides(), first.bothSides(), first.deletedOrigins());
+
+        diskContext.getDatabase().insertEntry(new BibEntry(local));
+
+        assertInstanceOf(EntryAdd.class, triage().diskOnly().getFirst());
     }
 
     @Test
@@ -328,7 +426,7 @@ class ChangeTriageTest {
         first.bothSides().getFirst().accept();
         first.bothSides().getFirst().applyChange(new CompoundEdit("test"));
         LibraryBaseline updated = baseline.copy();
-        ChangeTriage.advance(updated, first.bothSides(), first.bothSides());
+        ChangeTriage.advance(updated, first.bothSides(), first.bothSides(), first.deletedOrigins());
         baseline = updated;
 
         // The file now changes the field edited in memory: a conflict, not a change to take over silently
@@ -353,7 +451,7 @@ class ChangeTriageTest {
         // Applying installed the disk metadata object with the groups in memory; the file itself still has its own
         diskContext.getMetaData().setGroups(groupTree("Disk group"));
         LibraryBaseline updated = baseline.copy();
-        ChangeTriage.advance(updated, first.bothSides(), first.bothSides());
+        ChangeTriage.advance(updated, first.bothSides(), first.bothSides(), first.deletedOrigins());
         baseline = updated;
 
         ChangeTriage.Triage second = triage();
@@ -478,7 +576,7 @@ class ChangeTriageTest {
         EntryChange mergedByHand = new EntryChange(local, new BibEntry(local).withCitationKey("Renamed").withField(StandardField.NOTE, "Added by hand"), localContext);
         mergedByHand.accept();
         mergedByHand.applyChange(new CompoundEdit("test"));
-        ChangeTriage.advance(baseline, review, List.of(mergedByHand));
+        ChangeTriage.advance(baseline, review, List.of(mergedByHand), Map.of());
 
         disk.setField(StandardField.YEAR, "2021");
         synchronize(triage());

@@ -195,7 +195,14 @@ While a local library is set to automatically merge external changes (a per-libr
 A review is only required for an item (entry field, entry type, metadata, groups, preamble, string) that was changed differently in memory and in the file, or that was deleted on one side and changed on the other.
 Fields changed only in the file are taken over even when other fields of the same entry were changed in memory.
 
-Needs: impl
+Needs: impl, utest
+
+## External comparisons must report BibTeX entries skipped by the parser
+`req~ux.external-library-changes.skipped-entries~1`
+
+If the parser skips an entry after a parse error, JabRef reports the file as unreadable and defers merging until it can compare the complete file.
+
+Needs: impl, utest
 
 ## Automatic library synchronization must merge changes to underscore-prefixed fields
 `req~ux.external-library-changes.underscore-fields~1`
@@ -252,7 +259,7 @@ Needs: impl, utest
 While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
 This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
 Autosave must wait until the review is completed or dismissed.
-A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review.
+A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review. While the comparison fails, the save prompt offers overwrite or cancel.
 
 Needs: impl, utest
 
@@ -269,6 +276,7 @@ Needs: impl, utest
 
 A review only shows the differences found when the library was compared with the file.
 If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
+Automatic merging must repeat an outdated comparison before advancing the baseline.
 
 Needs: impl, utest
 

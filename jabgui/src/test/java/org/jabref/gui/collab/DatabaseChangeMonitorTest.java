@@ -128,7 +128,7 @@ class DatabaseChangeMonitorTest {
                 stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
-        monitor.notifyExternalChanges(List.of(), snapshot(library));
+        monitor.notifyExternalChanges(List.of(), snapshot(library), Map.of());
         assertNotNull(monitor.getActiveNotification());
 
         monitor.unregister();
@@ -1172,8 +1172,8 @@ class DatabaseChangeMonitorTest {
         DatabaseChange firstChange = new EntryAdd(new BibEntry().withCitationKey("first"), new BibDatabaseContext(), null);
         DatabaseChange secondChange = new EntryAdd(new BibEntry().withCitationKey("second"), new BibDatabaseContext(), null);
 
-        monitor.notifyExternalChanges(List.of(firstChange), snapshot(monitoredPath));
-        monitor.notifyExternalChanges(List.of(secondChange), snapshot(monitoredPath));
+        monitor.notifyExternalChanges(List.of(firstChange), snapshot(monitoredPath), Map.of());
+        monitor.notifyExternalChanges(List.of(secondChange), snapshot(monitoredPath), Map.of());
 
         assertEquals(1, fileNotifications.getNotifications().size());
     }
@@ -1739,6 +1739,61 @@ class DatabaseChangeMonitorTest {
                                                                                 .map(Notifications.FileNotification::getSummary).toList());
     }
 
+    // [utest->req~ux.external-library-changes.skipped-entries~1]
+    @Test
+    void partlyParsedExternalFileDoesNotOfferDeletions(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        Files.writeString(fixture.path(), "@article{Other, title={Intact}}\n@article{Key, title={Unclosed");
+
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        assertTrue(fixture.monitor().hasUnreadableExternalChanges());
+        assertEquals(List.of(), fixture.comparisons());
+        assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.later-edits~1]
+    @Test
+    void automaticMergeRetriesComparisonWhenEntryIsAddedAfterParsing(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        Files.writeString(path, bibFile("Original") + "\n@Comment{jabref-meta: synchronizeWithFile:true;}");
+        ReviewFixture fixture = createReviewFixture(path, snapshot(path));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        BibEntry localAddition = new BibEntry().withCitationKey("Local");
+        fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
+                new UndoableInsertEntries(fixture.context().getDatabase(), localAddition)));
+
+        assertEquals(1, fixture.executor().pending.size());
+        fixture.executor().runNext();
+        fixture.write("Second disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        assertEquals(List.of(fixture.entry(), localAddition), fixture.context().getEntries());
+        assertEquals(Optional.of("Second disk edit"), fixture.entry().getField(StandardField.TITLE));
+    }
+
+    @Test
+    void enablingAutomaticMergeRetriesAdoptingTheBaselineAfterAnEdit(@TempDir Path tempDir) throws Exception {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        when(fixture.libraryTab().isModified()).thenReturn(true);
+        fixture.context().getMetaData().setSynchronizeWithFile(true);
+
+        fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
+                new UndoableFieldChange(fixture.entry(), StandardField.YEAR, "2020", "2025")));
+
+        assertEquals(1, fixture.executor().pending.size());
+        fixture.executor().runNext();
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        assertEquals(Optional.of("2025"), fixture.entry().getField(StandardField.YEAR));
+        assertEquals(Optional.of("Disk edit"), fixture.entry().getField(StandardField.TITLE));
+    }
+
     private static FileSnapshot snapshot(Path path) {
         return Optional.ofNullable(FileSnapshot.read(path)).orElseThrow();
     }
@@ -1806,6 +1861,16 @@ class DatabaseChangeMonitorTest {
 
         void runNext() {
             super.execute(pending.removeFirst());
+        }
+
+        void runNextBeforeSuccess(Runnable interveningEdit) throws Exception {
+            runBeforeSuccess(pending.removeFirst(), interveningEdit);
+        }
+
+        private <V> void runBeforeSuccess(BackgroundTask<V> task, Runnable interveningEdit) throws Exception {
+            V result = task.call();
+            interveningEdit.run();
+            task.getOnSuccess().accept(result);
         }
 
         void runLatest() {

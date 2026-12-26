@@ -93,6 +93,10 @@ public final class EntryChange extends DatabaseChange {
         if (!oldEntry.getUserComments().equals(newEntry.getUserComments())) {
             entryEdit.applyEdit(new UndoableCommentsChange(databaseContext.getDatabase(), oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
         }
+        if (entryEdit.applyResult().complete() && !newEntry.hasChanged()
+                && !newEntry.getParsedSerialization().isEmpty() && oldEntry.equals(newEntry)) {
+            oldEntry.setParsedSerialization(newEntry.getParsedSerialization());
+        }
         undoEdit.addEdit(entryEdit);
     }
 }

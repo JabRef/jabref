@@ -685,6 +685,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changeMonitor.map(DatabaseChangeMonitor::isReviewPending).orElse(false);
     }
 
+    public boolean hasUnreadableExternalChanges() {
+        return changeMonitor.map(DatabaseChangeMonitor::hasUnreadableExternalChanges).orElse(false);
+    }
+
     /// See [DatabaseChangeMonitor#reviewPendingChanges].
     public boolean reviewPendingChanges() {
         return changeMonitor.map(DatabaseChangeMonitor::reviewPendingChanges).orElse(true);

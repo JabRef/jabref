@@ -63,18 +63,28 @@ public class ChangeScanner {
     }
 
     public List<DatabaseChange> getDatabaseChanges(Path fileToCompare) throws IOException {
-        return scanFile(fileToCompare).orElse(List.of());
+        ParserResult result = parse(fileToCompare);
+        return result.isInvalid() || result.isEmpty() ? List.of() : compare(result);
     }
 
     /// An empty result means the file could not be compared. A successful comparison can yield an empty list.
+    // [impl->req~ux.external-library-changes.skipped-entries~1]
     Optional<List<DatabaseChange>> scanFile(Path path) throws IOException {
-        ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
-        ParserResult result = OpenDatabase.loadDatabase(path, importFormatPreferences, new DummyFileUpdateMonitor());
-        if (result.isInvalid() || result.isEmpty()) {
+        ParserResult result = parse(path);
+        if (result.isInvalid() || result.hasSkippedEntries()) {
             return Optional.empty();
         }
 
+        return Optional.of(compare(result));
+    }
+
+    private ParserResult parse(Path path) throws IOException {
+        ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
+        return OpenDatabase.loadDatabase(path, importFormatPreferences, new DummyFileUpdateMonitor());
+    }
+
+    private List<DatabaseChange> compare(ParserResult result) {
         BibDatabaseContext databaseOnDisk = result.getDatabaseContext();
-        return Optional.of(DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory));
+        return DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory);
     }
 }

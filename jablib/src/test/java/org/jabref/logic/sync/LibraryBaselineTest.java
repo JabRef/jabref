@@ -130,12 +130,12 @@ class LibraryBaselineTest {
     void addedEntryUnknownToBaselineIsNewOnDisk() {
         BibEntry added = new BibEntry(StandardEntryType.Misc).withCitationKey("New");
 
-        assertEquals(Optional.empty(), baseline.lookup().deletedOriginOf(added, _ -> true));
+        assertEquals(List.of(), baseline.lookup().deletedOriginsOf(added, _ -> true));
     }
 
     @Test
     void addedEntryEqualToBaselineWasDeletedInMemory() {
-        assertEquals(Optional.of(local.getId()), baseline.lookup().deletedOriginOf(remote, _ -> false));
+        assertEquals(List.of(local.getId()), baseline.lookup().deletedOriginsOf(remote, _ -> false));
         assertEquals(Side.MEMORY, baseline.sideOfEntryDeletedInMemory(local.getId(), remote));
     }
 
@@ -258,6 +258,14 @@ class LibraryBaselineTest {
     }
 
     @Test
+    void changingBothACommentAndAFieldPreventsAUniqueSimilarityMatch() {
+        remote.withCitationKey("NewKey").withField(StandardField.TITLE, "New title");
+        remote.setCommentsBeforeEntry("% New comment");
+
+        assertEquals(List.of(), baseline.lookup().deletedOriginsOf(remote, _ -> false));
+    }
+
+    @Test
     void closestEntryIsNotGuessedWhenTwoFieldsChanged() {
         remote.setCitationKey("Renamed");
         remote.setField(StandardField.YEAR, "2021");
@@ -278,7 +286,7 @@ class LibraryBaselineTest {
 
     @Test
     void duplicateAddedOnDiskWhileTheOriginalStaysInMemoryIsAnAddition() {
-        assertEquals(Optional.empty(), baseline.lookup().deletedOriginOf(remote, _ -> true));
+        assertEquals(List.of(), baseline.lookup().deletedOriginsOf(remote, _ -> true));
     }
 
     @Test
@@ -314,9 +322,9 @@ class LibraryBaselineTest {
         remote.setCitationKey("Renamed");
         remote.setField(StandardField.YEAR, "2021");
 
-        assertEquals(Optional.of(local.getId()), baseline.lookup().deletedOriginOf(remote, _ -> false));
+        assertEquals(List.of(local.getId()), baseline.lookup().deletedOriginsOf(remote, _ -> false));
         assertEquals(Side.BOTH, baseline.sideOfEntryDeletedInMemory(local.getId(), remote));
-        assertEquals(Optional.empty(), baseline.lookup().deletedOriginOf(remote, _ -> true));
+        assertEquals(List.of(), baseline.lookup().deletedOriginsOf(remote, _ -> true));
     }
 
     @Test
