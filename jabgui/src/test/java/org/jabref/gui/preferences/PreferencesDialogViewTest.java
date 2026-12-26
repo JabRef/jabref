@@ -2,6 +2,7 @@ package org.jabref.gui.preferences;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -10,9 +11,10 @@ import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -32,7 +34,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
@@ -62,6 +66,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
         try (MockedConstruction<PreferencesDialogViewModel> ignored = mockConstruction(PreferencesDialogViewModel.class,
                 (viewModel, _) -> {
                     when(viewModel.getPreferenceTabs()).thenReturn(FXCollections.observableArrayList(firstTab, secondTab));
+                    when(viewModel.getGroup(any())).thenReturn(Optional.of(PreferencesGroup.GENERAL));
                     when(viewModel.getMemoryStickProperty()).thenReturn(new SimpleBooleanProperty());
                     when(viewModel.savingProperty()).thenReturn(new ReadOnlyBooleanWrapper().getReadOnlyProperty());
                     when(viewModel.checkingKeyringProperty()).thenReturn(new ReadOnlyBooleanWrapper().getReadOnlyProperty());
@@ -102,17 +107,48 @@ class PreferencesDialogViewTest extends JavaFxTest {
     void narrowingSearchSelectsTheMatchingTabOnce() {
         interact(() -> {
             @SuppressWarnings("unchecked")
-            ListView<PreferencesTab> tabs = (ListView<PreferencesTab>) dialog.getDialogPane().lookup("#preferencesTabList");
+            TreeView<PreferencesNavigationItem> tabs = (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
             searchBox().setText("setting");
             List<String> selectedTabs = new ArrayList<>();
             tabs.getSelectionModel().selectedItemProperty().addListener((_, _, item) -> {
                 if (item != null) {
-                    selectedTabs.add(item.getTabName());
+                    selectedTabs.add(item.getValue().displayName());
                 }
             });
             searchBox().setText("setting near the bottom");
 
             assertEquals(List.of("Second"), selectedTabs);
+        });
+    }
+
+    @Test
+    void tabsOfOneGroupAreListedUnderItsHeading() {
+        interact(() -> {
+            @SuppressWarnings("unchecked")
+            TreeView<PreferencesNavigationItem> tabs = (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
+            List<TreeItem<PreferencesNavigationItem>> topLevel = tabs.getRoot().getChildren();
+
+            assertEquals(1, topLevel.size());
+            assertEquals(new PreferencesNavigationItem.Group(PreferencesGroup.GENERAL), topLevel.getFirst().getValue());
+            assertEquals(List.of("First", "Second"), topLevel.getFirst().getChildren().stream()
+                                                             .map(item -> item.getValue().displayName())
+                                                             .toList());
+        });
+    }
+
+    @Test
+    void closedGroupKeepsItsTabShownAndOpensForASearch() {
+        interact(() -> {
+            @SuppressWarnings("unchecked")
+            TreeView<PreferencesNavigationItem> tabs = (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
+            TreeItem<PreferencesNavigationItem> heading = tabs.getRoot().getChildren().getFirst();
+            heading.setExpanded(false);
+
+            assertFalse(heading.isExpanded());
+            assertEquals("First", ((Label) dialog.getDialogPane().lookup("#tabTitle")).getText());
+
+            searchBox().setText("setting");
+            assertTrue(tabs.getRoot().getChildren().getFirst().isExpanded());
         });
     }
 

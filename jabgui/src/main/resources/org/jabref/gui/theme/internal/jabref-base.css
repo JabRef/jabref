@@ -1352,9 +1352,39 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: transparent;
 }
 
-.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .list-cell {
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell {
     -fx-background: transparent;
     -fx-text-fill: -color-fg-default;
+}
+
+/* Only group headings open and close: tabs have no arrow, and take no room for one. */
+.preferences-tab-list .tree-cell > .tree-disclosure-node {
+    -fx-padding: 0;
+    visibility: hidden;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node {
+    -fx-padding: 0.333em 0.5em 0.333em 0;
+    visibility: visible;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node > .arrow {
+    -fx-background-color: -color-fg-muted;
+}
+
+.preferences-tab-list .tree-cell:group {
+    -fx-font-weight: bold;
+    -fx-padding: 8 4 2 4;
+}
+
+/* An open heading is never selected (the tab below it is); a closed one is, to be opened by keyboard. */
+.preferences-tab-list .tree-cell:group:expanded:selected {
+    -fx-background-color: transparent;
+}
+
+/* The group in the heading above a tab's content, before the tab's own title. */
+.preferences-dialog .preferences-group-title {
+    -fx-text-fill: -color-fg-muted;
 }
 
 .preferences-dialog .button-bar > .container {

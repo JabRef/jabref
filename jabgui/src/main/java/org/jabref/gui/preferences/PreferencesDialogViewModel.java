@@ -2,8 +2,10 @@ package org.jabref.gui.preferences;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.prefs.BackingStoreException;
 
@@ -78,7 +80,8 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
     private final DialogService dialogService;
     private final GuiPreferences preferences;
     private final TaskExecutor taskExecutor;
-    private final ObservableList<PreferencesTab> preferenceTabs;
+    private final ObservableList<PreferencesTab> preferenceTabs = FXCollections.observableArrayList();
+    private final Map<PreferencesTab, PreferencesGroup> groups = new HashMap<>();
 
     public PreferencesDialogViewModel(DialogService dialogService, GuiPreferences preferences, TaskExecutor taskExecutor) {
         this.dialogService = dialogService;
@@ -89,36 +92,42 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
         // the live preferences on save; the web search tab observes its master switch meanwhile.
         AiPreferences workingAiPreferences = AiPreferences.copyOf(preferences.getAiPreferences());
 
-        preferenceTabs = FXCollections.observableArrayList(
+        // The order of the side pane: the groups as listed here, each with its tabs in this order.
+        group(PreferencesGroup.GENERAL,
                 new AppearanceTab(),
                 new KeyBindingsTab(),
-                new GroupsTab(),
-                new WebSearchTab(workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
-                new AiTab(workingAiPreferences),
+                new NetworkTab(keyringAvailable.getReadOnlyProperty()));
+        group(PreferencesGroup.ENTRIES,
                 new LibrariesTab(),
                 new EntryTab(),
-                new TableTab(),
-                new PreviewTab(),
-                new EntryEditorTab(),
                 new CustomEntryTypesTab(),
                 new CitationKeyPatternTab(),
-                new LinkedFilesTab(),
-                new OcrTab(),
-                new OpenOfficeTab(),
-                new ExportTab(),
-                new AutoCompletionTab(),
-                new ProtectedTermsTab(),
-                new ExternalTab(),
-                new ExternalFileTypesTab(),
-                new JournalAbbreviationsTab(),
                 new NameFormatterTab(),
+                new ProtectedTermsTab(),
+                new JournalAbbreviationsTab(),
+                new AiTab(workingAiPreferences));
+        group(PreferencesGroup.MAIN_WINDOW,
+                new TableTab(),
+                new EntryEditorTab(),
+                new PreviewTab(),
+                new GroupsTab(),
+                new AutoCompletionTab());
+        group(PreferencesGroup.FILES,
+                new LinkedFilesTab(),
+                new ExternalFileTypesTab(),
+                new ExternalTab(),
                 new XmpPrivacyTab(),
+                new OcrTab());
+        group(PreferencesGroup.IMPORT_AND_EXPORT,
+                new ExportTab(),
                 new CustomImporterTab(),
                 new CustomExporterTab(),
-                new NetworkTab(keyringAvailable.getReadOnlyProperty()),
-                new ExternalStoragesTab(),
-                new GitTab(keyringAvailable.getReadOnlyProperty())
-        );
+                new WebSearchTab(workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
+                new OpenOfficeTab());
+        group(PreferencesGroup.SYNC_AND_STORAGE,
+                new GitTab(keyringAvailable.getReadOnlyProperty()),
+                new ExternalStoragesTab());
+
         BackgroundTask.wrap(OS::isKeyringAvailable)
                       .onSuccess(available -> {
                           keyringAvailable.set(available);
@@ -129,6 +138,18 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
                           checkingKeyring.set(false);
                       })
                       .executeWith(taskExecutor);
+    }
+
+    private void group(PreferencesGroup group, PreferencesTab... tabs) {
+        for (PreferencesTab tab : tabs) {
+            preferenceTabs.add(tab);
+            groups.put(tab, group);
+        }
+    }
+
+    /// The group the side pane lists `tab` under.
+    public Optional<PreferencesGroup> getGroup(PreferencesTab tab) {
+        return Optional.ofNullable(groups.get(tab));
     }
 
     public ObservableList<PreferencesTab> getPreferenceTabs() {
