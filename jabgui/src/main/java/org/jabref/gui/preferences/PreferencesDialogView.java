@@ -115,7 +115,7 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     @FXML
     private void initialize() {
-        viewModel = new PreferencesDialogViewModel(
+        PreferencesTabFactory tabFactory = new PreferencesTabFactory(
                 preferences,
                 dialogService,
                 taskExecutor,
@@ -130,6 +130,7 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
                 uiMessageHandler,
                 oAuthSessionRegistry,
                 remoteListenerServerManager);
+        viewModel = new PreferencesDialogViewModel(preferences, dialogService, taskExecutor, entryTypesManager, tabFactory);
 
         // The search field of JabRef's other searches: clearable, cleared by the "clear search" key binding.
         searchBox = SearchTextField.create(keyBindingRepository);

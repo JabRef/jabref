@@ -2,9 +2,7 @@ package org.jabref.gui.preferences;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.SequencedMap;
@@ -21,51 +19,13 @@ import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
-import org.jabref.gui.StateManager;
-import org.jabref.gui.desktop.os.NativeDesktop;
-import org.jabref.gui.preferences.ai.AiTab;
-import org.jabref.gui.preferences.appearance.AppearanceTab;
-import org.jabref.gui.preferences.autocompletion.AutoCompletionTab;
-import org.jabref.gui.preferences.citationkeypattern.CitationKeyPatternTab;
-import org.jabref.gui.preferences.customentrytypes.CustomEntryTypesTab;
-import org.jabref.gui.preferences.customexporter.CustomExporterTab;
-import org.jabref.gui.preferences.customimporter.CustomImporterTab;
-import org.jabref.gui.preferences.entry.EntryTab;
-import org.jabref.gui.preferences.entryeditor.EntryEditorTab;
-import org.jabref.gui.preferences.export.ExportTab;
-import org.jabref.gui.preferences.external.ExternalTab;
-import org.jabref.gui.preferences.externalfiletypes.ExternalFileTypesTab;
-import org.jabref.gui.preferences.externalstorages.ExternalStoragesTab;
-import org.jabref.gui.preferences.git.GitTab;
-import org.jabref.gui.preferences.groups.GroupsTab;
-import org.jabref.gui.preferences.journals.JournalAbbreviationsTab;
-import org.jabref.gui.preferences.keybindings.KeyBindingsTab;
-import org.jabref.gui.preferences.libraries.LibrariesTab;
-import org.jabref.gui.preferences.linkedfiles.LinkedFilesTab;
-import org.jabref.gui.preferences.nameformatter.NameFormatterTab;
-import org.jabref.gui.preferences.network.NetworkTab;
-import org.jabref.gui.preferences.ocr.OcrTab;
-import org.jabref.gui.preferences.openoffice.OpenOfficeTab;
-import org.jabref.gui.preferences.preview.PreviewTab;
-import org.jabref.gui.preferences.protectedterms.ProtectedTermsTab;
-import org.jabref.gui.preferences.table.TableTab;
-import org.jabref.gui.preferences.websearch.WebSearchTab;
-import org.jabref.gui.preferences.xmp.XmpPrivacyTab;
 import org.jabref.gui.util.FileDialogConfiguration;
-import org.jabref.http.server.manager.HttpServerManager;
-import org.jabref.languageserver.controller.LanguageServerController;
 import org.jabref.logic.JabRefException;
-import org.jabref.logic.UiMessageHandler;
-import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.citedrive.OAuthSessionRegistry;
-import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.preferences.CliPreferences.CredentialSave;
 import org.jabref.logic.preferences.CliPreferences.CredentialSaveException;
-import org.jabref.logic.protectedterms.ProtectedTermsLoader;
-import org.jabref.logic.remote.server.RemoteListenerServerManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.TaskExecutor;
@@ -92,22 +52,13 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
     private final TaskExecutor taskExecutor;
     private final BibEntryTypesManager entryTypesManager;
     private final ObservableList<PreferencesTab> preferenceTabs = FXCollections.observableArrayList();
-    private final SequencedMap<PreferencesGroup, List<PreferencesTab>> groupedTabs = new LinkedHashMap<>();
+    private final SequencedMap<PreferencesGroup, List<PreferencesTab>> groupedTabs;
 
     public PreferencesDialogViewModel(GuiPreferences preferences,
                                       DialogService dialogService,
                                       TaskExecutor taskExecutor,
-                                      NativeDesktop nativeDesktop,
-                                      AiService aiService,
                                       BibEntryTypesManager entryTypesManager,
-                                      JournalAbbreviationRepository abbreviationRepository,
-                                      ProtectedTermsLoader protectedTermsLoader,
-                                      StateManager stateManager,
-                                      HttpServerManager httpServerManager,
-                                      LanguageServerController languageServerController,
-                                      UiMessageHandler uiMessageHandler,
-                                      OAuthSessionRegistry oAuthSessionRegistry,
-                                      RemoteListenerServerManager remoteListenerServerManager) {
+                                      PreferencesTabFactory tabFactory) {
         this.dialogService = dialogService;
         this.preferences = preferences;
         this.taskExecutor = taskExecutor;
@@ -117,48 +68,8 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
         // the live preferences on save; the web search tab observes its master switch meanwhile.
         AiPreferences workingAiPreferences = AiPreferences.copyOf(preferences.getAiPreferences());
 
-        // The order of the side pane: the groups as listed here, each with its tabs in this order.
-        group(PreferencesGroup.GENERAL,
-                new AppearanceTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new KeyBindingsTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new NetworkTab(preferences, dialogService, taskExecutor, nativeDesktop,
-                        keyringAvailable.getReadOnlyProperty(),
-                        httpServerManager,
-                        languageServerController,
-                        uiMessageHandler,
-                        oAuthSessionRegistry,
-                        remoteListenerServerManager,
-                        stateManager));
-        group(PreferencesGroup.ENTRIES,
-                new LibrariesTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new EntryTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new CustomEntryTypesTab(preferences, dialogService, taskExecutor, nativeDesktop, stateManager),
-                new CitationKeyPatternTab(preferences, dialogService, taskExecutor, nativeDesktop, entryTypesManager),
-                new NameFormatterTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new ProtectedTermsTab(preferences, dialogService, taskExecutor, nativeDesktop, protectedTermsLoader),
-                new JournalAbbreviationsTab(preferences, dialogService, taskExecutor, nativeDesktop, abbreviationRepository),
-                new AiTab(preferences, dialogService, taskExecutor, nativeDesktop, aiService, workingAiPreferences));
-        group(PreferencesGroup.MAIN_WINDOW,
-                new TableTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new EntryEditorTab(preferences, dialogService, taskExecutor, nativeDesktop, stateManager),
-                new PreviewTab(preferences, dialogService, taskExecutor, nativeDesktop, stateManager, abbreviationRepository, entryTypesManager),
-                new GroupsTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new AutoCompletionTab(preferences, dialogService, taskExecutor, nativeDesktop));
-        group(PreferencesGroup.FILES,
-                new LinkedFilesTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new ExternalFileTypesTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new ExternalTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new XmpPrivacyTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new OcrTab(preferences, dialogService, taskExecutor, nativeDesktop));
-        group(PreferencesGroup.IMPORT_AND_EXPORT,
-                new ExportTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new CustomImporterTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new CustomExporterTab(preferences, dialogService, taskExecutor, nativeDesktop),
-                new WebSearchTab(preferences, dialogService, taskExecutor, nativeDesktop, workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
-                new OpenOfficeTab(preferences, dialogService, taskExecutor, nativeDesktop, abbreviationRepository));
-        group(PreferencesGroup.SYNC_AND_STORAGE,
-                new GitTab(preferences, dialogService, taskExecutor, nativeDesktop, keyringAvailable.getReadOnlyProperty()),
-                new ExternalStoragesTab(preferences, dialogService, taskExecutor, nativeDesktop));
+        groupedTabs = tabFactory.createTabs(workingAiPreferences, keyringAvailable.getReadOnlyProperty());
+        groupedTabs.values().forEach(preferenceTabs::addAll);
 
         BackgroundTask.wrap(OS::isKeyringAvailable)
                       .onSuccess(available -> {
@@ -172,14 +83,9 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
                       .executeWith(taskExecutor);
     }
 
-    private void group(PreferencesGroup group, PreferencesTab... tabs) {
-        preferenceTabs.addAll(tabs);
-        groupedTabs.put(group, List.of(tabs));
-    }
-
     /// The groups of the side pane in their order, each with its tabs in their order.
     public SequencedMap<PreferencesGroup, List<PreferencesTab>> getGroupedTabs() {
-        return Collections.unmodifiableSequencedMap(groupedTabs);
+        return groupedTabs;
     }
 
     public ObservableList<PreferencesTab> getPreferenceTabs() {
