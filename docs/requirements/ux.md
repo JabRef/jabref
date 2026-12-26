@@ -51,6 +51,18 @@ Headers use Title Case, as an exception to the sentence-case rule for UI text, s
 
 Needs: impl
 
+## Main table must update inherited values when cross-referenced entries change
+`req~maintable.crossref.updates~1`
+
+Updates include parent field changes and a previously missing parent becoming available.
+Changing a child's `crossref` must make subsequent updates follow its new parent.
+Inherited values must also update through `xdata` chains, including a cross-referenced parent's `xdata` and renamed sources in comma-separated lists.
+Updates must terminate even when `xdata` references form cycles.
+Bulk deletion must refresh inherited values only for parents whose entries changed or were removed.
+See <https://github.com/JabRef/jabref/issues/7730>.
+
+Needs: impl, utest
+
 ## GUI must display error dialog upon critical startup failure
 `req~ux.startup.critical-error-dialog~1`
 
@@ -174,6 +186,51 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## External change review must apply only to the latest file version
+`req~ux.external-library-changes.current-review~1`
+
+If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
+If a save is in progress, JabRef must leave the pending review available until the save finishes.
+If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+If part of that review cannot be applied, JabRef must keep the unapplied edits available for another review using the changes it captured before the save.
+A save over an intervening external version must not make an older review actionable.
+If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
+Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
+
+Needs: impl, utest
+
+## A comparison with an unverified file snapshot must be retried
+`req~ux.external-library-changes.retry-unverified-scan~1`
+
+When JabRef cannot confirm the file snapshot after a comparison, it must recheck the file even if the watcher reports no further events.
+
+Needs: impl, utest
+
+## Accepting an external entry edit must preserve links in other entries
+`req~ux.external-library-changes.preserve-entry-links~1`
+
+When accepting, undoing, or redoing an external entry replacement, preserve links to its original citation key even if the replacement uses a different key.
+When the citation key remains the same, dependent entries must resolve inherited values from the accepted or restored version.
+
+Needs: impl, utest
+
+## Refused external changes must be offered for review again
+`req~ux.external-library-changes.refused-changes~1`
+
+An accepted external change is refused if the library no longer holds what the change was compared with, for example because the user edited the entry meanwhile, or an edit of another client was pulled from the shared database.
+The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
+
+## Edits made after a comparison must keep the library marked as changed
+`req~ux.external-library-changes.later-edits~1`
+
+A review only shows the differences found when the library was compared with the file.
+If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
+
+Needs: impl, utest
+
 ## Library comparison must use customized entry types to match modified entries
 `req~ux.external-library-changes.custom-entry-types~1`
 
@@ -212,6 +269,16 @@ Needs: impl, utest
 Saving the entry types in the preferences must take effect for libraries that are already open, without restarting JabRef.
 
 See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
+## Links must follow every change of the linked entry's citation key
+`req~ux.entry-links.follow-linked-entry~1`
+
+When the citation key of an entry changes, all entries linking to it, for example with `crossref`, link to the new key.
+When the entry is deleted, these links are removed.
+This also applies to linking entries with identical content.
+See <https://github.com/JabRef/jabref/issues/18199>.
 
 Needs: impl, utest
 

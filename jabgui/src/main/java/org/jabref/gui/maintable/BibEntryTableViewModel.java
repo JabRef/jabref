@@ -16,6 +16,7 @@ import javafx.beans.Observable;
 import javafx.beans.binding.Binding;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -62,6 +63,7 @@ public class BibEntryTableViewModel {
 
     private final BibEntry entry;
     private final ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter;
+    private final IntegerProperty referencedEntryVersion = new SimpleIntegerProperty();
     @Nullable private Map<OrFields, ObservableValue<String>> fieldValues;
     @Nullable private Map<OrFields, ObjectBinding<NameValue>> nameValues;
     @Nullable private Map<SpecialField, OptionalBinding<SpecialFieldValueViewModel>> specialFieldValues;
@@ -77,7 +79,6 @@ public class BibEntryTableViewModel {
     private EasyBinding<Map<Field, String>> linkedIdentifiers;
     private Binding<List<AbstractGroup>> matchedGroups;
     private Observable[] fieldValueDependencies;
-    private SimpleIntegerProperty fieldValueRevision;
 
     public BibEntryTableViewModel(BibEntry entry, BibDatabaseContext bibDatabaseContext, ObservableValue<MainTableFieldValueFormatter> fieldValueFormatter) {
         this.entry = entry;
@@ -256,17 +257,13 @@ public class BibEntryTableViewModel {
             Observable[] entryObservables = entry.getObservables();
             fieldValueDependencies = Arrays.copyOf(entryObservables, entryObservables.length + 2);
             fieldValueDependencies[entryObservables.length] = fieldValueFormatter;
-            fieldValueRevision = new SimpleIntegerProperty();
-            fieldValueDependencies[entryObservables.length + 1] = fieldValueRevision;
+            fieldValueDependencies[entryObservables.length + 1] = referencedEntryVersion;
         }
         return fieldValueDependencies;
     }
 
-    /// Refreshes cached field bindings when another entry supplying an inherited value has been removed.
-    void invalidateFieldValues() {
-        if (fieldValueRevision != null) {
-            fieldValueRevision.set(fieldValueRevision.get() + 1);
-        }
+    void invalidateResolvedFieldValues() {
+        referencedEntryVersion.set(referencedEntryVersion.get() + 1);
     }
 
     public StringProperty bibDatabasePathProperty() {

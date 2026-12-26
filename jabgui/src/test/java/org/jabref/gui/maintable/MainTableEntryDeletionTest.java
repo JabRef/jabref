@@ -3,8 +3,10 @@ package org.jabref.gui.maintable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
+import javafx.beans.InvalidationListener;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleListProperty;
@@ -79,34 +81,76 @@ class MainTableEntryDeletionTest {
     }
 
     @Test
-    void bulkDeletionClearsValueInheritedFromDeletedEntry() {
-        JavaFxExtension.invokeAndWait(() -> {
-            BibDatabaseContext context = new BibDatabaseContext();
-            // Deleting an entry clears direct references to it, which already refreshes direct children.
-            // A grandchild keeps its own fields, so only the row refresh can update its inherited value.
-            BibEntry source = new BibEntry().withCitationKey("source").withField(StandardField.YEAR, "2020");
-            BibEntry parent = new BibEntry().withCitationKey("parent").withField(StandardField.XDATA, "source");
-            BibEntry inheriting = new BibEntry().withCitationKey("inheriting").withField(StandardField.XDATA, "parent");
-            List<BibEntry> unrelated = createUnrelatedEntries(10);
-            context.getDatabase().insertEntries(source, parent, inheriting);
-            context.getDatabase().insertEntries(unrelated);
-            MainTableDataModel model = createModel(context,
-                    new SimpleListProperty<>(FXCollections.observableArrayList()), OptionalObjectProperty.empty());
-            try {
-                BibEntryTableViewModel row = findRow(model, inheriting);
+    void bulkDeletionDoesNotTriggerAnotherDeletionThroughAnUnrelatedBinding() {
+        BibDatabaseContext context = new BibDatabaseContext();
+        BibEntry first = new BibEntry().withField(StandardField.YEAR, "2020");
+        BibEntry second = new BibEntry().withField(StandardField.YEAR, "2021");
+        List<BibEntry> unrelated = createUnrelatedEntries(11);
+        context.getDatabase().insertEntries(first, second);
+        context.getDatabase().insertEntries(unrelated);
+        MainTableDataModel model = createModel(context,
+                new SimpleListProperty<>(FXCollections.observableArrayList()), OptionalObjectProperty.empty());
+        try {
+            JavaFxExtension.invokeAndWait(() -> {
+                var year = findRow(model, first).getFields(new OrFields(StandardField.YEAR));
+                assertEquals("2020", year.getValue());
+                year.addListener((InvalidationListener) _ -> context.getDatabase().removeEntry(second));
+
+                context.getDatabase().removeEntries(unrelated);
+            });
+            JavaFxExtension.awaitEvents();
+            JavaFxExtension.invokeAndWait(() -> {
+                List<BibEntryTableViewModel> rows = model.getEntriesFilteredAndSorted();
+                assertEquals(2, rows.size());
+                assertSame(first, rows.getFirst().getEntry());
+                assertSame(second, rows.getLast().getEntry());
+            });
+        } finally {
+            JavaFxExtension.invokeAndWait(model::unbind);
+        }
+    }
+
+    @Test
+    void bulkDeletionClearsInheritedValueAndSkipsSiblingRemovedDuringRefresh() {
+        BibDatabaseContext context = new BibDatabaseContext();
+        // Deleting an entry clears direct references to it, which already refreshes direct children.
+        // A grandchild keeps its own fields, so only the row refresh can update its inherited value.
+        BibEntry source = new BibEntry().withCitationKey("source").withField(StandardField.YEAR, "2020");
+        BibEntry parent = new BibEntry().withCitationKey("parent").withField(StandardField.XDATA, "source");
+        BibEntry inheriting = new BibEntry().withCitationKey("inheriting").withField(StandardField.XDATA, "parent");
+        BibEntry sibling = new BibEntry().withCitationKey("sibling").withField(StandardField.XDATA, "parent");
+        AtomicInteger siblingInvalidations = new AtomicInteger();
+        List<BibEntry> toDelete = new ArrayList<>(createUnrelatedEntries(10));
+        toDelete.add(source);
+        context.getDatabase().insertEntries(parent, inheriting, sibling);
+        context.getDatabase().insertEntries(toDelete);
+        MainTableDataModel model = createModel(context,
+                new SimpleListProperty<>(FXCollections.observableArrayList()), OptionalObjectProperty.empty());
+        try {
+            BibEntryTableViewModel row = findRow(model, inheriting);
+            JavaFxExtension.invokeAndWait(() -> {
                 var year = row.getFields(new OrFields(StandardField.YEAR));
                 assertEquals("2020", year.getValue());
+                var siblingYear = findRow(model, sibling).getFields(new OrFields(StandardField.YEAR));
+                assertEquals("2020", siblingYear.getValue());
+                siblingYear.addListener((InvalidationListener) _ -> siblingInvalidations.incrementAndGet());
+                year.addListener((InvalidationListener) _ -> context.getDatabase().removeEntry(sibling));
 
-                List<BibEntry> toDelete = new ArrayList<>(unrelated);
-                toDelete.add(source);
                 context.getDatabase().removeEntries(toDelete);
-
+                assertSame(sibling, findRow(model, sibling).getEntry());
+            });
+            JavaFxExtension.awaitEvents();
+            JavaFxExtension.invokeAndWait(() -> {
+                assertEquals(0, siblingInvalidations.get());
+                assertEquals(List.of(parent, inheriting), model.getEntriesFilteredAndSorted().stream()
+                                                              .map(BibEntryTableViewModel::getEntry)
+                                                              .toList());
                 assertSame(row, findRow(model, inheriting));
-                assertEquals("", year.getValue());
-            } finally {
-                model.unbind();
-            }
-        });
+                assertEquals("", row.getFields(new OrFields(StandardField.YEAR)).getValue());
+            });
+        } finally {
+            JavaFxExtension.invokeAndWait(model::unbind);
+        }
     }
 
     @Test
@@ -157,10 +201,12 @@ class MainTableEntryDeletionTest {
         when(preferences.getGroupsPreferences()).thenReturn(GroupsPreferences.getDefault());
         when(preferences.getSearchPreferences()).thenReturn(SearchPreferences.getDefault());
         when(preferences.getNameDisplayPreferences()).thenReturn(NameDisplayPreferences.getDefault());
+        BibEntryPreferences entryPreferences = mock(BibEntryPreferences.class);
+        when(entryPreferences.getKeywordSeparator()).thenReturn(',');
         SearchContext search = new SearchContext(
                 new SimpleBooleanProperty(false),
-                () -> new InMemorySearchBackend(context, new BibEntryPreferences(',')),
-                () -> new InMemorySearchBackend(context, new BibEntryPreferences(',')));
+                () -> new InMemorySearchBackend(context, entryPreferences),
+                () -> new InMemorySearchBackend(context, entryPreferences));
         return new MainTableDataModel(context, preferences, new CurrentThreadTaskExecutor(),
                 search, selectedGroups, query, new SimpleIntegerProperty());
     }

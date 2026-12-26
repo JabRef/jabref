@@ -161,7 +161,7 @@ public class ExtractReferencesAction extends SimpleCommand {
         UiTaskExecutor.runInJavaFXThread(() ->
                 stateManager.getUndoManager(databaseContext)
                             .applyEdit(new UndoableFieldChange(currentEntry, StandardField.CITES,
-                                    currentEntry.getField(StandardField.CITES).orElse(null), cites)));
+                                    currentEntry.getField(StandardField.CITES).orElse(""), cites)));
     }
 
     /// Creates the field content for the "cites" field. The field contains the citation keys of the imported entries.
