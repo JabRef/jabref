@@ -13,21 +13,27 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.help.HelpAction;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 public class NameFormatterTab extends AbstractPreferenceTabView<NameFormatterTabViewModel> {
 
-    public NameFormatterTab(PreferencesTabServices services) {
-        super(services);
+    public NameFormatterTab(GuiPreferences preferences,
+                            DialogService dialogService,
+                            TaskExecutor taskExecutor,
+                            NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new NameFormatterTabViewModel(preferences.getNameFormatterPreferences());
         buildView();
     }

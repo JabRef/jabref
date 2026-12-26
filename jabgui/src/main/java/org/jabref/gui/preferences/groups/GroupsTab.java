@@ -1,13 +1,19 @@
 package org.jabref.gui.preferences.groups;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 public class GroupsTab extends AbstractPreferenceTabView<GroupsTabViewModel> {
 
-    public GroupsTab(PreferencesTabServices services) {
-        super(services);
+    public GroupsTab(GuiPreferences preferences,
+                     DialogService dialogService,
+                     TaskExecutor taskExecutor,
+                     NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new GroupsTabViewModel(preferences.getGroupsPreferences());
         buildView();
     }

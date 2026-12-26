@@ -1,9 +1,12 @@
 package org.jabref.gui.preferences.autocompletion;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.forms.TagsFieldEditor;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 
@@ -11,8 +14,11 @@ import com.dlsc.gemsfx.TagsField;
 
 public class AutoCompletionTab extends AbstractPreferenceTabView<AutoCompletionTabViewModel> {
 
-    public AutoCompletionTab(PreferencesTabServices services) {
-        super(services);
+    public AutoCompletionTab(GuiPreferences preferences,
+                             DialogService dialogService,
+                             TaskExecutor taskExecutor,
+                             NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new AutoCompletionTabViewModel(preferences.getAutoCompletePreferences());
         buildView();
     }

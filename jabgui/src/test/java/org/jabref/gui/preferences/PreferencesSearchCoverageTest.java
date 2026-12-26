@@ -82,11 +82,14 @@ class PreferencesSearchCoverageTest {
     /// The dialog-scoped working copy the AI and web search tabs share.
     private static final AiPreferences AI_PREFERENCES = mock(AiPreferences.class, Answers.RETURNS_DEEP_STUBS);
 
-    private static PreferencesTabServices services;
+    private static GuiPreferences preferences;
+    private static DialogService dialogService;
+    private static TaskExecutor taskExecutor;
+    private static NativeDesktop nativeDesktop;
 
     @BeforeAll
     static void bindServices() {
-        GuiPreferences preferences = mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        preferences = mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS);
         Injector.setModelOrService(GuiPreferences.class, preferences);
         // The panels a tab hands to custom(...) are afterburner views, which inject the preferences
         // under the interface they were written against.
@@ -101,10 +104,9 @@ class PreferencesSearchCoverageTest {
         Injector.setModelOrService(UiMessageHandler.class, mock(UiMessageHandler.class));
         Injector.setModelOrService(ClipBoardManager.class, mock(ClipBoardManager.class));
         Injector.setModelOrService(UndoManager.class, mock(UndoManager.class));
-        services = new PreferencesTabServices(preferences,
-                Injector.instantiateModelOrService(DialogService.class),
-                Injector.instantiateModelOrService(TaskExecutor.class),
-                Injector.instantiateModelOrService(NativeDesktop.class));
+        dialogService = service(DialogService.class);
+        taskExecutor = service(TaskExecutor.class);
+        nativeDesktop = service(NativeDesktop.class);
     }
 
     /// The service as the dialog gets it: the mock bound above, or else the instance the injector creates.
@@ -116,29 +118,29 @@ class PreferencesSearchCoverageTest {
     /// before the JavaFX toolkit is up and a tab builds controls.
     private static Stream<Named<Supplier<PreferencesTab>>> tabs() {
         return Stream.of(
-                Named.of("Appearance", () -> new AppearanceTab(services)),
-                Named.of("Keyboard shortcuts", () -> new KeyBindingsTab(services)),
-                Named.of("Groups", () -> new GroupsTab(services)),
-                Named.of("Libraries", () -> new LibrariesTab(services)),
-                Named.of("Entry", () -> new EntryTab(services)),
-                Named.of("Entry table", () -> new TableTab(services)),
-                Named.of("Entry preview", () -> new PreviewTab(services, service(StateManager.class), service(JournalAbbreviationRepository.class), service(BibEntryTypesManager.class))),
-                Named.of("Entry editor", () -> new EntryEditorTab(services, service(StateManager.class))),
-                Named.of("Custom entry types", () -> new CustomEntryTypesTab(services, service(StateManager.class))),
-                Named.of("Citation key generator", () -> new CitationKeyPatternTab(services, service(BibEntryTypesManager.class))),
-                Named.of("Linked files", () -> new LinkedFilesTab(services)),
-                Named.of("OCR", () -> new OcrTab(services)),
-                Named.of("Export", () -> new ExportTab(services)),
-                Named.of("Autocompletion", () -> new AutoCompletionTab(services)),
-                Named.of("Protected terms files", () -> new ProtectedTermsTab(services, service(ProtectedTermsLoader.class))),
-                Named.of("External programs", () -> new ExternalTab(services)),
-                Named.of("External file types", () -> new ExternalFileTypesTab(services)),
-                Named.of("Journal abbreviations", () -> new JournalAbbreviationsTab(services, service(JournalAbbreviationRepository.class))),
-                Named.of("Name formatter", () -> new NameFormatterTab(services)),
-                Named.of("XMP metadata", () -> new XmpPrivacyTab(services)),
-                Named.of("Custom import formats", () -> new CustomImporterTab(services)),
-                Named.of("Custom export formats", () -> new CustomExporterTab(services)),
-                Named.of("Network", () -> new NetworkTab(services,
+                Named.of("Appearance", () -> new AppearanceTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Keyboard shortcuts", () -> new KeyBindingsTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Groups", () -> new GroupsTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Libraries", () -> new LibrariesTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Entry", () -> new EntryTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Entry table", () -> new TableTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Entry preview", () -> new PreviewTab(preferences, dialogService, taskExecutor, nativeDesktop, service(StateManager.class), service(JournalAbbreviationRepository.class), service(BibEntryTypesManager.class))),
+                Named.of("Entry editor", () -> new EntryEditorTab(preferences, dialogService, taskExecutor, nativeDesktop, service(StateManager.class))),
+                Named.of("Custom entry types", () -> new CustomEntryTypesTab(preferences, dialogService, taskExecutor, nativeDesktop, service(StateManager.class))),
+                Named.of("Citation key generator", () -> new CitationKeyPatternTab(preferences, dialogService, taskExecutor, nativeDesktop, service(BibEntryTypesManager.class))),
+                Named.of("Linked files", () -> new LinkedFilesTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("OCR", () -> new OcrTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Export", () -> new ExportTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Autocompletion", () -> new AutoCompletionTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Protected terms files", () -> new ProtectedTermsTab(preferences, dialogService, taskExecutor, nativeDesktop, service(ProtectedTermsLoader.class))),
+                Named.of("External programs", () -> new ExternalTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("External file types", () -> new ExternalFileTypesTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Journal abbreviations", () -> new JournalAbbreviationsTab(preferences, dialogService, taskExecutor, nativeDesktop, service(JournalAbbreviationRepository.class))),
+                Named.of("Name formatter", () -> new NameFormatterTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("XMP metadata", () -> new XmpPrivacyTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Custom import formats", () -> new CustomImporterTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Custom export formats", () -> new CustomExporterTab(preferences, dialogService, taskExecutor, nativeDesktop)),
+                Named.of("Network", () -> new NetworkTab(preferences, dialogService, taskExecutor, nativeDesktop,
                         new ReadOnlyBooleanWrapper(true).getReadOnlyProperty(),
                         service(HttpServerManager.class),
                         service(LanguageServerController.class),
@@ -146,8 +148,8 @@ class PreferencesSearchCoverageTest {
                         service(OAuthSessionRegistry.class),
                         service(RemoteListenerServerManager.class),
                         service(StateManager.class))),
-                Named.of("Web search", () -> new WebSearchTab(services, AI_PREFERENCES, new ReadOnlyBooleanWrapper(true).getReadOnlyProperty())),
-                Named.of("AI", () -> new AiTab(services, service(AiService.class), AI_PREFERENCES)));
+                Named.of("Web search", () -> new WebSearchTab(preferences, dialogService, taskExecutor, nativeDesktop, AI_PREFERENCES, new ReadOnlyBooleanWrapper(true).getReadOnlyProperty())),
+                Named.of("AI", () -> new AiTab(preferences, dialogService, taskExecutor, nativeDesktop, service(AiService.class), AI_PREFERENCES)));
     }
 
     @ParameterizedTest

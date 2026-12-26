@@ -37,11 +37,14 @@ public abstract class AbstractPreferenceTabView<T extends PreferenceTabViewModel
 
     /// The services are handed in by [PreferencesDialogViewModel], which creates the tabs: a tab is
     /// no FXML view, so constructor injection applies (ADR 0055).
-    protected AbstractPreferenceTabView(PreferencesTabServices services) {
-        this.preferences = services.preferences();
-        this.dialogService = services.dialogService();
-        this.taskExecutor = services.taskExecutor();
-        this.nativeDesktop = services.nativeDesktop();
+    protected AbstractPreferenceTabView(GuiPreferences preferences,
+                                        DialogService dialogService,
+                                        TaskExecutor taskExecutor,
+                                        NativeDesktop nativeDesktop) {
+        this.preferences = preferences;
+        this.dialogService = dialogService;
+        this.taskExecutor = taskExecutor;
+        this.nativeDesktop = nativeDesktop;
     }
 
     /// Creates the tab's builder, pre-wired with the services needed for section help buttons. A tab

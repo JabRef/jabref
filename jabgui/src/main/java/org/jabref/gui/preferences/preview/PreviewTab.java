@@ -12,17 +12,20 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.HBox;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.TestEntry;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -42,11 +45,14 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
 
     private final ContextMenu contextMenu = new ContextMenu();
 
-    public PreviewTab(PreferencesTabServices services,
+    public PreviewTab(GuiPreferences preferences,
+                      DialogService dialogService,
+                      TaskExecutor taskExecutor,
+                      NativeDesktop nativeDesktop,
                       StateManager stateManager,
                       JournalAbbreviationRepository abbreviationRepository,
                       BibEntryTypesManager entryTypesManager) {
-        super(services);
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new PreviewTabViewModel(
                 dialogService,
                 preferences.getPreviewPreferences(),

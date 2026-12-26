@@ -21,6 +21,7 @@ import javafx.stage.Window;
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.ai.AiTab;
 import org.jabref.gui.preferences.appearance.AppearanceTab;
 import org.jabref.gui.preferences.autocompletion.AutoCompletionTab;
@@ -92,7 +93,10 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
     private final ObservableList<PreferencesTab> preferenceTabs = FXCollections.observableArrayList();
     private final Map<PreferencesTab, PreferencesGroup> groups = new HashMap<>();
 
-    public PreferencesDialogViewModel(PreferencesTabServices services,
+    public PreferencesDialogViewModel(GuiPreferences preferences,
+                                      DialogService dialogService,
+                                      TaskExecutor taskExecutor,
+                                      NativeDesktop nativeDesktop,
                                       AiService aiService,
                                       BibEntryTypesManager entryTypesManager,
                                       JournalAbbreviationRepository abbreviationRepository,
@@ -103,9 +107,9 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
                                       UiMessageHandler uiMessageHandler,
                                       OAuthSessionRegistry oAuthSessionRegistry,
                                       RemoteListenerServerManager remoteListenerServerManager) {
-        this.dialogService = services.dialogService();
-        this.preferences = services.preferences();
-        this.taskExecutor = services.taskExecutor();
+        this.dialogService = dialogService;
+        this.preferences = preferences;
+        this.taskExecutor = taskExecutor;
         this.entryTypesManager = entryTypesManager;
 
         // Dialog-scoped working copy of the AI preferences: the AI tab edits it and flushes it to
@@ -114,9 +118,9 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
 
         // The order of the side pane: the groups as listed here, each with its tabs in this order.
         group(PreferencesGroup.GENERAL,
-                new AppearanceTab(services),
-                new KeyBindingsTab(services),
-                new NetworkTab(services,
+                new AppearanceTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new KeyBindingsTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new NetworkTab(preferences, dialogService, taskExecutor, nativeDesktop,
                         keyringAvailable.getReadOnlyProperty(),
                         httpServerManager,
                         languageServerController,
@@ -125,35 +129,35 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
                         remoteListenerServerManager,
                         stateManager));
         group(PreferencesGroup.ENTRIES,
-                new LibrariesTab(services),
-                new EntryTab(services),
-                new CustomEntryTypesTab(services, stateManager),
-                new CitationKeyPatternTab(services, entryTypesManager),
-                new NameFormatterTab(services),
-                new ProtectedTermsTab(services, protectedTermsLoader),
-                new JournalAbbreviationsTab(services, abbreviationRepository),
-                new AiTab(services, aiService, workingAiPreferences));
+                new LibrariesTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new EntryTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new CustomEntryTypesTab(preferences, dialogService, taskExecutor, nativeDesktop, stateManager),
+                new CitationKeyPatternTab(preferences, dialogService, taskExecutor, nativeDesktop, entryTypesManager),
+                new NameFormatterTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new ProtectedTermsTab(preferences, dialogService, taskExecutor, nativeDesktop, protectedTermsLoader),
+                new JournalAbbreviationsTab(preferences, dialogService, taskExecutor, nativeDesktop, abbreviationRepository),
+                new AiTab(preferences, dialogService, taskExecutor, nativeDesktop, aiService, workingAiPreferences));
         group(PreferencesGroup.MAIN_WINDOW,
-                new TableTab(services),
-                new EntryEditorTab(services, stateManager),
-                new PreviewTab(services, stateManager, abbreviationRepository, entryTypesManager),
-                new GroupsTab(services),
-                new AutoCompletionTab(services));
+                new TableTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new EntryEditorTab(preferences, dialogService, taskExecutor, nativeDesktop, stateManager),
+                new PreviewTab(preferences, dialogService, taskExecutor, nativeDesktop, stateManager, abbreviationRepository, entryTypesManager),
+                new GroupsTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new AutoCompletionTab(preferences, dialogService, taskExecutor, nativeDesktop));
         group(PreferencesGroup.FILES,
-                new LinkedFilesTab(services),
-                new ExternalFileTypesTab(services),
-                new ExternalTab(services),
-                new XmpPrivacyTab(services),
-                new OcrTab(services));
+                new LinkedFilesTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new ExternalFileTypesTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new ExternalTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new XmpPrivacyTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new OcrTab(preferences, dialogService, taskExecutor, nativeDesktop));
         group(PreferencesGroup.IMPORT_AND_EXPORT,
-                new ExportTab(services),
-                new CustomImporterTab(services),
-                new CustomExporterTab(services),
-                new WebSearchTab(services, workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
-                new OpenOfficeTab(services, abbreviationRepository));
+                new ExportTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new CustomImporterTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new CustomExporterTab(preferences, dialogService, taskExecutor, nativeDesktop),
+                new WebSearchTab(preferences, dialogService, taskExecutor, nativeDesktop, workingAiPreferences, keyringAvailable.getReadOnlyProperty()),
+                new OpenOfficeTab(preferences, dialogService, taskExecutor, nativeDesktop, abbreviationRepository));
         group(PreferencesGroup.SYNC_AND_STORAGE,
-                new GitTab(services, keyringAvailable.getReadOnlyProperty()),
-                new ExternalStoragesTab(services));
+                new GitTab(preferences, dialogService, taskExecutor, nativeDesktop, keyringAvailable.getReadOnlyProperty()),
+                new ExternalStoragesTab(preferences, dialogService, taskExecutor, nativeDesktop));
 
         BackgroundTask.wrap(OS::isKeyringAvailable)
                       .onSuccess(available -> {

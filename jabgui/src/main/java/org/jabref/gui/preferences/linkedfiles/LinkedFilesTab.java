@@ -2,17 +2,23 @@ package org.jabref.gui.preferences.linkedfiles;
 
 import javafx.beans.property.SimpleBooleanProperty;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.walkthrough.declarative.WalkthroughNodeIds;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabViewModel> {
 
-    public LinkedFilesTab(PreferencesTabServices services) {
-        super(services);
+    public LinkedFilesTab(GuiPreferences preferences,
+                          DialogService dialogService,
+                          TaskExecutor taskExecutor,
+                          NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new LinkedFilesTabViewModel(
                 dialogService,
                 preferences.getFilePreferences(),

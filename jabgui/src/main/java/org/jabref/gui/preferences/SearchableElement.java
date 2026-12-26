@@ -10,7 +10,6 @@ import org.jspecify.annotations.NullMarked;
 /// out.
 @NullMarked
 public record SearchableElement(String text, Node node, Node highlighted) {
-
     public SearchableElement(String text, Node node) {
         this(text, node, node);
     }

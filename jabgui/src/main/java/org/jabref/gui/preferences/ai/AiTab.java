@@ -21,9 +21,11 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.ai.AiTabViewModel.ConnectionTestState;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
 import org.jabref.gui.theme.StyleClasses;
@@ -34,6 +36,7 @@ import org.jabref.logic.ai.embedding.EmbeddingModelMetadataService;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.ai.llm.AiProvider;
 
 import com.dlsc.unitfx.IntegerInputField;
@@ -49,8 +52,13 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
     private TabPane templatesTabPane;
     private ComboBox<String> chatModelCombo;
 
-    public AiTab(PreferencesTabServices services, AiService aiService, AiPreferences workingAiPreferences) {
-        super(services);
+    public AiTab(GuiPreferences preferences,
+                 DialogService dialogService,
+                 TaskExecutor taskExecutor,
+                 NativeDesktop nativeDesktop,
+                 AiService aiService,
+                 AiPreferences workingAiPreferences) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new AiTabViewModel(
                 preferences.getAiPreferences(),
                 workingAiPreferences,

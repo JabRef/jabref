@@ -13,8 +13,13 @@ import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -174,6 +179,68 @@ class PreferencesDialogViewTest extends JavaFxTest {
             searchBox().setText("setting");
             assertTrue(tabs.getRoot().getChildren().getFirst().isExpanded());
         });
+    }
+
+    // [utest->req~ux.preferences.grouped-navigation~1]
+    @Test
+    void clickOnHeadingClosesAndOpensItsGroup() {
+        interact(() -> {
+            TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
+
+            headingCell().fireEvent(primaryPress());
+            assertFalse(heading.isExpanded());
+
+            headingCell().fireEvent(primaryPress());
+            assertTrue(heading.isExpanded());
+        });
+    }
+
+    // [utest->req~ux.preferences.grouped-navigation~1]
+    @Test
+    void leftArrowOnTabClosesItsGroupAndSelectsItsHeading() {
+        interact(() -> {
+            TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
+            tree().getSelectionModel().select(heading.getChildren().getFirst());
+
+            tree().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.LEFT, false, false, false, false));
+
+            assertFalse(heading.isExpanded());
+            assertEquals(heading, tree().getSelectionModel().getSelectedItem());
+        });
+    }
+
+    // [utest->req~ux.preferences.grouped-navigation~1]
+    @Test
+    void clearingSearchKeepsGroupClosedByUser() {
+        interact(() -> {
+            tree().getRoot().getChildren().getFirst().setExpanded(false);
+            searchBox().setText("setting");
+            searchBox().clear();
+
+            TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
+            assertFalse(heading.isExpanded());
+            assertEquals(heading, tree().getSelectionModel().getSelectedItem());
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private TreeView<PreferencesNavigationItem> tree() {
+        return (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
+    }
+
+    private TreeCell<?> headingCell() {
+        tree().applyCss();
+        tree().layout();
+        return tree().lookupAll(".tree-cell").stream()
+                     .map(node -> (TreeCell<?>) node)
+                     .filter(cell -> cell.getItem() instanceof PreferencesNavigationItem.Group)
+                     .findFirst()
+                     .orElseThrow();
+    }
+
+    private static MouseEvent primaryPress() {
+        return new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, true, false, false, false, false, true, null);
     }
 
     private TextField searchBox() {

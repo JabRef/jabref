@@ -9,10 +9,12 @@ import javafx.scene.control.Button;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.http.server.manager.HttpServerManager;
@@ -22,12 +24,16 @@ import org.jabref.logic.citedrive.OAuthSessionRegistry;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.remote.server.RemoteListenerServerManager;
+import org.jabref.logic.util.TaskExecutor;
 
 import com.tobiasdiez.easybind.EasyBind;
 
 public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
 
-    public NetworkTab(PreferencesTabServices services,
+    public NetworkTab(GuiPreferences preferences,
+                      DialogService dialogService,
+                      TaskExecutor taskExecutor,
+                      NativeDesktop nativeDesktop,
                       ReadOnlyBooleanProperty keyringAvailable,
                       HttpServerManager httpServerManager,
                       LanguageServerController languageServerController,
@@ -35,7 +41,7 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
                       OAuthSessionRegistry oAuthSessionRegistry,
                       RemoteListenerServerManager remoteListenerServerManager,
                       StateManager stateManager) {
-        super(services);
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new NetworkTabViewModel(
                 dialogService,
                 preferences,

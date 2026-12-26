@@ -18,14 +18,17 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.keybindings.presets.KeyBindingPreset;
 import org.jabref.gui.util.RecursiveTreeItem;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 import com.tobiasdiez.easybind.EasyBind;
 import org.controlsfx.control.textfield.CustomTextField;
@@ -36,8 +39,11 @@ public class KeyBindingsTab extends AbstractPreferenceTabView<KeyBindingsTabView
 
     private final TreeTableView<KeyBindingViewModel> keyBindingsTable = new TreeTableView<>();
 
-    public KeyBindingsTab(PreferencesTabServices services) {
-        super(services);
+    public KeyBindingsTab(GuiPreferences preferences,
+                          DialogService dialogService,
+                          TaskExecutor taskExecutor,
+                          NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         viewModel = new KeyBindingsTabViewModel(preferences.getKeyBindingRepository(), dialogService);
         buildView();
     }

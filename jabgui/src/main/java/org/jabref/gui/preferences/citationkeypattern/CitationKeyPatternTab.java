@@ -3,10 +3,13 @@ package org.jabref.gui.preferences.citationkeypattern;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.commonfxcontrols.CitationKeyPatternsPanel;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKeyPatternTabViewModel> {
@@ -17,8 +20,12 @@ public class CitationKeyPatternTab extends AbstractPreferenceTabView<CitationKey
     private final CitationKeyPatternsPanel keyPatternsPanel = new CitationKeyPatternsPanel();
     private final BibEntryTypesManager entryTypesManager;
 
-    public CitationKeyPatternTab(PreferencesTabServices services, BibEntryTypesManager entryTypesManager) {
-        super(services);
+    public CitationKeyPatternTab(GuiPreferences preferences,
+                                 DialogService dialogService,
+                                 TaskExecutor taskExecutor,
+                                 NativeDesktop nativeDesktop,
+                                 BibEntryTypesManager entryTypesManager) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.entryTypesManager = entryTypesManager;
         this.viewModel = new CitationKeyPatternTabViewModel(
                 preferences.getCitationKeyPatternPreferences(),

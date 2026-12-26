@@ -5,20 +5,26 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.util.StringConverter;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.ocr.EngineSelection;
 import org.jabref.logic.ocr.OcrLanguage;
 import org.jabref.logic.ocr.PagesWithTextHandling;
+import org.jabref.logic.util.TaskExecutor;
 
 import org.controlsfx.control.CheckComboBox;
 
 public class OcrTab extends AbstractPreferenceTabView<OcrTabViewModel> {
-    public OcrTab(PreferencesTabServices services) {
-        super(services);
+    public OcrTab(GuiPreferences preferences,
+                  DialogService dialogService,
+                  TaskExecutor taskExecutor,
+                  NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new OcrTabViewModel(dialogService, preferences.getFilePreferences(), preferences.getOcrPreferences(), taskExecutor);
         buildView();
     }

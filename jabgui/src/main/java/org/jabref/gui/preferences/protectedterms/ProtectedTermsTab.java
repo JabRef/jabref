@@ -6,12 +6,14 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.CheckBoxTableCell;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTabServices;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.ValueTableCellFactory;
@@ -19,12 +21,17 @@ import org.jabref.gui.util.ViewModelTableRowFactory;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.protectedterms.ProtectedTermsList;
 import org.jabref.logic.protectedterms.ProtectedTermsLoader;
+import org.jabref.logic.util.TaskExecutor;
 
 /// Tab for managing term list files.
 public class ProtectedTermsTab extends AbstractPreferenceTabView<ProtectedTermsTabViewModel> {
 
-    public ProtectedTermsTab(PreferencesTabServices services, ProtectedTermsLoader termsLoader) {
-        super(services);
+    public ProtectedTermsTab(GuiPreferences preferences,
+                             DialogService dialogService,
+                             TaskExecutor taskExecutor,
+                             NativeDesktop nativeDesktop,
+                             ProtectedTermsLoader termsLoader) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         viewModel = new ProtectedTermsTabViewModel(
                 termsLoader,
                 dialogService,
