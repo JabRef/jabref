@@ -31,6 +31,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibEntryMatchVisitor.class);
     private static final String GROUPS_FIELD_NAME = StandardField.GROUPS.getName();
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
     /// Compiled regexes shared across all visitor instances (one instance is created per [BibEntry],
     /// so an instance-level cache would not help when scanning a library). Keyed by pattern + case mode.
@@ -240,7 +241,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private static String removeAccents(String text) {
         String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
-        String stripped = decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+                String stripped = COMBINING_MARKS.matcher(decomposed).replaceAll("");
         return Normalizer.normalize(stripped, Normalizer.Form.NFC);
     }
 
