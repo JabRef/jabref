@@ -3135,7 +3135,7 @@ public class JabRefCliPreferences implements CliPreferences {
         }
         try {
             return Double.valueOf(value);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return defaultValue;
         }
     }
