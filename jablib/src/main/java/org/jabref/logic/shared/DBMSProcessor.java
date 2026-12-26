@@ -41,7 +41,7 @@ import org.slf4j.LoggerFactory;
 /// Processes all incoming or outgoing bib data to external SQL Database and manages its structure.
 public class DBMSProcessor {
 
-    protected static final Logger LOGGER = LoggerFactory.getLogger(DBMSProcessor.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(DBMSProcessor.class);
 
     private static final Set<String> REMOVABLE_METADATA_KEYS = Set.of(MetaData.GROUPSTREE, MetaData.GROUPSTREE_LEGACY, MetaData.SKIPPED_MIGRATIONS);
 

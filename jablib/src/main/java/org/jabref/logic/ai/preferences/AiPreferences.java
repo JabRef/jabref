@@ -29,6 +29,7 @@ import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
 import com.github.javakeyring.Keyring;
 import com.github.javakeyring.PasswordAccessException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,9 +48,10 @@ public class AiPreferences {
     private static final AiProvider DEFAULT_AI_PROVIDER = AiProvider.OPEN_AI;
 
     private static final Map<AiProvider, PredefinedChatModel> DEFAULT_CHAT_MODEL = Map.of(
-            AiProvider.OPEN_AI, PredefinedChatModel.GPT_4O_MINI,
-            AiProvider.MISTRAL_AI, PredefinedChatModel.OPEN_MIXTRAL_8X22B,
-            AiProvider.GEMINI, PredefinedChatModel.GEMINI_1_5_FLASH,
+            AiProvider.OPEN_AI, PredefinedChatModel.GPT_6_2_SOL,
+            AiProvider.MISTRAL_AI, PredefinedChatModel.MISTRAL_MEDIUM_LATEST,
+            AiProvider.GEMINI, PredefinedChatModel.GEMINI_3_5_FLASH,
+            AiProvider.ANTHROPIC, PredefinedChatModel.CLAUDE_SONNET_5_6,
             AiProvider.HUGGING_FACE, PredefinedChatModel.BLANK_HUGGING_FACE,
             AiProvider.DEBUG, PredefinedChatModel.DEBUG
     );
@@ -68,6 +70,7 @@ public class AiPreferences {
     private final StringProperty openAiChatModel;
     private final StringProperty mistralAiChatModel;
     private final StringProperty geminiChatModel;
+    private final StringProperty anthropicChatModel;
     private final StringProperty huggingFaceChatModel;
 
     private final BooleanProperty customizeExpertSettings;
@@ -75,6 +78,7 @@ public class AiPreferences {
     private final StringProperty openAiApiBaseUrl;
     private final StringProperty mistralAiApiBaseUrl;
     private final StringProperty geminiApiBaseUrl;
+    private final StringProperty anthropicApiBaseUrl;
     private final StringProperty huggingFaceApiBaseUrl;
 
     private final BooleanProperty enableAiDebugProvider;
@@ -82,7 +86,7 @@ public class AiPreferences {
     private final ObjectProperty<SummarizatorKind> summarizatorKind;
     private final ObjectProperty<TokenEstimatorKind> tokenEstimatorKind;
     private final StringProperty embeddingModel;
-    private final DoubleProperty temperature;
+    private final ObjectProperty<@Nullable Double> temperature;
     private final IntegerProperty contextWindowSize;
 
     private final ObjectProperty<DocumentSplitterKind> documentSplitterKind;
@@ -115,6 +119,7 @@ public class AiPreferences {
                 DEFAULT_CHAT_MODEL.get(AiProvider.OPEN_AI).getName(),                        // OpenAI chat model
                 DEFAULT_CHAT_MODEL.get(AiProvider.MISTRAL_AI).getName(),                     // Mistral AI chat model
                 DEFAULT_CHAT_MODEL.get(AiProvider.GEMINI).getName(),                         // Gemini chat model
+                DEFAULT_CHAT_MODEL.get(AiProvider.ANTHROPIC).getName(),                      // Anthropic chat model
                 DEFAULT_CHAT_MODEL.get(AiProvider.HUGGING_FACE).getName(),                   // HuggingFace chat model
 
                 false,                                                                       // Customize expert settings
@@ -122,6 +127,7 @@ public class AiPreferences {
                 AiProvider.OPEN_AI.getApiUrl(),                                              // OpenAI API base URL
                 AiProvider.MISTRAL_AI.getApiUrl(),                                           // Mistral AI API base URL
                 AiProvider.GEMINI.getApiUrl(),                                               // Gemini API base URL
+                AiProvider.ANTHROPIC.getApiUrl(),                                            // Anthropic API base URL
                 AiProvider.HUGGING_FACE.getApiUrl(),                                         // HuggingFace API base URL
 
                 AiDefaultExpertSettings.ENABLE_AI_DEBUG_PROVIDER,                             // Enable dummy AI provider for debugging
@@ -129,7 +135,7 @@ public class AiPreferences {
                 AiDefaultExpertSettings.SUMMARIZATOR_KIND,                                   // Summarizator kind
                 AiDefaultExpertSettings.TOKEN_ESTIMATOR_KIND,                                // Token estimator kind
                 AiDefaultExpertSettings.EMBEDDING_MODEL,                                     // Embedding model
-                AiDefaultExpertSettings.TEMPERATURE,                                         // Temperature
+                (double) AiDefaultExpertSettings.TEMPERATURE,                                // Temperature
                 PredefinedChatModelUtil.getContextWindowSize(
                         DEFAULT_AI_PROVIDER,
                         DEFAULT_CHAT_MODEL.get(DEFAULT_AI_PROVIDER).getName()),              // Context window size
@@ -162,17 +168,19 @@ public class AiPreferences {
             String openAiChatModel,
             String mistralAiChatModel,
             String geminiChatModel,
+            String anthropicChatModel,
             String huggingFaceChatModel,
             boolean customizeExpertSettings,
             String openAiApiBaseUrl,
             String mistralAiApiBaseUrl,
             String geminiApiBaseUrl,
+            String anthropicApiBaseUrl,
             String huggingFaceApiBaseUrl,
             boolean enableAiDebugProvider,
             SummarizatorKind summarizatorKind,
             TokenEstimatorKind tokenEstimatorKind,
             String embeddingModel,
-            double temperature,
+            @Nullable Double temperature,
             int contextWindowSize,
             DocumentSplitterKind documentSplitterKind,
             int documentSplitterChunkSize,
@@ -201,6 +209,7 @@ public class AiPreferences {
         this.openAiChatModel = new SimpleStringProperty(openAiChatModel);
         this.mistralAiChatModel = new SimpleStringProperty(mistralAiChatModel);
         this.geminiChatModel = new SimpleStringProperty(geminiChatModel);
+        this.anthropicChatModel = new SimpleStringProperty(anthropicChatModel);
         this.huggingFaceChatModel = new SimpleStringProperty(huggingFaceChatModel);
 
         this.customizeExpertSettings = new SimpleBooleanProperty(customizeExpertSettings);
@@ -208,6 +217,7 @@ public class AiPreferences {
         this.openAiApiBaseUrl = new SimpleStringProperty(openAiApiBaseUrl);
         this.mistralAiApiBaseUrl = new SimpleStringProperty(mistralAiApiBaseUrl);
         this.geminiApiBaseUrl = new SimpleStringProperty(geminiApiBaseUrl);
+        this.anthropicApiBaseUrl = new SimpleStringProperty(anthropicApiBaseUrl);
         this.huggingFaceApiBaseUrl = new SimpleStringProperty(huggingFaceApiBaseUrl);
 
         this.enableAiDebugProvider = new SimpleBooleanProperty(enableAiDebugProvider);
@@ -215,7 +225,7 @@ public class AiPreferences {
         this.summarizatorKind = new SimpleObjectProperty<>(summarizatorKind);
         this.tokenEstimatorKind = new SimpleObjectProperty<>(tokenEstimatorKind);
         this.embeddingModel = new SimpleStringProperty(embeddingModel);
-        this.temperature = new SimpleDoubleProperty(temperature);
+        this.temperature = new SimpleObjectProperty<>(temperature);
         this.contextWindowSize = new SimpleIntegerProperty(contextWindowSize);
 
         this.documentSplitterKind = new SimpleObjectProperty<>(documentSplitterKind);
@@ -281,6 +291,7 @@ public class AiPreferences {
         setOpenAiChatModel(other.getOpenAiChatModel());
         setMistralAiChatModel(other.getMistralAiChatModel());
         setGeminiChatModel(other.getGeminiChatModel());
+        setAnthropicChatModel(other.getAnthropicChatModel());
         setHuggingFaceChatModel(other.getHuggingFaceChatModel());
 
         setCustomizeExpertSettings(other.getCustomizeExpertSettings());
@@ -288,6 +299,7 @@ public class AiPreferences {
         setOpenAiApiBaseUrl(other.getOpenAiApiBaseUrl());
         setMistralAiApiBaseUrl(other.getMistralAiApiBaseUrl());
         setGeminiApiBaseUrl(other.getGeminiApiBaseUrl());
+        setAnthropicApiBaseUrl(other.getAnthropicApiBaseUrl());
         setHuggingFaceApiBaseUrl(other.getHuggingFaceApiBaseUrl());
 
         setEnableAiDebugProvider(other.enableAiDebugProviderProperty().get());
@@ -295,7 +307,7 @@ public class AiPreferences {
         setSummarizatorKind(other.getSummarizatorKind());
         setTokenEstimatorKind(other.getTokenEstimatorKind());
         setEmbeddingModel(other.getEmbeddingModel());
-        setTemperature(other.getTemperature());
+        setTemperature(other.temperatureProperty().get());
         setContextWindowSize(other.getContextWindowSize());
 
         setDocumentSplitterKind(other.getDocumentSplitterKind());
@@ -444,6 +456,18 @@ public class AiPreferences {
         this.geminiChatModel.set(geminiChatModel);
     }
 
+    public StringProperty anthropicChatModelProperty() {
+        return anthropicChatModel;
+    }
+
+    public String getAnthropicChatModel() {
+        return anthropicChatModel.get();
+    }
+
+    public void setAnthropicChatModel(String anthropicChatModel) {
+        this.anthropicChatModel.set(anthropicChatModel);
+    }
+
     public StringProperty huggingFaceChatModelProperty() {
         return huggingFaceChatModel;
     }
@@ -544,6 +568,18 @@ public class AiPreferences {
         this.geminiApiBaseUrl.set(geminiApiBaseUrl);
     }
 
+    public StringProperty anthropicApiBaseUrlProperty() {
+        return anthropicApiBaseUrl;
+    }
+
+    public String getAnthropicApiBaseUrl() {
+        return anthropicApiBaseUrl.get();
+    }
+
+    public void setAnthropicApiBaseUrl(String anthropicApiBaseUrl) {
+        this.anthropicApiBaseUrl.set(anthropicApiBaseUrl);
+    }
+
     public StringProperty huggingFaceApiBaseUrlProperty() {
         return huggingFaceApiBaseUrl;
     }
@@ -572,19 +608,20 @@ public class AiPreferences {
         this.enableAiDebugProvider.set(enableAiDebugProvider);
     }
 
-    public DoubleProperty temperatureProperty() {
+    public ObjectProperty<@Nullable Double> temperatureProperty() {
         return temperature;
     }
 
-    public double getTemperature() {
+    // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
+    public @Nullable Double getTemperature() {
         if (getCustomizeExpertSettings()) {
             return temperature.get();
         } else {
-            return AiDefaultExpertSettings.TEMPERATURE;
+            return null;
         }
     }
 
-    public void setTemperature(double temperature) {
+    public void setTemperature(@Nullable Double temperature) {
         this.temperature.set(temperature);
     }
 
@@ -605,6 +642,8 @@ public class AiPreferences {
                         PredefinedChatModelUtil.getContextWindowSize(AiProvider.HUGGING_FACE, huggingFaceChatModel.get());
                 case GEMINI ->
                         PredefinedChatModelUtil.getContextWindowSize(AiProvider.GEMINI, geminiChatModel.get());
+                case ANTHROPIC ->
+                        PredefinedChatModelUtil.getContextWindowSize(AiProvider.ANTHROPIC, anthropicChatModel.get());
                 case DEBUG ->
                         PredefinedChatModel.DEBUG.getContextWindowSize();
             };
@@ -714,11 +753,11 @@ public class AiPreferences {
     }
 
     private List<Property<?>> getChatModelNamesProperties() {
-        return List.of(openAiChatModel, mistralAiChatModel, huggingFaceChatModel, geminiChatModel);
+        return List.of(openAiChatModel, mistralAiChatModel, huggingFaceChatModel, geminiChatModel, anthropicChatModel);
     }
 
     private List<Property<?>> getApiBaseUrlsProperties() {
-        return List.of(openAiApiBaseUrl, mistralAiApiBaseUrl, huggingFaceApiBaseUrl, geminiApiBaseUrl);
+        return List.of(openAiApiBaseUrl, mistralAiApiBaseUrl, huggingFaceApiBaseUrl, geminiApiBaseUrl, anthropicApiBaseUrl);
     }
 
     public List<Property<?>> getChatProperties() {
@@ -767,6 +806,8 @@ public class AiPreferences {
                     huggingFaceChatModel.get();
             case GEMINI ->
                     geminiChatModel.get();
+            case ANTHROPIC ->
+                    anthropicChatModel.get();
             case DEBUG ->
                     PredefinedChatModel.DEBUG.getName();
         };
@@ -783,6 +824,8 @@ public class AiPreferences {
                         huggingFaceApiBaseUrl.get();
                 case GEMINI ->
                         geminiApiBaseUrl.get();
+                case ANTHROPIC ->
+                        anthropicApiBaseUrl.get();
                 case DEBUG ->
                         AiProvider.DEBUG.getApiUrl();
             };

@@ -59,6 +59,7 @@ public class SaveActionRule extends CleanupRule {
                                   .map(value -> StringUtil.limitStringLength(value, MAX_REPORTED_VALUE_LENGTH))
                                   .orElse("");
         return Optional.ofNullable(change.newValue())
+                       .filter(newValue -> !newValue.isEmpty())
                        .map(newValue -> Localization.lang("\"%0\", should be \"%1\"", oldValue, StringUtil.limitStringLength(newValue, MAX_REPORTED_VALUE_LENGTH)))
                        .orElse(Localization.lang("\"%0\", should be removed", oldValue));
     }
