@@ -34,7 +34,7 @@ module org.jabref.jabsrv {
 
     requires transitive org.jabref.jablib;
 
-    requires transitive org.slf4j;
+    requires org.slf4j;
     requires java.logging;
 
     requires com.google.common;
