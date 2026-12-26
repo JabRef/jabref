@@ -5,6 +5,7 @@ import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
+import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.event.EventHandler;
@@ -114,6 +115,8 @@ import org.jabref.model.util.FileUpdateMonitor;
 import com.airhacks.afterburner.injection.Injector;
 
 public class MainMenu extends MenuBar {
+    private static final PseudoClass HOVER_PSEUDO_CLASS = PseudoClass.getPseudoClass("hover");
+
     private final JabRefFrame frame;
     private final FileHistoryMenu fileHistoryMenu;
     private final SidePane sidePane;
@@ -475,26 +478,37 @@ public class MainMenu extends MenuBar {
         return citeDrive;
     }
 
+    private static void clearMenuSelection(Scene scene) {
+        Event.fireEvent(scene, new MouseEvent(
+                MouseEvent.MOUSE_CLICKED,
+                Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
+                Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
+                MouseButton.PRIMARY, 1,
+                false, false, false, false,
+                false, false, false,
+                true, false, false, null));
+    }
+
     /// Prevents a hovered, closed menu bar from intercepting caret-navigation keys
     /// while a text input control (e.g., the search bar) has focus.
     static void installTextInputArrowKeyGuard(MenuBar menuBar) {
         EventHandler<KeyEvent> keyFilter = event -> {
             Scene currentScene = menuBar.getScene();
             if (currentScene == null
-                    || !(currentScene.getFocusOwner() instanceof TextInputControl)
                     || menuBar.getMenus().stream().anyMatch(Menu::isShowing)) {
                 return;
             }
             KeyCode code = event.getCode();
+            if (code == KeyCode.ESCAPE) {
+                menuBar.lookupAll(".container > .menu")
+                       .forEach(node -> node.pseudoClassStateChanged(HOVER_PSEUDO_CLASS, false));
+                return;
+            }
+            if (!(currentScene.getFocusOwner() instanceof TextInputControl)) {
+                return;
+            }
             if (code == KeyCode.LEFT || code == KeyCode.RIGHT || code == KeyCode.DOWN) {
-                Event.fireEvent(currentScene, new MouseEvent(
-                        MouseEvent.MOUSE_CLICKED,
-                        Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
-                        Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
-                        MouseButton.PRIMARY, 1,
-                        false, false, false, false,
-                        false, false, false,
-                        true, false, false, null));
+                clearMenuSelection(currentScene);
             }
         };
 
@@ -524,8 +538,23 @@ public class MainMenu extends MenuBar {
     }
 
     static void makeMenusFocusTraversable(MenuBar menuBar) {
-        Runnable apply = () -> menuBar.lookupAll(".container > .menu")
-                                      .forEach(node -> node.setFocusTraversable(true));
+        Runnable apply = () -> menuBar.lookupAll(".container > .menu").forEach(node -> {
+            node.setFocusTraversable(true);
+            if (node.getProperties().putIfAbsent("jabref.menuFocusGuard", Boolean.TRUE) == null) {
+                node.focusedProperty().addListener((_, _, focused) -> {
+                    if (focused) {
+                        menuBar.lookupAll(".container > .menu").forEach(other -> {
+                            if (other != node) {
+                                other.pseudoClassStateChanged(HOVER_PSEUDO_CLASS, false);
+                            }
+                        });
+                        if (menuBar.getScene() != null && menuBar.getMenus().stream().noneMatch(Menu::isShowing)) {
+                            clearMenuSelection(menuBar.getScene());
+                        }
+                    }
+                });
+            }
+        });
         menuBar.skinProperty().addListener((_, _, newSkin) -> {
             if (newSkin != null) {
                 Platform.runLater(apply);
