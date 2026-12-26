@@ -1,5 +1,6 @@
 package org.jabref.logic.search.inmemory;
 
+import java.text.Normalizer;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -221,10 +222,13 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
         return switch (matchKind) {
-            case INEXACT_MATCH ->
-                    caseSensitive
-                    ? value.contains(term)
-                    : value.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT));
+            case INEXACT_MATCH -> {
+                // A term typed without accents also matches accented text
+                String haystack = removeAccents(term).equals(term) ? removeAccents(value) : value;
+                yield caseSensitive
+                      ? haystack.contains(term)
+                      : haystack.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT));
+            }
             case EXACT_MATCH ->
                     caseSensitive ? value.equals(term) : value.equalsIgnoreCase(term);
             case REGULAR_EXPRESSION ->
@@ -232,6 +236,12 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
             default ->
                     throw new IllegalArgumentException("matchKind must be INEXACT_MATCH, EXACT_MATCH, or REGULAR_EXPRESSION, got " + matchKind);
         };
+    }
+
+    private static String removeAccents(String text) {
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
+        String stripped = decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return Normalizer.normalize(stripped, Normalizer.Form.NFC);
     }
 
     private static boolean matchRegex(String value, String pattern, boolean caseSensitive) {

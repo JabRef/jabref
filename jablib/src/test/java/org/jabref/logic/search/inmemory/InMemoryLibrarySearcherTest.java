@@ -98,4 +98,24 @@ class InMemoryLibrarySearcherTest {
                 .getMatches(new SearchQuery("key=Smith_2020"));
         assertEquals(List.of(), matches);
     }
+
+    @Test
+    void termWithoutAccentsMatchesAccentedText() {
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Képes");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("Kepes")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("author=kepes")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("Képes")));
+    }
+
+    @Test
+    void accentedTermDoesNotMatchPlainText() {
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Kepes");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("Képes")));
+    }
 }
