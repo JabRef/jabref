@@ -59,9 +59,6 @@ final class SettingTile extends VBox {
     /// No spacing: its rows touch, so that each row's hover covers the band edge to edge.
     private final VBox details = new VBox();
     private final BooleanProperty expanded = new SimpleBooleanProperty(false);
-    /// The vertical line along the details of a switch, in their indent; laid out by [#layoutChildren],
-    /// so that it takes no room of its own.
-    private final Region guide = new Region();
     private final Node control;
     private boolean expandable;
     /// How deep the tile sits in the details of other tiles; see [#setLevel].
@@ -133,10 +130,6 @@ final class SettingTile extends VBox {
     /// that one sees what turning it on offers. A setting that depends on a switch cannot be changed
     /// while the switch itself cannot.
     void enableDetailsWhenOn(ToggleSwitch toggle) {
-        guide.getStyleClass().add("setting-tile-guide");
-        guide.setManaged(false);
-        guide.visibleProperty().bind(details.visibleProperty());
-        getChildren().add(guide);
         details.visibleProperty().bind(Bindings.isNotEmpty(details.getChildren()));
         details.disableProperty().bind(toggle.selectedProperty().not().or(toggle.disabledProperty()));
     }
@@ -233,16 +226,6 @@ final class SettingTile extends VBox {
         line.getStyleClass().add("setting-tile-description");
         wrap(line);
         captions.getChildren().add(line);
-    }
-
-    @Override
-    protected void layoutChildren() {
-        super.layoutChildren();
-        if (guide.getParent() == this) {
-            // Below where the caption of this tile's row starts, so that the rows below hang from it.
-            double x = (level + 1) * FormMetrics.TILE_SUBLEVEL_INDENT;
-            guide.resizeRelocate(snapPositionX(x), details.getLayoutY(), guide.prefWidth(-1), details.getHeight());
-        }
     }
 
     /// Marks the tile as a setting that depends on another, `level` steps deep. Its row is indented

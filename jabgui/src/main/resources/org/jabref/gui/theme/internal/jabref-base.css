@@ -1399,13 +1399,6 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-radius: 0 0 6 6;
 }
 
-/* In the accent color, so that it shows on the shaded band; its width is read by SettingTile. */
-.preferences-dialog .setting-tile-guide {
-    -fx-background-color: -color-accent;
-    -fx-background-radius: 2;
-    -fx-pref-width: 3;
-}
-
 .preferences-dialog .setting-subrow-divider {
     -fx-min-height: 1;
     -fx-pref-height: 1;
