@@ -47,6 +47,9 @@ testModuleInfo {
 }
 
 tasks.named<Test>("test") {
+    // The full suite's ArchUnit import can exhaust the default test worker heap.
+    maxHeapSize = "1g"
+
     if (project.hasProperty("crossrefProfile")) {
         include("**/MainTableCrossrefPerformanceTest.class")
         maxHeapSize = "4g"
