@@ -48,9 +48,9 @@ public class AiPreferences {
     private static final AiProvider DEFAULT_AI_PROVIDER = AiProvider.OPEN_AI;
 
     private static final Map<AiProvider, PredefinedChatModel> DEFAULT_CHAT_MODEL = Map.of(
-            AiProvider.OPEN_AI, PredefinedChatModel.GPT_4O_MINI,
-            AiProvider.MISTRAL_AI, PredefinedChatModel.OPEN_MIXTRAL_8X22B,
-            AiProvider.GEMINI, PredefinedChatModel.GEMINI_1_5_FLASH,
+            AiProvider.OPEN_AI, PredefinedChatModel.GPT_6_2_SOL,
+            AiProvider.MISTRAL_AI, PredefinedChatModel.MISTRAL_MEDIUM_LATEST,
+            AiProvider.GEMINI, PredefinedChatModel.GEMINI_3_5_FLASH,
             AiProvider.ANTHROPIC, PredefinedChatModel.CLAUDE_SONNET_5_6,
             AiProvider.HUGGING_FACE, PredefinedChatModel.BLANK_HUGGING_FACE,
             AiProvider.DEBUG, PredefinedChatModel.DEBUG

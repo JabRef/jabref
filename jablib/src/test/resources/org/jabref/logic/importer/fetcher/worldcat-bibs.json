@@ -1,0 +1,111 @@
+{
+  "numberOfRecords": 14249,
+  "bibRecords": [
+    {
+      "identifier": {
+        "oclcNumber": "311684437",
+        "lccn": "2008937609",
+        "isbns": [
+          "9781594743344",
+          "1594743347",
+          "9781594743351",
+          "1594743355",
+          "9781594744518",
+          "1594744513"
+        ]
+      },
+      "title": {
+        "mainTitles": [
+          {
+            "text": "Pride and prejudice and zombies : the classic regency romance--now with ultraviolent zombie mayhem / by Jane Austen and Seth Grahame-Smith."
+          }
+        ],
+        "seriesTitles": [
+          {
+            "seriesTitle": "Quirk classics"
+          },
+          {
+            "seriesTitle": "Quirk classics."
+          }
+        ]
+      },
+      "contributor": {
+        "creators": [
+          {
+            "firstName": {
+              "text": "Seth"
+            },
+            "secondName": {
+              "text": "Grahame-Smith"
+            },
+            "type": "person",
+            "creatorNotes": [
+              "author."
+            ],
+            "relators": [
+              {
+                "term": "Author.",
+                "alternateTerm": "aut"
+              }
+            ]
+          },
+          {
+            "firstName": {
+              "text": "Jane"
+            },
+            "secondName": {
+              "text": "Austen"
+            },
+            "type": "person",
+            "creatorNotes": [
+              "1775-1817. http://rdaregistry.info/Elements/w/P10197"
+            ],
+            "relators": [
+              {
+                "alternateTerm": "http://rdaregistry.info/Elements/w/P10197"
+              }
+            ]
+          }
+        ],
+        "additionalCreators": [
+          {
+            "relationshipInfo": "Parody of (work):",
+            "titles": [
+              "Pride and prejudice."
+            ],
+            "relators": [
+              {
+                "alternateTerm": "http://rdaregistry.info/Elements/w/P10197"
+              }
+            ],
+            "relatedData": "Austen, Jane, 1775-1817."
+          }
+        ]
+      },
+      "publishers": [
+        {
+          "publisherName": {
+            "text": "Quirk Books ; Distributed in North America by Chronicle Books"
+          },
+          "publicationPlace": "Philadelphia :, San Francisco :"
+        }
+      ],
+      "date": {
+        "publicationDate": "©2009.",
+        "createDate": "20080916",
+        "replaceDate": "20191127"
+      },
+      "language": {
+        "catalogingLanguage": "eng"
+      },
+      "edition": {},
+      "format": {
+        "generalFormat": "Book",
+        "specificFormat": "PrintBook",
+        "materialTypes": [
+          "fic"
+        ]
+      }
+    }
+  ]
+}

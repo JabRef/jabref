@@ -101,6 +101,15 @@ When the autosave manager is shut down, its periodic task must stop and pending 
 
 Needs: impl, utest
 
+## Autosave must preserve external edits that are awaiting review or comparison
+`req~jabgui.autosaveandbackup.preserve-external-edits~1`
+
+Autosave must only replace the library file version that JabRef has parsed, saved, or accounted for through an external change comparison and any resulting review.
+If the file changes before the writer starts or while it is writing, autosave must preserve the newer file and leave local edits pending for a later attempt.
+Install the parsed file snapshot before starting the watcher so a file update during library opening does not start duplicate comparisons.
+
+Needs: impl, utest
+
 ## Closing a library must not wait for a running autosave
 `req~jabgui.autosaveandbackup.autosave-shutdown~1`
 
@@ -108,6 +117,14 @@ Shutting down autosave, when a library is closed or saved to another file, must 
 An autosave that has not started writing when JabRef asks whether to save the changes, or when the library is closed, must not write the library anymore, because the user may discard the changes.
 If the library stays open after all, the autosave must be made up for.
 If the user chooses to save the changes while closing and the library is still being saved, the library must stay open and the user must be asked to try again.
+
+Needs: impl, utest
+
+## JabRef must report when an unreadable library file prevents autosave
+`req~jabgui.autosaveandbackup.report-unreadable-external-file~1`
+
+If a changed library file cannot be compared, JabRef must inform the user, mention that autosave is paused if it is enabled, and wait for filesystem changes before comparing the same version again.
+The message must disappear once the file has been compared or saved successfully.
 
 Needs: impl, utest
 

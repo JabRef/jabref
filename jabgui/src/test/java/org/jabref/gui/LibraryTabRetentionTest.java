@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.lang.ref.Reference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -31,6 +33,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.HBox;
 
+import org.jabref.gui.autosaveandbackup.AutosaveManager;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.dialogs.AutosaveUiManager;
@@ -52,12 +55,14 @@ import org.jabref.logic.cleanup.FieldFormatterCleanup;
 import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.git.util.GitHandlerRegistry;
+import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.event.AutosaveEvent;
@@ -81,11 +86,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -446,6 +453,57 @@ class LibraryTabRetentionTest {
         assertTrue(tab.isClosingOrClosed());
     }
 
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void editMadeAfterParsingIsNotAuthorizedForAutosave(boolean parsedStateKnown, @TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        Files.writeString(file, "@article{Key, title = {Original}}");
+        Optional<FileSnapshot> parsedState = Optional.ofNullable(FileSnapshot.read(file)).filter(_ -> parsedStateKnown);
+        BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(new BibEntry().withCitationKey("Key"))));
+        context.setDatabasePath(file);
+        ParserResult result = new ParserResult();
+        result.setDatabaseContext(context);
+        parsedState.ifPresent(result::setLoadedFileState);
+        Files.writeString(file, "@article{Key, title = {Edited while a dialog was open}}");
+        LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
+        CompletableFuture<LibraryTab> openedTab = new CompletableFuture<>();
+        Deque<Runnable> loadingSteps = new ArrayDeque<>();
+        TaskExecutor queueingExecutor = new CurrentThreadTaskExecutor() {
+            @Override
+            public <V> Future<V> execute(BackgroundTask<V> task) {
+                loadingSteps.addLast(() -> super.execute(task));
+                return new CompletableFuture<>();
+            }
+        };
+        JavaFxExtension.invokeAndWait(() -> {
+            LibraryTab tab = LibraryTab.createLibraryTab(
+                    BackgroundTask.wrap(() -> result),
+                    file,
+                    dialogService,
+                    mock(AiService.class, Answers.RETURNS_DEEP_STUBS),
+                    preferences,
+                    stateManager,
+                    tabContainer,
+                    new DummyFileUpdateMonitor(),
+                    new BibEntryTypesManager(),
+                    mock(ClipBoardManager.class),
+                    queueingExecutor,
+                    mock(GitHandlerRegistry.class));
+            tabPane.getTabs().add(tab);
+            openedTab.complete(tab);
+            while (tab.isLoading()) {
+                loadingSteps.removeFirst().run();
+            }
+        });
+
+        LibraryTab tab = openedTab.get(10, TimeUnit.SECONDS);
+        assertSame(context, tab.getBibDatabaseContext());
+        assertEquals(parsedState, tab.getAutosaveFileState());
+    }
+
     private LibraryTab openTabWithSaveAction(Path file) throws IOException {
         Files.writeString(file, "content on disk");
         BibEntry entry = new BibEntry().withCitationKey("Key").withField(StandardField.TITLE, "UPPERCASE TITLE");
@@ -462,7 +520,8 @@ class LibraryTabRetentionTest {
     }
 
     private AutosaveUiManager createAutosave(LibraryTab tab) {
-        return new AutosaveUiManager(tab, mock(DialogService.class), preferences, new BibEntryTypesManager(), stateManager, mock(JournalAbbreviationRepository.class));
+        return new AutosaveUiManager(tab, mock(DialogService.class), preferences, new BibEntryTypesManager(), stateManager, mock(JournalAbbreviationRepository.class),
+                () -> AutosaveManager.requestSave(tab.getBibDatabaseContext()));
     }
 
     @Test

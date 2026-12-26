@@ -61,6 +61,10 @@ public class AutosaveManager {
     /// changes would leave a field the user only types in unsaved until the user moves to another field.
     @Subscribe
     public void listen(@SuppressWarnings("unused") BibDatabaseContextChangedEvent event) {
+        requestSave();
+    }
+
+    public void requestSave() {
         needsSave.set(true);
     }
 

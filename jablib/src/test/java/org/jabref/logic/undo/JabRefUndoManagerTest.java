@@ -913,6 +913,23 @@ class JabRefUndoManagerTest {
     }
 
     @Test
+    void historyRevisionAdvancesEvenIfUndoReturnsToTheSamePosition() {
+        long initialRevision = undoRedoManager.getHistoryRevision();
+        assertEquals(initialRevision, undoRedoManager.getHistoryRevision());
+
+        undoRedoManager.addEdit(setAuthor("Bohr"));
+        long revisionAfterEdit = undoRedoManager.getHistoryRevision();
+        undoRedoManager.undo();
+        long revisionAfterUndo = undoRedoManager.getHistoryRevision();
+        undoRedoManager.markChanged();
+
+        assertEquals(List.of(1L, 2L, 3L), List.of(
+                revisionAfterEdit - initialRevision,
+                revisionAfterUndo - initialRevision,
+                undoRedoManager.getHistoryRevision() - initialRevision));
+    }
+
+    @Test
     void clearResetsTheSavedPosition() {
         undoRedoManager.addEdit(setAuthor("Bohr"));
         assertTrue(undoRedoManager.hasChanged());
