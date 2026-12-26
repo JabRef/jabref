@@ -2,7 +2,9 @@ package org.jabref.gui.frame;
 
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
+import javafx.collections.ListChangeListener;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.event.EventHandler;
@@ -447,6 +449,7 @@ public class MainMenu extends MenuBar {
                 help);
         setUseSystemMenuBar(true);
         installTextInputArrowKeyGuard(this);
+        makeMenusFocusTraversable(this);
     }
 
     private Menu createSendSubMenu(ActionFactory factory,
@@ -518,5 +521,17 @@ public class MainMenu extends MenuBar {
                 }
             }
         });
+    }
+
+    static void makeMenusFocusTraversable(MenuBar menuBar) {
+        Runnable apply = () -> menuBar.lookupAll(".container > .menu")
+                                      .forEach(node -> node.setFocusTraversable(true));
+        menuBar.skinProperty().addListener((_, _, newSkin) -> {
+            if (newSkin != null) {
+                Platform.runLater(apply);
+            }
+        });
+        menuBar.getMenus().addListener((ListChangeListener<Menu>) _ -> Platform.runLater(apply));
+        Platform.runLater(apply);
     }
 }
