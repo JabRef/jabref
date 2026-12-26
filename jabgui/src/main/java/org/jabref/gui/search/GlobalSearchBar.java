@@ -1,7 +1,6 @@
 package org.jabref.gui.search;
 
 import java.lang.reflect.Field;
-import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,6 +34,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import javafx.util.Duration;
 
 import org.jabref.architecture.AllowedToUseClassGetResource;
 import org.jabref.gui.DialogService;
@@ -52,6 +52,7 @@ import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
+import org.jabref.gui.util.DelayedExecution;
 import org.jabref.gui.util.TooltipTextUtil;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.gui.walkthrough.declarative.WalkthroughNodeIds;
@@ -69,8 +70,6 @@ import com.tobiasdiez.easybind.EasyBind;
 import impl.org.controlsfx.skin.AutoCompletePopup;
 import org.controlsfx.control.textfield.AutoCompletionBinding;
 import org.controlsfx.control.textfield.CustomTextField;
-import org.reactfx.util.FxTimer;
-import org.reactfx.util.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -220,13 +219,13 @@ public class GlobalSearchBar extends HBox {
         this.setSpacing(4);
         this.setAlignment(Pos.CENTER_LEFT);
 
-        Timer searchTask = FxTimer.create(Duration.ofMillis(SEARCH_DELAY), this::updateSearchQuery);
+        DelayedExecution searchTask = new DelayedExecution(Duration.millis(SEARCH_DELAY), this::updateSearchQuery);
         BindingsHelper.bindBidirectional(
                 stateManager.activeSearchQuery(searchType),
                 searchField.textProperty(),
                 _ -> {
                     // Async update
-                    searchTask.restart();
+                    searchTask.start();
                 },
                 query -> setSearchTerm(query.orElseGet(() -> new SearchQuery(""))));
 

@@ -1,7 +1,5 @@
 package org.jabref.model.undo;
 
-import org.jspecify.annotations.NullMarked;
-
 /// A single reversible modification of a library.
 ///
 /// Implementations are value objects: they hold the data needed to perform the change and the
@@ -10,11 +8,11 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// Implementations carry no user-facing text. A description exists only at the granularity a
 /// user acts in, as the name of the enclosing [ChangeSet].
-@NullMarked
 public sealed interface BibChange permits
         ChangeSet,
         UndoableInsertEntries,
         UndoableRemoveEntries,
+        UndoableReplaceEntry,
         UndoableChangeType,
         UndoableFieldChange,
         UndoableGroupTreeChange,

@@ -91,7 +91,7 @@ class LibraryPropertiesViewModelTest {
         viewModel(
                 new SettingTab(metaData -> metaData.setMode(BibDatabaseMode.BIBLATEX)),
                 new SettingTab(_ -> undoManager.applyEdit(
-                        new UndoablePreambleChange(databaseContext.getDatabase(), null, "preamble"))))
+                        new UndoablePreambleChange(databaseContext.getDatabase(), "", "preamble"))))
                 .storeAllSettings();
 
         assertEquals(Optional.of("preamble"), databaseContext.getDatabase().getPreamble());

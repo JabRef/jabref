@@ -17,7 +17,7 @@ class FieldChangeTest {
 
     @Test
     void equalFieldChange() {
-        FieldChange fcBlankNewValue = new FieldChange(entry, StandardField.DOI, "foo", null);
+        FieldChange fcBlankNewValue = new FieldChange(entry, StandardField.DOI, "foo", "");
         assertNotEquals(fc, fcBlankNewValue);
     }
 
@@ -29,7 +29,7 @@ class FieldChangeTest {
 
     @Test
     void selfEqualsFieldchangeDifferentOldValue() {
-        FieldChange fcBlankNewValue = new FieldChange(entry, StandardField.DOI, null, "bar");
+        FieldChange fcBlankNewValue = new FieldChange(entry, StandardField.DOI, "", "bar");
         assertNotEquals(fc, fcBlankNewValue);
     }
 

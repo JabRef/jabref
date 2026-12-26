@@ -15,6 +15,7 @@ import org.jabref.gui.mergeentries.threewaymerge.cell.MergedFieldCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.MergedGroupsCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.ThreeWayMergeCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.sidebuttons.ToggleMergeUnmergeButton;
+import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffTextArea;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.SplitDiffHighlighter;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.UnifiedDiffHighlighter;
 import org.jabref.gui.mergeentries.threewaymerge.fieldsmerger.FieldMergerFactory;
@@ -27,7 +28,6 @@ import org.jabref.model.entry.field.FieldTextMapper;
 import org.jabref.model.entry.field.StandardField;
 
 import com.tobiasdiez.easybind.EasyBind;
-import org.fxmisc.richtext.StyleClassedTextArea;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -172,8 +172,8 @@ public class FieldRowView {
         }
         LOGGER.debug("Showing diffs...");
 
-        StyleClassedTextArea leftLabel = leftValueCell.getStyleClassedLabel();
-        StyleClassedTextArea rightLabel = rightValueCell.getStyleClassedLabel();
+        DiffTextArea leftLabel = leftValueCell.getDiffTextArea();
+        DiffTextArea rightLabel = rightValueCell.getDiffTextArea();
         // Clearing old diff styles based on previous diffConfig
         hideDiff();
         if (shouldShowDiffs.get()) {
@@ -206,13 +206,8 @@ public class FieldRowView {
 
         LOGGER.debug("Hiding diffs...");
 
-        int leftValueLength = getLeftValueCell().getStyleClassedLabel().getLength();
-        getLeftValueCell().getStyleClassedLabel().clearStyle(0, leftValueLength);
-        getLeftValueCell().getStyleClassedLabel().replaceText(viewModel.getLeftFieldValue());
-
-        int rightValueLength = getRightValueCell().getStyleClassedLabel().getLength();
-        getRightValueCell().getStyleClassedLabel().clearStyle(0, rightValueLength);
-        getRightValueCell().getStyleClassedLabel().replaceText(viewModel.getRightFieldValue());
+        leftValueCell.getDiffTextArea().setText(viewModel.getLeftFieldValue());
+        rightValueCell.getDiffTextArea().setText(viewModel.getRightFieldValue());
     }
 
     public boolean hasEqualLeftAndRightValues() {

@@ -72,7 +72,7 @@ public class AbbreviateJournalCleanup implements CleanupJob {
 
         foundAbbreviation.ifPresent(abbr -> {
             if (useFJournalField && (StandardField.JOURNAL == fieldName || StandardField.JOURNALTITLE == fieldName)) {
-                String oldFjournalValue = entry.getField(AMSField.FJOURNAL).orElse(null);
+                String oldFjournalValue = entry.getField(AMSField.FJOURNAL).orElse("");
                 String newFjournalValue = abbr.getName().replaceAll("(?<!\\\\)&", "\\\\&");
                 entry.setField(AMSField.FJOURNAL, newFjournalValue);
                 changes.add(new FieldChange(entry, AMSField.FJOURNAL, oldFjournalValue, newFjournalValue));

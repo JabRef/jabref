@@ -3,13 +3,11 @@ package org.jabref.model.entry;
 import java.util.Locale;
 import java.util.Objects;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// This class models a BibTex String ("@String")
-@NullMarked
 public class BibtexString implements Cloneable {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexString.class);

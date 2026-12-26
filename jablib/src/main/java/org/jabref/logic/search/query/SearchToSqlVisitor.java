@@ -7,17 +7,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
+import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.PostgresConstants;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.search.query.SqlQueryNode;
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 import org.jabref.search.SearchBaseVisitor;
 import org.jabref.search.SearchParser;
 
 import static org.jabref.model.search.PostgresConstants.ENTRY_ID;
 import static org.jabref.model.search.PostgresConstants.FIELD_NAME;
+import static org.jabref.model.search.PostgresConstants.FIELD_SUPPORTS_LATEX;
 import static org.jabref.model.search.PostgresConstants.FIELD_VALUE_LITERAL;
 import static org.jabref.model.search.PostgresConstants.FIELD_VALUE_TRANSFORMED;
 import static org.jabref.model.search.SearchFlags.CASE_INSENSITIVE;
@@ -129,7 +132,10 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         SqlQueryNode left = visit(ctx.left);
         SqlQueryNode right = visit(ctx.right);
         String operator = ctx.bin_op.getType() == SearchParser.AND ? "INTERSECT" : "UNION";
+        return combineQueries(left, right, operator);
+    }
 
+    private SqlQueryNode combineQueries(SqlQueryNode left, SqlQueryNode right, String operator) {
         String cte = """
                 cte%d AS (
                     SELECT %s
@@ -220,14 +226,8 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return getFieldQueryNode(field.toLowerCase(Locale.ROOT), term, searchFlags);
     }
 
+    // [impl->req~search.latex-unicode-equivalence~1]
     private SqlQueryNode getFieldQueryNode(String field, String term, EnumSet<SearchFlags> searchFlags) {
-        String sqlOperator = getSqlOperator(searchFlags);
-        String prefixSuffix = searchFlags.contains(INEXACT_MATCH) ? "%" : "";
-
-        if (!searchFlags.contains(REGULAR_EXPRESSION)) {
-            term = escapeTermForSql(term);
-        }
-
         // Pseudo-fields
         field = switch (field) {
             case SearchFieldConstants.KEY ->
@@ -240,27 +240,54 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                     field;
         };
 
+        SqlQueryNode rawQuery = buildFieldQueryNode(field, term, searchFlags, mainTableName);
+        if (searchFlags.contains(REGULAR_EXPRESSION)
+                || ENTRY_ID.toString().equals(field)
+                || InternalField.KEY_FIELD.getName().equals(field)
+                || SearchFieldConstants.ENTRY_TYPE.equals(field)
+                || (!SearchFieldConstants.ANY_FIELD.equals(field) && !FieldFactory.isLatexField(FieldFactory.parseField(field)))) {
+            return rawQuery;
+        }
+
+        String decodedTerm = LatexToUnicodeAdapter.format(term);
+        if (decodedTerm.isEmpty() || decodedTerm.equals(term)) {
+            return rawQuery;
+        }
+
+        String latexFields = "(SELECT * FROM %s WHERE %s)".formatted(mainTableName, FIELD_SUPPORTS_LATEX);
+        SqlQueryNode decodedQuery = buildFieldQueryNode(field, decodedTerm, searchFlags, latexFields);
+        return combineQueries(rawQuery, decodedQuery, searchFlags.contains(NEGATION) ? "INTERSECT" : "UNION");
+    }
+
+    private SqlQueryNode buildFieldQueryNode(String field, String term, EnumSet<SearchFlags> searchFlags, String matchingFields) {
+        String sqlOperator = getSqlOperator(searchFlags);
+        String prefixSuffix = searchFlags.contains(INEXACT_MATCH) ? "%" : "";
+
+        if (!searchFlags.contains(REGULAR_EXPRESSION)) {
+            term = escapeTermForSql(term);
+        }
+
         if (ENTRY_ID.toString().equals(field)) {
             return buildEntryIdQuery(term);
         } else if (SearchFieldConstants.ANY_FIELD.equals(field)) {
             if (searchFlags.contains(EXACT_MATCH)) {
                 return searchFlags.contains(NEGATION)
-                       ? buildExactNegationAnyFieldQuery(sqlOperator, term)
-                       : buildExactAnyFieldQuery(sqlOperator, term);
+                       ? buildExactNegationAnyFieldQuery(matchingFields, sqlOperator, term)
+                       : buildExactAnyFieldQuery(matchingFields, sqlOperator, term);
             } else {
                 return searchFlags.contains(NEGATION)
-                       ? buildContainsNegationAnyFieldQuery(sqlOperator, prefixSuffix, term)
-                       : buildContainsAnyFieldQuery(sqlOperator, prefixSuffix, term);
+                       ? buildContainsNegationAnyFieldQuery(matchingFields, sqlOperator, prefixSuffix, term)
+                       : buildContainsAnyFieldQuery(matchingFields, sqlOperator, prefixSuffix, term);
             }
         } else {
             if (searchFlags.contains(EXACT_MATCH)) {
                 return searchFlags.contains(NEGATION)
-                       ? buildExactNegationFieldQuery(field, sqlOperator, term)
-                       : buildExactFieldQuery(field, sqlOperator, term);
+                       ? buildExactNegationFieldQuery(matchingFields, field, sqlOperator, term)
+                       : buildExactFieldQuery(matchingFields, field, sqlOperator, term);
             } else {
                 return searchFlags.contains(NEGATION)
-                       ? buildContainsNegationFieldQuery(field, sqlOperator, prefixSuffix, term)
-                       : buildContainsFieldQuery(field, sqlOperator, prefixSuffix, term);
+                       ? buildContainsNegationFieldQuery(matchingFields, field, sqlOperator, prefixSuffix, term)
+                       : buildContainsFieldQuery(matchingFields, field, sqlOperator, prefixSuffix, term);
             }
         }
     }
@@ -278,7 +305,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildContainsAnyFieldQuery(String operator, String prefixSuffix, String term) {
+    private SqlQueryNode buildContainsAnyFieldQuery(String matchingFields, String operator, String prefixSuffix, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -290,7 +317,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 """.formatted(
                 cteCounter,
                 MAIN_TABLE, ENTRY_ID,
-                mainTableName, MAIN_TABLE,
+                matchingFields, MAIN_TABLE,
                 MAIN_TABLE, FIELD_NAME, GROUPS_FIELD, // https://github.com/JabRef/jabref/issues/7996
                 MAIN_TABLE, FIELD_VALUE_LITERAL,
                 operator,
@@ -303,7 +330,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildContainsNegationAnyFieldQuery(String operator, String prefixSuffix, String term) {
+    private SqlQueryNode buildContainsNegationAnyFieldQuery(String matchingFields, String operator, String prefixSuffix, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -322,7 +349,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 mainTableName, MAIN_TABLE,
                 MAIN_TABLE, ENTRY_ID,
                 INNER_TABLE, ENTRY_ID,
-                mainTableName, INNER_TABLE,
+                matchingFields, INNER_TABLE,
                 INNER_TABLE, FIELD_NAME, GROUPS_FIELD, // https://github.com/JabRef/jabref/issues/7996
                 INNER_TABLE, FIELD_VALUE_LITERAL,
                 operator,
@@ -335,7 +362,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildExactAnyFieldQuery(String operator, String term) {
+    private SqlQueryNode buildExactAnyFieldQuery(String matchingFields, String operator, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -354,7 +381,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 """.formatted(
                 cteCounter,
                 MAIN_TABLE, ENTRY_ID,
-                mainTableName, MAIN_TABLE,
+                matchingFields, MAIN_TABLE,
                 splitValuesTableName, SPLIT_TABLE,
                 MAIN_TABLE, ENTRY_ID, SPLIT_TABLE, ENTRY_ID,
                 MAIN_TABLE, FIELD_NAME, SPLIT_TABLE, FIELD_NAME,
@@ -370,7 +397,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildExactNegationAnyFieldQuery(String operator, String term) {
+    private SqlQueryNode buildExactNegationAnyFieldQuery(String matchingFields, String operator, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -396,7 +423,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 mainTableName, MAIN_TABLE,
                 MAIN_TABLE, ENTRY_ID,
                 INNER_TABLE, ENTRY_ID,
-                mainTableName, INNER_TABLE,
+                matchingFields, INNER_TABLE,
                 splitValuesTableName, SPLIT_TABLE,
                 INNER_TABLE, FIELD_NAME, SPLIT_TABLE, FIELD_NAME,
                 INNER_TABLE, ENTRY_ID, SPLIT_TABLE, ENTRY_ID,
@@ -412,7 +439,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildContainsFieldQuery(String field, String operator, String prefixSuffix, String term) {
+    private SqlQueryNode buildContainsFieldQuery(String matchingFields, String field, String operator, String prefixSuffix, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -424,7 +451,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 """.formatted(
                 cteCounter,
                 MAIN_TABLE, ENTRY_ID,
-                mainTableName, MAIN_TABLE,
+                matchingFields, MAIN_TABLE,
                 MAIN_TABLE, FIELD_NAME, field,
                 MAIN_TABLE, FIELD_VALUE_LITERAL, operator,
                 MAIN_TABLE, FIELD_VALUE_TRANSFORMED, operator);
@@ -435,7 +462,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildContainsNegationFieldQuery(String field, String operator, String prefixSuffix, String term) {
+    private SqlQueryNode buildContainsNegationFieldQuery(String matchingFields, String field, String operator, String prefixSuffix, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -454,7 +481,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 mainTableName, MAIN_TABLE,
                 MAIN_TABLE, ENTRY_ID,
                 INNER_TABLE, ENTRY_ID,
-                mainTableName, INNER_TABLE,
+                matchingFields, INNER_TABLE,
                 INNER_TABLE, FIELD_NAME, field,
                 INNER_TABLE, FIELD_VALUE_LITERAL,
                 operator,
@@ -467,7 +494,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildExactFieldQuery(String field, String operator, String term) {
+    private SqlQueryNode buildExactFieldQuery(String matchingFields, String field, String operator, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -483,7 +510,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 """.formatted(
                 cteCounter,
                 MAIN_TABLE, ENTRY_ID,
-                mainTableName, MAIN_TABLE,
+                matchingFields, MAIN_TABLE,
                 splitValuesTableName, SPLIT_TABLE,
                 MAIN_TABLE, ENTRY_ID, SPLIT_TABLE, ENTRY_ID,
                 MAIN_TABLE, FIELD_NAME, SPLIT_TABLE, FIELD_NAME,
@@ -500,7 +527,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
         return new SqlQueryNode("cte" + cteCounter++);
     }
 
-    private SqlQueryNode buildExactNegationFieldQuery(String field, String operator, String term) {
+    private SqlQueryNode buildExactNegationFieldQuery(String matchingFields, String field, String operator, String term) {
         String cte = """
                 cte%d AS (
                     SELECT %s.%s
@@ -523,7 +550,7 @@ public class SearchToSqlVisitor extends SearchBaseVisitor<SqlQueryNode> {
                 mainTableName, MAIN_TABLE,
                 MAIN_TABLE, ENTRY_ID,
                 INNER_TABLE, ENTRY_ID,
-                mainTableName, INNER_TABLE,
+                matchingFields, INNER_TABLE,
                 splitValuesTableName, SPLIT_TABLE,
                 INNER_TABLE, ENTRY_ID, SPLIT_TABLE, ENTRY_ID,
                 INNER_TABLE, FIELD_NAME, SPLIT_TABLE, FIELD_NAME,

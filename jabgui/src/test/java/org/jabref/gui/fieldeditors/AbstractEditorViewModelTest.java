@@ -1,10 +1,13 @@
 package org.jabref.gui.fieldeditors;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import org.jabref.gui.autocompleter.SuggestionProvider;
 import org.jabref.gui.undo.HeadlessGuiUndoManager;
 import org.jabref.logic.integrity.FieldCheckers;
+import org.jabref.logic.integrity.ValueChecker;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
@@ -17,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /// The editor normalises CRLF for its comparison, because the text control uses `\n` throughout.
 /// What it records has to be what the entry holds, or the change describes a state the library was
@@ -76,5 +80,23 @@ class AbstractEditorViewModelTest {
         editor.bindToEntry(new BibEntry());
 
         verify(journal).endStep();
+    }
+
+    @Test
+    void absentFieldIsValidatedAsEmptyText() {
+        List<String> checkedValues = new ArrayList<>();
+        ValueChecker checker = value -> {
+            checkedValues.add(value);
+            return Optional.empty();
+        };
+        FieldCheckers fieldCheckers = mock(FieldCheckers.class);
+        when(fieldCheckers.getForField(StandardField.TITLE)).thenReturn(List.of(checker));
+        AbstractEditorViewModel editor = new AbstractEditorViewModel(
+                StandardField.TITLE, mock(SuggestionProvider.class), fieldCheckers, new HeadlessGuiUndoManager());
+
+        editor.bindToEntry(new BibEntry().withField(StandardField.TITLE, "Relativity"));
+        editor.bindToEntry(new BibEntry());
+
+        assertEquals("", checkedValues.getLast());
     }
 }
