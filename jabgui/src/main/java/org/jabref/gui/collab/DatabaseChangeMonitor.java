@@ -292,9 +292,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// that could not be applied.
     /// The next review compares pending entry edits and deletions with the live library when the entry still exists.
     ///
-    /// @param resolvedChanges the changes with the user's review decisions
+    /// @param resolvedChanges          the changes with the user's review decisions
     /// @param resolvedChangesMatchDisk whether applying the review makes the library match the reviewed file
-    /// @param scannedState the file snapshot the review was based on
+    /// @param scannedState             the file snapshot the review was based on
     /// @return `true` to remove the notification, or `false` to keep it available for retry
     // [impl->req~ux.external-library-changes.current-review~1]
     boolean applyReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {

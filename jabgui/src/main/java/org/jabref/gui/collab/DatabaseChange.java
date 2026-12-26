@@ -104,7 +104,7 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
     /// Applies accepted changes as one undo step. Checks for outdated changes before applying any changes,
     /// since applying one change can affect what another change was compared with.
     ///
-    /// @param changes the changes with the user's review decisions
+    /// @param changes     the changes with the user's review decisions
     /// @param undoManager the undo history for the library
     /// @return an immutable list of accepted changes that were outdated or reported a failure during application
     static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager) {
