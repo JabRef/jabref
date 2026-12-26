@@ -41,6 +41,9 @@ updates:
       day: wednesday
     labels: [ ]
     groups:
+      # "setup" and "execute" have to support the same GitVersion major version
+      gittools:
+        patterns: ["gittools/actions/*"]
       github-actions:
         patterns: ["*"]
         update-types: [minor, patch]
