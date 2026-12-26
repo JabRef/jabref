@@ -5,6 +5,9 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -59,6 +62,10 @@ import static org.mockito.Mockito.when;
 
 class StudyRepositoryTest {
     private static final String NON_EXISTING_DIRECTORY = "nonExistingTestRepositoryDirectory";
+    private static final String FIRST_CRAWL_DATE = "2026-12-26";
+    private static final String SECOND_CRAWL_DATE = "2026-12-27";
+    private static final Clock FIRST_CRAWL_CLOCK = Clock.fixed(Instant.parse("2026-12-26T10:00:00Z"), ZoneOffset.UTC);
+    private static final Clock SECOND_CRAWL_CLOCK = Clock.fixed(Instant.parse("2026-12-27T10:00:00Z"), ZoneOffset.UTC);
     CitationKeyPatternPreferences citationKeyPatternPreferences;
     CliPreferences preferences;
     LibraryPreferences libraryPreferences;
@@ -204,7 +211,7 @@ class StudyRepositoryTest {
         List<QueryResult> mockResults = getMockResults();
 
         List<BibEntry> arxivEntries = getArXivQuantumMockResultsWithGroups();
-        arxivEntries.getFirst().setField(StandardField.GROUPS, "ArXiv, Springer");
+        arxivEntries.getFirst().setField(StandardField.GROUPS, "ArXiv, Springer, " + FIRST_CRAWL_DATE);
 
         List<BibEntry> expected = new ArrayList<>();
         expected.addAll(arxivEntries);
@@ -368,18 +375,165 @@ class StudyRepositoryTest {
         assertEquals(500, lock.getCatalogs().getFirst().getMaxResults());
     }
 
+    @Test
+    void dateGroupIsCreatedInFetcherQueryAndStudyResultFiles() throws Exception {
+        studyRepository.persist(getMockResults());
+
+        StudyRepository reloaded = getTestStudyRepository();
+        assertTrue(getGroupNames(reloaded.getFetcherResultEntries("Quantum", "ArXiv")).contains(FIRST_CRAWL_DATE));
+        assertTrue(getGroupNames(reloaded.getQueryResultEntries("Quantum")).contains(FIRST_CRAWL_DATE));
+        assertTrue(getGroupNames(reloaded.getStudyResultEntries()).contains(FIRST_CRAWL_DATE));
+    }
+
+    @Test
+    void reCrawlingOnLaterDateTagsOnlyNewlyFoundEntries() throws Exception {
+        studyRepository.persist(getMockResults());
+
+        BibEntry newEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("NewPaper2026")
+                .withField(StandardField.AUTHOR, "Ada Lovelace")
+                .withField(StandardField.TITLE, "Analytical Engine Notes");
+        QueryResult secondCrawl = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst(), newEntry)))));
+
+        StudyRepository secondDayRepo = getTestStudyRepository(SECOND_CRAWL_CLOCK);
+        secondDayRepo.persist(List.of(secondCrawl));
+
+        BibDatabaseContext studyResult = getTestStudyRepository().getStudyResultEntries();
+        BibEntry existingEntry = studyResult.getDatabase().getEntryByCitationKey("Blaha").orElseThrow();
+        BibEntry persistedNewEntry = studyResult.getDatabase().getEntryByCitationKey("NewPaper2026").orElseThrow();
+
+        assertEquals(Optional.of("ArXiv, Springer, " + FIRST_CRAWL_DATE), existingEntry.getField(StandardField.GROUPS));
+        assertEquals(Optional.of("ArXiv, " + SECOND_CRAWL_DATE), persistedNewEntry.getField(StandardField.GROUPS));
+        assertThat(getGroupNames(studyResult), hasItems(FIRST_CRAWL_DATE, SECOND_CRAWL_DATE));
+    }
+
+    @Test
+    void reCrawlingOnLaterDateWithNoNewEntriesDoesNotAddDateGroup() throws Exception {
+        studyRepository.persist(getMockResults());
+
+        StudyRepository secondDayRepo = getTestStudyRepository(SECOND_CRAWL_CLOCK);
+        secondDayRepo.persist(getMockResults());
+
+        StudyRepository reloaded = getTestStudyRepository();
+        assertFalse(getGroupNames(reloaded.getFetcherResultEntries("Quantum", "ArXiv")).contains(SECOND_CRAWL_DATE));
+        assertFalse(getGroupNames(reloaded.getQueryResultEntries("Quantum")).contains(SECOND_CRAWL_DATE));
+        assertFalse(getGroupNames(reloaded.getStudyResultEntries()).contains(SECOND_CRAWL_DATE));
+    }
+
+    @Test
+    void entryAlreadyInStudyFromAnotherFetcherDoesNotGetNewDateGroupInStudyResult() throws Exception {
+        QueryResult firstCrawl = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst())))));
+        studyRepository.persist(List.of(firstCrawl));
+
+        QueryResult secondCrawl = new QueryResult("Quantum", List.of(
+                new FetchResult("Springer", new BibDatabase(List.of(getSpringerQuantumMockResults().getFirst())))));
+        StudyRepository secondDayRepo = getTestStudyRepository(SECOND_CRAWL_CLOCK);
+        secondDayRepo.persist(List.of(secondCrawl));
+
+        StudyRepository reloaded = getTestStudyRepository();
+        BibEntry inSpringer = reloaded.getFetcherResultEntries("Quantum", "Springer")
+                                      .getDatabase().getEntryByCitationKey("Blaha").orElseThrow();
+        BibEntry inStudy = reloaded.getStudyResultEntries()
+                                   .getDatabase().getEntryByCitationKey("Blaha").orElseThrow();
+
+        assertEquals(Optional.of("Springer, " + SECOND_CRAWL_DATE), inSpringer.getField(StandardField.GROUPS));
+        assertEquals(Optional.of("ArXiv, " + FIRST_CRAWL_DATE + ", Springer"), inStudy.getField(StandardField.GROUPS));
+        assertFalse(getGroupNames(reloaded.getStudyResultEntries()).contains(SECOND_CRAWL_DATE));
+    }
+
+    @Test
+    void sameDayReCrawlReusesExistingDateGroupWithoutDuplicates() throws Exception {
+        studyRepository.persist(getMockResults());
+
+        BibEntry newEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("SameDayNew2026")
+                .withField(StandardField.AUTHOR, "Grace Hopper")
+                .withField(StandardField.TITLE, "Compiler Notes");
+        QueryResult secondSameDayCrawl = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst(), newEntry)))));
+        getTestStudyRepository(FIRST_CRAWL_CLOCK).persist(List.of(secondSameDayCrawl));
+
+        BibDatabaseContext studyResult = getTestStudyRepository().getStudyResultEntries();
+        long dateGroupCount = getGroupNames(studyResult).stream()
+                                                          .filter(FIRST_CRAWL_DATE::equals)
+                                                          .count();
+        assertEquals(1, dateGroupCount);
+        assertEquals(
+                Optional.of("ArXiv, Springer, " + FIRST_CRAWL_DATE),
+                studyResult.getDatabase().getEntryByCitationKey("Blaha").orElseThrow().getField(StandardField.GROUPS));
+        assertEquals(
+                Optional.of("ArXiv, " + FIRST_CRAWL_DATE),
+                studyResult.getDatabase().getEntryByCitationKey("SameDayNew2026").orElseThrow().getField(StandardField.GROUPS));
+    }
+
+    @Test
+    void emptyCrawlDoesNotCreateDateGroup() throws Exception {
+        QueryResult emptyResult = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase())));
+        studyRepository.persist(List.of(emptyResult));
+
+        StudyRepository reloaded = getTestStudyRepository();
+        assertFalse(getGroupNames(reloaded.getFetcherResultEntries("Quantum", "ArXiv")).contains(FIRST_CRAWL_DATE));
+        assertFalse(getGroupNames(reloaded.getQueryResultEntries("Quantum")).contains(FIRST_CRAWL_DATE));
+        assertFalse(getGroupNames(reloaded.getStudyResultEntries()).contains(FIRST_CRAWL_DATE));
+    }
+
+    @Test
+    void duplicateEntryAcrossTwoQueriesGetsDateGroupOnlyOnceInStudyResult() throws Exception {
+        QueryResult query1 = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst())))));
+        QueryResult query2 = new QueryResult("Cloud Computing", List.of(
+                new FetchResult("Springer", new BibDatabase(List.of(getSpringerQuantumMockResults().getFirst())))));
+        studyRepository.persist(List.of(query1, query2));
+
+        BibDatabaseContext studyResult = getTestStudyRepository().getStudyResultEntries();
+        assertEquals(1, studyResult.getDatabase().getEntries().size());
+        assertEquals(
+                Optional.of("ArXiv, Springer, " + FIRST_CRAWL_DATE),
+                studyResult.getDatabase().getEntryByCitationKey("Blaha").orElseThrow().getField(StandardField.GROUPS));
+    }
+
+    @Test
+    void dateGroupUsesConfiguredKeywordSeparator() throws Exception {
+        when(preferences.getBibEntryPreferences().getKeywordSeparator()).thenReturn(';');
+        when(importFormatPreferences.bibEntryPreferences().getKeywordSeparator()).thenReturn(';');
+
+        QueryResult crawl = new QueryResult("Quantum", List.of(
+                new FetchResult("ArXiv", new BibDatabase(List.of(getArXivQuantumMockResults().getFirst())))));
+        studyRepository.persist(List.of(crawl));
+
+        BibEntry inStudy = getTestStudyRepository().getStudyResultEntries()
+                                                   .getDatabase().getEntryByCitationKey("Blaha").orElseThrow();
+        assertEquals(Optional.of("ArXiv; " + FIRST_CRAWL_DATE), inStudy.getField(StandardField.GROUPS));
+    }
+
+    private List<String> getGroupNames(BibDatabaseContext context) {
+        return context.getMetaData().getGroups()
+                      .map(root -> root.getChildren().stream()
+                                       .map(child -> child.getGroup().getName())
+                                       .toList())
+                      .orElse(List.of());
+    }
+
     private Study parseStudyLock() throws IOException {
         return new StudyYamlParser().parseStudyYamlFile(tempRepositoryDirectory.resolve(StudyRepository.STUDY_LOCK_FILE_NAME));
     }
 
     private StudyRepository getTestStudyRepository() throws IOException, URISyntaxException, JabRefException {
+        return getTestStudyRepository(FIRST_CRAWL_CLOCK);
+    }
+
+    private StudyRepository getTestStudyRepository(Clock clock) throws IOException, URISyntaxException, JabRefException {
         setUpTestStudyDefinitionFile();
         studyRepository = new StudyRepository(
                 tempRepositoryDirectory,
                 gitHandler,
                 preferences,
                 new DummyFileUpdateMonitor(),
-                entryTypesManager);
+                entryTypesManager,
+                clock);
         return studyRepository;
     }
 
@@ -403,10 +557,19 @@ class StudyRepositoryTest {
     }
 
     private BibDatabase getNonDuplicateBibEntryResult() {
-        BibDatabase mockResults = new BibDatabase(getSpringerCloudComputingMockResultsWithGroups());
+        BibDatabase mockResults = new BibDatabase(getSpringerCloudComputingMockResults().stream()
+                                                                                        .map(e -> e.withField(StandardField.GROUPS, "Springer"))
+                                                                                        .toList());
         DatabaseMerger merger = new DatabaseMerger(importFormatPreferences.bibEntryPreferences().getKeywordSeparator());
-        merger.merge(mockResults, new BibDatabase(getArXivQuantumMockResultsWithGroups()));
-        merger.merge(mockResults, new BibDatabase(getSpringerQuantumMockResultsWithGroups()));
+        merger.merge(mockResults, new BibDatabase(getArXivQuantumMockResults().stream()
+                                                                              .map(e -> e.withField(StandardField.GROUPS, "ArXiv"))
+                                                                              .toList()));
+        merger.merge(mockResults, new BibDatabase(getSpringerQuantumMockResults().stream()
+                                                                                 .map(e -> e.withField(StandardField.GROUPS, "Springer"))
+                                                                                 .toList()));
+        mockResults.getEntries().forEach(entry -> entry.setField(
+                StandardField.GROUPS,
+                entry.getField(StandardField.GROUPS).orElse("") + ", " + FIRST_CRAWL_DATE));
         return mockResults;
     }
 
@@ -484,19 +647,19 @@ class StudyRepositoryTest {
 
     private List<BibEntry> getArXivQuantumMockResultsWithGroups() {
         return getArXivQuantumMockResults().stream()
-                                           .map(e -> e.withField(StandardField.GROUPS, "ArXiv"))
+                                           .map(e -> e.withField(StandardField.GROUPS, "ArXiv, " + FIRST_CRAWL_DATE))
                                            .toList();
     }
 
     private List<BibEntry> getSpringerQuantumMockResultsWithGroups() {
         return getSpringerQuantumMockResults().stream()
-                                              .map(e -> e.withField(StandardField.GROUPS, "Springer"))
+                                              .map(e -> e.withField(StandardField.GROUPS, "Springer, " + FIRST_CRAWL_DATE))
                                               .toList();
     }
 
     private List<BibEntry> getSpringerCloudComputingMockResultsWithGroups() {
         return getSpringerCloudComputingMockResults().stream()
-                                                     .map(e -> e.withField(StandardField.GROUPS, "Springer"))
+                                                     .map(e -> e.withField(StandardField.GROUPS, "Springer, " + FIRST_CRAWL_DATE))
                                                      .toList();
     }
 }

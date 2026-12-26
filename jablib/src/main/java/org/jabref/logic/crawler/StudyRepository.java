@@ -5,9 +5,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -83,6 +87,7 @@ public class StudyRepository {
     private final CliPreferences preferences;
     private final FileUpdateMonitor fileUpdateMonitor;
     private final BibEntryTypesManager bibEntryTypesManager;
+    private final Clock clock;
 
     /// Creates a study repository.
     ///
@@ -95,12 +100,22 @@ public class StudyRepository {
                            CliPreferences preferences,
                            FileUpdateMonitor fileUpdateMonitor,
                            BibEntryTypesManager bibEntryTypesManager) throws IOException {
+        this(pathToRepository, gitHandler, preferences, fileUpdateMonitor, bibEntryTypesManager, Clock.systemDefaultZone());
+    }
+
+    StudyRepository(Path pathToRepository,
+                    SlrGitHandler gitHandler,
+                    CliPreferences preferences,
+                    FileUpdateMonitor fileUpdateMonitor,
+                    BibEntryTypesManager bibEntryTypesManager,
+                    Clock clock) throws IOException {
         this.repositoryPath = pathToRepository;
         this.gitHandler = gitHandler;
         this.preferences = preferences;
         this.fileUpdateMonitor = fileUpdateMonitor;
         this.studyDefinitionFile = Path.of(repositoryPath.toString(), STUDY_DEFINITION_FILE_NAME);
         this.bibEntryTypesManager = bibEntryTypesManager;
+        this.clock = clock;
 
         if (Files.notExists(repositoryPath)) {
             throw new IOException("The given repository does not exists.");
@@ -389,6 +404,7 @@ public class StudyRepository {
         DatabaseMerger merger = new DatabaseMerger(preferences.getBibEntryPreferences().getKeywordSeparator());
         BibDatabase newStudyResultEntries = new BibDatabase();
         Set<String> allFetcherNames = new LinkedHashSet<>();
+        String crawlDate = LocalDate.now(clock).toString();
 
         for (QueryResult result : crawlResults) {
             BibDatabase queryResultEntries = new BibDatabase();
@@ -402,40 +418,50 @@ public class StudyRepository {
                 allFetcherNames.add(fetcherName);
 
                 // Tag entries with their source fetcher BEFORE any merging
-                tagEntriesWithFetcherGroup(fetcherEntries.getEntries(), fetcherName);
+                tagEntriesWithGroup(fetcherEntries.getEntries(), fetcherName);
 
                 // Add fetcher group to per-fetcher .bib metadata
-                addFetcherGroupToMetaData(existingFetcherResult, fetcherName);
+                addGroupToMetaData(existingFetcherResult, fetcherName);
+
+                Set<BibEntry> existingInFetcher = identitySetOf(existingFetcherResult.getDatabase().getEntries());
 
                 // Merge new entries into fetcher result file
                 merger.merge(existingFetcherResult.getDatabase(), fetcherEntries);
 
                 // Create citation keys for all entries that do not have one
                 generateCiteKeys(existingFetcherResult, fetcherEntries);
-                // Aggregate each fetcher result into the query result
-                merger.merge(queryResultEntries, fetcherEntries);
+                // Aggregate a copy so the per-fetcher date group does not leak into query/study files
+                merger.merge(queryResultEntries, copyDatabase(fetcherEntries));
+
+                tagNewlyAddedEntries(existingFetcherResult, existingInFetcher, crawlDate);
 
                 writeResultToFile(
                         getPathToFetcherResultFile(result.getQuery(), fetcherName),
                         existingFetcherResult);
             }
             BibDatabaseContext existingQueryEntries = getQueryResultEntries(result.getQuery());
+            Set<BibEntry> existingInQuery = identitySetOf(existingQueryEntries.getDatabase().getEntries());
 
             // Merge new entries into query result file
             merger.merge(existingQueryEntries.getDatabase(), queryResultEntries);
-            // Aggregate all new entries for every query into the study result
-            merger.merge(newStudyResultEntries, queryResultEntries);
+            // Aggregate a copy so the per-query date group does not leak into the study result file
+            merger.merge(newStudyResultEntries, copyDatabase(queryResultEntries));
+
+            tagNewlyAddedEntries(existingQueryEntries, existingInQuery, crawlDate);
 
             writeResultToFile(getPathToQueryResultFile(result.getQuery()), existingQueryEntries);
         }
         BibDatabaseContext existingStudyResultEntries = getStudyResultEntries();
+        Set<BibEntry> existingInStudy = identitySetOf(existingStudyResultEntries.getDatabase().getEntries());
 
         // Merge new entries into study result file
         merger.merge(existingStudyResultEntries.getDatabase(), newStudyResultEntries);
 
+        tagNewlyAddedEntries(existingStudyResultEntries, existingInStudy, crawlDate);
+
         // Add all fetcher groups to study result metadata
         for (String fetcherName : allFetcherNames) {
-            addFetcherGroupToMetaData(existingStudyResultEntries, fetcherName);
+            addGroupToMetaData(existingStudyResultEntries, fetcherName);
         }
         writeResultToFile(getPathToStudyResultFile(), existingStudyResultEntries);
 
@@ -504,19 +530,45 @@ public class StudyRepository {
         }
     }
 
-    /// Tags each entry's groups field with the fetcher name, preserving any existing groups.
-    private void tagEntriesWithFetcherGroup(Collection<BibEntry> entries, String fetcherName) {
+    /// Tags entries that were newly added to `target` (i.e., not present in `existingEntries`)
+    /// with `dateGroup` and ensures the group exists in `target`'s metadata.
+    private void tagNewlyAddedEntries(BibDatabaseContext target, Set<BibEntry> existingEntries, String dateGroup) {
+        List<BibEntry> newlyAddedEntries = target.getDatabase().getEntries().stream()
+                                                 .filter(entry -> !existingEntries.contains(entry))
+                                                 .toList();
+        if (!newlyAddedEntries.isEmpty()) {
+            tagEntriesWithGroup(newlyAddedEntries, dateGroup);
+            addGroupToMetaData(target, dateGroup);
+        }
+    }
+
+    private static Set<BibEntry> identitySetOf(Collection<BibEntry> entries) {
+        Set<BibEntry> result = Collections.newSetFromMap(new IdentityHashMap<>());
+        result.addAll(entries);
+        return result;
+    }
+
+    private static BibDatabase copyDatabase(BibDatabase source) {
+        BibDatabase copy = new BibDatabase();
+        for (BibEntry entry : source.getEntries()) {
+            copy.insertEntry(new BibEntry(entry));
+        }
+        return copy;
+    }
+
+    /// Tags each entry's groups field with `groupName`, preserving any existing groups.
+    private void tagEntriesWithGroup(Collection<BibEntry> entries, String groupName) {
         char separator = preferences.getBibEntryPreferences().getKeywordSeparator();
         entries.forEach(entry -> {
             String existing = entry.getField(StandardField.GROUPS).orElse("");
-            String merged = KeywordList.merge(existing, fetcherName, separator).getAsString(separator);
+            String merged = KeywordList.merge(existing, groupName, separator).getAsString(separator);
             entry.setField(StandardField.GROUPS, merged);
         });
     }
 
-    /// Adds a fetcher group node to the database context metadata.
+    /// Adds a group node to the database context metadata.
     /// If the group already exists, does nothing.
-    private void addFetcherGroupToMetaData(BibDatabaseContext context, String fetcherName) {
+    private void addGroupToMetaData(BibDatabaseContext context, String groupName) {
         GroupTreeNode rootNode = context.getMetaData()
                                         .getGroups()
                                         .orElseGet(() -> {
@@ -528,14 +580,14 @@ public class StudyRepository {
 
         boolean groupExists = rootNode.getChildren().stream()
                                       .anyMatch(child -> child.getGroup() instanceof ExplicitGroup
-                                              && child.getGroup().getName().equals(fetcherName));
+                                              && child.getGroup().getName().equals(groupName));
 
         if (!groupExists) {
-            ExplicitGroup fetcherGroup = new ExplicitGroup(
-                    fetcherName,
+            ExplicitGroup group = new ExplicitGroup(
+                    groupName,
                     GroupHierarchyType.INDEPENDENT,
                     preferences.getBibEntryPreferences().getKeywordSeparator());
-            rootNode.addSubgroup(fetcherGroup);
+            rootNode.addSubgroup(group);
         }
     }
 
