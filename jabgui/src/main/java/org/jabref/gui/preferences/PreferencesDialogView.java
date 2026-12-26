@@ -1,16 +1,8 @@
 package org.jabref.gui.preferences;
 
-import java.util.EnumSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.BooleanSupplier;
 
-import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
-import javafx.beans.value.ObservableValue;
-import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
@@ -20,18 +12,13 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.control.TreeCell;
-import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
-import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.search.SearchTextField;
 import org.jabref.gui.util.BaseDialog;
@@ -62,7 +49,6 @@ import org.jspecify.annotations.Nullable;
 public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel> {
 
     public static final String DIALOG_TITLE = Localization.lang("JabRef preferences");
-    private static final PseudoClass GROUP = PseudoClass.getPseudoClass("group");
 
     @FXML private VBox sidePane;
     @FXML private TreeView<PreferencesNavigationItem> preferencesTabList;
@@ -92,13 +78,6 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     private TextField searchBox;
     private PreferencesDialogViewModel viewModel;
-    /// The groups the user closed. A search opens all groups for its results; once it is cleared,
-    /// these are closed again.
-    private final Set<PreferencesGroup> collapsedGroups = EnumSet.noneOf(PreferencesGroup.class);
-    /// The tab whose content is shown. It stays shown while the selection is on a closed group heading.
-    private PreferencesNavigationItem.@Nullable Tab shownTab;
-    /// The hidden root of the side pane; replaced whenever a search lists other tabs.
-    private TreeItem<PreferencesNavigationItem> root = new TreeItem<>();
     private final @Nullable Class<? extends PreferencesTab> preferencesTabToSelectClass;
 
     public PreferencesDialogView(@Nullable Class<? extends PreferencesTab> preferencesTabToSelectClass) {
@@ -161,125 +140,29 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
         groupSeparator.setText("›");
         groupSeparator.visibleProperty().bind(groupTitle.textProperty().isNotEmpty());
         groupSeparator.managedProperty().bind(groupSeparator.visibleProperty());
-        preferencesTabList.setCellFactory(_ -> new NavigationCell());
 
         PreferencesSearchHandler searchHandler = new PreferencesSearchHandler(viewModel.getPreferenceTabs());
-        showTabs(viewModel.getPreferenceTabs(), false);
-        searchBox.textProperty().addListener((_, _, newText) -> {
-            preferencesTabList.getSelectionModel().clearSelection();
-            searchHandler.filterTabs(newText.toLowerCase(Locale.ROOT));
-            showTabs(searchHandler.filteredPreferenceTabsProperty(), !newText.isBlank());
-            selectFirstTab();
-        });
-
-        EasyBind.subscribe(preferencesTabList.getSelectionModel().selectedItemProperty(), selected -> {
-            if (selected == null) {
-                // The search found nothing.
-                showTab(null);
-            } else if (selected.getValue() instanceof PreferencesNavigationItem.Tab tabItem) {
-                showTab(tabItem);
+        PreferencesNavigation navigation = new PreferencesNavigation(preferencesTabList, viewModel.getGroupedTabs());
+        EasyBind.subscribe(navigation.shownTabProperty(), tabItem -> {
+            showTab(tabItem);
+            if (tabItem != null) {
                 searchHandler.firstMatch(tabItem.tab()).ifPresent(this::scrollToSearchMatch);
             }
-            // A group heading is no page of its own: the tab shown before stays shown. Selection is on a
-            // heading only while it is closed (see skipGroupHeading).
         });
-        preferencesTabList.getSelectionModel().selectedItemProperty().addListener(this::skipGroupHeading);
-        preferencesTabList.addEventFilter(KeyEvent.KEY_PRESSED, this::closeGroupOfSelectedTab);
-
-        Optional.ofNullable(preferencesTabToSelectClass)
-                .flatMap(this::findTab)
-                .ifPresentOrElse(this::selectTab, this::selectFirstTab);
+        navigation.showTabs(viewModel.getPreferenceTabs(), false);
+        navigation.select(preferencesTabToSelectClass);
+        searchBox.textProperty().addListener((_, _, newText) -> {
+            searchHandler.filterTabs(newText.toLowerCase(Locale.ROOT));
+            navigation.showTabs(searchHandler.filteredPreferenceTabsProperty(), !newText.isBlank());
+            navigation.selectFirstTab();
+        });
 
         memoryStickMode.selectedProperty().bindBidirectional(viewModel.getMemoryStickProperty());
 
         viewModel.setValues();
     }
 
-    /// Lists `tabs` in the side pane, each under the heading of its group. A group is open unless the
-    /// user closed it; `openAllGroups` opens every group, so that no search result is hidden.
-    // [impl->req~ux.preferences.grouped-navigation~1]
-    private void showTabs(List<PreferencesTab> tabs, boolean openAllGroups) {
-        root = new TreeItem<>();
-        // The root row is hidden, but its children are listed only while it is open.
-        root.setExpanded(true);
-        viewModel.getGroupedTabs().forEach((group, groupTabs) -> {
-            List<TreeItem<PreferencesNavigationItem>> rows = groupTabs.stream()
-                                                                      .filter(tabs::contains)
-                                                                      .map(tab -> new TreeItem<PreferencesNavigationItem>(new PreferencesNavigationItem.Tab(tab, group)))
-                                                                      .toList();
-            if (rows.isEmpty()) {
-                return;
-            }
-            TreeItem<PreferencesNavigationItem> heading = new TreeItem<>(new PreferencesNavigationItem.Group(group));
-            heading.getChildren().setAll(rows);
-            heading.setExpanded(openAllGroups || !collapsedGroups.contains(group));
-            heading.expandedProperty().addListener((_, _, expanded) -> groupToggled(heading, group, expanded));
-            root.getChildren().add(heading);
-        });
-        preferencesTabList.setRoot(root);
-    }
-
-    /// Remembers a group the user opened or closed, unless a search opened all groups. Opening the
-    /// heading the selection is on moves the selection back to a tab: the shown one if it is in this
-    /// group, else the group's first. However a group is opened (click, right arrow, a tab selected in
-    /// it), this is where it is handled.
-    private void groupToggled(TreeItem<PreferencesNavigationItem> heading, PreferencesGroup group, boolean expanded) {
-        if (searchBox.getText().isBlank()) {
-            if (expanded) {
-                collapsedGroups.remove(group);
-            } else {
-                collapsedGroups.add(group);
-            }
-        }
-        if (expanded && isSelected(heading) && !heading.getChildren().isEmpty()) {
-            TreeItem<PreferencesNavigationItem> tab = heading.getChildren().stream()
-                                                             .filter(child -> child.getValue().equals(shownTab))
-                                                             .findFirst()
-                                                             .orElse(heading.getChildren().getFirst());
-            selectLater(tab, () -> isSelected(heading));
-        }
-    }
-
-    /// Closes a group, by a click on its heading or the left arrow on one of its tabs. If the selection
-    /// is in the group, it moves to the heading, which stays selected while closed; the shown tab stays
-    /// shown.
-    private void closeGroup(TreeItem<PreferencesNavigationItem> heading) {
-        TreeItem<PreferencesNavigationItem> selected = preferencesTabList.getSelectionModel().getSelectedItem();
-        boolean holdsSelection = selected != null && selected.getParent() == heading;
-        heading.setExpanded(false);
-        if (holdsSelection) {
-            preferencesTabList.getSelectionModel().select(heading);
-        }
-    }
-
-    /// Left arrow on a tab closes its group, as it does on the group heading itself. Without this, the
-    /// tree would move the selection to the open heading, which then passes it on to the row above.
-    private void closeGroupOfSelectedTab(KeyEvent event) {
-        TreeItem<PreferencesNavigationItem> selected = preferencesTabList.getSelectionModel().getSelectedItem();
-        if (event.getCode() == KeyCode.LEFT && selected != null && selected.getValue() instanceof PreferencesNavigationItem.Tab) {
-            closeGroup(selected.getParent());
-            event.consume();
-        }
-    }
-
-    private boolean isSelected(TreeItem<PreferencesNavigationItem> item) {
-        return preferencesTabList.getSelectionModel().getSelectedItem() == item;
-    }
-
-    /// Selects `item` once the current event is handled: changing the selection from within its own
-    /// change notification confuses the selection model. The selection is dropped if a search rebuilt
-    /// the side pane in between and selected its own result, or if `stillWanted` no longer holds.
-    private void selectLater(TreeItem<PreferencesNavigationItem> item, BooleanSupplier stillWanted) {
-        TreeItem<PreferencesNavigationItem> queuedRoot = root;
-        Platform.runLater(() -> {
-            if (root == queuedRoot && stillWanted.getAsBoolean()) {
-                preferencesTabList.getSelectionModel().select(item);
-            }
-        });
-    }
-
     private void showTab(PreferencesNavigationItem.@Nullable Tab tabItem) {
-        shownTab = tabItem;
         if (tabItem == null) {
             groupTitle.setText("");
             tabTitle.setText("");
@@ -292,83 +175,6 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
         preferencesContainer.setContent(content);
         content.getStyleClass().addAll("padding-4", "preferences-tab-content");
         preferencesContainer.setVvalue(0);
-    }
-
-    /// Selects the first tab not hidden in a closed group. If every group is closed, the first heading
-    /// is selected instead, so that the groups the user closed stay closed; the tab shown before stays
-    /// shown.
-    private void selectFirstTab() {
-        root.getChildren().stream()
-            .filter(TreeItem::isExpanded)
-            .flatMap(heading -> heading.getChildren().stream())
-            .findFirst()
-            .or(() -> root.getChildren().stream().findFirst())
-            .ifPresent(preferencesTabList.getSelectionModel()::select);
-    }
-
-    /// Selects a tab, opening its group if it is closed: the tree cannot select a hidden row.
-    private void selectTab(TreeItem<PreferencesNavigationItem> tab) {
-        tab.getParent().setExpanded(true);
-        preferencesTabList.getSelectionModel().select(tab);
-    }
-
-    private Optional<TreeItem<PreferencesNavigationItem>> findTab(Class<? extends PreferencesTab> tabClass) {
-        return root.getChildren().stream()
-                   .flatMap(heading -> heading.getChildren().stream())
-                   .filter(item -> item.getValue() instanceof PreferencesNavigationItem.Tab tab && tab.tab().getClass().equals(tabClass))
-                   .findFirst();
-    }
-
-    /// An open group heading cannot be selected: moving onto it with the arrow keys goes on to the next
-    /// row in the same direction, so that up and down walk through the tabs alone. A closed heading
-    /// stays selected, so that the right arrow can open it. A click on a heading opens or closes it (see
-    /// [NavigationCell]).
-    private void skipGroupHeading(ObservableValue<? extends TreeItem<PreferencesNavigationItem>> observable,
-                                  @Nullable TreeItem<PreferencesNavigationItem> oldItem,
-                                  @Nullable TreeItem<PreferencesNavigationItem> newItem) {
-        if (newItem == null || !(newItem.getValue() instanceof PreferencesNavigationItem.Group) || !newItem.isExpanded()) {
-            return;
-        }
-        int row = preferencesTabList.getRow(newItem);
-        boolean movingUp = oldItem != null && preferencesTabList.getRow(oldItem) > row;
-        TreeItem<PreferencesNavigationItem> next = preferencesTabList.getTreeItem(movingUp && row > 0 ? row - 1 : row + 1);
-        Optional.ofNullable(next != null ? next : oldItem)
-                .ifPresent(item -> selectLater(item, () -> true));
-    }
-
-    /// A row of the side pane: a group heading with its icon, or a tab.
-    private final class NavigationCell extends TreeCell<PreferencesNavigationItem> {
-
-        NavigationCell() {
-            addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-                TreeItem<PreferencesNavigationItem> heading = getTreeItem();
-                if (getItem() instanceof PreferencesNavigationItem.Group && heading != null) {
-                    // The whole heading opens and closes the group, not only its arrow; it is not selected.
-                    // Focus moves to the side pane as on any other click into it, so that the arrow keys
-                    // go on from here.
-                    preferencesTabList.requestFocus();
-                    if (heading.isExpanded()) {
-                        closeGroup(heading);
-                    } else {
-                        heading.setExpanded(true);
-                    }
-                    event.consume();
-                }
-            });
-        }
-
-        @Override
-        protected void updateItem(@Nullable PreferencesNavigationItem item, boolean empty) {
-            super.updateItem(item, empty);
-            pseudoClassStateChanged(GROUP, !empty && item instanceof PreferencesNavigationItem.Group);
-            if (empty || item == null) {
-                setText(null);
-                setGraphic(null);
-                return;
-            }
-            setText(item.displayName());
-            setGraphic(item.icon().map(JabRefIcon::getGraphicNode).orElse(null));
-        }
     }
 
     /// Brings the first element matching the search query into view.
