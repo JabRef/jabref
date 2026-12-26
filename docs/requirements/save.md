@@ -106,6 +106,7 @@ Needs: impl, utest
 
 Autosave must only replace the library file version that JabRef has parsed, saved, or accounted for through an external change comparison and any resulting review.
 If the file changes before the writer starts or while it is writing, autosave must preserve the newer file and leave local edits pending for a later attempt.
+Install the parsed file snapshot before starting the watcher so a file update during library opening does not start duplicate comparisons.
 
 Needs: impl, utest
 
@@ -136,6 +137,29 @@ Needs: impl, utest
 
 If a changed library file cannot be compared, JabRef must inform the user, mention that autosave is paused if it is enabled, and wait for filesystem changes before comparing the same version again.
 The message must disappear once the file has been compared or saved successfully.
+
+Needs: impl, utest
+
+## Library save must apply the library's lint rules instead of its own cleanups
+`req~logic.exporter.lint-on-save~1`
+
+When a library's metadata enables lint rules, saving the library applies them to its entries and reports what each rule found, instead of applying the save actions and the whitespace cleanup itself.
+Each rule only reports, or reports and repairs, as the library configures it; a rule that is not enabled does not run.
+While the library still has its `saveActions` metadata item, its save actions are applied as rules as well.
+A rule id that this version does not know is skipped, so that a library configured by a newer version still saves.
+Repairs are recorded as field changes, so that they can be undone.
+Citation keys are still generated and journals abbreviated, except in a formatter run such as `jabkit fix`.
+A library without a formatting configuration is saved as before.
+A configured library is saved by its configuration alone, even where it enables no rule, so that a whitespace rule switched off stays off.
+
+Needs: impl, utest
+
+## Library save must enclose entries in the bracket the library configures
+`req~logic.exporter.entry-bracket~1`
+
+The `entry-brackets` rule configures whether entries are enclosed in braces or in parentheses.
+While that rule runs, a save encloses every entry it writes anew in that bracket, so that a library following its configuration is left unchanged by a save and by `jabkit fix`.
+Otherwise, entries are written in braces, as before.
 
 Needs: impl, utest
 

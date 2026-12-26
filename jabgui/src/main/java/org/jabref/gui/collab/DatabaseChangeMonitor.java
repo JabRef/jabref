@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -15,6 +16,8 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.Notifications;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.collab.entrychange.EntryChange;
+import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.UiTaskExecutor;
@@ -81,6 +84,40 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                                  StateManager stateManager,
                                  LibraryTab libraryTab,
                                  NativeDesktop nativeDesktop) {
+        this(database, fileMonitor, taskExecutor, dialogService, preferences, entryTypesManager,
+                undoManager, stateManager, libraryTab, nativeDesktop, FileSnapshot::read);
+    }
+
+    /// Starts monitoring a loaded library using the file version the parser read.
+    ///
+    /// @param loadedState the file snapshot from parsing, or `null` if it could not be established
+    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    public DatabaseChangeMonitor(BibDatabaseContext database,
+                                 FileUpdateMonitor fileMonitor,
+                                 TaskExecutor taskExecutor,
+                                 DialogService dialogService,
+                                 GuiPreferences preferences,
+                                 BibEntryTypesManager entryTypesManager,
+                                 UndoManager undoManager,
+                                 StateManager stateManager,
+                                 LibraryTab libraryTab,
+                                 NativeDesktop nativeDesktop,
+                                 @Nullable FileSnapshot loadedState) {
+        this(database, fileMonitor, taskExecutor, dialogService, preferences, entryTypesManager,
+                undoManager, stateManager, libraryTab, nativeDesktop, _ -> loadedState);
+    }
+
+    private DatabaseChangeMonitor(BibDatabaseContext database,
+                                  FileUpdateMonitor fileMonitor,
+                                  TaskExecutor taskExecutor,
+                                  DialogService dialogService,
+                                  GuiPreferences preferences,
+                                  BibEntryTypesManager entryTypesManager,
+                                  UndoManager undoManager,
+                                  StateManager stateManager,
+                                  LibraryTab libraryTab,
+                                  NativeDesktop nativeDesktop,
+                                  Function<Path, @Nullable FileSnapshot> initialFileState) {
         this.database = database;
         this.fileMonitor = fileMonitor;
         this.taskExecutor = taskExecutor;
@@ -97,36 +134,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         this.comparedHistoryRevision = undoManager.getHistoryRevision();
 
         monitoredPath.ifPresent(path -> {
-            knownDiskState = FileSnapshot.read(path);
+            knownDiskState = initialFileState.apply(path);
             autosaveFileState = knownDiskState;
             try {
                 fileMonitor.addListenerForFile(path, this);
             } catch (IOException e) {
                 LOGGER.error("Error while trying to monitor {}", path, e);
             }
+            // An edit between parsing and watcher registration may never generate an event.
+            synchronized (lock) {
+                scanIfFileChanged();
+            }
         });
-    }
-
-    /// Only the file version that was parsed is accounted for. If the file changed before this monitor was installed,
-    /// no file event will follow, so the comparison has to start here.
-    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
-    public void compareWithLoadedState(FileSnapshot loadedState) {
-        synchronized (lock) {
-            knownDiskState = loadedState;
-            autosaveFileState = loadedState;
-            scanIfFileChanged();
-        }
-    }
-
-    /// Without a snapshot of the parsed file, a change made while loading cannot be ruled out. The library has to be
-    /// compared with the file before autosave may replace it.
-    // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
-    public void compareWithUnknownLoadedState() {
-        synchronized (lock) {
-            knownDiskState = null;
-            autosaveFileState = null;
-            scanIfFileChanged();
-        }
     }
 
     void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState) {
@@ -160,6 +179,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     class ExternalLibraryChangeNotification extends Notifications.FileNotification {
         private final FileSnapshot scannedState;
+        private List<DatabaseChange> pendingChanges;
         @Nullable private FileSnapshot replacementState;
 
         public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState) {
@@ -167,6 +187,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                     Localization.lang("The library has been modified by another program.") + "\n" +
                             monitoredPath.map(Path::toString).orElse(""));
             this.scannedState = scannedState;
+            this.pendingChanges = List.copyOf(changes);
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
@@ -181,7 +202,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
             NotificationAction<Path> reviewAction = new NotificationAction<>(Localization.lang("Review changes"), _ -> {
                 DatabaseChangesResolverDialog databaseChangesResolverDialog = new DatabaseChangesResolverDialog(
-                        changes,
+                        getPendingChanges(),
                         database,
                         Localization.lang("External Changes Resolver"));
                 Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
@@ -210,6 +231,19 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             return OnClickBehaviour.REMOVE;
         }
 
+        List<DatabaseChange> getPendingChanges() {
+            return pendingChanges;
+        }
+
+        private void keepUnappliedChanges(List<DatabaseChange> unappliedChanges) {
+            DatabaseChangeResolverFactory resolverFactory =
+                    new DatabaseChangeResolverFactory(dialogService, database, preferences, stateManager, nativeDesktop);
+            pendingChanges = unappliedChanges.stream()
+                                             .map(change -> refreshChangeForReview(change, resolverFactory))
+                                             .toList();
+            pendingChanges.forEach(change -> change.setAccepted(false));
+        }
+
         private void watchForRemoval(FileSnapshot scannedState) {
             if (getGroup() == null) {
                 return;
@@ -227,7 +261,22 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
-    /// @return whether the review should close. While saving, the same review can be opened again when the save finishes.
+    /// Updates the comparison against the live entry so the next review shows any edits made since the original scan.
+    private DatabaseChange refreshChangeForReview(DatabaseChange change, DatabaseChangeResolverFactory resolverFactory) {
+        if (change instanceof EntryChange entryChange) {
+            return database.getDatabase().getEntryById(entryChange.getOldEntry().getId())
+                           .<DatabaseChange>map(current -> new EntryChange(current, entryChange.getNewEntry(), database, resolverFactory))
+                           .orElse(change);
+        }
+        if (change instanceof EntryDelete entryDelete) {
+            return database.getDatabase().getEntryById(entryDelete.getDeletedEntry().getId())
+                           .<DatabaseChange>map(current -> new EntryDelete(current, database, resolverFactory))
+                           .orElse(change);
+        }
+        return change;
+    }
+
+    /// @return whether to remove the review notification. It stays available during a save and while it holds unapplied edits that were overwritten.
     // [impl->req~ux.external-library-changes.current-review~1]
     boolean applyReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {
         synchronized (lock) {
@@ -243,10 +292,13 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 if (replacementState != null && replacementState.equals(knownDiskState)
                         && monitoredPath.stream().anyMatch(replacementState::matches)) {
                     // The save replaced the reviewed version, so the review holds the remaining copy of those edits.
-                    if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
-                        dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                    List<DatabaseChange> unappliedChanges = DatabaseChange.applyAcceptedChangesAndGetUnapplied(resolvedChanges, undoManager);
+                    if (unappliedChanges.isEmpty()) {
+                        return true;
                     }
-                    return true;
+                    activeNotification.keepUnappliedChanges(unappliedChanges);
+                    dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
+                    return false;
                 }
             }
             if (!scannedState.equals(knownDiskState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
