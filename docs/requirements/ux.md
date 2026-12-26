@@ -186,6 +186,19 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## The external change monitor must track comparison progress in one explicit state
+`req~ux.external-library-changes.comparison-state~1`
+
+Each monitor must be in exactly one comparison state: due, recheck scheduled, running, failed, awaiting review, accounted for, or closed.
+A running comparison or pending review must identify its file snapshot and the undo history revision at which the comparison began.
+A stale result must leave the current comparison intact, and a closed monitor must stay closed.
+A failed comparison must report the problem and allow a later filesystem event to retry.
+Save suspension and the last file version eligible for autosave must be tracked independently of comparison progress.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
+
+Needs: impl, utest
+
 ## External change review must apply only to the latest file version
 `req~ux.external-library-changes.current-review~1`
 

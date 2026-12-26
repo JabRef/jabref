@@ -180,6 +180,7 @@ class DatabaseChangeMonitorTest {
         verify(taskExecutor).execute(any());
     }
 
+    // [utest->req~ux.external-library-changes.comparison-state~1]
     @Test
     void schedulingAnExternalComparisonDoesNotAuthorizeItsFileVersionForAutosave(@TempDir Path tempDir) throws IOException {
         Path monitoredPath = tempDir.resolve("library.bib");
@@ -544,6 +545,7 @@ class DatabaseChangeMonitorTest {
     }
 
     // [utest->req~ux.external-library-changes.current-review~1]
+    // [utest->req~ux.external-library-changes.comparison-state~1]
     @Test
     void completingAnOldReviewLeavesTheNewComparisonQueued(@TempDir Path tempDir) throws IOException {
         ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
@@ -567,6 +569,7 @@ class DatabaseChangeMonitorTest {
         assertEquals(1, fixture.notifications().getNotifications().size());
     }
 
+    // [utest->req~ux.external-library-changes.comparison-state~1]
     @Test
     void reviewRemainsAvailableWhenItFinishesDuringASave(@TempDir Path tempDir) throws IOException {
         ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
@@ -778,6 +781,80 @@ class DatabaseChangeMonitorTest {
         assertEquals(List.of(), fixture.notifications().getNotifications());
     }
 
+    /// The tab can be closed while a save is still running.
+    // [utest->req~ux.external-library-changes.comparison-state~1]
+    @Test
+    void saveFinishingAfterUnregisteringDoesNotResumeMonitoring(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.monitor().suspendChangeDetection();
+        fixture.monitor().unregister();
+
+        fixture.monitor().markConsistentWithDisk(snapshot(fixture.path()));
+        fixture.write("Disk edit");
+        fixture.monitor().resumeChangeDetection();
+        fixture.monitor().fileUpdated();
+
+        assertEquals(0, fixture.executor().pending.size());
+    }
+
+    // [utest->req~ux.external-library-changes.later-edits~1]
+    // [utest->req~ux.external-library-changes.comparison-state~1]
+    @Test
+    void comparisonStartedBeforeAnEditIsReplacedByTheLaterOneOfTheSameFileVersion(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.monitor().markConsistentWithDisk(null);
+        fixture.undoManager().markChanged();
+        fixture.monitor().fileUpdated();
+
+        fixture.executor().runNext();
+        assertEquals(List.of(), fixture.comparisons());
+        fixture.executor().runNext();
+        assertEquals(1, fixture.comparisons().size());
+    }
+
+    // [utest->req~ux.external-library-changes.comparison-state~1]
+    @Test
+    void supersededScanCannotPublishAResultForTheSameFileAndHistory(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+
+        fixture.monitor().suspendChangeDetection();
+        fixture.monitor().markConsistentWithDisk(null);
+        fixture.monitor().resumeChangeDetection();
+
+        assertEquals(2, fixture.executor().pending.size());
+        fixture.executor().runNext();
+        assertEquals(List.of(), fixture.comparisons());
+        assertEquals(List.of(), fixture.notifications().getNotifications());
+
+        fixture.executor().runNext();
+        assertEquals(1, fixture.comparisons().size());
+        EntryChange change = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
+        assertEquals(Optional.of("Disk edit"), change.getNewEntry().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    @Test
+    void recheckDueDuringASaveDoesNotPreventLaterRechecks(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.write("Another disk edit");
+        fixture.executor().runNext();
+        assertEquals(1, fixture.executor().pending.size());
+
+        fixture.monitor().suspendChangeDetection();
+        fixture.executor().runNext();
+        assertEquals(0, fixture.executor().pending.size());
+        fixture.monitor().resumeChangeDetection();
+        fixture.executor().runNext();
+
+        assertEquals(1, fixture.comparisons().size());
+    }
+
     // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
     @Test
     void scanInvalidatedByAnotherWriteIsRetriedWithoutAnotherWatcherEvent(@TempDir Path tempDir) throws IOException {
@@ -793,6 +870,37 @@ class DatabaseChangeMonitorTest {
 
         EntryChange change = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
         assertEquals(Optional.of("Second disk edit arrives"), change.getNewEntry().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    // [utest->req~ux.external-library-changes.comparison-state~1]
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void oldRecheckCompletionLeavesNewerRecheckQueued(boolean olderRecheckFails, @TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.write("Second disk edit arrives");
+        fixture.executor().runNext();
+
+        fixture.monitor().fileUpdated();
+        fixture.write("A third disk edit arrives");
+        fixture.executor().runLatest();
+
+        assertEquals(2, fixture.executor().pending.size());
+        if (olderRecheckFails) {
+            fixture.executor().failNext(new IOException("Outdated file recheck failed"));
+        } else {
+            fixture.executor().runNext();
+        }
+        assertEquals(1, fixture.executor().pending.size());
+        assertEquals(List.of(), fixture.notifications().getNotifications());
+
+        fixture.executor().runNext();
+        fixture.executor().runNext();
+
+        EntryChange change = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
+        assertEquals(Optional.of("A third disk edit arrives"), change.getNewEntry().getField(StandardField.TITLE));
     }
 
     // [utest->req~jabgui.autosaveandbackup.report-unreadable-external-file~1]
@@ -961,6 +1069,7 @@ class DatabaseChangeMonitorTest {
     }
 
     // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    // [utest->req~ux.external-library-changes.comparison-state~1]
     @Test
     void failedRecheckIsReportedAndDoesNotBlockLaterRechecks(@TempDir Path tempDir) throws IOException {
         ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
@@ -1063,6 +1172,10 @@ class DatabaseChangeMonitorTest {
 
         void runNext() {
             super.execute(pending.removeFirst());
+        }
+
+        void runLatest() {
+            super.execute(pending.removeLast());
         }
 
         void failNext(Exception exception) {

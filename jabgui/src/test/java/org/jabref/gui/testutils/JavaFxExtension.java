@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.ContextMenu;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -126,6 +127,9 @@ public class JavaFxExtension implements BeforeEachCallback, AfterEachCallback {
             // The toolkit was initialized by another JavaFX consumer in this test JVM.
         }
         Platform.setImplicitExit(false);
+        // Creating the first control on the test thread deadlocks: JavaFX loads the default stylesheet on the
+        // JavaFX thread at the same time, and both threads wait for each other's class initialization.
+        invokeAndWait(ContextMenu::new);
         toolkitInitialized = true;
     }
 

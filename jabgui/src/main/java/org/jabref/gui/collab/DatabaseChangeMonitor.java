@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -56,22 +55,16 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     // A background save can hold the database context lock while waiting for JavaFX.
     private final Object lock = new Object();
     private boolean changeDetectionSuspended;
-    private boolean closed;
-    private boolean fileRecheckScheduled;
-    private boolean lastScanFailed;
-    private boolean scanFailureReported;
     @Nullable private ExternalLibraryChangeNotification activeNotification;
     @Nullable private ExternalLibraryChangeNotification reviewAtSaveStart;
     private Notifications.@Nullable FileNotification scanFailureNotification;
 
-    /// The latest snapshot seen by the watcher, including snapshots still being compared. Guarded by [#lock].
-    @Nullable private FileSnapshot knownDiskState;
-
-    /// The undo history when the comparison with [#knownDiskState] started. The comparison may miss any later edit.
     /// Guarded by [#lock].
-    private long comparedHistoryRevision;
+    // [impl->req~ux.external-library-changes.comparison-state~1]
+    private FileComparison comparison = new FileComparison.Due();
 
-    /// The file version loaded, saved, or accounted for by a scan and any resulting review. Guarded by [#lock].
+    /// The file version that was last [FileComparison.Settled]. It stays while a newer version is being compared or
+    /// reviewed, so that autosave recognizes the newer version. Guarded by [#lock].
     @Nullable private FileSnapshot autosaveFileState;
 
     public DatabaseChangeMonitor(BibDatabaseContext database,
@@ -134,11 +127,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         this.monitoredPath = this.database.getDatabasePath();
 
         this.listeners = new ArrayList<>();
-        this.comparedHistoryRevision = undoManager.getHistoryRevision();
 
         monitoredPath.ifPresent(path -> {
-            knownDiskState = initialFileState.apply(path);
-            autosaveFileState = knownDiskState;
+            settle(initialFileState.apply(path));
             try {
                 fileMonitor.addListenerForFile(path, this);
             } catch (IOException e) {
@@ -149,6 +140,23 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 scanIfFileChanged();
             }
         });
+    }
+
+    /// @param fileState the file version the library accounts for, or `null` when unknown
+    private void settle(@Nullable FileSnapshot fileState) {
+        autosaveFileState = fileState;
+        comparison = fileState == null ? new FileComparison.Due() : new FileComparison.Settled(fileState);
+    }
+
+    private boolean isReviewPendingFor(FileSnapshot scannedState) {
+        return comparison instanceof FileComparison.ReviewPending(
+                FileSnapshot file,
+                _
+        ) && file.equals(scannedState);
+    }
+
+    private boolean isClosed() {
+        return comparison instanceof FileComparison.Closed;
     }
 
     void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState) {
@@ -173,8 +181,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             if (activeNotification == notification) {
                 activeNotification = null;
                 // The Info Center can close a notification without a review decision. Offer it again on the next save attempt.
-                if (scannedState.equals(knownDiskState) && !scannedState.equals(autosaveFileState)) {
-                    knownDiskState = null;
+                if (isReviewPendingFor(scannedState)) {
+                    comparison = new FileComparison.Due();
                 }
             }
         }
@@ -195,8 +203,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
                 synchronized (lock) {
-                    if (scannedState.equals(knownDiskState)) {
-                        autosaveFileState = scannedState;
+                    if (isReviewPendingFor(scannedState)) {
+                        settle(scannedState);
                     }
                     notificationRemoved(this, scannedState);
                 }
@@ -291,7 +299,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     // [impl->req~ux.external-library-changes.current-review~1]
     boolean applyReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {
         synchronized (lock) {
-            if (closed) {
+            if (isClosed()) {
                 return true;
             }
             if (changeDetectionSuspended) {
@@ -300,7 +308,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             }
             if (activeNotification != null && activeNotification.scannedState.equals(scannedState)) {
                 FileSnapshot replacementState = activeNotification.replacementState;
-                if (replacementState != null && replacementState.equals(knownDiskState)
+                if (replacementState != null
+                        && comparison instanceof FileComparison.Settled(
+                        FileSnapshot file
+                )
+                        && replacementState.equals(file)
                         && monitoredPath.stream().anyMatch(replacementState::matches)) {
                     // The save replaced the reviewed version, so the review holds the remaining copy of those edits.
                     List<DatabaseChange> unappliedChanges = DatabaseChange.applyAcceptedChangesAndGetUnapplied(resolvedChanges, undoManager);
@@ -312,7 +324,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                     return false;
                 }
             }
-            if (!scannedState.equals(knownDiskState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
+            if (!isReviewPendingFor(scannedState) || monitoredPath.stream().noneMatch(scannedState::matches)) {
                 dialogService.notify(Localization.lang("No changes were applied because the file was changed again in the meantime."));
                 scanIfFileChanged();
                 return true;
@@ -325,33 +337,39 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     @Override
     public void fileUpdated() {
         synchronized (lock) {
-            if (closed || changeDetectionSuspended) {
+            if (isClosed() || changeDetectionSuspended) {
                 return;
             }
-            if (lastScanFailed) {
-                knownDiskState = null;
+            if (comparison instanceof FileComparison.Failed) {
+                comparison = new FileComparison.Due();
             }
             scanIfFileChanged();
         }
     }
 
-    /// Defers handling of file events while keeping the watcher registered, so that events arriving during JabRef's
-    /// own save are neither acted upon (the file may be half-written) nor lost.
+    /// Defers file comparisons during a save. [#resumeChangeDetection()] checks for writes received during the pause.
+    /// A pending review can survive a save only while its reviewed version or a replacement written by JabRef is current.
     ///
-    /// @return the file version the writer must replace to keep the current review actionable, if one is pending
+    /// @return the expected file snapshot to pass to the writer when preserving a pending review
     public Optional<FileSnapshot> suspendChangeDetection() {
         synchronized (lock) {
             changeDetectionSuspended = true;
             reviewAtSaveStart = null;
-            if (closed || activeNotification == null) {
+            if (isClosed() || activeNotification == null) {
                 return Optional.empty();
             }
-            FileSnapshot expectedState = activeNotification.replacementState == null
-                                         ? activeNotification.scannedState
-                                         : activeNotification.replacementState;
-            if (expectedState.equals(knownDiskState) && monitoredPath.stream().anyMatch(expectedState::matches)) {
+            if (isReviewPendingFor(activeNotification.scannedState)
+                    && monitoredPath.stream().anyMatch(activeNotification.scannedState::matches)) {
                 reviewAtSaveStart = activeNotification;
-                return Optional.of(expectedState);
+                return Optional.of(activeNotification.scannedState);
+            }
+            if (comparison instanceof FileComparison.Settled(
+                    FileSnapshot file
+            )
+                    && file.equals(activeNotification.replacementState)
+                    && monitoredPath.stream().anyMatch(file::matches)) {
+                reviewAtSaveStart = activeNotification;
+                return Optional.of(file);
             }
             return Optional.empty();
         }
@@ -370,12 +388,14 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// An unknown snapshot forces the next file event or save attempt to check the file again.
     public void markConsistentWithDisk(@Nullable FileSnapshot diskState) {
         synchronized (lock) {
+            if (isClosed()) {
+                // The save outlived the monitor
+                return;
+            }
             if (changeDetectionSuspended && activeNotification != null) {
                 activeNotification.replacementState = activeNotification == reviewAtSaveStart ? diskState : null;
             }
-            knownDiskState = diskState;
-            autosaveFileState = diskState;
-            lastScanFailed = false;
+            settle(diskState);
             clearScanFailure();
         }
     }
@@ -387,13 +407,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private void scanIfFileChanged() {
-        if (closed) {
+        if (isClosed()) {
             return;
         }
         monitoredPath.ifPresent(path -> {
             FileSnapshot currentState = FileSnapshot.read(path);
             if (currentState == null) {
-                knownDiskState = null;
                 scheduleFileRecheck(path);
             } else {
                 scanIfNewSnapshot(path, currentState);
@@ -402,64 +421,63 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private void scanIfNewSnapshot(Path path, FileSnapshot currentState) {
-        if (!currentState.equals(knownDiskState)) {
-            knownDiskState = currentState;
-            comparedHistoryRevision = undoManager.getHistoryRevision();
-            lastScanFailed = false;
-            scanForChanges(path, currentState);
+        if (!comparison.covers(currentState)) {
+            FileComparison.Running scan = new FileComparison.Running(currentState, undoManager.getHistoryRevision());
+            comparison = scan;
+            scanForChanges(path, scan);
         }
     }
 
-    private void scanForChanges(Path path, FileSnapshot scannedState) {
+    private void scanForChanges(Path path, FileComparison.Running scan) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
         BackgroundTask.wrap(() -> scanner.scanFile(path))
                       .onSuccess(result -> result.ifPresentOrElse(
-                              changes -> processScan(path, scannedState, changes),
-                              () -> scanFailed(path, scannedState)))
+                              changes -> processScan(path, scan, changes),
+                              () -> scanFailed(path, scan)))
                       .onFailure(e -> {
                           LOGGER.error("Could not compare the library with {}", path, e);
-                          scanFailed(path, scannedState);
+                          scanFailed(path, scan);
                       })
                       .executeWith(taskExecutor);
     }
 
-    private void processScan(Path path, FileSnapshot scannedState, List<DatabaseChange> changes) {
+    private void processScan(Path path, FileComparison.Running scan, List<DatabaseChange> changes) {
         synchronized (lock) {
-            if (!isCurrentScan(path, scannedState)) {
+            if (!isCurrentScan(path, scan)) {
                 return;
             }
             clearScanFailure();
             if (changes.isEmpty()) {
                 withdrawActiveNotification();
-                autosaveFileState = scannedState;
+                settle(scan.file());
             } else {
-                notifyExternalChanges(changes, scannedState);
+                comparison = new FileComparison.ReviewPending(scan.file(), scan.historyRevision());
+                notifyExternalChanges(changes, scan.file());
                 listeners.forEach(listener -> listener.databaseChanged(changes));
             }
         }
     }
 
-    private void scanFailed(Path path, FileSnapshot scannedState) {
+    private void scanFailed(Path path, FileComparison.Running scan) {
         synchronized (lock) {
-            if (isCurrentScan(path, scannedState)) {
-                // Keep the attempted snapshot. A file event can retry it, but an autosave tick must not reparse it.
-                lastScanFailed = true;
+            if (isCurrentScan(path, scan)) {
+                comparison = new FileComparison.Failed(scan.file());
                 reportScanFailure(path);
             }
         }
     }
 
     /// Checks the snapshot again after parsing so that a newer write or an unreadable snapshot never authorizes a save.
-    private boolean isCurrentScan(Path path, FileSnapshot scannedState) {
-        if (closed || !scannedState.equals(knownDiskState)) {
+    private boolean isCurrentScan(Path path, FileComparison.Running scan) {
+        // A replacement scan can have the same file snapshot and undo history revision.
+        if (comparison != scan) {
             return false;
         }
         if (changeDetectionSuspended) {
-            knownDiskState = null;
+            comparison = new FileComparison.Due();
             return false;
         }
-        if (!scannedState.matches(path)) {
-            knownDiskState = null;
+        if (!scan.file().matches(path)) {
             scheduleFileRecheck(path);
             return false;
         }
@@ -468,36 +486,53 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     // [impl->req~ux.external-library-changes.retry-unverified-scan~1]
     private void scheduleFileRecheck(Path path) {
-        if (fileRecheckScheduled || closed || changeDetectionSuspended) {
+        if (comparison instanceof FileComparison.RecheckScheduled) {
             return;
         }
-        fileRecheckScheduled = true;
+        FileComparison.RecheckScheduled recheck = new FileComparison.RecheckScheduled();
+        comparison = recheck;
         taskExecutor.schedule(BackgroundTask.wrap(() -> Optional.ofNullable(FileSnapshot.read(path)))
-                                            .onSuccess(state -> {
-                                                synchronized (lock) {
-                                                    fileRecheckScheduled = false;
-                                                    if (!closed && !changeDetectionSuspended && knownDiskState == null) {
-                                                        state.ifPresentOrElse(snapshot -> scanIfNewSnapshot(path, snapshot),
-                                                                () -> reportScanFailure(path));
-                                                    }
-                                                }
-                                            })
-                                            .onFailure(e -> {
-                                                LOGGER.error("Could not check {} for changes", path, e);
-                                                synchronized (lock) {
-                                                    fileRecheckScheduled = false;
-                                                    if (!closed && !changeDetectionSuspended && knownDiskState == null) {
-                                                        reportScanFailure(path);
-                                                    }
-                                                }
+                                            .onSuccess(state -> state.ifPresentOrElse(
+                                                    snapshot -> completeFileRecheck(path, recheck, snapshot),
+                                                    () -> failFileRecheck(path, recheck)))
+                                            .onFailure(exception -> {
+                                                LOGGER.error("Could not check {} for changes", path, exception);
+                                                failFileRecheck(path, recheck);
                                             }),
                 FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
     }
 
+    /// Schedules a comparison when the recheck still applies and finds a new file version.
+    private void completeFileRecheck(Path path, FileComparison.RecheckScheduled recheck, FileSnapshot snapshot) {
+        synchronized (lock) {
+            if (finishRecheck(recheck)) {
+                scanIfNewSnapshot(path, snapshot);
+            }
+        }
+    }
+
+    private void failFileRecheck(Path path, FileComparison.RecheckScheduled recheck) {
+        synchronized (lock) {
+            if (finishRecheck(recheck)) {
+                reportScanFailure(path);
+            }
+        }
+    }
+
+    /// Ends the recheck if it still owns the comparison state.
+    ///
+    /// @return whether its result is still needed; while saving, it is not, because resuming checks the file anyway
+    private boolean finishRecheck(FileComparison.RecheckScheduled recheck) {
+        if (comparison != recheck) {
+            return false;
+        }
+        comparison = new FileComparison.Due();
+        return !changeDetectionSuspended;
+    }
+
     // [impl->req~jabgui.autosaveandbackup.report-unreadable-external-file~1]
     private void reportScanFailure(Path path) {
-        if (!scanFailureReported) {
-            scanFailureReported = true;
+        if (scanFailureNotification == null) {
             Notifications.FileNotification notification = new Notifications.FileNotification(
                     Localization.lang("Could not read file."),
                     libraryTab.isAutosaveEnabled()
@@ -509,7 +544,6 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private void clearScanFailure() {
-        scanFailureReported = false;
         Notifications.FileNotification notification = scanFailureNotification;
         scanFailureNotification = null;
         if (notification != null) {
@@ -539,7 +573,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             undoManager.markChanged();
             dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
             synchronized (lock) {
-                knownDiskState = null;
+                comparison = new FileComparison.Due();
                 if (!changeDetectionSuspended) {
                     scanIfFileChanged();
                 }
@@ -555,8 +589,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             // The same holds for edits made after the comparison: the review did not show them.
             undoManager.markChanged();
             synchronized (lock) {
-                if (Objects.equals(knownDiskState, scannedState)) {
-                    autosaveFileState = scannedState;
+                if (scannedState != null && isReviewPendingFor(scannedState)) {
+                    settle(scannedState);
                 }
             }
         }
@@ -564,7 +598,11 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private boolean isEditedAfterComparison() {
         synchronized (lock) {
-            return undoManager.getHistoryRevision() != comparedHistoryRevision;
+            return comparison instanceof FileComparison.ReviewPending(
+                    _,
+                    long comparedRevision
+            )
+                    && undoManager.getHistoryRevision() != comparedRevision;
         }
     }
 
@@ -574,7 +612,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     public void unregister() {
         synchronized (lock) {
-            closed = true;
+            comparison = new FileComparison.Closed();
             reviewAtSaveStart = null;
             clearScanFailure();
         }
