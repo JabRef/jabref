@@ -30,17 +30,17 @@ public class FileAnnotationViewModel {
     }
 
     private void setupContentProperties(FileAnnotation annotation) {
-        if (annotation.hasLinkedAnnotation()) {
-            this.content.set(annotation.getLinkedFileAnnotation().getContent());
+        annotation.getLinkedFileAnnotation().ifPresentOrElse(linkedAnnotation -> {
+            this.content.set(linkedAnnotation.getContent());
             String annotationContent = annotation.getContent();
             String illegibleTextMessage = Localization.lang("The marked area does not contain any legible text!");
             String markingContent = annotationContent.isEmpty() ? illegibleTextMessage : annotationContent;
             this.marking.set(removePunctuationMark(markingContent));
-        } else {
+        }, () -> {
             String content = annotation.getContent();
             this.content.set(removePunctuationMark(content));
             this.marking.set("");
-        }
+        });
     }
 
     public String removePunctuationMark(String content) {
@@ -98,7 +98,7 @@ public class FileAnnotationViewModel {
 
     @Override
     public String toString() {
-        if (annotation.hasLinkedAnnotation() && this.getContent().isEmpty()) {
+        if (annotation.getLinkedFileAnnotation().isPresent() && this.getContent().isEmpty()) {
             if (FileAnnotationType.UNDERLINE == annotation.getAnnotationType()) {
                 return Localization.lang("Empty Underline");
             }
