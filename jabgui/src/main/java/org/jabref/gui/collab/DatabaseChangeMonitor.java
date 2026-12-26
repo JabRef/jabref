@@ -469,7 +469,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     /// Checks the snapshot again after parsing so that a newer write or an unreadable snapshot never authorizes a save.
     private boolean isCurrentScan(Path path, FileComparison.Running scan) {
-        if (!comparison.equals(scan)) {
+        // A replacement scan can have the same file snapshot and undo history revision.
+        if (comparison != scan) {
             return false;
         }
         if (changeDetectionSuspended) {

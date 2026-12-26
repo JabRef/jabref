@@ -814,6 +814,28 @@ class DatabaseChangeMonitorTest {
         assertEquals(1, fixture.comparisons().size());
     }
 
+    // [utest->req~ux.external-library-changes.comparison-state~1]
+    @Test
+    void supersededScanCannotPublishAResultForTheSameFileAndHistory(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createReviewFixture(tempDir.resolve("library.bib"));
+        fixture.write("Disk edit");
+        fixture.monitor().fileUpdated();
+
+        fixture.monitor().suspendChangeDetection();
+        fixture.monitor().markConsistentWithDisk(null);
+        fixture.monitor().resumeChangeDetection();
+
+        assertEquals(2, fixture.executor().pending.size());
+        fixture.executor().runNext();
+        assertEquals(List.of(), fixture.comparisons());
+        assertEquals(List.of(), fixture.notifications().getNotifications());
+
+        fixture.executor().runNext();
+        assertEquals(1, fixture.comparisons().size());
+        EntryChange change = assertInstanceOf(EntryChange.class, fixture.comparisons().getFirst().getFirst());
+        assertEquals(Optional.of("Disk edit"), change.getNewEntry().getField(StandardField.TITLE));
+    }
+
     // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
     @Test
     void recheckDueDuringASaveDoesNotPreventLaterRechecks(@TempDir Path tempDir) throws IOException {
