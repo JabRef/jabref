@@ -589,6 +589,11 @@ public class JabRefUndoManager implements UndoManager {
         notifyListeners();
     }
 
+    @Override
+    public synchronized long getHistoryRevision() {
+        return historyRevision;
+    }
+
     /// Whether the library differs from the last saved position.
     ///
     /// Compares *which* position the history is at, not how far it has travelled. A count cannot
