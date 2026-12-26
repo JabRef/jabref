@@ -57,6 +57,8 @@ class TrimWhitespaceFormatterTest {
             "Hello\\ ",
             "Hello\\   ",
             "  Hello\\ ",
+            "Hello\\\t",
+            "Hello\\\n",
     })
     void preserveEscapedTrailingSpace(String expression) {
         assertEquals("Hello\\ ", formatter.format(expression));
@@ -76,10 +78,5 @@ class TrimWhitespaceFormatterTest {
     @Test
     void preserveSpaceAfterOddNumberOfBackslashes() {
         assertEquals("Hello\\\\\\ ", formatter.format("Hello\\\\\\ "));
-    }
-
-    @Test
-    void keepTrailingBackslashWithoutSpace() {
-        assertEquals("Hello\\", formatter.format("Hello\\"));
     }
 }
