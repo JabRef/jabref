@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 
 @ExternalServicesTest
-public class DnbFetcherTest {
+class DnbFetcherTest {
 
     DnbFetcher dnbFetcher;
     private BibEntry bibEntryISBN9783755300274;

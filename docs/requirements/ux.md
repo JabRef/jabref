@@ -186,6 +186,40 @@ Since inspecting a library file means parsing it completely, the inspection is s
 
 Needs: impl
 
+## The external change monitor must track comparison progress in one explicit state
+`req~ux.external-library-changes.comparison-state~1`
+
+Each monitor must be in exactly one comparison state: due, recheck scheduled, running, failed, awaiting review, accounted for, or closed.
+A running comparison or pending review must identify its file snapshot and the undo history revision at which the comparison began.
+A stale result must leave the current comparison intact, and a closed monitor must stay closed.
+A failed comparison must report the problem and allow a later filesystem event to retry.
+Save suspension and the last file version eligible for autosave must be tracked independently of comparison progress.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
+
+Needs: impl, utest
+
+## External change review must apply only to the latest file version
+`req~ux.external-library-changes.current-review~1`
+
+If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
+If a save is in progress, JabRef must leave the pending review available until the save finishes.
+If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+If part of that review cannot be applied, JabRef must keep the unapplied edits available for another review using the changes it captured before the save.
+A save over an intervening external version must not make an older review actionable.
+If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
+Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
+
+Needs: impl, utest
+
+## A comparison with an unverified file snapshot must be retried
+`req~ux.external-library-changes.retry-unverified-scan~1`
+
+When JabRef cannot confirm the file snapshot after a comparison, it must recheck the file even if the watcher reports no further events.
+
+Needs: impl, utest
+
 ## Accepting an external entry edit must preserve links in other entries
 `req~ux.external-library-changes.preserve-entry-links~1`
 
@@ -199,6 +233,14 @@ Needs: impl, utest
 
 An accepted external change is refused if the library no longer holds what the change was compared with, for example because the user edited the entry meanwhile, or an edit of another client was pulled from the shared database.
 The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
+
+## Edits made after a comparison must keep the library marked as changed
+`req~ux.external-library-changes.later-edits~1`
+
+A review only shows the differences found when the library was compared with the file.
+If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
 
 Needs: impl, utest
 
