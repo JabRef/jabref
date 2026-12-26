@@ -422,10 +422,22 @@ jobs:
           packages: jq
           version: 1.0
       - name: Check CHANGELOG.md diff
+        # "bash" enables pipefail
+        shell: bash
         run: |
-          diff \
-            <(git show "origin/${{ github.base_ref }}":CHANGELOG.md | clparse --format=json --separator=– - | jq '.releases[] | select(.version != null)') \
-            <(git show HEAD:CHANGELOG.md | clparse --format=json --separator=– - | jq '.releases[] | select(.version != null)')
+          # The separator has to match the one in the version headings; otherwise, clparse reports each version as null.
+          # "jq -e" fails if no released version is found, because comparing two empty outputs would always succeed.
+          released() {
+            local releases
+            if ! releases=$(git show "$1:CHANGELOG.md" | clparse --format=json --separator=- - | jq -e '.releases[] | select(.version != null)') || [[ -z "$releases" ]]; then
+              echo "::error::No released version found in $1:CHANGELOG.md; check the heading separator passed to clparse" >&2
+              return 1
+            fi
+            printf '%s\n' "$releases"
+          }
+          released "origin/${{ github.base_ref }}" > /tmp/released-base.json
+          released HEAD > /tmp/released-head.json
+          diff /tmp/released-base.json /tmp/released-head.json
 
   javadoc:
     needs: changes

@@ -47,10 +47,26 @@ testModuleInfo {
 }
 
 tasks.named<Test>("test") {
+    // The full suite's ArchUnit import can exhaust the default test worker heap.
+    maxHeapSize = "1g"
+
+    if (project.hasProperty("crossrefProfile")) {
+        include("**/MainTableCrossrefPerformanceTest.class")
+        maxHeapSize = "4g"
+        maxParallelForks = 1
+        systemProperty("crossrefProfile", "true")
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+        testLogging.showStandardStreams = true
+    }
     if (project.hasProperty("sharedDatabaseProfile")) {
         maxHeapSize = "4g"
         systemProperty("sharedDatabaseProfile", "true")
         jvmArgs("-XX:StartFlightRecording=filename=/tmp/group-tree-shared-database-profile.jfr,settings=profile,dumponexit=true")
+    }
+    if (project.hasProperty("groupHighlightPerformance")) {
+        maxHeapSize = "4g"
+        systemProperty("groupHighlightPerformance", "true")
     }
 }
 

@@ -57,12 +57,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(JavaFxExtension.class)
@@ -94,6 +96,19 @@ class JabRefFrameTest {
         JabRefFrame.closeSelectedNonLibraryTab(tabbedPane);
 
         assertEquals(List.of(vetoingTab), tabbedPane.getTabs());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
+    @Test
+    void librariesAlreadyConfirmedStayOpenIfAnotherOneIsNotClosed() {
+        LibraryTab confirmed = mock(LibraryTab.class);
+        when(confirmed.requestClose()).thenReturn(true);
+        LibraryTab returnedTo = mock(LibraryTab.class);
+        when(returnedTo.requestClose()).thenReturn(false);
+
+        assertFalse(JabRefFrame.requestCloseOfAll(List.of(confirmed, returnedTo)));
+
+        verify(confirmed).cancelClose();
     }
 
     @Test

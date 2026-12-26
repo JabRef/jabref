@@ -224,14 +224,14 @@ public class AuthorListParser {
         tokenEnd = 0;
         malformedExtendedName = false;
         String listOption = "";
-        Optional<Boolean> listUsePrefix = Optional.empty();
+        Author.UsePrefix listUsePrefix = Author.UsePrefix.UNSPECIFIED;
         if (containsExtendedSyntax) {
             Matcher option = NAME_LIST_OPTION.matcher(original);
             if (option.lookingAt()) {
                 listOption = option.group();
                 if ("useprefix".equalsIgnoreCase(option.group(1))) {
                     String value = option.group(2);
-                    listUsePrefix = Optional.of("true".equalsIgnoreCase(value) || "1".equals(value));
+                    listUsePrefix = Author.UsePrefix.of("true".equalsIgnoreCase(value) || "1".equals(value));
                 }
                 tokenEnd = option.end();
                 getToken();
@@ -256,10 +256,10 @@ public class AuthorListParser {
             authors.add(Author.OTHERS);
         }
 
-        listUsePrefix.ifPresent(value -> {
-            Optional<Boolean> inheritedPrefix = Optional.of(value);
+        if (listUsePrefix != Author.UsePrefix.UNSPECIFIED) {
+            Author.UsePrefix inheritedPrefix = listUsePrefix;
             authors.replaceAll(author -> author.withListUsePrefix(inheritedPrefix));
-        });
+        }
         return AuthorList.of(authors, listOption, malformedExtendedName ? Optional.of(source) : Optional.empty());
     }
 
@@ -310,7 +310,7 @@ public class AuthorListParser {
         }
 
         return new Author(given, givenAbbreviated, parts.getOrDefault("prefix", ""),
-                parts.getOrDefault("family", ""), parts.getOrDefault("suffix", ""), parts, Optional.of(sourceName));
+                parts.getOrDefault("family", ""), parts.getOrDefault("suffix", ""), parts, sourceName);
     }
 
     private void addExtendedNamePart(Map<String, String> parts, String part) {

@@ -10,7 +10,6 @@ import org.jabref.model.ChainNode;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// Represents a keyword in a chain of keywords.
@@ -22,7 +21,6 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     private final String keyword;
     private volatile @Nullable LatexFreeKeyword latexFreeKeyword;
 
-    @NullMarked
     private record LatexFreeKeyword(String source, String decoded) {
     }
 
@@ -53,7 +51,7 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

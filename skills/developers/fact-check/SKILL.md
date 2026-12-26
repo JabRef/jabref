@@ -47,7 +47,7 @@ A draft, an older blog post, or an issue's title is not evidence.
 
 ## Changelog entries
 
-In addition to the format rules in [AGENTS.md](https://github.com/JabRef/jabref/blob/main/AGENTS.md#documentation):
+In addition to the format rules in [RULES.md](https://github.com/JabRef/jabref/blob/main/RULES.md#documentation):
 
 - Compare the entry with the diff of the pull request: does the user see this change, and under the condition stated?
 - The names of menu entries, preferences, and commands match `JabRef_en.properties` or `jabkit --help`.

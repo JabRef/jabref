@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.IntStream;
 
 import javafx.collections.ListChangeListener;
@@ -133,13 +132,13 @@ class PerformLoadDatabaseMigrationsTest {
         PerformLoadDatabaseMigrations.performLoadDatabaseMigrations(result, allMigrations(','));
 
         assertEquals(Optional.of("Parent"), child.getField(StandardField.CROSSREF));
-        assertEquals(Set.of(child), result.getDatabase().getEntriesForCitationKey("Parent"));
+        assertEquals(List.of(child), result.getDatabase().getEntriesForCitationKey("Parent"));
         assertSame(parent, result.getDatabase().getEntryByCitationKey("Parent").orElseThrow());
 
         parent.setCitationKey("Renamed");
 
         assertEquals(Optional.of("Renamed"), child.getField(StandardField.CROSSREF));
-        assertEquals(Set.of(child), result.getDatabase().getEntriesForCitationKey("Renamed"));
+        assertEquals(List.of(child), result.getDatabase().getEntriesForCitationKey("Renamed"));
     }
 
     @Test

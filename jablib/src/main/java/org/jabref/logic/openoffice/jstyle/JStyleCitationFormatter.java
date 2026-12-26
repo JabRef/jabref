@@ -210,9 +210,9 @@ final class JStyleCitationFormatter {
     /// @return the field and the content of the first nonempty (after trimming)
     /// field (or alias) from `fields` found in `entry`.
     /// Return `Optional.empty()` if found nothing.
-    private static Optional<FieldAndContent> getRawCitationMarkerField(@NonNull BibEntry entry,
-                                                                       @NonNull BibDatabase database,
-                                                                       @NonNull OrFields fields) {
+    private static Optional<FieldAndContent> getRawCitationMarkerField(BibEntry entry,
+                                                                       BibDatabase database,
+                                                                       OrFields fields) {
         for (Field field : fields.getFields() /* FieldFactory.parseOrFields(fields)*/) {
             // NOT LaTeX free, because there is some latextohtml in org.jabref.logic.layout.format.OOPreFormatter
             Optional<String> optionalContent = entry.getResolvedFieldOrAlias(field, database);
@@ -232,7 +232,7 @@ final class JStyleCitationFormatter {
     /// @param fields A list of fields, to look up, using first nonempty hit. If backup fields are needed, separate field names by /. E.g. to use "author" with "editor" as backup, specify `FieldFactory.serializeOrFields(StandardField.AUTHOR, StandardField.EDITOR)`
     /// @return The resolved field content, or an empty string if the field(s) were empty.
     private static String getCitationMarkerField(JStyle style,
-                                                 @NonNull CitationLookupResult citationLookupResult,
+                                                 CitationLookupResult citationLookupResult,
                                                  OrFields fields) {
         Optional<FieldAndContent> optionalFieldAndContent =
                 getRawCitationMarkerField(citationLookupResult.entry, citationLookupResult.database, fields);

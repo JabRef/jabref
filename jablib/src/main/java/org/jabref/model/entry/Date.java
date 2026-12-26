@@ -14,12 +14,10 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public class Date {
 
     public static final String DATE_REGEX;
@@ -379,7 +377,7 @@ public class Date {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

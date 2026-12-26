@@ -61,7 +61,7 @@ public class NameComparator implements Comparator<String> {
 
     private String primaryName(Author author) {
         String family = BRACES.format(author.getFamilyName().orElse(""));
-        if (!author.getUsePrefix().orElse(false)) {
+        if (!author.includesPrefixInSorting()) {
             return family;
         }
         return author.getNamePrefix()
