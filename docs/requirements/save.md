@@ -116,6 +116,7 @@ Needs: impl, utest
 The scheduler must call a per-library save callback on a background thread, outside the scheduler lock.
 The callback must report whether the attempt was deferred without exposing the save action's result type to the scheduler.
 A deferred result must leave the save pending for the next eligible tick.
+If the callback throws a runtime exception, the scheduler must log it and leave the save pending for the next eligible tick.
 Edits made during the callback must remain pending when it returns, including after a successful save.
 Closing a library must be able to shut down the scheduler while the callback is running.
 

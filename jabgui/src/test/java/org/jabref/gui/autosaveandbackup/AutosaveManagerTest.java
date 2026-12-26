@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -152,6 +153,25 @@ class AutosaveManagerTest {
         callback.getValue().run();
 
         assertEquals(deferred, manager.isSavePending());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
+    @Test
+    void callbackExceptionKeepsSavePendingForTheNextTick() {
+        ScheduledThreadPoolExecutor executor = mock(ScheduledThreadPoolExecutor.class);
+        BooleanSupplier saveOperation = mock();
+        when(saveOperation.getAsBoolean()).thenThrow(new IllegalArgumentException("Unexpected save failure")).thenReturn(false);
+        AutosaveManager manager = new AutosaveManager(databaseContext, mock(CoarseChangeFilter.class), saveOperation, executor);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(executor).scheduleAtFixedRate(callback.capture(), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
+        manager.listen(new FieldChangedEvent(new BibEntry(), StandardField.TITLE, "T", ""));
+
+        callback.getValue().run();
+        assertTrue(manager.isSavePending());
+
+        callback.getValue().run();
+        verify(saveOperation, times(2)).getAsBoolean();
+        assertFalse(manager.isSavePending());
     }
 
     // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
