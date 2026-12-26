@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -40,8 +41,7 @@ public class MSBibDatabase {
     /// Creates a [MSBibDatabase] for **import**
     public MSBibDatabase() {
         entriesForExport = new HashSet<>();
-        factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
+        factory = createSafeDocumentBuilderFactory();
     }
 
     /// Creates a new [MSBibDatabase] for **export**.
@@ -58,6 +58,25 @@ public class MSBibDatabase {
             resolvedEntries = database.resolveForStrings(entries, false);
         }
         setEntriesForExport(resolvedEntries);
+    }
+
+    private static DocumentBuilderFactory createSafeDocumentBuilderFactory() {
+        DocumentBuilderFactory builderFactory = DocumentBuilderFactory.newInstance();
+        builderFactory.setNamespaceAware(true);
+        String feature = null;
+        try {
+            feature = XMLConstants.FEATURE_SECURE_PROCESSING;
+            builderFactory.setFeature(feature, true);
+            feature = "http://apache.org/xml/features/disallow-doctype-decl";
+            builderFactory.setFeature(feature, true);
+            feature = "http://apache.org/xml/features/nonvalidating/load-external-dtd";
+            builderFactory.setFeature(feature, false);
+            builderFactory.setXIncludeAware(false);
+            builderFactory.setExpandEntityReferences(false);
+        } catch (ParserConfigurationException e) {
+            LOGGER.warn("Builder not fully configured. Feature '{}' is probably not supported by current XML processor.", feature, e);
+        }
+        return builderFactory;
     }
 
     /// Imports entries from an office XML file
