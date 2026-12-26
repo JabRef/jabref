@@ -4,10 +4,12 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.SortedSet;
 
 import javafx.beans.property.ObjectProperty;
@@ -33,17 +35,37 @@ import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import com.google.common.eventbus.EventBus;
 import com.tobiasdiez.easybind.optional.OptionalBinding;
 import com.tobiasdiez.easybind.optional.OptionalWrapper;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 @AllowedToUseLogic("because it needs access to citation pattern and cleanups")
 public class MetaData {
 
     public static final String META_FLAG = "jabref-meta: ";
+
+    /// Opens the `@Comment` that holds everything JabRef stores as one embedded JSON object, rather
+    /// than as one `jabref-meta:` item per setting. The version is the format's, not JabRef's: a
+    /// reader knows from it what the object may contain.
+    public static final String META_FLAG_V1 = "jabref-meta-0.1.0";
     public static final String ENTRYTYPE_FLAG = "jabref-entrytype: ";
     public static final String ENTRYTYPE_FLAG_V2 = "jabref-entrytype-v2: ";
     public static final String SAVE_ORDER_CONFIG = "saveOrderConfig"; // ToDo: Rename in next major version to saveOrder, adapt testbibs
     public static final String SAVE_ACTIONS = "saveActions";
+
+    /// What the library asks JabFix to do, inside the embedded JSON metadata. Named after what it
+    /// asks for and not after what does it, so that the name survives the component being renamed.
+    public static final String FORMATTING = "formatting";
+
+    /// The mode inside that block: the key of a named set of rules JabFix ships, which the rules
+    /// beside it are laid over.
+    public static final String FORMATTING_MODE = "mode";
+
+    /// The rules inside that block. They are one key of it rather than the block itself, so that
+    /// the mode can stand beside them without a reader having to know which keys are rule ids.
+    public static final String FORMATTING_RULES = "rules";
+
+    /// The mode of a rule whose entry opens into an object, where it stands beside the values the
+    /// rule takes.
+    public static final String FORMATTING_RULE_MODE = "mode";
     public static final String LIBRARY_ABBREVIATION_TYPE = "libraryAbbreviationType";
     public static final String KEYWORD_SEPARATOR = "keywordSeparator";
     public static final String PREFIX_KEYPATTERN = "keypattern_";
@@ -75,7 +97,7 @@ public class MetaData {
     private final Map<String, String> userFileDirectory = new HashMap<>(); // <User, FilePath>
     private final Map<String, String> latexFileDirectory = new HashMap<>(); // <User-Host, FilePath>
 
-    private final ObjectProperty<GroupTreeNode> groupsRoot = new SimpleObjectProperty<>(null);
+    private final ObjectProperty<@Nullable GroupTreeNode> groupsRoot = new SimpleObjectProperty<>(null);
     private final OptionalBinding<GroupTreeNode> groupsRootBinding = new OptionalWrapper<>(groupsRoot);
     private final Map<String, Path> blgFilePathMap = new HashMap<>();
     private Optional<Version> groupSearchSyntaxVersion = Optional.empty();
@@ -84,16 +106,17 @@ public class MetaData {
     @Nullable private SaveOrder saveOrder;
     @Nullable private String defaultCiteKeyPattern;
     @Nullable private FieldFormatterCleanupActions saveActions;
+    @Nullable private LintSettings formatting;
     @Nullable private BibDatabaseMode mode;
     @Nullable private AbbreviationType libraryAbbreviationType;
     @Nullable private Character keywordSeparator;
     private boolean isProtected;
     @Nullable private String librarySpecificFileDirectory;
 
-    @NonNull
     private final ContentSelectors contentSelectors = new ContentSelectors();
 
     private final Map<String, List<String>> unknownMetaData = new HashMap<>();
+    private final SequencedMap<String, String> unknownJsonMetaData = new LinkedHashMap<>();
     private boolean isEventPropagationEnabled = true;
     private boolean encodingExplicitlySupplied;
     private boolean groupsInLegacyFormat;
@@ -129,7 +152,7 @@ public class MetaData {
     }
 
     /// Sets a new group root node. **WARNING **: This invalidates everything returned by getGroups() so far!!!
-    public void setGroups(@NonNull GroupTreeNode root) {
+    public void setGroups(GroupTreeNode root) {
         setGroups(root, MetaDataChangeSource.LOCAL);
     }
 
@@ -137,7 +160,7 @@ public class MetaData {
     ///
     /// The group panel writes its tree back through here after every operation it records, and so
     /// does undoing one, which is why this door can say [MetaDataChangeSource#JOURNAL].
-    public void setGroups(@NonNull GroupTreeNode root, MetaDataChangeSource source) {
+    public void setGroups(GroupTreeNode root, MetaDataChangeSource source) {
         // Subscribed once per node. The group panel writes its tree back after every operation, and
         // most of those hand back the node already installed: subscribing again each time would
         // multiply the listeners on it, so one edit would then post as many events as operations
@@ -238,7 +261,7 @@ public class MetaData {
     }
 
     /// @return the stored label patterns
-    public AbstractCitationKeyPatterns getCiteKeyPatterns(@NonNull GlobalCitationKeyPatterns globalPatterns) {
+    public AbstractCitationKeyPatterns getCiteKeyPatterns(GlobalCitationKeyPatterns globalPatterns) {
         AbstractCitationKeyPatterns bibtexKeyPatterns = new DatabaseCitationKeyPatterns(globalPatterns);
 
         // Add stored key patterns
@@ -251,7 +274,7 @@ public class MetaData {
     /// Updates the stored key patterns to the given key patterns.
     ///
     /// @param bibtexKeyPatterns the key patterns to update to. A reference to this object is stored internally and is returned at getCiteKeyPattern();
-    public void setCiteKeyPattern(@NonNull AbstractCitationKeyPatterns bibtexKeyPatterns) {
+    public void setCiteKeyPattern(AbstractCitationKeyPatterns bibtexKeyPatterns) {
         CitationKeyPattern defaultValue = bibtexKeyPatterns.getDefaultValue();
         Map<EntryType, CitationKeyPattern> nonDefaultPatterns = bibtexKeyPatterns.getPatterns();
         setCiteKeyPattern(defaultValue, nonDefaultPatterns);
@@ -280,8 +303,23 @@ public class MetaData {
         return Optional.ofNullable(saveActions);
     }
 
-    public void setSaveActions(@NonNull FieldFormatterCleanupActions saveActions) {
+    public void setSaveActions(FieldFormatterCleanupActions saveActions) {
         this.saveActions = saveActions;
+        postChange();
+    }
+
+    /// What the library itself asks JabFix to do, which is what is written back to the `.bib` file.
+    ///
+    /// This is the library's own configuration, so only reading the file and configuring the
+    /// library set it -- not a command that merely wants different rules applied once, which hands
+    /// them to the writer instead. Configuring a library is `JabFixConfiguration#configure`, which
+    /// moves its Save Actions into the configuration as well.
+    public Optional<LintSettings> getFormatting() {
+        return Optional.ofNullable(formatting);
+    }
+
+    public void setFormatting(LintSettings formatting) {
+        this.formatting = formatting;
         postChange();
     }
 
@@ -289,7 +327,7 @@ public class MetaData {
         return Optional.ofNullable(mode);
     }
 
-    public void setMode(@NonNull BibDatabaseMode mode) {
+    public void setMode(BibDatabaseMode mode) {
         if (mode == this.mode) {
             return;
         }
@@ -302,7 +340,7 @@ public class MetaData {
         return Optional.ofNullable(libraryAbbreviationType);
     }
 
-    public void setLibraryAbbreviationType(@NonNull AbbreviationType type) {
+    public void setLibraryAbbreviationType(AbbreviationType type) {
         if (type == this.libraryAbbreviationType) {
             return;
         }
@@ -324,7 +362,7 @@ public class MetaData {
         return Optional.ofNullable(keywordSeparator);
     }
 
-    public void setKeywordSeparator(@NonNull Character keywordSeparator) {
+    public void setKeywordSeparator(Character keywordSeparator) {
         if (keywordSeparator.equals(this.keywordSeparator)) {
             return;
         }
@@ -344,25 +382,25 @@ public class MetaData {
         return isProtected;
     }
 
-    public @NonNull ContentSelectors getContentSelectors() {
+    public ContentSelectors getContentSelectors() {
         return contentSelectors;
     }
 
-    public @NonNull SortedSet<@NonNull ContentSelector> getContentSelectorsSorted() {
+    public SortedSet<ContentSelector> getContentSelectorsSorted() {
         return contentSelectors.getContentSelectors();
     }
 
-    public void addContentSelector(@NonNull ContentSelector contentSelector) {
+    public void addContentSelector(ContentSelector contentSelector) {
         this.contentSelectors.addContentSelector(contentSelector);
         postChange();
     }
 
-    public void clearContentSelectors(@NonNull Field field) {
+    public void clearContentSelectors(Field field) {
         contentSelectors.removeSelector(field);
         postChange();
     }
 
-    public @NonNull List<@NonNull String> getContentSelectorValuesForField(Field field) {
+    public List<String> getContentSelectorValuesForField(Field field) {
         return contentSelectors.getSelectorValuesForField(field);
     }
 
@@ -370,7 +408,7 @@ public class MetaData {
         return Optional.ofNullable(librarySpecificFileDirectory);
     }
 
-    public void setLibrarySpecificFileDirectory(@NonNull String path) {
+    public void setLibrarySpecificFileDirectory(String path) {
         librarySpecificFileDirectory = path.trim();
         postChange();
     }
@@ -379,7 +417,7 @@ public class MetaData {
         return Optional.ofNullable(versionDBStructure);
     }
 
-    public void setVersionDBStructure(@NonNull String version) {
+    public void setVersionDBStructure(String version) {
         versionDBStructure = version.trim();
         postChange();
     }
@@ -388,7 +426,7 @@ public class MetaData {
         return Optional.ofNullable(aiLibraryId);
     }
 
-    public void setAiLibraryId(@NonNull String id) {
+    public void setAiLibraryId(String id) {
         this.aiLibraryId = id;
         postChange();
     }
@@ -407,7 +445,7 @@ public class MetaData {
         postChange();
     }
 
-    public void setUserFileDirectory(@NonNull String user, @NonNull String path) {
+    public void setUserFileDirectory(String user, String path) {
         userFileDirectory.put(user, path);
         postChange();
     }
@@ -421,7 +459,7 @@ public class MetaData {
         return Optional.ofNullable(latexFileDirectory.get(userHostString)).map(Path::of);
     }
 
-    public void setLatexFileDirectory(@NonNull String userHostString, @NonNull String path) {
+    public void setLatexFileDirectory(String userHostString, String path) {
         latexFileDirectory.put(userHostString, path);
         postChange();
     }
@@ -441,13 +479,18 @@ public class MetaData {
         postChange();
     }
 
+    public void clearFormatting() {
+        formatting = null;
+        postChange();
+    }
+
     public void clearSaveOrder() {
         saveOrder = null;
         postChange();
     }
 
     /// A detached copy of `other` with new identity and without listeners.
-    public static MetaData copyOf(@NonNull MetaData other) {
+    public static MetaData copyOf(MetaData other) {
         MetaData copy = new MetaData();
         copy.overwriteWith(other);
         return copy;
@@ -456,14 +499,14 @@ public class MetaData {
     /// Overwrites this instance's contents with those of `other`. **This instance survives**, and
     /// with it everything registered on its [EventBus] — installing `other` in the library instead
     /// would orphan every listener of the instance it replaced.
-    public void overwriteWith(@NonNull MetaData other) {
+    public void overwriteWith(MetaData other) {
         overwriteWith(other, MetaDataChangeSource.LOCAL);
     }
 
     /// Overwrites this instance's contents with those of `other`, reporting who is behind the
     /// change. The door an [org.jabref.model.undo.UndoableMetaDataChange] goes through, which is
     /// why it can say [MetaDataChangeSource#JOURNAL].
-    public void overwriteWith(@NonNull MetaData other, MetaDataChangeSource source) {
+    public void overwriteWith(MetaData other, MetaDataChangeSource source) {
         citeKeyPatterns.clear();
         citeKeyPatterns.putAll(other.citeKeyPatterns);
         userFileDirectory.clear();
@@ -474,6 +517,8 @@ public class MetaData {
         blgFilePathMap.putAll(other.blgFilePathMap);
         unknownMetaData.clear();
         unknownMetaData.putAll(other.unknownMetaData);
+        unknownJsonMetaData.clear();
+        unknownJsonMetaData.putAll(other.unknownJsonMetaData);
 
         contentSelectors.setAll(other.contentSelectors.getContentSelectors());
 
@@ -483,6 +528,7 @@ public class MetaData {
         saveOrder = other.saveOrder;
         defaultCiteKeyPattern = other.defaultCiteKeyPattern;
         saveActions = other.saveActions;
+        formatting = other.formatting;
         mode = other.mode;
         libraryAbbreviationType = other.libraryAbbreviationType;
         keywordSeparator = other.keywordSeparator;
@@ -528,7 +574,7 @@ public class MetaData {
     }
 
     /// This method (with additional parameter) has been introduced to avoid event loops while saving a database.
-    public void setEncoding(@NonNull Charset encoding, ChangePropagation postChanges) {
+    public void setEncoding(Charset encoding, ChangePropagation postChanges) {
         this.encoding = encoding;
         if (postChanges == ChangePropagation.POST_EVENT) {
             postChange();
@@ -581,12 +627,26 @@ public class MetaData {
         return Collections.unmodifiableMap(unknownMetaData);
     }
 
-    public void putUnknownMetaDataItem(@NonNull String key, @NonNull List<String> value) {
+    public void putUnknownMetaDataItem(String key, List<String> value) {
         unknownMetaData.put(key, value);
     }
 
+    /// What the embedded JSON metadata said that this JabRef does not model, by key, each as the
+    /// JSON text of its value, in the order the file had them.
+    ///
+    /// A library written by a newer JabRef is opened, saved and handed back with everything it
+    /// arrived with, rather than with the parts this one happens to understand. This is the same
+    /// promise [#getUnknownMetaData()] makes for the `jabref-meta:` items, kept the same way.
+    public SequencedMap<String, String> getUnknownJsonMetaData() {
+        return Collections.unmodifiableSequencedMap(unknownJsonMetaData);
+    }
+
+    public void putUnknownJsonMetaDataItem(String key, String json) {
+        unknownJsonMetaData.put(key, json);
+    }
+
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -603,6 +663,7 @@ public class MetaData {
                 && Objects.equals(latexFileDirectory, that.latexFileDirectory)
                 && Objects.equals(defaultCiteKeyPattern, that.defaultCiteKeyPattern)
                 && Objects.equals(saveActions, that.saveActions)
+                && Objects.equals(formatting, that.formatting)
                 && (mode == that.mode)
                 && (libraryAbbreviationType == that.libraryAbbreviationType)
                 && Objects.equals(keywordSeparator, that.keywordSeparator)
@@ -619,19 +680,19 @@ public class MetaData {
     @Override
     public int hashCode() {
         return Objects.hash(isProtected, groupsRoot.getValue(), encoding, encodingExplicitlySupplied, saveOrder, citeKeyPatterns, userFileDirectory,
-                latexFileDirectory, defaultCiteKeyPattern, saveActions, mode, keywordSeparator, librarySpecificFileDirectory, contentSelectors, versionDBStructure, aiLibraryId, skippedMigrations, gitAutoPull, gitAutoCommit, gitAutoPush);
+                latexFileDirectory, defaultCiteKeyPattern, saveActions, formatting, mode, keywordSeparator, librarySpecificFileDirectory, contentSelectors, versionDBStructure, aiLibraryId, skippedMigrations, gitAutoPull, gitAutoCommit, gitAutoPush);
     }
 
     @Override
     public String toString() {
-        return "MetaData [citeKeyPatterns=" + citeKeyPatterns + ", userFileDirectory=" + userFileDirectory + ", laTexFileDirectory=" + latexFileDirectory + ", groupsRoot=" + groupsRoot + ", encoding=" + encoding + ", saveOrderConfig=" + saveOrder + ", defaultCiteKeyPattern=" + defaultCiteKeyPattern + ", saveActions=" + saveActions + ", mode=" + mode + ", keywordSeparator=" + keywordSeparator + ", isProtected=" + isProtected + ", librarySpecificFileDirectory=" + librarySpecificFileDirectory + ", contentSelectors=" + contentSelectors + ", encodingExplicitlySupplied=" + encodingExplicitlySupplied + ", VersionDBStructure=" + versionDBStructure + ", aiLibraryId=" + aiLibraryId + ", skippedMigrations=" + skippedMigrations + ", gitAutoPull=" + gitAutoPull + ", gitAutoCommit=" + gitAutoCommit + ", gitAutoPush=" + gitAutoPush + "]";
+        return "MetaData [citeKeyPatterns=" + citeKeyPatterns + ", userFileDirectory=" + userFileDirectory + ", laTexFileDirectory=" + latexFileDirectory + ", groupsRoot=" + groupsRoot + ", encoding=" + encoding + ", saveOrderConfig=" + saveOrder + ", defaultCiteKeyPattern=" + defaultCiteKeyPattern + ", saveActions=" + saveActions + ", formatting=" + formatting + ", mode=" + mode + ", keywordSeparator=" + keywordSeparator + ", isProtected=" + isProtected + ", librarySpecificFileDirectory=" + librarySpecificFileDirectory + ", contentSelectors=" + contentSelectors + ", encodingExplicitlySupplied=" + encodingExplicitlySupplied + ", VersionDBStructure=" + versionDBStructure + ", aiLibraryId=" + aiLibraryId + ", skippedMigrations=" + skippedMigrations + ", gitAutoPull=" + gitAutoPull + ", gitAutoCommit=" + gitAutoCommit + ", gitAutoPush=" + gitAutoPush + "]";
     }
 
     public Optional<Path> getBlgFilePath(String user) {
         return Optional.ofNullable(blgFilePathMap.get(user));
     }
 
-    public void setBlgFilePath(@NonNull String user, @NonNull Path path) {
+    public void setBlgFilePath(String user, Path path) {
         blgFilePathMap.put(user, path);
         postChange();
     }

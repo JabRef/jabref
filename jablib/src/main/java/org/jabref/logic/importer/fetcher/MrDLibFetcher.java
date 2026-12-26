@@ -135,7 +135,7 @@ public class MrDLibFetcher implements EntryBasedFetcher {
         }
 
         URI uri = builder.build();
-        LOGGER.trace("Request: {}", uri.toString());
+        LOGGER.trace("Request: {}", uri);
         return uri.toURL();
     }
 }

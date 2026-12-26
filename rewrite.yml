@@ -224,28 +224,45 @@ recipeList:
   - org.openrewrite.staticanalysis.WhileInsteadOfFor
 #  - org.openrewrite.staticanalysis.WriteOctalValuesAsDecimal
 
-  # - org.openrewrite.java.testing.junit5.JUnit5BestPractices -- cannot be used directly, because one recipe is not working (see below)
+  # - org.openrewrite.java.testing.junit5.JUnit5BestPractices -- cannot be used directly, because some of its recipes are unwanted (see below)
   - org.openrewrite.java.testing.cleanup.AssertLiteralBooleanToFailRecipes
   - org.openrewrite.java.testing.cleanup.AssertLiteralBooleanRemovedRecipe
+  - org.openrewrite.java.testing.cleanup.AssertEqualsIntegralDeltaToAssertEquals
   - org.openrewrite.java.testing.cleanup.RemoveTestPrefix
-  # - org.openrewrite.java.testing.cleanup.TestsShouldNotBePublic -- does not work due to https://github.com/openrewrite/rewrite-testing-frameworks/issues/458
+  # - org.openrewrite.java.testing.cleanup.SimplifyTestThrows -- churn: replaces each specific exception by "throws Exception" (about 350 files)
+  - org.openrewrite.java.testing.cleanup.TestMethodsShouldBeVoid
+  - org.openrewrite.java.testing.cleanup.TestsShouldNotBePublic
+  # - org.openrewrite.java.testing.hamcrest.MigrateHamcrestToJUnit5 -- turns matchers into assertTrue(a > b), which loses the failure message
   - org.openrewrite.java.testing.junit5.AddParameterizedTestAnnotation
   - org.openrewrite.java.testing.junit5.CleanupAssertions
  # - org.openrewrite.java.testing.junit5.CsvSourceToValueSource -- converts textBlocks which may not always be wanted, wait for https://github.com/junit-team/junit-framework/issues/5017
   - org.openrewrite.java.testing.junit5.RemoveDuplicateTestTemplates
   - org.openrewrite.java.testing.junit5.RemoveTryCatchFailBlocks
   - org.openrewrite.java.testing.junit5.LifecycleNonPrivate
-  # Does not work on some JDK releases. See https://github.com/openrewrite/rewrite-logging-frameworks/issues/177.
-  # - org.openrewrite.java.testing.junit5.StaticImports
+  - org.openrewrite.java.testing.junit5.AssertThrowsOnLastStatement
+  - org.openrewrite.java.testing.junit5.ImplausibleTimeoutToMinutes
+  - org.openrewrite.java.testing.junit5.StaticImports
+  - org.openrewrite.java.testing.junit5.UseAssertSame
+  # - org.openrewrite.java.testing.junit5.JUnit4to5Migration, UpgradeToJUnit514 -- JabRef has no JUnit 4 and is on JUnit 6; the migration only adds redundant closing of static mocks
 
   # Logging
-  # cannot use "org.openrewrite.java.logging.slf4j.Slf4jBestPractices", because we sometimes really want "LOGGER.debug" instead of "LOGGER.error"
-  #   NOT: https://docs.openrewrite.org/recipes/java/logging/catchblockloglevel
   # Manual collection of https://docs.openrewrite.org/recipes/java/logging/slf4j/slf4jbestpractices
-  - org.openrewrite.java.logging.slf4j.LoggersNamedForEnclosingClass
-  - org.openrewrite.java.logging.slf4j.ParameterizedLogging
-  - org.openrewrite.java.logging.slf4j.Slf4jLogShouldBeConstant
+  - org.openrewrite.java.logging.ArgumentArrayToVarargs
+  # Raises log levels in catch blocks to "error"/"warn", but we sometimes really want "LOGGER.debug"
+  # - org.openrewrite.java.logging.CatchBlockLogLevel
+  - org.openrewrite.java.logging.ChangeLoggersToPrivate
   - org.openrewrite.java.logging.slf4j.CompleteExceptionLogging
+  - org.openrewrite.java.logging.slf4j.LoggersNamedForEnclosingClass
+  - org.openrewrite.java.logging.slf4j.MatchIsLogLevelEnabledWithLogStatements
+  - org.openrewrite.java.logging.slf4j.MessageFormatToParameterizedLogging
+  - org.openrewrite.java.logging.slf4j.ParameterizedLogging
+  - org.openrewrite.java.logging.slf4j.RemoveUnnecessaryLogLevelGuards
+  - org.openrewrite.java.logging.slf4j.Slf4jLogShouldBeConstant
+  - org.openrewrite.java.logging.slf4j.StringFormatToParameterizedLogging
+  - org.openrewrite.java.logging.slf4j.StripToStringFromArguments
+  # Generates non-compiling lambdas (checked exceptions, non-final locals) in rewrite-logging-frameworks 3.32.0, the newest version on Maven Central.
+  # Fixed upstream (https://github.com/openrewrite/rewrite-logging-frameworks/pull/307 and /pull/340); re-evaluate once a fixed version is available.
+  # - org.openrewrite.java.logging.slf4j.WrapExpensiveLogStatementsInConditionals
 
   - tech.picnic.errorprone.refasterrules.ClassRulesRecipes$ClassReferenceCastRecipe
   - tech.picnic.errorprone.refasterrules.ClassRulesRecipes$ClassReferenceIsInstancePredicateRecipe

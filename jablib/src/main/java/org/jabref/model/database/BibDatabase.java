@@ -17,10 +17,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import javafx.beans.InvalidationListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -65,8 +68,13 @@ public class BibDatabase {
     // Not included in equals, because it is not relevant for the content of the database
     private final EventBus eventBus = new EventBus();
 
-    // Reverse index for citation links
-    private final Map<String, Set<BibEntry>> citationIndex = new ConcurrentHashMap<>();
+    // Reverse index for citation links: citation key to the entries linking to it.
+    // The linking entries are identified by their ID, because equals and hashCode of BibEntry depend on the mutable
+    // content: identical entries would be taken for one, and an edited entry would not be found again.
+    private final Map<String, Map<String, BibEntry>> citationIndex = new ConcurrentHashMap<>();
+
+    private final AtomicLong entryRevision = new AtomicLong();
+    private final ScopedValue<Function<String, Optional<BibEntry>>> citationKeyLookup = ScopedValue.newInstance();
 
     private String preamble = "";
 
@@ -88,6 +96,7 @@ public class BibDatabase {
     }
 
     public BibDatabase() {
+        entries.addListener((InvalidationListener) _ -> entryRevision.incrementAndGet());
         this.registerListener(new CitationKeyListener(this));
     }
 
@@ -138,6 +147,21 @@ public class BibDatabase {
     /// Returns the entry with the given citation key.
     public synchronized Optional<BibEntry> getEntryByCitationKey(String key) {
         return entries.stream().filter(entry -> entry.getCitationKey().filter(key::equals).isPresent()).findFirst();
+    }
+
+    /// Resolves an inheritance source, reusing lookups within a batch when available.
+    public Optional<BibEntry> getInheritanceSource(String key) {
+        return citationKeyLookup.isBound() ? citationKeyLookup.get().apply(key) : getEntryByCitationKey(key);
+    }
+
+    /// Reuses citation key lookups during a synchronous refresh. After an entry notification,
+    /// subsequent lookups read the live list so a listener can change entries during the refresh.
+    public void withCachedCitationKeyLookups(Runnable refresh) {
+        long revision = entryRevision.get();
+        Map<String, Optional<BibEntry>> lookups = new HashMap<>();
+        ScopedValue.where(citationKeyLookup, key -> revision == entryRevision.get()
+                                                    ? lookups.computeIfAbsent(key, this::getEntryByCitationKey)
+                                                    : getEntryByCitationKey(key)).run(refresh);
     }
 
     /// Collects entries having the specified citation key and returns these entries as list.
@@ -338,8 +362,10 @@ public class BibDatabase {
         }
     }
 
-    public Set<BibEntry> getEntriesForCitationKey(String citationKey) {
-        return citationIndex.getOrDefault(citationKey, Set.of());
+    /// Returns a snapshot of all entries linking to the given citation key. Entries with identical content are all included.
+    // [impl->req~ux.entry-links.follow-linked-entry~1]
+    public List<BibEntry> getEntriesForCitationKey(String citationKey) {
+        return List.copyOf(citationIndex.getOrDefault(citationKey, Map.of()).values());
     }
 
     private Set<String> getReferencedCitationKeys(BibEntry entry) {
@@ -352,22 +378,24 @@ public class BibDatabase {
         forEachCitationKey(entry, key -> addToIndex(key, entry));
     }
 
-    /// Adds inside `compute`, because a concurrent removal could otherwise drop the set between its lookup and the addition.
+    /// Adds inside `compute`, because a concurrent removal could otherwise drop the map between its lookup and the addition.
     private void addToIndex(String key, BibEntry entry) {
         citationIndex.compute(key, (_, entriesForKey) -> {
-            Set<BibEntry> updatedEntries = Objects.requireNonNullElseGet(entriesForKey, ConcurrentHashMap::newKeySet);
-            updatedEntries.add(entry);
+            Map<String, BibEntry> updatedEntries = Objects.requireNonNullElseGet(entriesForKey, ConcurrentHashMap::new);
+            updatedEntries.put(entry.getId(), entry);
             return updatedEntries;
         });
     }
 
     private void removeEntryFromIndex(BibEntry entry) {
-        forEachCitationKey(entry, key ->
-                citationIndex.computeIfPresent(key, (_, entriesForKey) -> {
-                    entriesForKey.remove(entry);
-                    return entriesForKey.isEmpty() ? null : entriesForKey;
-                })
-        );
+        forEachCitationKey(entry, key -> removeFromIndex(key, entry));
+    }
+
+    private void removeFromIndex(String key, BibEntry entry) {
+        citationIndex.computeIfPresent(key, (_, entriesForKey) -> {
+            entriesForKey.remove(entry.getId());
+            return entriesForKey.isEmpty() ? null : entriesForKey;
+        });
     }
 
     /// Returns the database's preamble.
@@ -632,21 +660,15 @@ public class BibDatabase {
 
         if (isLinkedField) {
             BibEntry entry = event.getBibEntry();
-            // An absent value is no key: treated like the empty string, it links nothing.
-            String oldValue = Objects.toString(event.getOldValue(), "");
-            String newValue = Objects.toString(event.getNewValue(), "");
+            String oldValue = event.getOldValue();
+            String newValue = event.getNewValue();
 
             // split the old multiple key string into individual keys and remove the entry from all old keys
             if (!StringUtil.isBlank(oldValue)) {
                 for (String rawKey : oldValue.split(",")) {
                     if (!StringUtil.isBlank(rawKey)) {
                         String oldKey = rawKey.trim();
-                        citationIndex.computeIfPresent(oldKey, (_, referenceEntries) -> {
-                            // remove entry using unique id to prevent duplicate child entries
-                            // due to changed hashcodes when field in child is changed
-                            referenceEntries.removeIf(referenceEntry -> referenceEntry.getId().equals(entry.getId()));
-                            return referenceEntries.isEmpty() ? null : referenceEntries;
-                        });
+                        removeFromIndex(oldKey, entry);
                     }
                 }
             }
@@ -670,7 +692,7 @@ public class BibDatabase {
     }
 
     public Optional<BibEntry> getReferencedEntry(BibEntry entry) {
-        return entry.getField(StandardField.CROSSREF).flatMap(this::getEntryByCitationKey);
+        return entry.getField(StandardField.CROSSREF).flatMap(this::getInheritanceSource);
     }
 
     public Optional<String> getSharedDatabaseID() {

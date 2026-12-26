@@ -585,7 +585,7 @@ class FileUtilTest {
     }
 
     @Test
-    public void cTemp() {
+    void cTemp() {
         String fileName = "c:\\temp.pdf";
         if (OS.WINDOWS) {
             assertFalse(FileUtil.detectBadFileName(fileName));
