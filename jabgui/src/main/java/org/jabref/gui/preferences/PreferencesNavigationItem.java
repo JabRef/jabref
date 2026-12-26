@@ -5,7 +5,6 @@ import java.util.Optional;
 import org.jabref.gui.icon.JabRefIcon;
 
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 
 /// A row of the preferences dialog's side pane: a group heading or a tab under it. Only a tab shows
 /// content; a group opens and closes.
@@ -30,8 +29,8 @@ sealed interface PreferencesNavigationItem {
         }
     }
 
-    /// A tab, under the heading of its group; a tab of no group sits at the top level.
-    record Tab(PreferencesTab tab, @Nullable PreferencesGroup group) implements PreferencesNavigationItem {
+    /// A tab, under the heading of its group.
+    record Tab(PreferencesTab tab, PreferencesGroup group) implements PreferencesNavigationItem {
 
         @Override
         public String displayName() {
@@ -41,11 +40,6 @@ sealed interface PreferencesNavigationItem {
         @Override
         public Optional<JabRefIcon> icon() {
             return Optional.empty();
-        }
-
-        /// The heading above the tab's content: the group first, if the tab has one.
-        Optional<String> groupName() {
-            return Optional.ofNullable(group).map(PreferencesGroup::getDisplayName);
         }
     }
 }

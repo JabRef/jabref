@@ -1,8 +1,9 @@
 package org.jabref.gui.preferences;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -52,7 +53,6 @@ import org.mockito.MockedConstruction;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
@@ -89,7 +89,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
         try (MockedConstruction<PreferencesDialogViewModel> ignored = mockConstruction(PreferencesDialogViewModel.class,
                 (viewModel, _) -> {
                     when(viewModel.getPreferenceTabs()).thenReturn(FXCollections.observableArrayList(firstTab, secondTab));
-                    when(viewModel.getGroup(any())).thenReturn(Optional.of(PreferencesGroup.GENERAL));
+                    when(viewModel.getGroupedTabs()).thenReturn(new LinkedHashMap<>(Map.of(PreferencesGroup.GENERAL, List.of(firstTab, secondTab))));
                     when(viewModel.getMemoryStickProperty()).thenReturn(new SimpleBooleanProperty());
                     when(viewModel.savingProperty()).thenReturn(new ReadOnlyBooleanWrapper().getReadOnlyProperty());
                     when(viewModel.checkingKeyringProperty()).thenReturn(new ReadOnlyBooleanWrapper().getReadOnlyProperty());
@@ -133,8 +133,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
     @Test
     void narrowingSearchSelectsTheMatchingTabOnce() {
         interact(() -> {
-            @SuppressWarnings("unchecked")
-            TreeView<PreferencesNavigationItem> tabs = (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
+            TreeView<PreferencesNavigationItem> tabs = tree();
             searchBox().setText("setting");
             List<String> selectedTabs = new ArrayList<>();
             tabs.getSelectionModel().selectedItemProperty().addListener((_, _, item) -> {
@@ -152,8 +151,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
     @Test
     void tabsOfOneGroupAreListedUnderItsHeading() {
         interact(() -> {
-            @SuppressWarnings("unchecked")
-            TreeView<PreferencesNavigationItem> tabs = (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
+            TreeView<PreferencesNavigationItem> tabs = tree();
             List<TreeItem<PreferencesNavigationItem>> topLevel = tabs.getRoot().getChildren();
 
             assertEquals(1, topLevel.size());
@@ -168,8 +166,7 @@ class PreferencesDialogViewTest extends JavaFxTest {
     @Test
     void closedGroupKeepsItsTabShownAndOpensForASearch() {
         interact(() -> {
-            @SuppressWarnings("unchecked")
-            TreeView<PreferencesNavigationItem> tabs = (TreeView<PreferencesNavigationItem>) dialog.getDialogPane().lookup("#preferencesTabList");
+            TreeView<PreferencesNavigationItem> tabs = tree();
             TreeItem<PreferencesNavigationItem> heading = tabs.getRoot().getChildren().getFirst();
             heading.setExpanded(false);
 

@@ -2,11 +2,12 @@ package org.jabref.gui.preferences;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.prefs.BackingStoreException;
 
 import javafx.beans.property.BooleanProperty;
@@ -91,7 +92,7 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
     private final TaskExecutor taskExecutor;
     private final BibEntryTypesManager entryTypesManager;
     private final ObservableList<PreferencesTab> preferenceTabs = FXCollections.observableArrayList();
-    private final Map<PreferencesTab, PreferencesGroup> groups = new HashMap<>();
+    private final SequencedMap<PreferencesGroup, List<PreferencesTab>> groupedTabs = new LinkedHashMap<>();
 
     public PreferencesDialogViewModel(GuiPreferences preferences,
                                       DialogService dialogService,
@@ -172,15 +173,13 @@ public class PreferencesDialogViewModel extends AbstractViewModel {
     }
 
     private void group(PreferencesGroup group, PreferencesTab... tabs) {
-        for (PreferencesTab tab : tabs) {
-            preferenceTabs.add(tab);
-            groups.put(tab, group);
-        }
+        preferenceTabs.addAll(tabs);
+        groupedTabs.put(group, List.of(tabs));
     }
 
-    /// The group the side pane lists `tab` under.
-    public Optional<PreferencesGroup> getGroup(PreferencesTab tab) {
-        return Optional.ofNullable(groups.get(tab));
+    /// The groups of the side pane in their order, each with its tabs in their order.
+    public SequencedMap<PreferencesGroup, List<PreferencesTab>> getGroupedTabs() {
+        return Collections.unmodifiableSequencedMap(groupedTabs);
     }
 
     public ObservableList<PreferencesTab> getPreferenceTabs() {

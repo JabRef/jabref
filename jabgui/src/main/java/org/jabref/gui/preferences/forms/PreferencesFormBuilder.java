@@ -584,7 +584,7 @@ public class PreferencesFormBuilder {
     // region internals
 
     private void searchable(String text, Node node) {
-        searchableElements.add(new SearchableElement(text, node));
+        searchable(text, node, node);
     }
 
     private void searchable(String text, Node node, Node highlighted) {
@@ -1070,6 +1070,8 @@ public class PreferencesFormBuilder {
         public InputElement<N> disableWhen(ObservableValue<? extends Boolean> condition, String reason) {
             disableWhen(condition);
             Label note = new Label(reason);
+            // Unlike a description, the note highlights only itself: it is hidden while the setting is
+            // enabled, and a hidden text must not light up the row.
             form.searchable(reason, note);
             note.visibleProperty().bind(condition);
             note.managedProperty().bind(condition);
