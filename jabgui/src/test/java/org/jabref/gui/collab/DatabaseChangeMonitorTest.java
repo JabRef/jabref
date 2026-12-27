@@ -1758,7 +1758,7 @@ class DatabaseChangeMonitorTest {
 
     // [utest->req~ux.external-library-changes.later-edits~1]
     @Test
-    void automaticMergeRetriesComparisonWhenEntryIsAddedAfterParsing(@TempDir Path tempDir) throws Exception {
+    void automaticMergeRecomparesWithoutSchedulingAnotherScanAfterAnEdit(@TempDir Path tempDir) throws Exception {
         ReviewFixture fixture = createAutomaticMergeFixture(tempDir.resolve("library.bib"));
         fixture.write("First disk edit");
         fixture.monitor().fileUpdated();
@@ -1767,9 +1767,8 @@ class DatabaseChangeMonitorTest {
         fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
                 new UndoableInsertEntries(fixture.context().getDatabase(), localAddition)));
 
-        assertEquals(1, fixture.executor().pending.size());
-        fixture.executor().runStabilityChecks();
-        fixture.executor().runNext();
+        assertEquals(0, fixture.executor().pending.size());
+        assertEquals(Optional.of("First disk edit"), fixture.entry().getField(StandardField.TITLE));
         fixture.write("Second disk edit");
         fixture.monitor().fileUpdated();
         fixture.executor().runStabilityChecks();
@@ -1789,9 +1788,7 @@ class DatabaseChangeMonitorTest {
         fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
                 new UndoableFieldChange(fixture.entry(), StandardField.YEAR, "2020", "2025")));
 
-        assertEquals(1, fixture.executor().pending.size());
-        fixture.executor().runStabilityChecks();
-        fixture.executor().runNext();
+        assertEquals(0, fixture.executor().pending.size());
         fixture.write("Disk edit");
         fixture.monitor().fileUpdated();
         fixture.executor().runStabilityChecks();

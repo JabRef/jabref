@@ -69,15 +69,15 @@ public class ChangeScanner {
     /// A recoverable parse error can leave a usable library with some entries missing. Reject that comparison
     /// because the merge would otherwise treat the skipped entries as deletions on disk.
     ///
-    /// @return an empty optional if the file could not be compared, or the changes found in a complete comparison
+    /// @return a complete parse suitable for comparison, or an empty optional if reading the file failed
     // [impl->req~ux.external-library-changes.skipped-entries~1]
-    Optional<List<DatabaseChange>> scanFile(Path path) throws IOException {
+    Optional<ParserResult> parseForComparison(Path path) throws IOException {
         ParserResult result = parse(path);
         if (result.isInvalid() || result.hasSkippedEntries()) {
             return Optional.empty();
         }
 
-        return Optional.of(compare(result));
+        return Optional.of(result);
     }
 
     private ParserResult parse(Path path) throws IOException {
@@ -85,7 +85,7 @@ public class ChangeScanner {
         return OpenDatabase.loadDatabase(path, importFormatPreferences, new DummyFileUpdateMonitor());
     }
 
-    private List<DatabaseChange> compare(ParserResult result) {
+    List<DatabaseChange> compare(ParserResult result) {
         BibDatabaseContext databaseOnDisk = result.getDatabaseContext();
         return DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory);
     }

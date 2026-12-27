@@ -276,7 +276,7 @@ Needs: impl, utest
 
 A review only shows the differences found when the library was compared with the file.
 If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
-Automatic merging must repeat an outdated comparison before advancing the baseline.
+If an in-memory edit makes a comparison outdated, automatic merging must compare again using the parsed file before advancing the baseline, without waiting for editing to stop.
 
 Needs: impl, utest
 

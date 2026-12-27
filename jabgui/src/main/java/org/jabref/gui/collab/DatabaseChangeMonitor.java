@@ -27,6 +27,7 @@ import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.UiTaskExecutor;
+import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.sync.LibraryBaseline;
@@ -44,6 +45,7 @@ import org.jabref.model.util.FileUpdateMonitor;
 import com.dlsc.gemsfx.infocenter.Notification.OnClickBehaviour;
 import com.dlsc.gemsfx.infocenter.NotificationAction;
 import com.google.common.eventbus.Subscribe;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -588,9 +590,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private void scanForChanges(Path path, FileComparison.Running scan) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
-        BackgroundTask.wrap(() -> comparison == scan ? scanner.scanFile(path) : Optional.<List<DatabaseChange>>empty())
+        BackgroundTask.wrap(() -> compareWithFile(path, scan, scanner))
                       .onSuccess(result -> result.ifPresentOrElse(
-                              changes -> processScan(path, scan, scanner, changes),
+                              fileScan -> processScan(path, scan, scanner, fileScan),
                               () -> scanFailed(path, scan)))
                       .onFailure(e -> {
                           LOGGER.error("Could not compare the library with {}", path, e);
@@ -599,20 +601,43 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
-    /// A scan can finish after the user edits an entry that was absent from its change list. Compare again before
-    /// adopting or advancing the baseline so that the next merge still recognizes the edit as local.
+    @NullMarked
+    private record FileScan(ParserResult parsed, List<DatabaseChange> changes, long historyRevision) {
+    }
+
+    private Optional<FileScan> compareWithFile(Path path, FileComparison.Running scan, ChangeScanner scanner) throws IOException {
+        if (comparison != scan) {
+            return Optional.empty();
+        }
+        return scanner.parseForComparison(path).map(parsed -> {
+            long historyRevision = undoManager.getHistoryRevision();
+            return new FileScan(parsed, scanner.compare(parsed), historyRevision);
+        });
+    }
+
+    /// Recompare the parsed file on the model thread if a local edit made the background comparison outdated.
+    /// This keeps the baseline accurate and lets the merge finish even while the user is editing.
     // [impl->req~ux.external-library-changes.automatic-merge~1]
     // [impl->req~ux.external-library-changes.later-edits~1]
-    private void processScan(Path path, FileComparison.Running scan, ChangeScanner scanner, List<DatabaseChange> changes) {
+    private void processScan(Path path, FileComparison.Running scan, ChangeScanner scanner, FileScan fileScan) {
         synchronized (lock) {
             if (!isCurrentScan(path, scan)) {
                 return;
             }
             boolean adoptingBaseline = scan.file().equals(baselineToAdopt);
-            if ((baseline != null || adoptingBaseline) && scan.historyRevision() != undoManager.getHistoryRevision()) {
-                comparison = new FileComparison.Due();
-                scanIfNewSnapshot(path, scan.file());
-                return;
+            List<DatabaseChange> changes = fileScan.changes();
+            if (baseline != null || adoptingBaseline) {
+                long historyRevision = undoManager.getHistoryRevision();
+                if (fileScan.historyRevision() != historyRevision) {
+                    changes = scanner.compare(fileScan.parsed());
+                    if (!isCurrentScan(path, scan)) {
+                        return;
+                    }
+                }
+                if (scan.historyRevision() != historyRevision) {
+                    scan = new FileComparison.Running(scan.file(), historyRevision);
+                    comparison = scan;
+                }
             }
             clearScanFailure();
             withdrawActiveNotification();
