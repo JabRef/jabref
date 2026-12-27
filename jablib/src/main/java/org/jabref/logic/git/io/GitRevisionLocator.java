@@ -55,19 +55,19 @@ public class GitRevisionLocator {
         try (RevWalk walk = new RevWalk(git.getRepository())) {
             RevCommit local = walk.parseCommit(headId);
             RevCommit remote = walk.parseCommit(remoteId);
-            RevCommit base = findMergeBase(repo, local, remote);
+            Optional<RevCommit> base = findMergeBase(repo, local, remote);
 
             // [impl->req~git.pull.unrelated-histories~1]
-            return new RevisionTriple(Optional.ofNullable(base), local, remote);
+            return new RevisionTriple(base, local, remote);
         }
     }
 
-    public static RevCommit findMergeBase(Repository repo, RevCommit a, RevCommit b) throws IOException {
+    public static Optional<RevCommit> findMergeBase(Repository repo, RevCommit a, RevCommit b) throws IOException {
         try (RevWalk walk = new RevWalk(repo)) {
             walk.setRevFilter(RevFilter.MERGE_BASE);
             walk.markStart(a);
             walk.markStart(b);
-            return walk.next();
+            return Optional.ofNullable(walk.next());
         }
     }
 

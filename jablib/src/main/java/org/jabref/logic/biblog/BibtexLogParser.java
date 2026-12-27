@@ -14,8 +14,6 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 
-import org.jspecify.annotations.NonNull;
-
 /// Parses the contents of a .blg (BibTeX log) file to extract warning messages.
 public class BibtexLogParser {
     private static final Pattern BIBTEX_WARNING_PATTERN = Pattern.compile("^Warning--(?<message>[a-zA-Z ]+) in (?<entryKey>[^\\s]+)$");
@@ -26,7 +24,7 @@ public class BibtexLogParser {
     private static final String INVALID_FIELD_PREFIX = "field '";
     private static final String MULTI_INVALID_FIELD_PREFIX = "field - one of '";
 
-    public List<BibWarning> parseBiblog(@NonNull Path blgFilePath) throws IOException {
+    public List<BibWarning> parseBiblog(Path blgFilePath) throws IOException {
         return Files.lines(blgFilePath)
                     .map(this::parseWarningLine)
                     .flatMap(Optional::stream)
