@@ -44,7 +44,7 @@ public class UnoCrossRef {
             String name = "com.sun.star.text.textfield.GetReference";
             xFieldProps = UnoInterfaces.query(XPropertySet.class, msf.createInstance(name)).get();
         } catch (Exception e) {
-            throw new WriterOperationException(e.getMessage());
+            throw new WriterOperationException(e.toString());
         }
 
         try {
