@@ -23,6 +23,12 @@ sealed interface PreferencesNavigationItem {
             return group.getDisplayName();
         }
 
+        /// The text of the row, by which a walkthrough finds it.
+        @Override
+        public String toString() {
+            return displayName();
+        }
+
         @Override
         public Optional<JabRefIcon> icon() {
             return Optional.of(group.getIcon());
@@ -35,6 +41,12 @@ sealed interface PreferencesNavigationItem {
         @Override
         public String displayName() {
             return tab.getTabName();
+        }
+
+        /// The text of the row, by which a walkthrough finds it.
+        @Override
+        public String toString() {
+            return displayName();
         }
 
         @Override
