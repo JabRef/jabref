@@ -15,6 +15,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
 - We added support for Anthropic as an AI provider and made the AI temperature setting optional. [#18175](https://github.com/JabRef/jabref/pull/18175)
+- We added support for original-date in Zotero-compactability mode. [#18200](https://github.com/JabRef/jabref/pull/18200)
 - We added creating a new entry by double-clicking the empty space below the last row of the entry table. [#16929](https://github.com/JabRef/jabref/pull/16929)
 
 ### Changed
