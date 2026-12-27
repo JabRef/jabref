@@ -1239,9 +1239,10 @@ jobs:
         if: ${{ needs.conditions.outputs.should-build == 'true' && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxtst-dev libxxf86vm-dev libgl-dev xvfb openbox imagemagick
       # JavaFX 27.0.1 matches jfx-static-libs in versions/build.gradle.kts
+      # The quotes are needed on Windows: PowerShell splits an unquoted -PjavafxVersion=27.0.1 at the first dot
       - name: Build JabGui native binary
         if: ${{ needs.conditions.outputs.should-build == 'true' && runner.os != 'macOS' }}
-        run: gradle :jabgui:nativeCompile -PjavafxVersion=27.0.1
+        run: gradle :jabgui:nativeCompile "-PjavafxVersion=27.0.1"
         env:
           VERSION: ${{ needs.pre-build.outputs.AssemblySemVer }}
           VERSION_INFO: ${{ needs.pre-build.outputs.InformationalVersion }}
