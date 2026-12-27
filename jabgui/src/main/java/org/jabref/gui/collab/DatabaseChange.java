@@ -26,7 +26,6 @@ import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
-import org.jabref.model.undo.ApplyResult;
 import org.jabref.model.undo.CompoundEdit;
 
 import org.slf4j.Logger;
@@ -99,6 +98,16 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
     ///
     /// @return `true` if all accepted changes were applied; otherwise, the caller has to tell the user
     public static boolean applyAcceptedChanges(List<DatabaseChange> changes, UndoManager undoManager) {
+        return applyAcceptedChangesAndGetUnapplied(changes, undoManager).isEmpty();
+    }
+
+    /// Applies accepted changes as one undo step. Checks for outdated changes before applying any changes,
+    /// since applying one change can affect what another change was compared with.
+    ///
+    /// @param changes     the changes with the user's review decisions
+    /// @param undoManager the undo history for the library
+    /// @return an immutable list of accepted changes that were outdated or reported a failure during application
+    static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager) {
         // Checked before anything is applied, because one change can affect the entry of another one:
         // deleting an entry removes the links to it.
         Map<Boolean, List<DatabaseChange>> acceptedChanges = changes.stream()
@@ -107,12 +116,17 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
         List<DatabaseChange> outdatedChanges = acceptedChanges.get(true);
         outdatedChanges.forEach(change -> LOGGER.info("Did not apply outdated external change: {}", change.getName()));
 
-        List<ApplyResult.Failure> failures = new ArrayList<>();
+        List<DatabaseChange> unappliedChanges = new ArrayList<>(outdatedChanges);
         undoManager.addEdit(Localization.lang("Merged external changes"), edit -> {
-            acceptedChanges.get(false).forEach(change -> change.applyChange(edit));
-            failures.addAll(edit.applyResult().failures());
+            for (DatabaseChange change : acceptedChanges.get(false)) {
+                int failuresBeforeChange = edit.getFailureCount();
+                change.applyChange(edit);
+                if (edit.getFailureCount() > failuresBeforeChange) {
+                    unappliedChanges.add(change);
+                }
+            }
+            edit.applyResult().failures().forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
         });
-        failures.forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
-        return outdatedChanges.isEmpty() && failures.isEmpty();
+        return List.copyOf(unappliedChanges);
     }
 }

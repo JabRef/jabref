@@ -294,7 +294,6 @@ open module org.jabref.jablib {
     requires transitive ai.djl.api;
     requires /*runtime*/ ai.djl.pytorch_model_zoo;
     requires ai.djl.tokenizers;
-    requires jvm.openai;
     requires langchain4j;
     requires transitive langchain4j.core;
     uses ai.djl.engine.EngineProvider;

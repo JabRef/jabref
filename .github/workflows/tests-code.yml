@@ -359,6 +359,10 @@ jobs:
         with:
           submodules: 'false'
           show-progress: 'false'
+      - name: No blank lines between entries
+        run: |
+          # markdownlint and heylogs both accept "loose" lists
+          awk 'prev2 ~ /^- / && prev == "" && /^- / { printf "::error file=CHANGELOG.md,line=%d::Blank line between two changelog entries\n", FNR - 1; bad = 1 } { prev2 = prev; prev = $0 } END { exit bad }' CHANGELOG.md
       - name: Generate JBang cache key
         id: cache-key
         shell: bash
