@@ -559,23 +559,31 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// between samples, and a superseded scan can stop before it queues more work.
     private void scheduleStabilityCheck(Path path, FileComparison.Running scan, int remainingChecks) {
         taskExecutor.schedule(BackgroundTask.wrap(() -> comparison == scan && scan.file().matches(path))
-                                            .onSuccess(stable -> {
-                                                if (comparison != scan) {
-                                                    return;
-                                                }
-                                                if (!stable) {
-                                                    scanFailed(path, scan);
-                                                } else if (remainingChecks == 1) {
-                                                    scanForChanges(path, scan);
-                                                } else {
-                                                    scheduleStabilityCheck(path, scan, remainingChecks - 1);
-                                                }
-                                            })
+                                            .onSuccess(stable -> onStabilityChecked(path, scan, remainingChecks, stable))
                                             .onFailure(e -> {
                                                 LOGGER.error("Could not check whether {} is stable", path, e);
                                                 scanFailed(path, scan);
                                             }),
                 FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    private void onStabilityChecked(Path path, FileComparison.Running scan, int remainingChecks, boolean stable) {
+        if (!stable) {
+            synchronized (lock) {
+                if (comparison == scan) {
+                    scheduleFileRecheck(path);
+                }
+            }
+            return;
+        }
+        if (comparison != scan) {
+            return;
+        }
+        if (remainingChecks == 1) {
+            scanForChanges(path, scan);
+        } else {
+            scheduleStabilityCheck(path, scan, remainingChecks - 1);
+        }
     }
 
     private void scanForChanges(Path path, FileComparison.Running scan) {
@@ -759,15 +767,13 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     /// After a review, every judged item has the disk version as its ancestor ([ChangeTriage#advance]); everything
     /// else, unsaved edits made since the scan included, keeps the ancestor it had. Without a baseline so far
     /// (synchronization switched on while the library was modified, the review settling the difference), the library
-    /// is taken as the ancestor first.
+    /// is taken as the ancestor first. The caller holds [#lock].
     private void rebaseAfterReview(List<DatabaseChange> scanned, List<DatabaseChange> resolved, Map<EntryAdd, List<String>> deletedOrigins) {
-        synchronized (lock) {
-            LibraryBaseline updated = baseline == null ? captureBaseline() : baseline.copy();
-            if (updated != null) {
-                ChangeTriage.advance(updated, scanned, resolved, deletedOrigins);
-            }
-            baseline = updated;
+        LibraryBaseline updated = baseline == null ? captureBaseline() : baseline.copy();
+        if (updated != null) {
+            ChangeTriage.advance(updated, scanned, resolved, deletedOrigins);
         }
+        baseline = updated;
     }
 
     // [impl->req~ux.external-library-changes.refused-changes~1]

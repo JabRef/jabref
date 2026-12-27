@@ -23,7 +23,6 @@ import org.slf4j.LoggerFactory;
 public class ChangeScanner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ChangeScanner.class);
-
     private final BibDatabaseContext database;
     private final GuiPreferences preferences;
     private final BibEntryTypesManager entryTypesManager;

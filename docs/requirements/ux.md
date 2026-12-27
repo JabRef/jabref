@@ -241,7 +241,7 @@ Needs: impl, utest
 ## A comparison with an unverified file snapshot must be retried
 `req~ux.external-library-changes.retry-unverified-scan~1`
 
-When JabRef cannot confirm the file snapshot after a comparison, it must recheck the file even if the watcher reports no further events.
+When JabRef cannot confirm the file snapshot before or after a comparison, it must recheck the file even if the watcher reports no further events.
 
 Needs: impl, utest
 

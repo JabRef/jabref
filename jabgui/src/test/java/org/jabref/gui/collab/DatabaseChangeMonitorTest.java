@@ -81,6 +81,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -1798,6 +1799,29 @@ class DatabaseChangeMonitorTest {
 
         assertEquals(Optional.of("2025"), fixture.entry().getField(StandardField.YEAR));
         assertEquals(Optional.of("Disk edit"), fixture.entry().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.retry-unverified-scan~1]
+    @Test
+    void unstableSampleRetriesEvenIfTheOriginalSnapshotReturns(@TempDir Path tempDir) throws Exception {
+        Path path = tempDir.resolve("library.bib");
+        ReviewFixture fixture = createAutomaticMergeFixture(path);
+        fixture.write("First disk edit");
+        String firstVersion = Files.readString(path);
+        FileTime firstModifiedTime = Files.getLastModifiedTime(path);
+        fixture.monitor().fileUpdated();
+        fixture.write("Second disk edit");
+
+        fixture.executor().runNextBeforeSuccess(() -> assertDoesNotThrow(() -> {
+            Files.writeString(path, firstVersion);
+            Files.setLastModifiedTime(path, firstModifiedTime);
+        }));
+
+        assertFalse(fixture.monitor().hasUnreadableExternalChanges());
+        fixture.executor().runNext();
+        fixture.executor().runStabilityChecks();
+        fixture.executor().runNext();
+        assertEquals(Optional.of("First disk edit"), fixture.entry().getField(StandardField.TITLE));
     }
 
     @Test
