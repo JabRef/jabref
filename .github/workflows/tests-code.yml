@@ -660,8 +660,9 @@ jobs:
       - name: Setup JBang
         uses: jbangdev/setup-jbang@2b1b465a7b75f4222b81426f23a01e013aa7b95c # v0.1.1
       - uses: ./.github/actions/setup-gradle
-      # Publish jablib to the local Maven repository so the JBang scripts pick up
-      # unreleased changes from the current checkout.
+      # Publish jablib locally so the JBang scripts pick up unreleased changes.
+      # Derive -PprojVersion from the launcher pin. For example, 6.1 produces 6.1-SNAPSHOT.
+      # The default 0.1.0-SNAPSHOT would not match the scripts' dependency.
       - name: Publish jablib to the local Maven repository
         # -Dmaven.repo.local: the jbang-check action points JBANG_REPO at ~/.jbang/repository,
         # so the snapshot has to be published there instead of into ~/.m2.
