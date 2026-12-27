@@ -17,7 +17,6 @@ import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.database.event.AutosaveEvent;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 
@@ -29,8 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @NullMarked
@@ -49,8 +48,9 @@ class AutosaveUiManagerTest {
     }
 
     // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    // [utest->req~jabgui.autosaveandbackup.direct-save-callback~1]
     @Test
-    void deferredAutosaveIsRequestedAgain(@TempDir Path tempDir) throws IOException {
+    void autosaveOfAnExternallyChangedFileIsDeferred(@TempDir Path tempDir) throws IOException {
         Path file = tempDir.resolve("library.bib");
         Files.writeString(file, "@article{Key}");
         FileSnapshot loadedState = Optional.ofNullable(FileSnapshot.read(file)).orElseThrow();
@@ -61,19 +61,15 @@ class AutosaveUiManagerTest {
         LibraryTab libraryTab = mock(LibraryTab.class);
         when(libraryTab.getBibDatabaseContext()).thenReturn(context);
         when(libraryTab.getAutosaveFileState()).thenReturn(Optional.of(loadedState));
-        Runnable requestSave = mock(Runnable.class);
         AutosaveUiManager autosaveUiManager = new AutosaveUiManager(
                 libraryTab,
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
                 new BibEntryTypesManager(),
                 mock(StateManager.class),
-                mock(JournalAbbreviationRepository.class),
-                requestSave);
+                mock(JournalAbbreviationRepository.class));
 
-        autosaveUiManager.listen(new AutosaveEvent());
-
-        verify(requestSave).run();
+        assertTrue(autosaveUiManager.save());
         assertEquals(externalEdit, Files.readString(file));
     }
 }

@@ -660,8 +660,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
-            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter);
-            autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository, autosaveManager::requestSave));
+            AutosaveUiManager autosaveUiManager = new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
+            AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, autosaveUiManager::save);
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
             BackupManager.start(this, bibDatabaseContext, coarseChangeFilter, Injector.instantiateModelOrService(BibEntryTypesManager.class), preferences);
@@ -1330,6 +1330,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changeMonitor.flatMap(DatabaseChangeMonitor::getAutosaveFileState);
     }
 
+    /// Pauses file comparisons during a save while keeping the file watcher registered.
+    ///
+    /// @return the expected snapshot for a save to the current path that would replace the version behind an open review
     public Optional<FileSnapshot> suspendChangeMonitor() {
         return changeMonitor.flatMap(DatabaseChangeMonitor::suspendChangeDetection);
     }

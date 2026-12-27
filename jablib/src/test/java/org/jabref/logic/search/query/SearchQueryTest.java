@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 
+import org.antlr.v4.runtime.misc.ParseCancellationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SearchQueryTest {
@@ -158,5 +160,11 @@ class SearchQueryTest {
     @MethodSource
     void invalidRegularExpressionSearchQuery(String searchExpression, EnumSet<SearchFlags> searchFlags) {
         assertFalse(new SearchQuery(searchExpression, searchFlags).isValid());
+    }
+
+    @Test
+    void contextOfUnparsableExpressionThrows() {
+        SearchQuery query = new SearchQuery("(author = miller");
+        assertThrows(ParseCancellationException.class, query::getContext);
     }
 }
