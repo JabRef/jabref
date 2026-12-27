@@ -107,7 +107,8 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         }
 
         // Wait for Cell's runInJavaFXThread initialization before inspecting cell nodes
-        interact(() -> { });
+        interact(() -> {
+        });
 
         VBox fieldHeader = (VBox) ((ScrollPane) leftColumn.getChildren().get(1)).getContent();
         VBox fieldEditor = (VBox) ((ScrollPane) rightColumn.getChildren().get(1)).getContent();

@@ -1211,7 +1211,7 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .multi-merge-entries .text-removed {
-    -fx-fill: -color-danger;
+    -fx-fill: -color-danger-emphasis;
 }
 
 .multi-merge-entries .split-pane {
