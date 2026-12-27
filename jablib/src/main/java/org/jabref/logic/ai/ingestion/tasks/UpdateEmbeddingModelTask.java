@@ -10,7 +10,6 @@ import org.jabref.logic.util.ProgressCounter;
 
 import ai.djl.MalformedModelException;
 import ai.djl.repository.zoo.ModelNotFoundException;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +41,7 @@ public class UpdateEmbeddingModelTask extends BackgroundTask<DeepJavaEmbeddingMo
     }
 
     @Override
-    public @NonNull DeepJavaEmbeddingModel call() {
+    public DeepJavaEmbeddingModel call() {
         boolean originallyDownloaded = DeepJavaEmbeddingModel.isDownloaded(embeddingModelName);
         if (!originallyDownloaded) {
             LOGGER.info("Downloading embedding model...");

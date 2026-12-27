@@ -20,7 +20,6 @@ import org.jabref.model.entry.BibEntryTypesManager;
 
 import org.h2.mvstore.WriteBuffer;
 import org.h2.mvstore.type.BasicDataType;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -81,7 +80,7 @@ class BibEntrySerializer extends BasicDataType<BibEntry> {
     }
 
     @Override
-    public int compare(@NonNull BibEntry a, @NonNull BibEntry b) {
+    public int compare(BibEntry a, BibEntry b) {
         return switch (BibEntryCompare.compareEntries(a, b)) {
             case SUBSET ->
                     -1;
