@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Stream;
 
 import org.jabref.logic.l10n.Localization;
@@ -26,7 +25,7 @@ public class ProtectedTermsParser {
     private final List<String> terms = new ArrayList<>();
     private String description = Localization.lang("The text after the last line starting with # will be used");
 
-    private String location;
+    private String location = "";
 
     public void readTermsFromResource(@NonNull String resourceFileName, String descriptionString) {
         description = descriptionString;
@@ -59,21 +58,19 @@ public class ProtectedTermsParser {
 
     private void readTermsList(InputStream inputStream) {
         try (Stream<String> lines = new BufferedReader(new InputStreamReader(inputStream)).lines()) {
-            this.terms.addAll(lines.map(this::setDescription).filter(Objects::nonNull).toList());
+            lines.forEach(this::readLine);
         } catch (UncheckedIOException e) {
             LOGGER.warn("Could not read terms from stream", e);
         }
     }
 
     /// Parse the description that starts after the # but don't include it in the terms
-    ///
-    /// @return line or null if the line contains the description
-    private String setDescription(String line) {
+    private void readLine(String line) {
         if (line.startsWith("#")) {
             description = line.substring(1).trim();
-            return null;
+        } else {
+            terms.add(line);
         }
-        return line;
     }
 
     public ProtectedTermsList getProtectTermsList(boolean enabled, boolean internal) {

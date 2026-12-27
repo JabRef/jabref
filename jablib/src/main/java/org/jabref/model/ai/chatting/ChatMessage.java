@@ -2,6 +2,7 @@ package org.jabref.model.ai.chatting;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,7 +67,7 @@ public record ChatMessage(String id, Instant timestamp, Role role, String conten
     }
 
     public static ChatMessage errorMessage(Throwable throwable) {
-        return dummyChatMessage(Role.ERROR, throwable.getMessage(), Instant.now(), List.of());
+        return dummyChatMessage(Role.ERROR, Objects.requireNonNullElseGet(throwable.getMessage(), throwable::toString), Instant.now(), List.of());
     }
 
     private static ChatMessage dummyChatMessage(
@@ -85,15 +86,15 @@ public record ChatMessage(String id, Instant timestamp, Role role, String conten
     }
 
     public Optional<dev.langchain4j.data.message.ChatMessage> toLangChainMessage() {
-        return Optional.ofNullable(switch (role) {
+        return switch (role) {
             case SYSTEM ->
-                    new SystemMessage(content);
+                    Optional.of(new SystemMessage(content));
             case USER ->
-                    new UserMessage(content);
+                    Optional.of(new UserMessage(content));
             case AI ->
-                    new AiMessage(content);
+                    Optional.of(new AiMessage(content));
             case ERROR ->
-                    null;
-        });
+                    Optional.empty();
+        };
     }
 }

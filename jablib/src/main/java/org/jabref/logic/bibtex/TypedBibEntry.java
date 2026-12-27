@@ -10,7 +10,6 @@ import org.jabref.model.entry.BibEntryType;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 /// Wrapper around a [BibEntry] offering methods for [BibDatabaseMode]-dependent results
 public class TypedBibEntry {
@@ -19,7 +18,7 @@ public class TypedBibEntry {
     private final Optional<BibDatabase> database;
     private final BibDatabaseMode mode;
 
-    public TypedBibEntry(@NonNull BibEntry entry, @Nullable BibDatabaseMode mode) {
+    public TypedBibEntry(@NonNull BibEntry entry, BibDatabaseMode mode) {
         this.entry = entry;
         this.database = Optional.empty();
         this.mode = mode;

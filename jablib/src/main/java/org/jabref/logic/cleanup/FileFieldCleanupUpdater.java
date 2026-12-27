@@ -1,8 +1,7 @@
 package org.jabref.logic.cleanup;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.jabref.logic.bibtex.FileFieldWriter;
@@ -24,8 +23,8 @@ final class FileFieldCleanupUpdater {
             return List.of();
         }
 
-        AtomicReference<Optional<FieldChange>> change = new AtomicReference<>(Optional.empty());
-        mutationScheduler.accept(() -> change.set(entry.setField(StandardField.FILE, newValue)));
-        return change.get().map(List::of).orElseGet(List::of);
+        List<FieldChange> changes = new ArrayList<>();
+        mutationScheduler.accept(() -> entry.setField(StandardField.FILE, newValue).ifPresent(changes::add));
+        return changes;
     }
 }
