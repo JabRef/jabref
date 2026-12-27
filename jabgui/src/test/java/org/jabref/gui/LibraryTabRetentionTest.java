@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.lang.ref.Reference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -52,15 +54,16 @@ import org.jabref.logic.cleanup.FieldFormatterCleanup;
 import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.git.util.GitHandlerRegistry;
+import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.database.event.AutosaveEvent;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
@@ -81,11 +84,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -347,10 +352,10 @@ class LibraryTabRetentionTest {
         Path file = tempDir.resolve("library.bib");
         LibraryTab tab = openTabWithSaveAction(file);
         AutosaveUiManager autosave = createAutosave(tab);
-        List<CompletableFuture<Void>> runningAutosave = new ArrayList<>();
+        List<CompletableFuture<Boolean>> runningAutosave = new ArrayList<>();
 
         JavaFxExtension.invokeAndWait(() -> {
-            runningAutosave.add(CompletableFuture.runAsync(() -> autosave.listen(new AutosaveEvent())));
+            runningAutosave.add(CompletableFuture.supplyAsync(autosave::save));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (!tab.isSaving() && System.nanoTime() < deadline) {
                 Thread.onSpinWait();
@@ -359,7 +364,7 @@ class LibraryTabRetentionTest {
             tabPane.getTabs().remove(tab);
             Event.fireEvent(tab, new Event(tabPane, tab, Tab.CLOSED_EVENT));
         });
-        runningAutosave.getFirst().get(10, TimeUnit.SECONDS);
+        assertFalse(runningAutosave.getFirst().get(10, TimeUnit.SECONDS));
 
         assertTrue(Files.readString(file).contains("{uppercase title}"));
         assertFalse(tab.isSaving());
@@ -376,7 +381,7 @@ class LibraryTabRetentionTest {
         AutosaveUiManager autosave = createAutosave(tab);
         closeTab(tab);
 
-        CompletableFuture.runAsync(() -> autosave.listen(new AutosaveEvent())).get(10, TimeUnit.SECONDS);
+        assertFalse(CompletableFuture.supplyAsync(autosave::save).get(10, TimeUnit.SECONDS));
 
         assertEquals("content on disk", Files.readString(file));
         assertFalse(hasUndoManager);
@@ -394,7 +399,7 @@ class LibraryTabRetentionTest {
         stateManager.getUndoManager(tab.getBibDatabaseContext()).markChanged();
         JavaFxExtension.awaitEvents();
         when(dialogService.showCustomDialogAndWait(any(FXDialog.class))).thenAnswer(invocation -> {
-            CompletableFuture.runAsync(() -> autosave.listen(new AutosaveEvent())).get(10, TimeUnit.SECONDS);
+            assertFalse(CompletableFuture.supplyAsync(autosave::save).get(10, TimeUnit.SECONDS));
             FXDialog dialog = invocation.getArgument(0);
             return dialog.getButtonTypes().stream().filter(button -> button.getButtonData() == choice).findFirst();
         });
@@ -444,6 +449,57 @@ class LibraryTabRetentionTest {
 
         assertEquals(List.of(false), closedDuringScanStart);
         assertTrue(tab.isClosingOrClosed());
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void editMadeAfterParsingIsNotAuthorizedForAutosave(boolean parsedStateKnown, @TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        Files.writeString(file, "@article{Key, title = {Original}}");
+        Optional<FileSnapshot> parsedState = Optional.ofNullable(FileSnapshot.read(file)).filter(_ -> parsedStateKnown);
+        BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(new BibEntry().withCitationKey("Key"))));
+        context.setDatabasePath(file);
+        ParserResult result = new ParserResult();
+        result.setDatabaseContext(context);
+        parsedState.ifPresent(result::setLoadedFileState);
+        Files.writeString(file, "@article{Key, title = {Edited while a dialog was open}}");
+        LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
+        CompletableFuture<LibraryTab> openedTab = new CompletableFuture<>();
+        Deque<Runnable> loadingSteps = new ArrayDeque<>();
+        TaskExecutor queueingExecutor = new CurrentThreadTaskExecutor() {
+            @Override
+            public <V> Future<V> execute(BackgroundTask<V> task) {
+                loadingSteps.addLast(() -> super.execute(task));
+                return new CompletableFuture<>();
+            }
+        };
+        JavaFxExtension.invokeAndWait(() -> {
+            LibraryTab tab = LibraryTab.createLibraryTab(
+                    BackgroundTask.wrap(() -> result),
+                    file,
+                    dialogService,
+                    mock(AiService.class, Answers.RETURNS_DEEP_STUBS),
+                    preferences,
+                    stateManager,
+                    tabContainer,
+                    new DummyFileUpdateMonitor(),
+                    new BibEntryTypesManager(),
+                    mock(ClipBoardManager.class),
+                    queueingExecutor,
+                    mock(GitHandlerRegistry.class));
+            tabPane.getTabs().add(tab);
+            openedTab.complete(tab);
+            while (tab.isLoading()) {
+                loadingSteps.removeFirst().run();
+            }
+        });
+
+        LibraryTab tab = openedTab.get(10, TimeUnit.SECONDS);
+        assertSame(context, tab.getBibDatabaseContext());
+        assertEquals(parsedState, tab.getAutosaveFileState());
     }
 
     private LibraryTab openTabWithSaveAction(Path file) throws IOException {

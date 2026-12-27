@@ -332,7 +332,7 @@ public final class CitationEngine implements AutoCloseable {
             return OOResult.ok(CitedEntryExporter.export(citationKeys, databases));
         } catch (WriterDocumentAccessException | WrappedTargetException e) {
             LOGGER.debug("Could not collect cited entries for export", e);
-            return OOResult.error(new JabRefException(e.getMessage(), e));
+            return OOResult.error(new JabRefException(e.toString(), e));
         }
     }
 
