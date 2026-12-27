@@ -11,7 +11,7 @@ public class Iso690FormatDate implements LayoutFormatter {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        String[] date = s.split("de");
+        String[] date = s.trim().split("\\s+de\\s+");
         // parte el string en los distintos campos de la fecha
         if (date.length == 1) { // sólo pone el año
             sb.append(date[0].trim());
@@ -22,6 +22,8 @@ public class Iso690FormatDate implements LayoutFormatter {
             // primer campo día, segundo campo mes y tercer campo año
             // cambiamos al formato año-mes-día
             sb.append(date[2].trim()).append('-').append(date[1].trim()).append('-').append(date[0].trim());
+        } else {
+            return s.trim();
         }
         return sb.toString(); // retorna el string creado con la fecha.
     }
