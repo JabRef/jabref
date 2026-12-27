@@ -143,7 +143,9 @@ jobs:
         ${{ steps.binary.outputs.should-build == 'true' &&
             github.repository == 'JabRef/jabref' &&
             (github.event_name == 'push' ||
-             (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
+             (github.event_name == 'workflow_dispatch' &&
+              (github.ref == 'refs/heads/main' ||
+               (github.ref == 'refs/heads/ci/windows-artifact-signing-smoke' && !inputs.upload)))) }}
       jvmDistribution:  ${{ steps.binary.outputs.jvmDistribution }}
       useEaJdk:  ${{ steps.binary.outputs.useEaJdk }}
       jdkVersion: ${{ steps.binary.outputs.jdkVersion }}
@@ -470,6 +472,9 @@ jobs:
             MATRIX_JSON="$(jq -c . <<<"$MATRIX_JSON")"
           fi
 
+          if [[ "$GITHUB_REF" == "refs/heads/ci/windows-artifact-signing-smoke" ]]; then
+            MATRIX_JSON="$(jq -c '.include |= map(select(.os == "windows-latest"))' <<<"$MATRIX_JSON")"
+          fi
           echo "matrix=$MATRIX_JSON" >> "$GITHUB_OUTPUT"
 
           # BellSoft does not publish the Full NIK (jdk+fx) for linux-aarch64;
