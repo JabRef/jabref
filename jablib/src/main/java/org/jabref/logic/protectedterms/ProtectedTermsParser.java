@@ -58,7 +58,8 @@ public class ProtectedTermsParser {
 
     private void readTermsList(InputStream inputStream) {
         try (Stream<String> lines = new BufferedReader(new InputStreamReader(inputStream)).lines()) {
-            lines.forEach(this::readLine);
+            // Read everything first, so that a read error does not leave a partially filled list
+            lines.toList().forEach(this::readLine);
         } catch (UncheckedIOException e) {
             LOGGER.warn("Could not read terms from stream", e);
         }
