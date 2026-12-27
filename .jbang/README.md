@@ -49,10 +49,8 @@ Commands:
 ```
 
 > [!NOTE]
-> Use `--fresh` to refresh the development snapshot `org.jabref:jablib:6.1-SNAPSHOT`.
-
-> [!NOTE]
-> The scripts depend on the published `org.jabref:jablib:6.1-SNAPSHOT`.
+> Use `--fresh` to refresh the published development snapshot `org.jabref:jablib:6.1-SNAPSHOT`.
+>
 > When testing local, unmerged `jablib` changes, publish them to your local Maven repository first:
 >
 > ```console
