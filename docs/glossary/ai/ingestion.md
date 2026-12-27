@@ -5,7 +5,7 @@ grand_parent: Glossary
 
 # Ingestion
 
-**Synonyms:** Document ingestion, File ingestion, Indexing
+**Synonyms:** Document ingestion, File ingestion
 
 ## Meaning
 
