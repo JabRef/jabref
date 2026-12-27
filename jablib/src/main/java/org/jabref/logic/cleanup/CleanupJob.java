@@ -1,7 +1,8 @@
 package org.jabref.logic.cleanup;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.jabref.model.FieldChange;
@@ -22,8 +23,8 @@ public interface CleanupJob {
     /// is safe but puts all computation on the scheduler's thread. Override this method to keep expensive
     /// computation on the calling (background) thread and only schedule the actual field mutations.
     default List<FieldChange> cleanup(BibEntry entry, Consumer<Runnable> mutationScheduler) {
-        List<FieldChange> changes = new ArrayList<>();
-        mutationScheduler.accept(() -> changes.addAll(cleanup(entry)));
-        return changes;
+        AtomicReference<List<FieldChange>> result = new AtomicReference<>(List.of());
+        mutationScheduler.accept(() -> result.set(cleanup(entry)));
+        return Optional.ofNullable(result.get()).orElseGet(List::of);
     }
 }
