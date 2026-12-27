@@ -13,6 +13,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
+import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
@@ -278,8 +279,41 @@ public class SaveDatabaseAction {
         return save(databasePath.get(), mode, mayAutoCommit);
     }
 
+    /// Saving over external changes the user has not reviewed yet would lose them, so the user decides first.
+    ///
+    /// @return whether to go on with saving
+    // [impl->req~ux.external-library-changes.save-with-pending-review~1]
+    private boolean confirmSavingWithPendingReview() {
+        ButtonType review = new ButtonType(Localization.lang("Review changes"), ButtonBar.ButtonData.YES);
+        ButtonType overwrite = new ButtonType(Localization.lang("Overwrite"), ButtonBar.ButtonData.NO);
+        if (libraryTab.hasUnreadableExternalChanges()) {
+            return dialogService.showCustomButtonDialogAndWait(
+                                        Alert.AlertType.WARNING,
+                                        Localization.lang("Could not read file."),
+                                        Localization.lang("Another program changed the library file. Saving now overwrites changes that you have not reviewed yet."),
+                                        overwrite, ButtonType.CANCEL)
+                                .filter(overwrite::equals)
+                                .isPresent();
+        }
+        Optional<ButtonType> choice = dialogService.showCustomButtonDialogAndWait(
+                Alert.AlertType.WARNING,
+                Localization.lang("External changes detected"),
+                Localization.lang("Another program changed the library file. Saving now overwrites changes that you have not reviewed yet."),
+                review, overwrite, ButtonType.CANCEL);
+        if (choice.filter(review::equals).isPresent()) {
+            return libraryTab.reviewPendingChanges();
+        }
+        return choice.filter(overwrite::equals).isPresent();
+    }
+
     // [impl->req~jabgui.autosaveandbackup.preserve-external-edits~1]
     private SaveResult save(Path targetPath, SaveDatabaseMode mode, boolean mayAutoCommit) {
+        // Autosave is silent and waits for the review by itself; saving to another file does not touch the changes
+        boolean overwritesMonitoredFile = libraryTab.getBibDatabaseContext().getDatabasePath().filter(targetPath::equals).isPresent();
+        if (mode == SaveDatabaseMode.NORMAL && overwritesMonitoredFile && libraryTab.isReviewPending() && !confirmSavingWithPendingReview()) {
+            return SaveResult.FAILURE;
+        }
+
         if (mode == SaveDatabaseMode.NORMAL && libraryTab.getBibDatabaseContext().getEntries().size() > 2_000) {
             dialogService.notify("%s...".formatted(Localization.lang("Saving library")));
         }
@@ -305,7 +339,7 @@ public class SaveDatabaseAction {
             FileSnapshot expectedState = savingOriginal ? reviewState.orElse(null) : null;
             if (autosavingOriginal) {
                 expectedState = libraryTab.getAutosaveFileState().orElse(null);
-                if (expectedState == null || !expectedState.matches(targetPath)) {
+                if (expectedState == null || !expectedState.matches(targetPath) || libraryTab.isReviewPending()) {
                     return SaveResult.DEFERRED;
                 }
             }

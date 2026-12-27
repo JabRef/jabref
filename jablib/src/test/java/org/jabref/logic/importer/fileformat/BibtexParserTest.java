@@ -946,6 +946,7 @@ class BibtexParserTest {
                 """));
 
         assertEquals(List.of(), result.getDatabase().getEntries());
+        assertTrue(result.hasSkippedEntries());
         assertEquals(List.of("Error occurred when parsing entry: 'Error in line 14: EOF in mid-string'. \n\nJabRef skipped the entry."),
                 result.warnings());
     }
@@ -2328,6 +2329,14 @@ class BibtexParserTest {
                 .parse(Reader.of("@comment{jabref-meta: protectedFlag:true;}"));
 
         assertTrue(result.getMetaData().isProtected());
+    }
+
+    @Test
+    void integrationTestSynchronizeWithFile() throws IOException {
+        ParserResult result = parser
+                .parse(Reader.of("@comment{jabref-meta: synchronizeWithFile:false;}"));
+
+        assertEquals(Optional.of(false), result.getMetaData().getSynchronizeWithFile());
     }
 
     @Test

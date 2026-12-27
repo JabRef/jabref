@@ -37,8 +37,10 @@ public class DublinCoreSchemaCustom extends DublinCoreSchema {
         }
     }
 
-    /// Overloaded XMP Schema method
-    /// Behaviour is same except when seqName is "Date". Will return raw value instead
+    /// Differs from the overridden method in two cases:
+    ///
+    /// - If `seqName` is "date", the raw values are returned.
+    /// - If there is no such sequence, an empty list is returned instead of `null`.
     @Override
     public List<String> getUnqualifiedSequenceValueList(String seqName) {
         AbstractField abstractProperty = getAbstractProperty(seqName);
