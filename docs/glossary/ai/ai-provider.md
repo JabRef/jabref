@@ -9,8 +9,8 @@ grand_parent: Glossary
 
 ## Meaning
 
-An **AI provider** is a service, platform, or endpoint that hosts and exposes access to Large Language Models (LLMs) or embedding models—typically via an HTTP API.
-In AI-related contexts and JabRef's settings, this is commonly shortened to **provider** (for example, OpenAI, Mistral AI, Google Gemini, Hugging Face, or a custom OpenAI-compatible endpoint).
+An **AI provider** is a service, platform, or endpoint that hosts and exposes access to Large Language Models (LLMs).
+In AI-related contexts and JabRef's settings, this is commonly shortened to **provider**.
 
 ## Delimitation (Scope and Exclusions)
 

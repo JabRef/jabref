@@ -9,7 +9,7 @@ grand_parent: Glossary
 
 ## Meaning
 
-**Embeddings** are numerical vectors associated with a piece of text whose purpose is to represent the meaning of the associated text.
+**Embeddings** are numerical vectors associated with pieces of text whose purpose is to "encode the meaning" of the associated text.
 In JabRef, generating and storing embeddings always keeps a **pair** together: the embedding vector and the exact source text segment (plus metadata) from which it was derived, so that matching vectors during semantic search can be resolved back to readable text passages.
 
 ## Delimitation (Scope and Exclusions)
