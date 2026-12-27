@@ -3,7 +3,6 @@ package org.jabref.logic.formatter.minifier;
 import org.jabref.logic.formatter.Formatter;
 import org.jabref.logic.l10n.Localization;
 
-
 /// Replaces three or more authors with and others
 public class MinifyNameListFormatter extends Formatter {
     @Override

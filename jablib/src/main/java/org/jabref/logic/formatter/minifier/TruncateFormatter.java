@@ -3,7 +3,6 @@ package org.jabref.logic.formatter.minifier;
 import org.jabref.logic.formatter.Formatter;
 import org.jabref.logic.l10n.Localization;
 
-
 public class TruncateFormatter extends Formatter {
     private final int TRUNCATE_AFTER;
     private final String KEY;
