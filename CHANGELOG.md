@@ -17,6 +17,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
 - We added support for Anthropic as an AI provider and made the AI temperature setting optional. [#18175](https://github.com/JabRef/jabref/pull/18175)
 - We added support for original-date in Zotero-compactability mode. [#18200](https://github.com/JabRef/jabref/pull/18200)
+- We added a tooltip to the import duplicate dialog explaining that citation keys are generated from the key pattern. [#8644](https://github.com/JabRef/jabref/issues/8644)
 
 ### Changed
 
@@ -64,7 +65,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed how JabRef opens older libraries by asking which conversions to perform and remembering your choices. [#16941](https://github.com/JabRef/jabref/pull/16941)
 - We changed the Welcome tab to show its sections in four, two, or one equal-width columns depending on the window width. [#17015](https://github.com/JabRef/jabref/issues/17015)
 - We changed the Citations tab to sort entries by publication date, newest first. [#17959](https://github.com/JabRef/jabref/issues/17959)
-- We added a tooltip to the import duplicate dialog explaining that citation keys are generated from the key pattern. [#8644](https://github.com/JabRef/jabref/issues/8644)
 
 ### Fixed
 

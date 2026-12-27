@@ -1484,14 +1484,13 @@ class ImportHandlerTest {
         BibEntry existingEntry = smithEntryWithDocumentKey("Smith2024");
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(existingEntry)));
         ImportHandler handler = Mockito.spy(handlerFor(context, new JabRefUndoManager()));
-        Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT, existingEntry)))
-               .when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(generateNewKeys));
+        Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT, existingEntry))).when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(generateNewKeys));
 
         JavaFxExtension.invokeAndWait(() -> handler.importEntriesWithDuplicateCheck(null, List.of(smithEntryWithDocumentKey("Smith2024"))));
 
         verify(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(generateNewKeys));
     }
-    
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @ExtendWith(JavaFxExtension.class)
