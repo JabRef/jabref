@@ -52,6 +52,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DatabaseChangeMonitor.class);
     private static final long FILE_RECHECK_DELAY_MILLIS = 250;
+    private static final int FILE_STABILITY_CONFIRMATIONS = 2;
 
     private final BibDatabaseContext database;
     private final FileUpdateMonitor fileMonitor;
@@ -546,19 +547,40 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         if (!comparison.covers(currentState)) {
             FileComparison.Running scan = new FileComparison.Running(currentState, undoManager.getHistoryRevision());
             comparison = scan;
-            scanForChanges(path, scan);
+            if (synchronizing) {
+                scheduleStabilityCheck(path, scan, FILE_STABILITY_CONFIRMATIONS);
+            } else {
+                scanForChanges(path, scan);
+            }
         }
+    }
+
+    /// Check that the writer has finished before parsing. Scheduling the checks leaves scan workers available
+    /// between samples, and a superseded scan can stop before it queues more work.
+    private void scheduleStabilityCheck(Path path, FileComparison.Running scan, int remainingChecks) {
+        taskExecutor.schedule(BackgroundTask.wrap(() -> comparison == scan && scan.file().matches(path))
+                                            .onSuccess(stable -> {
+                                                if (comparison != scan) {
+                                                    return;
+                                                }
+                                                if (!stable) {
+                                                    scanFailed(path, scan);
+                                                } else if (remainingChecks == 1) {
+                                                    scanForChanges(path, scan);
+                                                } else {
+                                                    scheduleStabilityCheck(path, scan, remainingChecks - 1);
+                                                }
+                                            })
+                                            .onFailure(e -> {
+                                                LOGGER.error("Could not check whether {} is stable", path, e);
+                                                scanFailed(path, scan);
+                                            }),
+                FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     private void scanForChanges(Path path, FileComparison.Running scan) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
-        boolean waitForStableFile = synchronizing;
-        BackgroundTask.wrap(() -> {
-                          if (waitForStableFile && !awaitStableFile(path, scan)) {
-                              return Optional.<List<DatabaseChange>>empty();
-                          }
-                          return comparison == scan ? scanner.scanFile(path) : Optional.<List<DatabaseChange>>empty();
-                      })
+        BackgroundTask.wrap(() -> comparison == scan ? scanner.scanFile(path) : Optional.<List<DatabaseChange>>empty())
                       .onSuccess(result -> result.ifPresentOrElse(
                               changes -> processScan(path, scan, scanner, changes),
                               () -> scanFailed(path, scan)))
@@ -567,25 +589,6 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                           scanFailed(path, scan);
                       })
                       .executeWith(taskExecutor);
-    }
-
-    private boolean awaitStableFile(Path path, FileComparison.Running scan) {
-        try {
-            for (int confirmation = 0; confirmation < 2; confirmation++) {
-                if (comparison != scan) {
-                    return false;
-                }
-                Thread.sleep(FILE_RECHECK_DELAY_MILLIS);
-                if (!scan.file().matches(path)) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (InterruptedException e) {
-            LOGGER.debug("Interrupted while waiting for {} to stop changing", path, e);
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     /// A scan can finish after the user edits an entry that was absent from its change list. Compare again before

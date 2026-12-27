@@ -938,6 +938,7 @@ class DatabaseChangeMonitorTest {
         writeLibrary(path, "@article{Key,\n  title = {Disk title}\n}\n");
         monitor.fileUpdated();
 
+        taskExecutor.runStabilityChecks();
         monitor.suspendChangeDetection();
         taskExecutor.runNext();
         assertEquals(Optional.of("Title"), entry.getField(StandardField.TITLE));
@@ -946,6 +947,7 @@ class DatabaseChangeMonitorTest {
         }
         monitor.resumeChangeDetection();
         if (!saveSucceeds) {
+            taskExecutor.runStabilityChecks();
             taskExecutor.runNext();
         }
 
@@ -1756,19 +1758,20 @@ class DatabaseChangeMonitorTest {
     // [utest->req~ux.external-library-changes.later-edits~1]
     @Test
     void automaticMergeRetriesComparisonWhenEntryIsAddedAfterParsing(@TempDir Path tempDir) throws Exception {
-        Path path = tempDir.resolve("library.bib");
-        Files.writeString(path, bibFile("Original") + "\n@Comment{jabref-meta: synchronizeWithFile:true;}");
-        ReviewFixture fixture = createReviewFixture(path, snapshot(path));
+        ReviewFixture fixture = createAutomaticMergeFixture(tempDir.resolve("library.bib"));
         fixture.write("First disk edit");
         fixture.monitor().fileUpdated();
         BibEntry localAddition = new BibEntry().withCitationKey("Local");
+        fixture.executor().runStabilityChecks();
         fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
                 new UndoableInsertEntries(fixture.context().getDatabase(), localAddition)));
 
         assertEquals(1, fixture.executor().pending.size());
+        fixture.executor().runStabilityChecks();
         fixture.executor().runNext();
         fixture.write("Second disk edit");
         fixture.monitor().fileUpdated();
+        fixture.executor().runStabilityChecks();
         fixture.executor().runNext();
 
         assertEquals(List.of(fixture.entry(), localAddition), fixture.context().getEntries());
@@ -1781,17 +1784,46 @@ class DatabaseChangeMonitorTest {
         when(fixture.libraryTab().isModified()).thenReturn(true);
         fixture.context().getMetaData().setSynchronizeWithFile(true);
 
+        fixture.executor().runStabilityChecks();
         fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
                 new UndoableFieldChange(fixture.entry(), StandardField.YEAR, "2020", "2025")));
 
         assertEquals(1, fixture.executor().pending.size());
+        fixture.executor().runStabilityChecks();
         fixture.executor().runNext();
         fixture.write("Disk edit");
         fixture.monitor().fileUpdated();
+        fixture.executor().runStabilityChecks();
         fixture.executor().runNext();
 
         assertEquals(Optional.of("2025"), fixture.entry().getField(StandardField.YEAR));
         assertEquals(Optional.of("Disk edit"), fixture.entry().getField(StandardField.TITLE));
+    }
+
+    @Test
+    void supersededStabilityCheckDoesNotQueueMoreWork(@TempDir Path tempDir) throws IOException {
+        ReviewFixture fixture = createAutomaticMergeFixture(tempDir.resolve("library.bib"));
+        fixture.write("First disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        fixture.write("Second disk edit");
+        fixture.monitor().fileUpdated();
+        fixture.executor().runNext();
+
+        assertEquals(1, fixture.executor().pending.size());
+        assertEquals(List.of(250L, 250L, 250L), fixture.executor().scheduledDelaysMillis);
+        fixture.executor().runStabilityChecks();
+        assertEquals(List.of(250L, 250L, 250L, 250L), fixture.executor().scheduledDelaysMillis);
+        assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
+
+        fixture.executor().runNext();
+        assertEquals(Optional.of("Second disk edit"), fixture.entry().getField(StandardField.TITLE));
+    }
+
+    private ReviewFixture createAutomaticMergeFixture(Path path) throws IOException {
+        Files.writeString(path, bibFile("Original") + "\n@Comment{jabref-meta: synchronizeWithFile:true;}");
+        return createReviewFixture(path, snapshot(path));
     }
 
     private static FileSnapshot snapshot(Path path) {
@@ -1847,6 +1879,7 @@ class DatabaseChangeMonitorTest {
     @NullMarked
     private static final class QueuedTaskExecutor extends CurrentThreadTaskExecutor {
         private final Deque<BackgroundTask<?>> pending = new ArrayDeque<>();
+        private final List<Long> scheduledDelaysMillis = new ArrayList<>();
 
         @Override
         public <V> Future<V> execute(BackgroundTask<V> task) {
@@ -1856,7 +1889,13 @@ class DatabaseChangeMonitorTest {
 
         @Override
         public <V> Future<?> schedule(BackgroundTask<V> task, long delay, TimeUnit unit) {
+            scheduledDelaysMillis.add(unit.toMillis(delay));
             return execute(task);
+        }
+
+        void runStabilityChecks() {
+            runNext();
+            runNext();
         }
 
         void runNext() {
