@@ -227,14 +227,14 @@ class StudyRepositoryTest {
     @Test
     void resolvesResultLimitsWithCatalogOverrideAndStudyDefault() {
         Study study = studyRepository.getStudy();
-        study.setMaxResultsPerCatalog(100);
+        study.setMaxResultsPerCatalog(50);
         study.getCatalogs().getFirst().setMaxResults(500);
 
         Map<String, Integer> limits = studyRepository.getResultLimitsPerCatalog();
 
         String overriddenCatalog = study.getCatalogs().getFirst().getName();
         assertEquals(500, limits.get(overriddenCatalog));
-        assertEquals(100, limits.get(study.getCatalogs().get(1).getName()));
+        assertEquals(50, limits.get(study.getCatalogs().get(1).getName()));
     }
 
     @Test
@@ -358,14 +358,14 @@ class StudyRepositoryTest {
 
     @Test
     void studyLockPreservesResultLimits() throws GitAPIException, SaveException, IOException, URISyntaxException, JabRefException {
-        studyRepository.getStudy().setMaxResultsPerCatalog(100);
+        studyRepository.getStudy().setMaxResultsPerCatalog(50);
         studyRepository.getStudy().getCatalogs().getFirst().setMaxResults(500);
 
         studyRepository.persist(getMockResults());
 
         Study lock = parseStudyLock();
-        assertEquals(100, lock.getMaxResultsPerCatalog());
-        assertEquals(500, lock.getCatalogs().getFirst().getMaxResultsOrDefault(100));
+        assertEquals(50, lock.getMaxResultsPerCatalog());
+        assertEquals(Optional.of(500), lock.getCatalogs().getFirst().getMaxResults());
     }
 
     private Study parseStudyLock() throws IOException {
