@@ -155,8 +155,10 @@ public final class LibraryBaseline {
 
         /// A disk entry without in-memory counterpart is either new on disk, or was deleted in memory (and possibly
         /// modified on disk as well). Only an entry whose baseline counterpart is gone from memory counts as deleted
-        /// there; a duplicate of an entry still in memory is an addition.
+        /// there; a duplicate of an entry still in memory is an addition. Keep every plausible deleted origin so the
+        /// caller can send ambiguous renames to review and retain their ancestors for the next scan.
         ///
+        /// @param remote         the entry found on disk
         /// @param existsInMemory whether the in-memory entry with the given id still exists
         /// @return the possible origins among entries deleted in memory, or an empty list for a new disk entry
         public List<String> deletedOriginsOf(BibEntry remote, Predicate<String> existsInMemory) {

@@ -588,6 +588,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
+    /// A scan can finish after the user edits an entry that was absent from its change list. Compare again before
+    /// adopting or advancing the baseline so that the next merge still recognizes the edit as local.
     // [impl->req~ux.external-library-changes.automatic-merge~1]
     // [impl->req~ux.external-library-changes.later-edits~1]
     private void processScan(Path path, FileComparison.Running scan, ChangeScanner scanner, List<DatabaseChange> changes) {

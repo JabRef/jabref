@@ -205,8 +205,12 @@ public final class ChangeTriage {
     /// own version, an unsaved edit as well, which is not reported again. Items the review did not cover keep the
     /// ancestor they had.
     ///
-    /// @param scanned  the changes as scanned, whose entry changes hold the disk version; a merge by hand replaces such a change by one holding the result
-    /// @param resolved the changes as judged
+    /// Once the user decides on a rename with a single known origin, discard the previous baseline entry.
+    /// If that key reappears on disk, it should be treated as a new addition.
+    ///
+    /// @param scanned        the changes as scanned, whose entry changes hold the disk version; a merge by hand replaces such a change by one holding the result
+    /// @param resolved       the changes as judged
+    /// @param deletedOrigins the candidate baseline IDs found when triaging disk additions
     public static void advance(LibraryBaseline baseline, List<DatabaseChange> scanned, List<DatabaseChange> resolved, Map<EntryAdd, List<String>> deletedOrigins) {
         Map<String, BibEntry> diskEntries = new HashMap<>();
         for (DatabaseChange change : scanned) {
@@ -277,10 +281,9 @@ public final class ChangeTriage {
         local.getSynchronizeWithFile().ifPresentOrElse(fromDisk::setSynchronizeWithFile, fromDisk::clearSynchronizeWithFile);
     }
 
-    /// The two-way diff pairs entries by similarity, so an entry whose citation key changed on one side while fields
-    /// changed on the other can fall below the similarity threshold and show up as a deletion plus an addition. The
-    /// baseline knows both belong to the same entry. One pass over the changes: a paired addition becomes the change,
-    /// its deletion is dropped.
+    /// A rename can show up as a deletion and an addition in the two-way diff. Use the baseline to identify pairs.
+    /// Consider the full set of deletions for each addition, since consuming a match early can make a later
+    /// ambiguous match appear unique. Prefer a match by identity when more than one addition points to a deletion.
     ///
     /// @param pairedBySimilarity receives the pairs that were established by closeness rather than by identity
     private static List<DatabaseChange> pairSplitEntries(LibraryBaseline baseline, LibraryBaseline.Lookup lookup, List<DatabaseChange> changes, BibDatabaseContext local, @Nullable DatabaseChangeResolverFactory resolverFactory, Set<DatabaseChange> pairedBySimilarity) {

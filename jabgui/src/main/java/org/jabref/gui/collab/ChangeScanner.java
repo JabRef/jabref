@@ -67,7 +67,10 @@ public class ChangeScanner {
         return result.isInvalid() || result.isEmpty() ? List.of() : compare(result);
     }
 
-    /// An empty result means the file could not be compared. A successful comparison can yield an empty list.
+    /// A recoverable parse error can leave a usable library with some entries missing. Reject that comparison
+    /// because the merge would otherwise treat the skipped entries as deletions on disk.
+    ///
+    /// @return an empty optional if the file could not be compared, or the changes found in a complete comparison
     // [impl->req~ux.external-library-changes.skipped-entries~1]
     Optional<List<DatabaseChange>> scanFile(Path path) throws IOException {
         ParserResult result = parse(path);
