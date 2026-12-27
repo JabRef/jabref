@@ -28,11 +28,11 @@ Install [WiX Toolset](https://wixtoolset.org)
 
 ## Windows code signing in CI
 
-The [Binaries workflow](https://github.com/JabRef/jabref/blob/main/.github/workflows/binaries.yml) signs the JabRef MSI before upload and the portable `JabRef.exe` before it is added to the ZIP. Both signatures use Azure Artifact Signing. Signing runs when a release tag matching `v*` is pushed to `JabRef/jabref`.
+The [Binaries workflow](https://github.com/JabRef/jabref/blob/main/.github/workflows/binaries.yml) signs the JabRef MSI before upload and the portable `JabRef.exe` and `jabkit.exe` launchers before they are added to their ZIPs. Signatures use Azure Artifact Signing. Signing runs when a release tag matching `v*` is pushed to `JabRef/jabref`.
 
 Restrict the `windows-signing` GitHub environment to tags matching `v*`. Store `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` in that environment. The Microsoft Entra application uses the federated subject `repo:JabRef/jabref:environment:windows-signing`. Its service principal needs the Artifact Signing Certificate Profile Signer role on the `jabref-public-trust` profile.
 
-On a release tag build, confirm that the Windows signing and signature verification steps pass. Download the MSI and portable ZIP from the tagged build, then check the digital signatures of the MSI and extracted `JabRef.exe` in their Windows file properties.
+On a release tag build, confirm that the Windows signing and signature verification steps pass. Download the MSI and both portable ZIPs from the tagged build, then check the digital signatures of the MSI and the extracted `JabRef.exe` and `jabkit.exe` in their Windows file properties.
 
 ## macOS application icon
 
