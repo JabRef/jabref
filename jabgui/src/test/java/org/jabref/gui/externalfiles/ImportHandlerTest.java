@@ -1100,13 +1100,13 @@ class ImportHandlerTest {
         BibEntry citedEntry = citedEntries.getFirst();
         assertEquals(Optional.of(existingEntry), handler.findDuplicate(citedEntry));
         Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(decision, expectedImportedEntry)))
-               .when(handler).getDuplicateDecision(any(BibEntry.class), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+               .when(handler).getDuplicateDecision(any(BibEntry.class), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
 
         JavaFxExtension.invokeAndWait(() -> handler.importEntriesWithDuplicateCheckPreservingCitationKeys(citedEntries));
         executor.runAll();
 
         ArgumentCaptor<BibEntry> importedEntryCaptor = ArgumentCaptor.forClass(BibEntry.class);
-        Mockito.verify(handler).getDuplicateDecision(importedEntryCaptor.capture(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        Mockito.verify(handler).getDuplicateDecision(importedEntryCaptor.capture(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         assertNotSame(citedEntry, importedEntryCaptor.getValue());
         assertEquals(expectedImportedEntry, importedEntryCaptor.getValue());
         List<BibEntry> expectedEntries = switch (decision) {
@@ -1164,7 +1164,7 @@ class ImportHandlerTest {
         assertEquals(2, citedEntries.size());
         assertEquals(List.of(Optional.empty(), Optional.empty()), citedEntries.stream().map(BibEntry::getCitationKey).toList());
         CompletableFuture<DuplicateDecisionResult> duplicateDecision = new CompletableFuture<>();
-        Mockito.doReturn(duplicateDecision).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        Mockito.doReturn(duplicateDecision).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, citedEntries.size());
         AtomicInteger finished = new AtomicInteger();
         tracker.setOnFinish(finished::incrementAndGet);
@@ -1181,7 +1181,7 @@ class ImportHandlerTest {
         assertEquals(0, executor.pendingCount());
         assertFalse(completed.isDone());
         assertEquals(0, finished.get());
-        verify(handler).getDuplicateDecision(any(), same(context.getEntries().getFirst()), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        verify(handler).getDuplicateDecision(any(), same(context.getEntries().getFirst()), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
 
         JavaFxExtension.invokeAndWait(() -> duplicateDecision.complete(new DuplicateDecisionResult(decision, new BibEntry(citedEntries.getLast()))));
         executor.runAll();
@@ -1214,7 +1214,7 @@ class ImportHandlerTest {
         DeferredTaskExecutor executor = new DeferredTaskExecutor();
         ImportHandler handler = Mockito.spy(handlerFor(context, journal, executor));
         Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(decision, new BibEntry(existingEntry))))
-               .when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+               .when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, 1);
 
         CompletableFuture<Void> completed = startCitedImport(handler, List.of(documentEntry), tracker);
@@ -1258,7 +1258,7 @@ class ImportHandlerTest {
         DeferredTaskExecutor executor = new DeferredTaskExecutor();
         ImportHandler handler = Mockito.spy(handlerFor(context, journal, executor));
         Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(decision, documentEntry)))
-               .when(handler).getDuplicateDecision(any(), same(duplicate), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+               .when(handler).getDuplicateDecision(any(), same(duplicate), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, 1);
 
         CompletableFuture<Void> completed = startCitedImport(handler, List.of(documentEntry), tracker);
@@ -1296,7 +1296,7 @@ class ImportHandlerTest {
         DeferredTaskExecutor executor = new DeferredTaskExecutor();
         ImportHandler handler = Mockito.spy(handlerFor(context, new JabRefUndoManager(), executor));
         CompletableFuture<DuplicateDecisionResult> duplicateDecision = new CompletableFuture<>();
-        Mockito.doReturn(duplicateDecision).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        Mockito.doReturn(duplicateDecision).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, entries.size());
         AtomicInteger finished = new AtomicInteger();
         tracker.setOnFinish(finished::incrementAndGet);
@@ -1305,7 +1305,7 @@ class ImportHandlerTest {
         executor.runNext();
         BibEntry insertedFirstEntry = context.getDatabase().getEntryByCitationKey("Smith2024").orElseThrow();
         executor.runNext();
-        verify(handler).getDuplicateDecision(any(), same(insertedFirstEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        verify(handler).getDuplicateDecision(any(), same(insertedFirstEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         assertFalse(completed.isDone());
 
         JavaFxExtension.invokeAndWait(() -> duplicateDecision.complete(new DuplicateDecisionResult(decision, new BibEntry(entries.get(1)))));
@@ -1340,7 +1340,7 @@ class ImportHandlerTest {
         DeferredTaskExecutor executor = new DeferredTaskExecutor();
         ImportHandler handler = Mockito.spy(handlerFor(context, new JabRefUndoManager(), executor));
         Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(decision, new BibEntry(entries.getFirst()))))
-               .when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+               .when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, entries.size());
 
         CompletableFuture<Void> completed = startCitedImport(handler, entries, tracker);
@@ -1395,7 +1395,7 @@ class ImportHandlerTest {
         List<BibEntry> entries = new ArrayList<>(distinctZoteroItemsForSamePaper());
         entries.add(smithEntryWithDocumentKey("DocumentKey"));
         CompletableFuture<DuplicateDecisionResult> decision = new CompletableFuture<>();
-        Mockito.doReturn(decision).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        Mockito.doReturn(decision).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, entries.size());
         CompletableFuture<Void> completed = startCitedImport(handler, entries, tracker);
         executor.runAll();
@@ -1458,16 +1458,16 @@ class ImportHandlerTest {
             when(preferences.getMergeDialogPreferences().shouldMergeApplyToAllEntries()).thenReturn(true);
             when(preferences.getMergeDialogPreferences().getAllEntriesDuplicateResolverDecision()).thenReturn(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT);
             return CompletableFuture.completedFuture(new DuplicateDecisionResult(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT, entries.getFirst()));
-        }).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
+        }).when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT, entries.getFirst())))
-               .when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT), eq(false));
+               .when(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         EntryImportHandlerTracker tracker = trackerFor(context, entries.size());
 
         CompletableFuture<Void> completed = startCitedImport(handler, entries, tracker);
         executor.runAll();
 
-        verify(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(false));
-        verify(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT), eq(false));
+        verify(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
+        verify(handler).getDuplicateDecision(any(), any(), eq(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT), eq(ImportHandler.KeyGenerationPolicy.PRESERVE_EXPLICIT_KEYS));
         assertEquals(List.of(Optional.of("Smith2024")), context.getEntries().stream().map(BibEntry::getCitationKey).toList());
         assertEquals(1, tracker.getImportedCount());
         assertEquals(2, tracker.getSkippedCount());
@@ -1475,20 +1475,16 @@ class ImportHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @ExtendWith(JavaFxExtension.class)
-    @ResourceLock("Localization.lang")
-    void duplicateDecisionIsToldWhetherTheKeyWillBeRegenerated(boolean generateNewKeys) {
-        configureCitedImportPreferences();
+    @CsvSource({
+            "RESPECT_IMPORT_PREFERENCE, true, true",
+            "RESPECT_IMPORT_PREFERENCE, false, false",
+            "PRESERVE_EXPLICIT_KEYS, true, false",
+            "PRESERVE_EXPLICIT_KEYS, false, false"
+    })
+    void keyIsRegeneratedOnlyWhenThePolicyRespectsAnEnabledPreference(ImportHandler.KeyGenerationPolicy policy, boolean generateNewKeys, boolean expected) {
         when(preferences.getImporterPreferences().shouldGenerateNewKeyOnImport()).thenReturn(generateNewKeys);
-        BibEntry existingEntry = smithEntryWithDocumentKey("Smith2024");
-        BibDatabaseContext context = new BibDatabaseContext(new BibDatabase(List.of(existingEntry)));
-        ImportHandler handler = Mockito.spy(handlerFor(context, new JabRefUndoManager()));
-        Mockito.doReturn(CompletableFuture.completedFuture(new DuplicateDecisionResult(DuplicateResolverDialog.DuplicateResolverResult.KEEP_LEFT, existingEntry))).when(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(generateNewKeys));
 
-        JavaFxExtension.invokeAndWait(() -> handler.importEntriesWithDuplicateCheck(null, List.of(smithEntryWithDocumentKey("Smith2024"))));
-
-        verify(handler).getDuplicateDecision(any(), same(existingEntry), eq(DuplicateResolverDialog.DuplicateResolverResult.BREAK), eq(generateNewKeys));
+        assertEquals(expected, importHandler.shouldRegenerateKeyOnImport(policy));
     }
 
     @ParameterizedTest
