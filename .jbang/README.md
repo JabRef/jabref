@@ -5,9 +5,9 @@ This directory contains JBang scripts for JabRef.
 
 Four use cases:
 
-- Runing `JabKit` - JabRef's CLI tool.
-- Runing `JabLs` - JabRef's LSP Server.
-- Runing `JabSrv` - JabRef's HTTP server.
+- Running `JabKit` - JabRef's CLI tool.
+- Running `JabLs` - JabRef's LSP Server.
+- Running `JabSrv` - JabRef's HTTP server.
 - Try out any pull request with minimal installation. See [our blog entry](https://blog.jabref.org/2025/05/31/run-pr/) for details.
 
 ## Running `JabKit`
