@@ -56,11 +56,11 @@ public class ChangeScanner {
         }
     }
 
-    /// Compares the in-memory library with a conflicted copy left by a sync client.
+    /// Parses a conflicted copy left by a sync client.
     ///
-    /// @return the changes, or an empty optional if the copy contains no entries and should be ignored
+    /// @return the parsed copy, or an empty optional if it contains no entries
     /// @throws IOException when the copy cannot be read or parsed
-    public Optional<List<DatabaseChange>> scanFile(Path file) throws IOException {
+    Optional<ParserResult> parseCopy(Path file) throws IOException {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Conflicted copy is not a regular file: " + file);
         }
@@ -73,7 +73,7 @@ public class ChangeScanner {
         if (!result.getDatabase().hasEntries()) {
             return Optional.empty();
         }
-        return Optional.of(compare(result));
+        return Optional.of(result);
     }
 
     /// @return the given external changes sorted by the side they happened on, see [ChangeTriage#triage]

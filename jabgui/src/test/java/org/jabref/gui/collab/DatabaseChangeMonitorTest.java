@@ -57,6 +57,7 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
@@ -1191,6 +1192,11 @@ class DatabaseChangeMonitorTest {
     }
 
     private DatabaseChangeMonitor createSynchronizingMonitor(BibDatabaseContext databaseContext, DialogService dialogService, TaskExecutor taskExecutor) {
+        return createSynchronizingMonitor(databaseContext, dialogService, taskExecutor, new JabRefUndoManager());
+    }
+
+    private DatabaseChangeMonitor createSynchronizingMonitor(BibDatabaseContext databaseContext, DialogService dialogService,
+                                                              TaskExecutor taskExecutor, UndoManager undoManager) {
         GuiPreferences preferences = mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS);
         when(preferences.getLibraryPreferences().shouldSynchronizeWithFile()).thenReturn(true);
         when(preferences.getLibraryPreferences().shouldMergeConflictedCopies()).thenReturn(true);
@@ -1203,7 +1209,7 @@ class DatabaseChangeMonitorTest {
                 dialogService,
                 preferences,
                 new BibEntryTypesManager(),
-                new JabRefUndoManager(),
+                undoManager,
                 stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
@@ -1225,6 +1231,56 @@ class DatabaseChangeMonitorTest {
         // Relative to the library file, what came from a copy is an unsaved addition, so the baseline does not hold it
         BibEntry fromCopy = database.getEntries().stream().filter(entry -> "b".equals(entry.getCitationKey().orElseThrow())).findFirst().orElseThrow();
         assertFalse(monitor.getBaseline().hasEntry(fromCopy.getId()));
+    }
+
+    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    @Test
+    void deleteCopyIsOfferedOnlyAfterSavingTheMonitoredLibrary(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        Files.writeString(library, "@Article{a, title = {Original}}");
+        String mergedContents = "@Article{a, title = {Original}}\n@Article{b, title = {Copy addition}}";
+        Files.writeString(copy, mergedContents);
+        DialogService dialogService = mock(DialogService.class);
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(loadLibrary(library), dialogService);
+
+        verify(dialogService, never()).notify(any(Notifications.FileNotification.class));
+        assertEquals(mergedContents, Files.readString(copy));
+        monitor.suspendChangeDetection();
+        monitor.resumeChangeDetection();
+        monitor.offerDeletionOfSavedConflictedCopies(tempDir.resolve("other.bib"));
+        verify(dialogService, never()).notify(any(Notifications.FileNotification.class));
+
+        Files.writeString(library, mergedContents);
+        monitor.offerDeletionOfSavedConflictedCopies(library);
+        JavaFxExtension.awaitEvents();
+
+        ArgumentCaptor<Notifications.FileNotification> notification = ArgumentCaptor.forClass(Notifications.FileNotification.class);
+        verify(dialogService).notify(notification.capture());
+        assertEquals(Localization.lang("Conflicted copy merged"), notification.getValue().getTitle());
+        JavaFxExtension.invokeAndWait(() -> assertEquals(OnClickBehaviour.REMOVE,
+                notification.getValue().getActions().getFirst().getOnAction().call(notification.getValue())));
+        assertFalse(Files.exists(copy));
+        assertEquals(mergedContents, Files.readString(library));
+    }
+
+    @Test
+    void conflictedCopyComparisonRetriesAfterAnEntryIsAdded(@TempDir Path tempDir) throws Exception {
+        Path library = tempDir.resolve("library.bib");
+        Files.writeString(library, "@Article{a, title = {Original}}");
+        Files.writeString(tempDir.resolve("library (conflicted copy 2026-09-03).bib"),
+                "@Article{a, title = {Original}}\n@Article{b, title = {Copy addition}}");
+        BibDatabaseContext context = loadLibrary(library);
+        QueuedTaskExecutor executor = new QueuedTaskExecutor();
+        UndoManager undoManager = new JabRefUndoManager();
+        createSynchronizingMonitor(context, mock(DialogService.class), executor, undoManager);
+        executor.runNext();
+
+        BibEntry imported = new BibEntry(StandardEntryType.Article).withCitationKey("b").withField(StandardField.TITLE, "Copy addition");
+        executor.runNextBeforeSuccess(() -> undoManager.applyEdit(new UndoableInsertEntries(context.getDatabase(), imported)));
+        assertEquals(List.of("a", "b"), context.getEntries().stream().map(entry -> entry.getCitationKey().orElseThrow()).toList());
+        executor.runNext();
+        assertEquals(List.of("a", "b"), context.getEntries().stream().map(entry -> entry.getCitationKey().orElseThrow()).toList());
     }
 
     @Test
@@ -1265,6 +1321,8 @@ class DatabaseChangeMonitorTest {
         // The rejected change stays in the copy and the in-memory title stays the same.
         assertTrue(monitor.applyCopyReview(copyFile, copyState, triage.bothSides()));
         assertEquals(Optional.of("Memory"), entry.getField(StandardField.TITLE));
+        monitor.offerDeletionOfSavedConflictedCopies(library);
+        JavaFxExtension.awaitEvents();
         ChangeTriage.Triage again = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, new BibEntryTypesManager(), null), databaseContext, null);
         assertEquals(1, again.bothSides().size());
 
@@ -1274,6 +1332,8 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Copy"), entry.getField(StandardField.TITLE));
         ChangeTriage.Triage settled = ChangeTriage.triage(monitor.getBaseline(), DatabaseChangeList.compareAndGetChanges(databaseContext, copy, new BibEntryTypesManager(), null), databaseContext, null);
         assertEquals(List.of(), settled.bothSides());
+        monitor.offerDeletionOfSavedConflictedCopies(library);
+        JavaFxExtension.awaitEvents();
         // the user is told whether everything of the copy is in the library, which decides whether deleting it loses something
         ArgumentCaptor<Notifications.FileNotification> notifications = ArgumentCaptor.forClass(Notifications.FileNotification.class);
         verify(dialogService, times(2)).notify(notifications.capture());

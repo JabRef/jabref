@@ -356,6 +356,7 @@ public class SaveDatabaseAction {
 
             stateManager.getUndoManager(libraryTab.getBibDatabaseContext()).markUnchanged();
             libraryTab.resetChangedProperties(committedState);
+            libraryTab.offerDeletionOfSavedConflictedCopies(targetPath);
             if (mayAutoCommit) {
                 commitToGit(targetPath);
             }
