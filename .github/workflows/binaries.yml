@@ -907,6 +907,16 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Prepare the portable launcher for signing
+        id: portable-launcher
+        if: *sign-windows
+        shell: pwsh
+        run: |
+          $launcher = Get-Item -LiteralPath 'jabgui/build/packages/windows-latest/JabRef/JabRef.exe'
+          Write-Host "Portable launcher attributes before signing: $($launcher.Attributes)"
+          $launcher.IsReadOnly = $false
+          "path=$($launcher.FullName)" >> $env:GITHUB_OUTPUT
+
       - name: Sign the JabRef Windows installer and portable launcher
         if: *sign-windows
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -915,7 +925,7 @@ jobs:
           signing-account-name: jabref-artifact-signing
           certificate-profile-name: jabref-public-trust
           exclude-environment-credential: true
-          files: ${{ github.workspace }}/jabgui/build/packages/windows-latest/JabRef/JabRef.exe
+          files: ${{ steps.portable-launcher.outputs.path }}
           files-folder: ${{ github.workspace }}/jabgui/build/packages/windows-latest
           files-folder-filter: msi
 
