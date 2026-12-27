@@ -3,6 +3,7 @@ package org.jabref.logic.crawler;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +93,39 @@ class StudyYamlParserTest {
                      .orElseThrow()
                      .getReason());
         assertEquals(100, study.getMaxResultsPerCatalog());
-        assertEquals(500, study.getCatalogs().getFirst().getMaxResults());
+        assertEquals(500, study.getCatalogs().getFirst().getMaxResultsOrDefault(100));
+    }
+
+    @Test
+    void keysWithoutValueKeepDefaults() throws IOException {
+        Path studyFile = testDirectory.resolve("empty-values-study.yml");
+        Files.writeString(studyFile, """
+                version: 2.0.0
+                authors:
+                title:
+                research-questions:
+                queries:
+                  - query: Quantum
+                    catalog-specific:
+                      ACM Portal:
+                  - query: Cloud
+                    catalog-specific:
+                catalogs:
+                  - name: Springer
+                    enabled:
+                    reason:
+                    max-results:
+                max-results-per-catalog:
+                """);
+
+        Study expected = new Study(
+                List.of(),
+                "",
+                List.of(),
+                List.of(new StudyQuery("Quantum"), new StudyQuery("Cloud")),
+                List.of(new StudyCatalog("Springer", true)));
+
+        assertEquals(expected, new StudyYamlParser().parseStudyYamlFile(studyFile));
     }
 
     @Test
@@ -133,6 +166,6 @@ class StudyYamlParserTest {
 
         assertEquals(original, roundTripped);
         assertEquals(100, roundTripped.getMaxResultsPerCatalog());
-        assertEquals(500, roundTripped.getCatalogs().getFirst().getMaxResults());
+        assertEquals(500, roundTripped.getCatalogs().getFirst().getMaxResultsOrDefault(100));
     }
 }

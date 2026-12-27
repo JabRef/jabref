@@ -30,7 +30,7 @@ public class GuiGitConflictResolverStrategy implements GitConflictResolverStrate
         for (ThreeWayEntryConflict conflict : conflicts) {
             Optional<BibEntry> entryOpt = callOnFxAndWait(() -> dialog.resolveConflict(conflict));
             if (entryOpt.isEmpty()) {
-                LOGGER.debug("User cancelled conflict resolution for entry {}", conflict.local().getCitationKey().orElse("<unknown>"));
+                LOGGER.debug("User cancelled conflict resolution for entry {}", conflict.citationKey());
                 return List.of();
             }
             resolved.add(entryOpt.get());

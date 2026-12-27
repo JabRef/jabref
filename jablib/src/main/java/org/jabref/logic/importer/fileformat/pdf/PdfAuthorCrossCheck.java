@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.Author;
 import org.jabref.model.entry.AuthorList;
 import org.jabref.model.entry.BibEntry;
@@ -19,7 +18,6 @@ import org.jabref.model.entry.types.UnknownEntryType;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 
 /// The "merged author" is the first author value chosen by [PdfMergeMetadataImporter].
 /// Without page text, it is preserved. Otherwise a plausible merged author confirmed by the PDF text is kept;
@@ -44,9 +42,9 @@ class PdfAuthorCrossCheck {
     /// Replaces an unconfirmed creator-style author with the best author list confirmed by the PDF's leading
     /// pages. Bibliographic metadata and authors without extractable page text are preserved.
     // [impl->req~import.pdf.author-confirmed-by-text~1]
-    static void crossCheckAuthor(BibEntry entry, List<BibEntry> candidates, @Nullable String leadingPagesText) {
+    static void crossCheckAuthor(BibEntry entry, List<BibEntry> candidates, String leadingPagesText) {
         // [impl->req~import.pdf.author-preserved-without-text~1]
-        if (StringUtil.isBlank(leadingPagesText)) {
+        if (leadingPagesText.isBlank()) {
             return;
         }
 

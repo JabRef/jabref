@@ -1,9 +1,14 @@
 package org.jabref.logic.ai.models;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import org.jabref.model.ai.llm.AiProvider;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -149,5 +154,79 @@ class AiModelServiceTest {
         // Should return static models for HUGGING_FACE
         List<String> staticModels = aiModelService.getStaticModels(AiProvider.HUGGING_FACE);
         assertEquals(staticModels, models);
+    }
+
+    @Test
+    void fetchModelsSynchronouslyFetchesOpenAiModels() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/models", exchange -> {
+            byte[] bytes = """
+                    {
+                      "object": "list",
+                      "data": [
+                        {
+                          "id": "gpt-4o",
+                          "object": "model"
+                        },
+                        {
+                          "id": "gpt-4o-mini",
+                          "object": "model"
+                        }
+                      ]
+                    }
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            List<String> models = aiModelService.fetchModelsSynchronously(AiProvider.OPEN_AI, baseUrl, "test-key");
+            assertEquals(List.of("gpt-4o", "gpt-4o-mini"), models);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void fetchModelsSynchronouslyFetchesAnthropicModels() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/models", exchange -> {
+            byte[] bytes = """
+                    {
+                      "data": [
+                        {
+                          "id": "claude-sonnet-4-6",
+                          "type": "model",
+                          "display_name": "Claude Sonnet 4.6"
+                        },
+                        {
+                          "id": "claude-haiku-4-5-20251001",
+                          "type": "model",
+                          "display_name": "Claude Haiku 4.5"
+                        }
+                      ],
+                      "has_more": false
+                    }
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            List<String> models = aiModelService.fetchModelsSynchronously(AiProvider.ANTHROPIC, baseUrl, "test-key");
+            assertEquals(List.of("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), models);
+        } finally {
+            server.stop(0);
+        }
     }
 }

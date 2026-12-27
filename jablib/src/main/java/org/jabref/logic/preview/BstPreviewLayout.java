@@ -91,10 +91,12 @@ public final class BstPreviewLayout implements PreviewLayout {
     /// Creates a [BstPreviewLayout] for the given [BstStyle], supporting both internal
     /// (classpath) and external (filesystem) styles.
     public static BstPreviewLayout of(BstStyle style) {
-        if (style.getFilePath() != null) {
-            return new BstPreviewLayout(style.getFilePath());
-        }
-        // Internal style: read content from the classpath resource
+        return style.getFilePath()
+                    .map(BstPreviewLayout::new)
+                    .orElseGet(() -> ofInternal(style));
+    }
+
+    private static BstPreviewLayout ofInternal(BstStyle style) {
         String resourcePath = style.getPath();
         String styleName = style.getName();
         try (InputStream is = BstPreviewLayout.class.getResourceAsStream(resourcePath)) {
