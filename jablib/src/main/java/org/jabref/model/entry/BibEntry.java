@@ -120,7 +120,8 @@ public class BibEntry {
             StandardField.SORTKEY
     );
 
-    private final SharedBibEntryData sharedBibEntryData;
+    // Volatile: replaced on the model thread, read by the shared database worker
+    private volatile SharedBibEntryData sharedBibEntryData;
 
     /// Map to store the words in every field
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
@@ -393,7 +394,7 @@ public class BibEntry {
             if (!visitedKeys.add(key)) {
                 continue;
             }
-            Optional<BibEntry> xdataEntry = database.getEntryByCitationKey(key);
+            Optional<BibEntry> xdataEntry = database.getInheritanceSource(key);
             Optional<String> directValue = xdataEntry.flatMap(target -> getInheritableFieldOrAlias(target, field, getFieldOrAlias));
             if (directValue.isPresent()) {
                 return directValue;
@@ -662,12 +663,13 @@ public class BibEntry {
             return clearField(field);
         }
 
-        String oldValue = getField(field).orElse(null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        String oldValue = getField(field).orElse("");
         if (value.equals(oldValue)) {
             return Optional.empty();
         }
 
-        boolean isNewField = oldValue == null;
+        boolean isNewField = !hasField(field);
         changed = true;
 
         invalidateFieldCache(field);
@@ -713,7 +715,8 @@ public class BibEntry {
         invalidateFieldCache(field);
         fields.remove(field);
 
-        FieldChange change = new FieldChange(this, field, oldValue.get(), null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        FieldChange change = new FieldChange(this, field, oldValue.get(), "");
         eventBus.post(new FieldAddedOrRemovedEvent(change, eventSource));
         return Optional.of(change);
     }
@@ -965,6 +968,14 @@ public class BibEntry {
         return sharedBibEntryData;
     }
 
+    /// Makes this entry another version of the given entry on the shared database.
+    ///
+    /// The data object itself is shared instead of copied: a write of the other entry that is still
+    /// queued assigns the shared id or increments the version later, and this entry has to see that.
+    public void shareSharedBibEntryDataWith(BibEntry other) {
+        this.sharedBibEntryData = other.sharedBibEntryData;
+    }
+
     @Override
     public boolean equals(@Nullable Object o) {
         if (this == o) {
@@ -1011,6 +1022,9 @@ public class BibEntry {
     }
 
     /// A copy is made of the parameter
+    ///
+    /// Unlike [#setField(Field,String)], this keeps empty values as they are. Callers should leave out
+    /// fields without a value, because [FieldChange] treats an empty value as an absent field.
     public BibEntry withFields(Map<Field, String> content) {
         this.fields = FXCollections.observableMap(new HashMap<>(content));
         this.setChanged(false);

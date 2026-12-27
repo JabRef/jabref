@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 
+import org.antlr.v4.runtime.misc.ParseCancellationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -14,9 +15,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class SearchQueryTest {
+class SearchQueryTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
@@ -57,7 +59,7 @@ public class SearchQueryTest {
             "t\\(1\\)erm",
             "t\\\"erm",
     })
-    public void validSearchQuery(String searchExpression) {
+    void validSearchQuery(String searchExpression) {
         assertTrue(new SearchQuery(searchExpression).isValid());
     }
 
@@ -127,7 +129,7 @@ public class SearchQueryTest {
             "term AND",
             "field CONTAINS NOT value",
     })
-    public void invalidSearchQuery(String searchExpression) {
+    void invalidSearchQuery(String searchExpression) {
         assertFalse(new SearchQuery(searchExpression).isValid());
     }
 
@@ -158,5 +160,11 @@ public class SearchQueryTest {
     @MethodSource
     void invalidRegularExpressionSearchQuery(String searchExpression, EnumSet<SearchFlags> searchFlags) {
         assertFalse(new SearchQuery(searchExpression, searchFlags).isValid());
+    }
+
+    @Test
+    void contextOfUnparsableExpressionThrows() {
+        SearchQuery query = new SearchQuery("(author = miller");
+        assertThrows(ParseCancellationException.class, query::getContext);
     }
 }

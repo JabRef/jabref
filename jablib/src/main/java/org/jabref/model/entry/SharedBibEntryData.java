@@ -9,17 +9,19 @@ import org.jspecify.annotations.Nullable;
 /// Stores all information needed to manage entries on a shared (SQL) database.
 public class SharedBibEntryData implements Comparable<SharedBibEntryData> {
 
+    // The fields are volatile, because both the model thread and the shared database worker read and write them
+
     // This id is set by the remote database system (DBS).
     // It has to be unique on remote DBS for all connected JabRef instances.
     // The old id above does not satisfy this requirement.
     // This is "ID" in JabDrive sync
-    private String sharedIdAsString;
+    private volatile String sharedIdAsString;
 
-    private int sharedIdAsInt;
+    private volatile int sharedIdAsInt;
 
     // Needed for version controlling if used on shared database
     // This is "Revision" in JabDrive sync
-    private int version;
+    private volatile int version;
 
     public SharedBibEntryData() {
         this.sharedIdAsString = "";
