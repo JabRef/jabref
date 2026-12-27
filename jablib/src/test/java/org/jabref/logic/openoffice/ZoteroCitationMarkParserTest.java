@@ -491,6 +491,25 @@ class ZoteroCitationMarkParserTest {
         assertEquals(Optional.of("2021"), entry.getField(StandardField.YEAR));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            {"raw": "1990"}                | 1990
+            {"date-parts": [[1990, 5, 2]]} | 1990-05-02
+            """)
+    void parseCslJsonItemsKeepsOriginalDateSeparateFromIssued(String originalDate, String expected) {
+        BibEntry entry = ZoteroCitationMarkParser.parseCslJsonItems("""
+                {
+                  "type": "book",
+                  "title": "Title",
+                  "issued": {"raw": "2026"},
+                  "original-date": %s
+                }
+                """.formatted(originalDate)).getFirst();
+
+        assertEquals(Optional.of(expected), entry.getField(StandardField.ORIGDATE));
+        assertEquals(Optional.of("2026"), entry.getField(StandardField.YEAR));
+    }
+
     @Test
     void parseCslJsonItemsMapsIssuedRaw() {
         List<BibEntry> entries = ZoteroCitationMarkParser.parseCslJsonItems("""
