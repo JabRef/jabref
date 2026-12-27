@@ -1,9 +1,11 @@
 package org.jabref.logic.layout.format;
 
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+@NullMarked
 class Iso690FormatDateTest {
 
     private final Iso690FormatDate formatter = new Iso690FormatDate();
