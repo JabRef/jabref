@@ -24,7 +24,7 @@ An AI provider is used in the context of JabRef's AI features.
 ## Naming and Uniqueness
 
 * The name of an AI provider corresponds to the name of the related company (for example, OpenAI rather than ChatGPT, or Anthropic rather than Claude).
-* Each AI provider is unique to its corresponding company (one provider per company—for example, there are not two separate OpenAI providers).
+* Each AI provider is unique to its corresponding company (one provider per company—for example, there are no two separate OpenAI providers).
 
 ## Open Issues / Uncertainties
 
