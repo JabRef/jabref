@@ -29,6 +29,7 @@ import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -78,10 +79,10 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         });
 
         Node toolbar = dialog.getDialogPane().lookup(".merge-toolbox");
-        assertTrue(toolbar instanceof ToolBar);
+        assertInstanceOf(ToolBar.class, toolbar);
 
         Node failedLabel = dialog.getDialogPane().lookup("#failedSuppliers");
-        assertTrue(failedLabel instanceof Label);
+        assertInstanceOf(Label.class, failedLabel);
         assertFalse(failedLabel.isVisible());
         assertFalse(failedLabel.isManaged());
 
@@ -89,7 +90,7 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         assertNotNull(splitPane);
         assertEquals(3, splitPane.getItems().size());
 
-        VBox leftColumn = (VBox) splitPane.getItems().get(0);
+        VBox leftColumn = (VBox) splitPane.getItems().getFirst();
         VBox centerColumn = (VBox) splitPane.getItems().get(1);
         VBox rightColumn = (VBox) splitPane.getItems().get(2);
 
@@ -101,7 +102,7 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         HBox supplierHeader = (HBox) topScrollPane.getContent();
         assertEquals(2, supplierHeader.getChildren().size());
         for (Node header : supplierHeader.getChildren()) {
-            assertTrue(header instanceof ToggleButton);
+            assertInstanceOf(ToggleButton.class, header);
             assertTrue(header.getStyleClass().contains("merge-header-cell"));
             assertFalse(header.getStyleClass().contains("toggle-button"));
         }
@@ -120,13 +121,13 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         assertEquals(2, fieldEditor.getChildren().size());
 
         List<Node> headerRows = fieldHeader.getChildren();
-        assertTrue(headerRows.get(0).getStyleClass().containsAll(List.of("field-cell", "field-name")));
-        assertTrue(headerRows.get(0).getPseudoClassStates().contains(even));
+        assertTrue(headerRows.getFirst().getStyleClass().containsAll(List.of("field-cell", "field-name")));
+        assertTrue(headerRows.getFirst().getPseudoClassStates().contains(even));
         assertTrue(headerRows.get(1).getPseudoClassStates().contains(odd));
 
         List<Node> editorRows = fieldEditor.getChildren();
-        assertTrue(editorRows.get(0).getStyleClass().containsAll(List.of("field-cell", "merged-field")));
-        assertTrue(editorRows.get(0).getPseudoClassStates().contains(even));
+        assertTrue(editorRows.getFirst().getStyleClass().containsAll(List.of("field-cell", "merged-field")));
+        assertTrue(editorRows.getFirst().getPseudoClassStates().contains(even));
         assertTrue(editorRows.get(1).getPseudoClassStates().contains(odd));
 
         Node firstCell = optionsGrid.getChildren().stream()
