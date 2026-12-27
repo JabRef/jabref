@@ -13,6 +13,7 @@ import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
@@ -40,6 +41,7 @@ class AutosaveUiManagerTest {
         Injector.setModelOrService(GitHandlerRegistry.class, mock(GitHandlerRegistry.class));
         Injector.setModelOrService(TaskExecutor.class, mock(TaskExecutor.class));
         Injector.setModelOrService(NativeDesktop.class, mock(NativeDesktop.class));
+        Injector.setModelOrService(ProtectedTermsLoader.class, mock(ProtectedTermsLoader.class));
     }
 
     @AfterEach
