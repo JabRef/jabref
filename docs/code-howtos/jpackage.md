@@ -26,6 +26,17 @@ Install [WiX Toolset](https://wixtoolset.org)
 
 `jabgui/build/packages/` contains a subdir for the operating systems with the packages.
 
+## Updating the macOS installer licenses
+
+After editing `jabgui/buildres/LICENSE_with_Privacy.md`, use [Pandoc](https://pandoc.org/) to
+refresh the RTF and DMG license plist in `jabgui/buildres/macos/`.
+
+```terminal
+python3 scripts/generate-macos-installer-licenses.py
+```
+
+Commit both generated files with the Markdown update. Packaging reads the checked-in files directly.
+
 ## macOS application icon
 
 The macOS app uses `jabgui/buildres/macos/JabRef.icns` as its legacy icon and
