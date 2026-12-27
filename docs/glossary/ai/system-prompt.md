@@ -5,7 +5,7 @@ grand_parent: Glossary
 
 # System Prompt
 
-**Synonyms:** System message, System instruction
+**Synonyms:** System message, System instruction, Instruction
 
 ## Meaning
 
@@ -18,8 +18,6 @@ Unlike user messages, which express specific questions or tasks, the system prom
   A *user prompt* is the end user's question or request in a chat turn; a *system prompt* frames how the model should behave across the entire interaction.
 * **Not the same as retrieved context:**
   Context chunks supplied by a [response engine](response-engine.md) (such as excerpts from a paper) are injected into the prompt as reference material, whereas the *system prompt* specifies instructions and persona.
-* **Not the same as chat history:**
-  Chat history records the back-and-forth exchange between user and assistant; the system prompt precedes or governs that exchange.
 
 ## Validity
 
@@ -29,10 +27,6 @@ Different AI features in JabRef may use distinct system prompts tailored to thei
 ## Naming and Uniqueness
 
 * System prompts in JabRef are typically defined as prompt templates (configurable in AI expert settings or feature-specific defaults) and populated with runtime parameters when a request is constructed.
-
-## Open Issues / Uncertainties
-
-* Different [AI providers](ai-provider.md) and models vary in how strictly they adhere to system prompt instructions and whether the system role is passed as a dedicated field or prepended to the message list.
 
 ## Related Terms (Cross-References)
 

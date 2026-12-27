@@ -16,25 +16,16 @@ In AI-related contexts and JabRef's settings, this is commonly shortened to **pr
 
 * **Not the same as an AI model:**
   A *model* (such as GPT-4o or Mistral Large) is the neural network that processes prompts and generates outputs; the *AI provider* is the service through which one or more models are accessed.
-* **Not the same as a local embedding model:**
-  In-process embedding models executed locally inside JabRef do not require an external AI provider service, although remote providers can also supply embedding endpoints.
-* **Not the same as a [response engine](response-engine.md):**
-  The *response engine* assembles context locally, whereas the *AI provider* supplies the remote (or self-hosted) model inference endpoint.
 
 ## Validity
 
-An AI provider configuration is active whenever JabRef's AI features are enabled and configured to send chat, summarization, or parsing requests to an LLM.
-Each provider has its own API base URL, authentication requirements (such as an API key), and privacy policy.
+An AI provider is used in the context of JabRef's AI features.
 
 ## Naming and Uniqueness
 
-* Represented in JabRef by the `AiProvider` enum (for example, `OPEN_AI`, `MISTRAL_AI`, `GEMINI`, `HUGGING_FACE`, and `DEBUG`), alongside support for custom OpenAI-compatible base URLs.
-* Uniquely identified by the provider selection together with its API base URL.
+* The name of an AI provider corresponds to the name of the related company (for example, OpenAI rather than ChatGPT, or Anthropic rather than Claude).
+* Each AI provider is unique to its corresponding company (one provider per company—for example, there are not two separate OpenAI providers).
 
 ## Open Issues / Uncertainties
 
 * Some providers expose OpenAI-compatible APIs under custom base URLs, blurring the boundary between built-in providers and self-hosted or third-party endpoints.
-
-## Related Terms (Cross-References)
-
-[System prompt](system-prompt.md), [Response engine](response-engine.md)

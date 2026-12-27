@@ -28,7 +28,6 @@ JabRef supports multiple response engine strategies (such as embeddings-based se
 
 ## Naming and Uniqueness
 
-* In JabRef's codebase and requirements, this concept is named `AnswerEngine` (with variants such as `EmbeddingsSearchAnswerEngine` and `FullDocumentAnswerEngine` selected via `AnswerEngineKind`).
 * Each response engine is uniquely identified by its strategy kind and configured parameters (such as minimum similarity score and maximum retrieved results).
 
 ## Open Issues / Uncertainties

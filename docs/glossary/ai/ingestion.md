@@ -5,7 +5,7 @@ grand_parent: Glossary
 
 # Ingestion
 
-**Synonyms:** Document ingestion, File ingestion, Indexing
+**Synonyms:** Document ingestion, File ingestion
 
 ## Meaning
 
@@ -18,6 +18,8 @@ In JabRef, a typical ingestion pipeline extracts text from the source file, spli
   Importing a file into JabRef creates or updates bibliographic metadata in a [library](../library.md), whereas *ingestion* processes the file's full text for AI features.
 * **Not the same as summarization or chatting:**
   Summarization and AI chat *consume* ingested data (or full-document text) to produce output for the user; *ingestion* is the prerequisite indexing step.
+* **Not the same as indexing:**
+  While ingestion and indexing share a similar goal, their methods differ significantly—ingestion is a much longer, multi-stage process typically used only for AI features and to prepare content for consumption by an LLM.
 * **Not limited to PDFs in principle:**
   While PDFs are the primary target in JabRef, the ingestion pipeline can process any supported text-bearing file format.
 
@@ -41,4 +43,4 @@ Ingested data becomes stale if the underlying file changes or if the configured 
 
 ## Related Terms (Cross-References)
 
-[Embeddings](embeddings.md), [Response engine](response-engine.md), [Library](../library.md)
+[Embeddings](embeddings.md), [Response engine](response-engine.md)
