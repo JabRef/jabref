@@ -910,8 +910,8 @@ jobs:
           signing-account-name: jabref-artifact-signing
           certificate-profile-name: jabref-public-trust
           exclude-environment-credential: true
-          files: jabgui/build/packages/windows-latest/JabRef/JabRef.exe
-          files-folder: jabgui/build/packages/windows-latest
+          files: ${{ github.workspace }}/jabgui/build/packages/windows-latest/JabRef/JabRef.exe
+          files-folder: ${{ github.workspace }}/jabgui/build/packages/windows-latest
           files-folder-filter: msi
 
       - name: Verify the JabRef Windows signatures
