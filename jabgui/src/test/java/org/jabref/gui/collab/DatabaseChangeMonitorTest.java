@@ -1196,7 +1196,7 @@ class DatabaseChangeMonitorTest {
     }
 
     private DatabaseChangeMonitor createSynchronizingMonitor(BibDatabaseContext databaseContext, DialogService dialogService,
-                                                              TaskExecutor taskExecutor, UndoManager undoManager) {
+                                                             TaskExecutor taskExecutor, UndoManager undoManager) {
         GuiPreferences preferences = mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS);
         when(preferences.getLibraryPreferences().shouldSynchronizeWithFile()).thenReturn(true);
         when(preferences.getLibraryPreferences().shouldMergeConflictedCopies()).thenReturn(true);
