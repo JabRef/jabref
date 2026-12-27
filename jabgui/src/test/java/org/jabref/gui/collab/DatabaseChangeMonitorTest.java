@@ -1758,7 +1758,7 @@ class DatabaseChangeMonitorTest {
 
     // [utest->req~ux.external-library-changes.later-edits~1]
     @Test
-    void automaticMergeRecomparesWithoutSchedulingAnotherScanAfterAnEdit(@TempDir Path tempDir) throws Exception {
+    void automaticMergeRetriesInBackgroundWithoutRepeatingStabilityChecks(@TempDir Path tempDir) throws Exception {
         ReviewFixture fixture = createAutomaticMergeFixture(tempDir.resolve("library.bib"));
         fixture.write("First disk edit");
         fixture.monitor().fileUpdated();
@@ -1767,7 +1767,15 @@ class DatabaseChangeMonitorTest {
         fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
                 new UndoableInsertEntries(fixture.context().getDatabase(), localAddition)));
 
-        assertEquals(0, fixture.executor().pending.size());
+        assertEquals(1, fixture.executor().pending.size());
+        assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
+        fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
+                new UndoableFieldChange(fixture.entry(), StandardField.YEAR, "2020", "2025")));
+
+        assertEquals(1, fixture.executor().pending.size());
+        assertEquals(Optional.of("Original"), fixture.entry().getField(StandardField.TITLE));
+        fixture.executor().runNext();
+        assertEquals(List.of(250L, 250L), fixture.executor().scheduledDelaysMillis);
         assertEquals(Optional.of("First disk edit"), fixture.entry().getField(StandardField.TITLE));
         fixture.write("Second disk edit");
         fixture.monitor().fileUpdated();
@@ -1776,6 +1784,7 @@ class DatabaseChangeMonitorTest {
 
         assertEquals(List.of(fixture.entry(), localAddition), fixture.context().getEntries());
         assertEquals(Optional.of("Second disk edit"), fixture.entry().getField(StandardField.TITLE));
+        assertEquals(Optional.of("2025"), fixture.entry().getField(StandardField.YEAR));
     }
 
     @Test
@@ -1788,7 +1797,9 @@ class DatabaseChangeMonitorTest {
         fixture.executor().runNextBeforeSuccess(() -> fixture.undoManager().applyEdit(
                 new UndoableFieldChange(fixture.entry(), StandardField.YEAR, "2020", "2025")));
 
-        assertEquals(0, fixture.executor().pending.size());
+        assertEquals(1, fixture.executor().pending.size());
+        fixture.executor().runNext();
+        assertEquals(List.of(250L, 250L), fixture.executor().scheduledDelaysMillis);
         fixture.write("Disk edit");
         fixture.monitor().fileUpdated();
         fixture.executor().runStabilityChecks();

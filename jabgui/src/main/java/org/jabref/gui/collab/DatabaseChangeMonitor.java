@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -590,7 +591,20 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private void scanForChanges(Path path, FileComparison.Running scan) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
-        BackgroundTask.wrap(() -> compareWithFile(path, scan, scanner))
+        compareInBackground(path, scan, scanner, () -> scanner.parseForComparison(path));
+    }
+
+    private void compareInBackground(Path path, FileComparison.Running scan, ChangeScanner scanner,
+                                     Callable<Optional<ParserResult>> loadParsedFile) {
+        BackgroundTask.wrap(() -> {
+                          if (comparison != scan) {
+                              return Optional.<FileScan>empty();
+                          }
+                          return loadParsedFile.call().map(parsed -> {
+                              long historyRevision = undoManager.getHistoryRevision();
+                              return new FileScan(parsed, scanner.compare(parsed), historyRevision);
+                          });
+                      })
                       .onSuccess(result -> result.ifPresentOrElse(
                               fileScan -> processScan(path, scan, scanner, fileScan),
                               () -> scanFailed(path, scan)))
@@ -605,18 +619,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     private record FileScan(ParserResult parsed, List<DatabaseChange> changes, long historyRevision) {
     }
 
-    private Optional<FileScan> compareWithFile(Path path, FileComparison.Running scan, ChangeScanner scanner) throws IOException {
-        if (comparison != scan) {
-            return Optional.empty();
-        }
-        return scanner.parseForComparison(path).map(parsed -> {
-            long historyRevision = undoManager.getHistoryRevision();
-            return new FileScan(parsed, scanner.compare(parsed), historyRevision);
-        });
-    }
-
-    /// Recompare the parsed file on the model thread if a local edit made the background comparison outdated.
-    /// This keeps the baseline accurate and lets the merge finish even while the user is editing.
+    /// Retry an outdated comparison in the background using the same parsed file.
     // [impl->req~ux.external-library-changes.automatic-merge~1]
     // [impl->req~ux.external-library-changes.later-edits~1]
     private void processScan(Path path, FileComparison.Running scan, ChangeScanner scanner, FileScan fileScan) {
@@ -625,20 +628,19 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 return;
             }
             boolean adoptingBaseline = scan.file().equals(baselineToAdopt);
-            List<DatabaseChange> changes = fileScan.changes();
             if (baseline != null || adoptingBaseline) {
                 long historyRevision = undoManager.getHistoryRevision();
                 if (fileScan.historyRevision() != historyRevision) {
-                    changes = scanner.compare(fileScan.parsed());
-                    if (!isCurrentScan(path, scan)) {
-                        return;
-                    }
+                    ParserResult parsed = fileScan.parsed();
+                    compareInBackground(path, scan, scanner, () -> Optional.of(parsed));
+                    return;
                 }
                 if (scan.historyRevision() != historyRevision) {
                     scan = new FileComparison.Running(scan.file(), historyRevision);
                     comparison = scan;
                 }
             }
+            List<DatabaseChange> changes = fileScan.changes();
             clearScanFailure();
             withdrawActiveNotification();
             if (adoptingBaseline) {
