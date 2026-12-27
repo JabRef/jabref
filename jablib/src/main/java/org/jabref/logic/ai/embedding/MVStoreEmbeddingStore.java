@@ -78,12 +78,8 @@ public class MVStoreEmbeddingStore extends MVStoreBase implements EmbeddingStore
 
     @Override
     public void add(String id, Embedding embedding) {
-        // It does not make much sense to store single embedding vector, but this is a requirement from langchain4j's
-        // {@link EmbeddingStore}.
-        fileHashMap.put(id, null);
-        contentMap.put(id, "");
-        embeddingVectorMap.put(id, embedding.vector());
-        pageNumberMap.remove(id);
+        // Required by langchain4j's {@link EmbeddingStore}, but a search result needs the text the embedding was generated from.
+        throw new UnsupportedOperationException("Embeddings can only be stored together with their text segment");
     }
 
     @Override
