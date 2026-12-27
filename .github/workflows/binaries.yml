@@ -139,6 +139,11 @@ jobs:
       # required to avoid obsolete builds in case of labels != "dev: binaries"
       should-build: ${{ steps.binary.outputs.should-build }}
       should-notarize: ${{ steps.binary.outputs.should-notarize }}
+      should-sign-windows: >-
+        ${{ steps.binary.outputs.should-build == 'true' &&
+            github.repository == 'JabRef/jabref' &&
+            (github.event_name == 'push' ||
+             (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
       jvmDistribution:  ${{ steps.binary.outputs.jvmDistribution }}
       useEaJdk:  ${{ steps.binary.outputs.useEaJdk }}
       jdkVersion: ${{ steps.binary.outputs.jdkVersion }}
@@ -599,6 +604,12 @@ jobs:
       matrix:
         ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+      pull-requests: write
+    environment: ${{ matrix.os == 'windows-latest' && needs.conditions.outputs.should-sign-windows == 'true' && 'windows-signing' || '' }}
     outputs:
       major: ${{ needs.pre-build.outputs.Major }}
       minor: ${{ needs.pre-build.outputs.Minor }}
@@ -883,6 +894,42 @@ jobs:
           uploadAsArtifact: "${{ github.event.inputs.upload-as-artifact }}"
           subdir: "/tools"
           secretsPresent: "${{ needs.conditions.outputs.secretspresent }}"
+      - name: Log in to Azure for Windows signing
+        if: &sign-windows matrix.os == 'windows-latest' && needs.conditions.outputs.should-sign-windows == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign the JabRef Windows installer and portable launcher
+        if: *sign-windows
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://weu.codesigning.azure.net/
+          signing-account-name: jabref-artifact-signing
+          certificate-profile-name: jabref-public-trust
+          exclude-environment-credential: true
+          files: jabgui/build/packages/windows-latest/JabRef/JabRef.exe
+          files-folder: jabgui/build/packages/windows-latest
+          files-folder-filter: msi
+
+      - name: Verify the JabRef Windows signatures
+        if: *sign-windows
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath 'jabgui/build/packages/windows-latest' -Filter '*.msi' -File)
+          if ($installers.Count -eq 0) {
+            throw 'The JabRef Windows installer is missing.'
+          }
+          $launcher = Get-Item -LiteralPath 'jabgui/build/packages/windows-latest/JabRef/JabRef.exe'
+          foreach ($file in ($installers + $launcher)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "Signature verification failed for $($file.Name) ($($signature.Status)) or the timestamp is missing."
+            }
+          }
+
       - uses: ./.github/actions/package
         if: needs.conditions.outputs.should-build == 'true'
         name: Package JabGUI
