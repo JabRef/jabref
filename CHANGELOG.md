@@ -44,7 +44,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
 - We fixed exceptions in the LaTeX citations tab when LaTeX files disappeared while the directory was monitored. [#18201](https://github.com/JabRef/jabref/pull/18201)
 - We fixed errors caused by keys without a value in the `study.yml` file of a systematic literature review. [#18201](https://github.com/JabRef/jabref/pull/18201)
-- We fixed an issue where saving a systematic literature review in the dialog reset custom result limits. [TODO](https://github.com/JabRef/jabref/pull/TODO)
+- We fixed an issue where saving a systematic literature review in the dialog reset custom result limits. [#18244](https://github.com/JabRef/jabref/pull/18244)
 - We fixed an exception when cancelling a Git merge conflict of an entry that was deleted locally. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed an issue where some failed DOI lookups did not show an error message. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed LibreOffice citations showing "null" between year letters when a custom JStyle has no `UniquefierSeparator`. [#18241](https://github.com/JabRef/jabref/pull/18241)
