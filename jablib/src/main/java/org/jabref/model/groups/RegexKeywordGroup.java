@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
+import org.jspecify.annotations.Nullable;
+
 /// Matches entries if the content of a given field is matched by a regular expression.
 public class RegexKeywordGroup extends KeywordGroup {
     private final Pattern pattern;
@@ -29,7 +31,7 @@ public class RegexKeywordGroup extends KeywordGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

@@ -20,6 +20,7 @@ import org.eclipse.jgit.lib.BranchConfig;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -114,9 +115,9 @@ public class GitStatusChecker {
         }
     }
 
-    private static SyncStatus determineSyncStatus(Repository repo, ObjectId localHead, ObjectId remoteHead) throws IOException {
-        if (localHead == null || remoteHead == null) {
-            LOGGER.debug("localHead or remoteHead null");
+    private static SyncStatus determineSyncStatus(Repository repo, @Nullable ObjectId localHead, ObjectId remoteHead) throws IOException {
+        if (localHead == null) {
+            LOGGER.debug("localHead unresolved");
             return SyncStatus.UNKNOWN;
         }
 

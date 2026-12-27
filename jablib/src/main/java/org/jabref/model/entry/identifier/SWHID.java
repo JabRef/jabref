@@ -10,12 +10,10 @@ import java.util.regex.Pattern;
 import org.jabref.model.entry.field.BiblatexSoftwareField;
 import org.jabref.model.entry.field.Field;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public class SWHID implements Identifier {
 
     public static final String SWHID_PREFIX = "https://archive.softwareheritage.org/";
@@ -33,8 +31,8 @@ public class SWHID implements Identifier {
         this.swhid = swhid.trim();
     }
 
-    public static Optional<SWHID> parse(@Nullable String value) {
-        if (value == null || value.isBlank()) {
+    public static Optional<SWHID> parse(String value) {
+        if (value.isBlank()) {
             return Optional.empty();
         }
         Matcher matcher = SWHID_PATTERN.matcher(value.trim());
@@ -69,7 +67,7 @@ public class SWHID implements Identifier {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

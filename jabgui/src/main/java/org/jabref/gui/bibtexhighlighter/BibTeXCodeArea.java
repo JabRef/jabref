@@ -2,7 +2,6 @@ package org.jabref.gui.bibtexhighlighter;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import javafx.util.Subscription;
 
@@ -48,9 +47,9 @@ public class BibTeXCodeArea extends CodeArea {
         });
     }
 
-    /// See [BibTeXHighlighter#setFieldPositionsProvider(Supplier)].
-    public void setFieldPositionsProvider(Supplier<Map<Field, Range>> fieldPositionsProvider) {
-        highlighter.setFieldPositionsProvider(fieldPositionsProvider);
+    /// Associates the writer's field positions with the source that produced them.
+    public void setSourceFieldPositions(String source, Map<Field, Range> fieldPositions) {
+        highlighter.setSourceFieldPositions(source, fieldPositions);
     }
 
     public void setExtraHighlights(List<Range> ranges, String style) {

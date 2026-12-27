@@ -24,7 +24,7 @@ updates:
           - ">= 2.5.a" # Blocked by https://github.com/microsoft/ApplicationInsights-Java/issues/1155
       - dependency-name: org.openrewrite.rewrite
         versions:
-          - ">= 7.41.0" # Blocked by https://github.com/openrewrite/rewrite-gradle-plugin/issues/476
+          - ">= 7.39.0" # Blocked by https://github.com/openrewrite/rewrite-gradle-plugin/issues/476
       - dependency-name: org.openrewrite.recipe:rewrite-recipe-bom
         versions:
           - ">= 3.38.0" # Blocked by https://github.com/openrewrite/rewrite-recipe-bom/issues/68

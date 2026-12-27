@@ -139,6 +139,11 @@ jobs:
       # required to avoid obsolete builds in case of labels != "dev: binaries"
       should-build: ${{ steps.binary.outputs.should-build }}
       should-notarize: ${{ steps.binary.outputs.should-notarize }}
+      should-sign-windows: >-
+        ${{ steps.binary.outputs.should-build == 'true' &&
+            github.repository == 'JabRef/jabref' &&
+            github.event_name == 'push' &&
+            startsWith(github.ref, 'refs/tags/v') }}
       jvmDistribution:  ${{ steps.binary.outputs.jvmDistribution }}
       useEaJdk:  ${{ steps.binary.outputs.useEaJdk }}
       jdkVersion: ${{ steps.binary.outputs.jdkVersion }}
@@ -544,9 +549,9 @@ jobs:
           branch="${{ steps.gitversion.outputs.EscapedBranchName }}"
           branch="${branch%-merge}"   # removes suffix only if present
 
-          if [[ "$branch" == tag* ]]; then
-            # tag builds go into a sub folder
-            branch="${{ steps.gitversion.outputs.BranchName }}"
+          # Tag builds go into a sub folder. GitVersion 6 reports the branch containing the tagged commit (e.g. main), so use the ref.
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            branch="tags/$GITHUB_REF_NAME"
           fi
 
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
@@ -599,6 +604,12 @@ jobs:
       matrix:
         ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+      pull-requests: write
+    environment: ${{ matrix.os == 'windows-latest' && needs.conditions.outputs.should-sign-windows == 'true' && 'windows-signing' || '' }}
     outputs:
       major: ${{ needs.pre-build.outputs.Major }}
       minor: ${{ needs.pre-build.outputs.Minor }}
@@ -819,6 +830,58 @@ jobs:
 
       - name: Sync pigz
         wait: pigz
+
+      - name: Log in to Azure for Windows signing
+        if: &sign-windows matrix.os == 'windows-latest' && needs.conditions.outputs.should-sign-windows == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Prepare the portable launchers for signing
+        id: portable-launchers
+        if: *sign-windows
+        shell: pwsh
+        run: |
+          $launchers = Get-Item -LiteralPath @(
+            'jabgui/build/packages/windows-latest/JabRef/JabRef.exe'
+            'jabkit/build/packages/windows-latest/jabkit/jabkit.exe'
+          )
+          foreach ($launcher in $launchers) {
+            $launcher.IsReadOnly = $false
+          }
+          "paths=$($launchers.FullName -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Sign the Windows installer and portable launchers
+        if: *sign-windows
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://weu.codesigning.azure.net/
+          signing-account-name: jabref-artifact-signing
+          certificate-profile-name: jabref-public-trust
+          exclude-environment-credential: true
+          files: ${{ steps.portable-launchers.outputs.paths }}
+          files-folder: ${{ github.workspace }}/jabgui/build/packages/windows-latest
+          files-folder-filter: msi
+
+      - name: Verify the Windows signatures
+        if: *sign-windows
+        shell: pwsh
+        env:
+          PORTABLE_LAUNCHER_PATHS: ${{ steps.portable-launchers.outputs.paths }}
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath 'jabgui/build/packages/windows-latest' -Filter '*.msi' -File)
+          if ($installers.Count -eq 0) {
+            throw 'The JabRef Windows installer is missing.'
+          }
+          $launchers = Get-Item -LiteralPath ($env:PORTABLE_LAUNCHER_PATHS -split ',')
+          foreach ($file in ($installers + $launchers)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "Signature verification failed for $($file.Name) ($($signature.Status)) or the timestamp is missing."
+            }
+          }
 
       # package all components, JabKit should be available the fastest - JabGui as last, because build requires the most time
 

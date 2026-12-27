@@ -204,6 +204,12 @@ public abstract class NativeDesktop {
                 dialogService);
     }
 
+    /// Reveals the file using the platform file browser, whose selection command can identify
+    /// the file even when a custom directory-opening command is configured.
+    public void revealFileInSystemFileBrowser(Path file) throws IOException {
+        openFolderAndSelectFileWithDefaultFileBrowser(file.toAbsolutePath());
+    }
+
     /// Opens a new console: in the given directory itself, or, given a file, in the file's
     /// parent directory.
     ///

@@ -27,9 +27,10 @@ public class PreamblePropertiesViewModel implements PropertiesTabViewModel {
 
     @Override
     public void storeSettings(MetaData metaData) {
-        String newPreamble = preambleProperty.getValue();
+        // BibDatabase reports a blank preamble as absent, so recording the raw blank text would make the change impossible to undo
+        String newPreamble = preambleProperty.getValue().isBlank() ? "" : preambleProperty.getValue();
         if (!databaseContext.getDatabase().getPreamble().orElse("").equals(newPreamble)) {
-            undoManager.applyEdit(new UndoablePreambleChange(databaseContext.getDatabase(), databaseContext.getDatabase().getPreamble().orElse(null), newPreamble));
+            undoManager.applyEdit(new UndoablePreambleChange(databaseContext.getDatabase(), databaseContext.getDatabase().getPreamble().orElse(""), newPreamble));
         }
     }
 
