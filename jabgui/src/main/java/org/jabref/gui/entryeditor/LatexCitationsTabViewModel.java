@@ -110,13 +110,15 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
     public void bindToEntry(LibraryTab libraryTab, BibEntry entry) {
         currentDatabaseContext = libraryTab.getBibDatabaseContext();
 
-        checkAndUpdateDirectory();
-
+        // The directory monitor can report files as soon as checkAndUpdateDirectory registers the observer.
+        // Setting the entry and its known citations first avoids a missing entry and duplicate citations.
         currentEntry = entry;
         Optional<String> citationKey = entry.getCitationKey();
+        citationKey.ifPresent(key -> citationList.setAll(latexFiles.getCitationsByKey(key)));
+
+        checkAndUpdateDirectory();
 
         if (citationKey.isPresent()) {
-            citationList.setAll(latexFiles.getCitationsByKey(citationKey.get()));
             if (status.get() != Status.IN_PROGRESS) {
                 updateStatus();
             }

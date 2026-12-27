@@ -11,6 +11,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added digital signatures to the JabRef Windows installer and the JabRef and JabKit portable launchers for Windows. [#1879](https://github.com/JabRef/jabref/issues/1879)
 - We added a [WorldCat](https://search.worldcat.org/) fetcher, which requires an OCLC WSKey entered as `key:secret` in the web search preferences. [#1065](https://github.com/JabRef/jabref/issues/1065)
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
@@ -27,6 +28,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Fixed
 
+- We fixed the display of the license and privacy policy in macOS installers. [#18250](https://github.com/JabRef/jabref/pull/18250)
 - We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
 - We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
 - We fixed an issue where autosave could overwrite external edits before JabRef reviewed them. [#18210](https://github.com/JabRef/jabref/pull/18210)
@@ -49,6 +51,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where JabRef froze when another program added or deleted many entries of a large library. [#16813](https://github.com/JabRef/jabref/pull/16813)
 - We fixed exceptions in the LaTeX citations tab when LaTeX files disappeared while the directory was monitored. [#18201](https://github.com/JabRef/jabref/pull/18201)
 - We fixed errors caused by keys without a value in the `study.yml` file of a systematic literature review. [#18201](https://github.com/JabRef/jabref/pull/18201)
+- We fixed an issue where saving a systematic literature review in the dialog reset custom result limits. [#18244](https://github.com/JabRef/jabref/pull/18244)
 - We fixed an exception when cancelling a Git merge conflict of an entry that was deleted locally. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed an issue where some failed DOI lookups did not show an error message. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed LibreOffice citations showing "null" between year letters when a custom JStyle has no `UniquefierSeparator`. [#18241](https://github.com/JabRef/jabref/pull/18241)

@@ -149,6 +149,23 @@ class ManageStudyDefinitionViewModelTest {
     }
 
     @Test
+    void buildStudyPreservesResultLimits(@TempDir Path tempDir) {
+        StudyCatalog catalogWithLimit = new StudyCatalog("ACM Portal", true);
+        catalogWithLimit.setMaxResults(500);
+        Study study = new Study(
+                List.of("Name"),
+                "title",
+                List.of("RQ1"),
+                List.of(new StudyQuery("Q1")),
+                List.of(catalogWithLimit, new StudyCatalog("arXiv", true)));
+        study.setMaxResultsPerCatalog(50);
+        ManageStudyDefinitionViewModel viewModel = new ManageStudyDefinitionViewModel(
+                study, tempDir, importFormatPreferences, importerPreferences, workspacePreferences, gitPreferences, dialogService);
+
+        assertEquals(study, viewModel.buildStudy());
+    }
+
+    @Test
     void nativeQueryPropagatesToEveryQueriesCatalogSpecificMap(@TempDir Path tempDir) {
         StudyQuery query1 = new StudyQuery("Q1");
         StudyQuery query2 = new StudyQuery("Q2");
