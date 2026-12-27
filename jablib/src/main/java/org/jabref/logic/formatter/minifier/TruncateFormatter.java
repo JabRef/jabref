@@ -3,7 +3,6 @@ package org.jabref.logic.formatter.minifier;
 import org.jabref.logic.formatter.Formatter;
 import org.jabref.logic.l10n.Localization;
 
-import org.jspecify.annotations.NonNull;
 
 public class TruncateFormatter extends Formatter {
     private final int TRUNCATE_AFTER;
@@ -29,7 +28,7 @@ public class TruncateFormatter extends Formatter {
 
     /// Truncates a string after the given index.
     @Override
-    public String format(final @NonNull String input) {
+    public String format(final String input) {
         final int index = Math.min(TRUNCATE_AFTER, input.length());
         return input.substring(0, index).stripTrailing();
     }
