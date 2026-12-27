@@ -11,20 +11,20 @@ public class Iso690FormatDate implements LayoutFormatter {
             return "";
         }
         StringBuilder sb = new StringBuilder();
+        // Split only on the standalone Spanish separator "de" so words like "december" are not broken (see #18206)
         String[] date = s.trim().split("\\s+de\\s+");
-        // parte el string en los distintos campos de la fecha
-        if (date.length == 1) { // sólo pone el año
+        if (date.length == 1) { // Year only
             sb.append(date[0].trim());
-        } else if (date.length == 2) { // primer campo mes, segundo campo año
-            // cambiamos al formato año - mes
+        } else if (date.length == 2) { // First part is month, second part is year
+            // Convert to year-month format
             sb.append(date[1].trim()).append('-').append(date[0].trim());
         } else if (date.length == 3) {
-            // primer campo día, segundo campo mes y tercer campo año
-            // cambiamos al formato año-mes-día
+            // First part is day, second part is month, third part is year
+            // Convert to year-month-day format
             sb.append(date[2].trim()).append('-').append(date[1].trim()).append('-').append(date[0].trim());
         } else {
             return s.trim();
         }
-        return sb.toString(); // retorna el string creado con la fecha.
+        return sb.toString(); // Return the formatted date string
     }
 }
