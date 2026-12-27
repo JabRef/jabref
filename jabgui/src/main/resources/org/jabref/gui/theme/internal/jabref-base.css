@@ -1357,6 +1357,12 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-fg-default;
 }
 
+/* The rows have the fixed height of all trees (2em). Themes may pad tree cells more than that leaves
+   room for (Primer pads 0.5em above and below), so the side pane sets its own padding. */
+.preferences-tab-list .tree-cell {
+    -fx-padding: 0.25em;
+}
+
 /* Only group headings open and close: tabs have no arrow, and take no room for one. */
 .preferences-tab-list .tree-cell > .tree-disclosure-node {
     -fx-padding: 0;
