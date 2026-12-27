@@ -47,6 +47,8 @@ final class PreferencesNavigation {
     private TreeItem<PreferencesNavigationItem> root = new TreeItem<>();
     /// Whether all groups are open for a search, so that opening or closing one is not remembered.
     private boolean allGroupsOpen;
+    /// Whether the tree is being refilled: the selection it loses meanwhile does not hide the shown tab.
+    private boolean refilling;
 
     PreferencesNavigation(TreeView<PreferencesNavigationItem> tree, SequencedMap<PreferencesGroup, List<PreferencesTab>> groupedTabs) {
         this.tree = tree;
@@ -55,7 +57,9 @@ final class PreferencesNavigation {
         tree.setCellFactory(_ -> new NavigationCell());
         tree.getSelectionModel().selectedItemProperty().addListener((_, _, selected) -> {
             if (selected == null) {
-                shownTab.set(null);
+                if (!refilling) {
+                    shownTab.set(null);
+                }
             } else if (selected.getValue() instanceof PreferencesNavigationItem.Tab tab) {
                 shownTab.set(tab);
             }
@@ -74,6 +78,7 @@ final class PreferencesNavigation {
     /// hidden.
     // [impl->req~ux.preferences.grouped-navigation~1]
     void showTabs(List<PreferencesTab> tabs, boolean openAllGroups) {
+        refilling = true;
         tree.getSelectionModel().clearSelection();
         allGroupsOpen = openAllGroups;
         root = new TreeItem<>();
@@ -94,6 +99,13 @@ final class PreferencesNavigation {
             root.getChildren().add(heading);
         });
         tree.setRoot(root);
+        refilling = false;
+        // The shown tab stays shown unless it is no longer listed, e.g. when every group is closed and
+        // only a heading gets selected.
+        PreferencesNavigationItem.Tab shown = shownTab.get();
+        if (shown != null && !tabs.contains(shown.tab())) {
+            shownTab.set(null);
+        }
     }
 
     /// Selects the tab of class `tabClass`, opening its group; if no such tab is listed, the first tab.

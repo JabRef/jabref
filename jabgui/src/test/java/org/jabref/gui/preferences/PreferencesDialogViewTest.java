@@ -52,6 +52,7 @@ import org.mockito.MockedConstruction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -217,6 +218,9 @@ class PreferencesDialogViewTest extends JavaFxTest {
             TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
             assertFalse(heading.isExpanded());
             assertEquals(heading, tree().getSelectionModel().getSelectedItem());
+            // The tab shown before stays shown, though only its heading is listed.
+            assertFalse(((Label) dialog.getDialogPane().lookup("#tabTitle")).getText().isEmpty());
+            assertNotNull(scrollPane().getContent());
         });
     }
 
