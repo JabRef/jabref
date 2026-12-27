@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class BibWarningToIntegrityMessageConverterTest {
+class BibWarningToIntegrityMessageConverterTest {
     @Test
     void convertsWarningsToIntegrityMessagesTest() {
         BibEntry firstEntry = new BibEntry(StandardEntryType.Article)
@@ -32,8 +32,8 @@ public class BibWarningToIntegrityMessageConverterTest {
         BibDatabaseContext context = new BibDatabaseContext(database);
 
         List<BibWarning> warnings = List.of(
-                new BibWarning(SeverityType.WARNING, "empty journal", "journal", "Scholey_2013"),
-                new BibWarning(SeverityType.WARNING, "empty year", "year", "Tan_2021")
+                new BibWarning(SeverityType.WARNING, "empty journal", StandardField.JOURNAL, "Scholey_2013"),
+                new BibWarning(SeverityType.WARNING, "empty year", StandardField.YEAR, "Tan_2021")
         );
         List<IntegrityMessage> actualMessages = BibWarningToIntegrityMessageConverter.convert(warnings, context);
 
@@ -57,8 +57,8 @@ public class BibWarningToIntegrityMessageConverterTest {
         BibDatabaseContext context = new BibDatabaseContext(database);
 
         List<BibWarning> warnings = List.of(
-                new BibWarning(SeverityType.WARNING, "empty journal", "journal", "Scholey_2013"),
-                new BibWarning(SeverityType.WARNING, "empty year", "year", "NonExistent_9999") // should be skipped
+                new BibWarning(SeverityType.WARNING, "empty journal", StandardField.JOURNAL, "Scholey_2013"),
+                new BibWarning(SeverityType.WARNING, "empty year", StandardField.YEAR, "NonExistent_9999") // should be skipped
         );
 
         List<IntegrityMessage> messages = BibWarningToIntegrityMessageConverter.convert(warnings, context);
