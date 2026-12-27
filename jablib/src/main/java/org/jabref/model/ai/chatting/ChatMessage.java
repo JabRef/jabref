@@ -86,15 +86,15 @@ public record ChatMessage(String id, Instant timestamp, Role role, String conten
     }
 
     public Optional<dev.langchain4j.data.message.ChatMessage> toLangChainMessage() {
-        return switch (role) {
+        return Optional.ofNullable(switch (role) {
             case SYSTEM ->
-                    Optional.of(new SystemMessage(content));
+                    new SystemMessage(content);
             case USER ->
-                    Optional.of(new UserMessage(content));
+                    new UserMessage(content);
             case AI ->
-                    Optional.of(new AiMessage(content));
+                    new AiMessage(content);
             case ERROR ->
-                    Optional.empty();
-        };
+                    null;
+        });
     }
 }
