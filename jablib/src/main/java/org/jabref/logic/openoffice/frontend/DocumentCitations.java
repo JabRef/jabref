@@ -263,7 +263,7 @@ public class DocumentCitations {
             return OOVoidResult.error(new JabRefException("Found overlapping or touching ranges",
                     Localization.lang("The cursor is in a protected area.") + "\n" + rangeOverlapsToMessage(overlaps)));
         } catch (WriterDocumentAccessException | WrappedTargetException e) {
-            return OOVoidResult.error(new JabRefException(e.getMessage(), e));
+            return OOVoidResult.error(new JabRefException(e.toString(), e));
         }
     }
 
@@ -308,7 +308,7 @@ public class DocumentCitations {
             return OOVoidResult.error(new JabRefException("Found overlapping or touching ranges",
                     rangeOverlapsToMessage(overlaps)));
         } catch (WriterDocumentAccessException | WrappedTargetException e) {
-            return OOVoidResult.error(new JabRefException(e.getMessage(), e));
+            return OOVoidResult.error(new JabRefException(e.toString(), e));
         }
     }
 

@@ -82,7 +82,7 @@ class JStyleAuthorYearMarkers {
             int nextUniqueLetter = 'a';
             for (String citationKey : clashingKeys) {
                 String uniqueLetter = String.valueOf((char) nextUniqueLetter);
-                sortedCitedReferences.get(citationKey).setUniqueLetter(Optional.of(uniqueLetter));
+                sortedCitedReferences.get(citationKey).ifPresent(citedReference -> citedReference.setUniqueLetter(Optional.of(uniqueLetter)));
                 nextUniqueLetter++;
             }
         }
