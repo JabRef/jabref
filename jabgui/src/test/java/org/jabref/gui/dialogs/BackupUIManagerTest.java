@@ -4,14 +4,26 @@ import java.io.IOException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.TabPane;
+import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
@@ -19,6 +31,7 @@ import org.jabref.gui.LibraryTab;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.backup.BackupResolverDialog;
+import org.jabref.gui.bibtexhighlighter.BibTeXCodeArea;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.collab.DatabaseChange;
 import org.jabref.gui.collab.DatabaseChangesResolverDialog;
@@ -48,17 +61,22 @@ import org.jabref.model.util.FileUpdateMonitor;
 
 import com.airhacks.afterburner.injection.Injector;
 import org.controlsfx.control.HyperlinkLabel;
+import org.controlsfx.control.MasterDetailPane;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -203,6 +221,122 @@ class BackupUIManagerTest extends JavaFxTest {
         BibDatabaseContext loaded = result.orElseThrow().getDatabaseContext();
         assertEquals(Optional.of(Localization.lang("Merged external changes")),
                 stateManager.getUndoManager(loaded).undo().map(UndoStep::name));
+    }
+
+    @Test
+    void membershipOnlyChangeShowsCountsAndHighlightsSourceWithoutAHeader(@TempDir Path tempDir) throws IOException {
+        checkGroupSource(tempDir, "supported", true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"including, true", "including, false", "generic, true", "orphan, true"})
+    void groupSourceHighlightingDependsOnComparison(String scenario, boolean removal, @TempDir Path tempDir) throws IOException {
+        checkGroupSource(tempDir, scenario, removal);
+    }
+
+    private void checkGroupSource(Path tempDir, String scenario, boolean removal) throws IOException {
+        Path backupDir = tempDir.resolve("backups");
+        acceptAllChangesWhenReviewingBackup(backupDir);
+        when(preferences.getBibEntryPreferences().getKeywordSeparator()).thenReturn(',');
+        Path file = tempDir.resolve("library.bib");
+        Path backup = BackupFileUtil.getPathForNewBackupFileAndCreateDirectory(file, BackupFileType.BACKUP, backupDir);
+        String saved = """
+                @Article{paperB,
+                  title = {AI}, groups = {AI}
+                }
+
+                @Comment{jabref-meta: grouping:
+                0 AllEntriesGroup:;
+                %s
+                }
+                """.formatted(switch (scenario) {
+                    case "supported" -> "1 StaticGroup:AI\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;";
+                    case "orphan" -> "1 StaticGroup:Other\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;";
+                    default -> """
+                            1 StaticGroup:AI\\;2\\;1\\;0x8a8a8aff\\;\\;\\;;
+                            2 AutomaticEntryTypeGroup:Types\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;
+                            """.strip();
+                });
+        String withoutGroup = saved.replace(", groups = {AI}", "");
+        Files.writeString(file, removal ? saved : withoutGroup);
+        Files.writeString(backup, removal ? withoutGroup : saved);
+        LibraryTabContainer tabs = mock(LibraryTabContainer.class);
+        when(tabs.getLibraryTabs()).thenReturn(FXCollections.emptyObservableList());
+
+        BackupUIManager.showRestoreBackupDialog(dialogService, tabs, file, preferences, new BibEntryTypesManager(),
+                mock(FileUpdateMonitor.class), new JabRefGuiStateManager(), mock(NativeDesktop.class));
+
+        var capture = ArgumentCaptor.forClass(DatabaseChangesResolverDialog.class);
+        verify(dialogService).showCustomDialogAndWait(capture.capture());
+        var review = new AtomicReference<DatabaseChangesResolverDialog>();
+        var leftSource = new AtomicReference<Node>();
+        var rightSource = new AtomicReference<Node>();
+        interact(() -> {
+            var dialog = scenario.equals("generic")
+                    ? new DatabaseChangesResolverDialog(capture.getValue().getResolvedChanges(), new BibDatabaseContext(), "External changes")
+                    : capture.getValue();
+            review.set(dialog);
+            assertEquals(1, dialog.getResolvedChanges().size());
+            assertNull(dialog.getDialogPane().getHeader());
+            var root = (AnchorPane) dialog.getDialogPane().getContent();
+            var master = (MasterDetailPane) root.getChildren().getFirst();
+            var details = (AnchorPane) ((BorderPane) master.getDetailNode()).getCenter();
+            var comparison = (SplitPane) details.getChildren().getFirst();
+            var left = (VBox) comparison.getItems().getFirst();
+            var right = (VBox) comparison.getItems().getLast();
+            if (scenario.equals("supported")) {
+                assertEquals("AI (1)", ((Label) ((ScrollPane) left.getChildren().getLast()).getContent()).getText());
+                assertEquals("AI (0)", ((Label) ((ScrollPane) right.getChildren().getLast()).getContent()).getText());
+            } else {
+                assertEquals(2, left.getChildren().size());
+                assertEquals(2, right.getChildren().size());
+            }
+            var leftTabs = (TabPane) left.getChildren().get(1);
+            var rightTabs = (TabPane) right.getChildren().get(1);
+            leftSource.set(leftTabs.getTabs().getLast().getContent());
+            rightSource.set(rightTabs.getTabs().getLast().getContent());
+            leftTabs.getSelectionModel().selectLast();
+            dialog.show();
+        });
+        awaitEvents();
+        interact(() -> {
+            var dialog = review.get();
+            try {
+                dialog.getDialogPane().applyCss();
+                dialog.getDialogPane().layout();
+                boolean highlight = scenario.equals("supported") || scenario.equals("including");
+                assertGroupSource(leftSource.get(), highlight, highlight && removal, false);
+                assertGroupSource(rightSource.get(), highlight, false, highlight && !removal);
+            } finally {
+                dialog.close();
+            }
+        });
+    }
+
+    private static void assertGroupSource(Node source, boolean highlight, boolean removed, boolean added) {
+        assertFalse(((BibTeXCodeArea) source).isEditable());
+        assertEquals(highlight, source.getStyleClass().contains("diff-text-area"));
+        var deletions = source.lookupAll(".text-highlight-1");
+        var additions = source.lookupAll(".text-highlight-3");
+        assertEquals(removed ? 1 : 0, deletions.size());
+        assertEquals(added ? 1 : 0, additions.size());
+        if (!removed && !added) {
+            return;
+        }
+
+        var mark = (javafx.scene.shape.Path) (removed ? deletions : additions).iterator().next();
+        var flow = (TextFlow) mark.getParent();
+        String line = flow.getChildren().stream()
+                          .filter(Text.class::isInstance)
+                          .map(Text.class::cast)
+                          .map(Text::getText)
+                          .collect(Collectors.joining());
+        assertEquals("groups", line.substring(0, line.indexOf('=')).strip());
+        int start = line.indexOf("{AI}") + 1;
+        assertTrue(start > 0);
+        var expected = Arrays.stream(flow.getRangeShape(start, start + 2, true)).map(Object::toString).toList();
+        assertFalse(expected.isEmpty());
+        assertEquals(expected, mark.getElements().stream().map(Object::toString).toList());
     }
 
     private void acceptAllChangesWhenReviewingBackup(Path backupDir) {

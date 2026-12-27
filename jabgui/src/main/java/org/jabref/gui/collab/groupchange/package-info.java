@@ -2,6 +2,6 @@
 ///
 /// - [GroupChange] applies the externally modified groups tree when the change is accepted.
 /// - [GroupChangeDetailsView] shows the groups tree in JabRef and on disk side by side, with differences highlighted.
-/// - [GroupMembershipDiffView] shows, per group, how many entries were added or removed and which entries changed.
+/// - [GroupMembershipDiffView] adds counts and membership changes to both sides of the backup comparison.
 
 package org.jabref.gui.collab.groupchange;

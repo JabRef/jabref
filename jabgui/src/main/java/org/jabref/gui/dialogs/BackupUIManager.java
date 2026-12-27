@@ -175,14 +175,13 @@ public class BackupUIManager {
             DatabaseChangeResolverFactory changeResolverFactory = new DatabaseChangeResolverFactory(dialogService, originalDatabase, preferences, stateManager, nativeDesktop);
 
             BibDatabaseDiff differences = BibDatabaseDiff.compare(originalDatabase, backupDatabase, entryTypesManager);
-            List<GroupMembershipDiff> memberships = GroupMembershipDiff.compare(originalDatabase, backupDatabase, differences.getEntryDifferences());
+            var comparison = GroupMembershipDiff.compareForBackup(originalDatabase, backupDatabase, differences);
             List<DatabaseChange> changes = DatabaseChangeList.getChanges(originalDatabase, differences, changeResolverFactory);
             Optional<ParserResult> reviewed = UiTaskExecutor.runInJavaFXThread(() -> {
                 DatabaseChangesResolverDialog reviewBackupDialog = new DatabaseChangesResolverDialog(
                         changes,
-                        originalDatabase, Localization.lang("Review backup")
+                        originalDatabase, Localization.lang("Review backup"), comparison
                 );
-                reviewBackupDialog.setGroupMembershipChanges(memberships);
                 Optional<Boolean> allChangesResolved = showForLibrary(tabContainer, stateManager, originalPath,
                         () -> dialogService.showCustomDialogAndWait(reviewBackupDialog));
                 if (allChangesResolved.orElse(false)) {

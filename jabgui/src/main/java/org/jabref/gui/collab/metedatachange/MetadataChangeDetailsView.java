@@ -1,13 +1,17 @@
 package org.jabref.gui.collab.metedatachange;
 
+import java.util.List;
+
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.collab.DatabaseChangeDetailsView;
 import org.jabref.gui.collab.groupchange.GroupChangeDetailsView;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffHighlighter;
 import org.jabref.gui.theme.StyleClasses;
+import org.jabref.logic.bibtex.comparator.GroupMembershipDiff;
 import org.jabref.logic.bibtex.comparator.MetaDataDiff;
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.l10n.Localization;
@@ -15,7 +19,11 @@ import org.jabref.logic.l10n.Localization;
 public final class MetadataChangeDetailsView extends DatabaseChangeDetailsView {
 
     public MetadataChangeDetailsView(MetadataChange metadataChange, GlobalCitationKeyPatterns globalCitationKeyPatterns) {
-        this(metadataChange, globalCitationKeyPatterns, Localization.lang("In JabRef"), Localization.lang("On disk"), DiffHighlighter.BasicDiffMethod.CHARS);
+        this(metadataChange, globalCitationKeyPatterns, List.of());
+    }
+
+    public MetadataChangeDetailsView(MetadataChange metadataChange, GlobalCitationKeyPatterns globalCitationKeyPatterns, List<GroupMembershipDiff> memberships) {
+        this(metadataChange, globalCitationKeyPatterns, Localization.lang("In JabRef"), Localization.lang("On disk"), DiffHighlighter.BasicDiffMethod.CHARS, memberships);
     }
 
     public MetadataChangeDetailsView(MetadataChange metadataChange,
@@ -23,15 +31,27 @@ public final class MetadataChangeDetailsView extends DatabaseChangeDetailsView {
                                      String leftLabelText,
                                      String rightLabelText,
                                      DiffHighlighter.BasicDiffMethod diffMethod) {
+        this(metadataChange, globalCitationKeyPatterns, leftLabelText, rightLabelText, diffMethod, List.of());
+    }
+
+    private MetadataChangeDetailsView(MetadataChange metadataChange,
+                                      GlobalCitationKeyPatterns globalCitationKeyPatterns,
+                                      String leftLabelText,
+                                      String rightLabelText,
+                                      DiffHighlighter.BasicDiffMethod diffMethod,
+                                      List<GroupMembershipDiff> memberships) {
         VBox container = new VBox(12);
 
-        Label header = new Label(Localization.lang("The following metadata changed:"));
-        header.getStyleClass().addAll(StyleClasses.SECTION_HEADER);
-        container.getChildren().add(header);
+        List<MetaDataDiff.Difference> differences = metadataChange.getMetaDataDiff().getDifferences(globalCitationKeyPatterns);
+        boolean groupsOnly = differences.size() == 1 && differences.getFirst().differenceType() == MetaDataDiff.DifferenceType.GROUPS;
+        if (memberships.isEmpty() || !groupsOnly) {
+            Label header = new Label(Localization.lang("The following metadata changed:"));
+            header.getStyleClass().addAll(StyleClasses.SECTION_HEADER);
+            container.getChildren().add(header);
+        }
 
-        // Add views for each detected difference
-        for (MetaDataDiff.Difference diff : metadataChange.getMetaDataDiff().getDifferences(globalCitationKeyPatterns)) {
-            addDifferenceView(container, diff, metadataChange, leftLabelText, rightLabelText, diffMethod);
+        for (MetaDataDiff.Difference diff : differences) {
+            addDifferenceView(container, diff, metadataChange, leftLabelText, rightLabelText, diffMethod, memberships);
         }
 
         this.setAllAnchorsAndAttachChild(container);
@@ -48,17 +68,20 @@ public final class MetadataChangeDetailsView extends DatabaseChangeDetailsView {
                                    MetadataChange metadataChange,
                                    String leftLabelText,
                                    String rightLabelText,
-                                   DiffHighlighter.BasicDiffMethod diffMethod) {
+                                   DiffHighlighter.BasicDiffMethod diffMethod,
+                                   List<GroupMembershipDiff> memberships) {
         Label typeLabel = new Label(getDifferenceString(diff.differenceType()));
         typeLabel.getStyleClass().add("diff-type-label");
         container.getChildren().add(typeLabel);
 
         // Show appropriate view based on difference type
         if (diff.differenceType() == MetaDataDiff.DifferenceType.GROUPS) {
-            container.getChildren().add(GroupChangeDetailsView.createGroupDiffSplitPane(
+            var comparison = GroupChangeDetailsView.createGroupDiffSplitPane(
                     metadataChange.getMetaDataDiff().getOriginalMetaData().getGroups(),
                     metadataChange.getMetaDataDiff().getNewMetaData().getGroups(),
-                    leftLabelText, rightLabelText, diffMethod));
+                    leftLabelText, rightLabelText, diffMethod, memberships);
+            VBox.setVgrow(comparison, Priority.ALWAYS);
+            container.getChildren().add(comparison);
         } else {
             container.getChildren().add(createDefaultDiffScrollPane(diff));
         }

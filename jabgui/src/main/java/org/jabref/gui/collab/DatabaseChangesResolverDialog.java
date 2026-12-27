@@ -13,7 +13,6 @@ import javafx.scene.control.TableView;
 import javafx.scene.layout.BorderPane;
 
 import org.jabref.gui.DialogService;
-import org.jabref.gui.collab.groupchange.GroupMembershipDiffView;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
@@ -50,6 +49,7 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
 
     private final List<DatabaseChange> changes;
     private final BibDatabaseContext database;
+    private final GroupMembershipDiff.Comparison comparison;
 
     private ExternalChangesResolverViewModel viewModel;
 
@@ -68,6 +68,11 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
     /// @param changes  The list of changes
     /// @param database The database whose current state is compared and previewed
     public DatabaseChangesResolverDialog(List<DatabaseChange> changes, BibDatabaseContext database, String dialogTitle) {
+        this(changes, database, dialogTitle, GroupMembershipDiff.Comparison.EMPTY);
+    }
+
+    public DatabaseChangesResolverDialog(List<DatabaseChange> changes, BibDatabaseContext database, String dialogTitle, GroupMembershipDiff.Comparison comparison) {
+        this.comparison = comparison;
         this.changes = changes;
         this.database = database;
 
@@ -85,18 +90,6 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
                 return false;
             }
         });
-    }
-
-    public void setGroupMembershipChanges(List<GroupMembershipDiff> memberships) {
-        if (memberships.isEmpty()) {
-            return;
-        }
-
-        GroupMembershipDiffView header = new GroupMembershipDiffView(memberships);
-        getDialogPane().setHeader(header);
-        getDialogPane().setPrefHeight(getDialogPane().getPrefHeight() + header.getMaxHeight());
-        // Leave room for all three action buttons when large fonts and the header share the dialog.
-        materDetailPane.setDividerPosition(0.6);
     }
 
     public boolean areAllChangesAccepted() {
@@ -121,6 +114,10 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
         previewViewer.setDatabaseContext(database);
         DatabaseChangeDetailsViewFactory databaseChangeDetailsViewFactory = new DatabaseChangeDetailsViewFactory(database, dialogService, preferences, entryTypesManager, previewViewer, taskExecutor, nativeDesktop);
 
+        if (!comparison.memberships().isEmpty()) {
+            materDetailPane.setDividerPosition(0.4);
+        }
+
         viewModel = new ExternalChangesResolverViewModel(changes);
 
         changeName.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getName()));
@@ -134,7 +131,7 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
         viewModel.selectedChangeProperty().bind(changesTableView.getSelectionModel().selectedItemProperty());
         EasyBind.subscribe(viewModel.selectedChangeProperty(), selectedChange -> {
             if (selectedChange != null) {
-                DatabaseChangeDetailsView detailsView = DETAILS_VIEW_CACHE.computeIfAbsent(selectedChange, databaseChangeDetailsViewFactory::create);
+                DatabaseChangeDetailsView detailsView = DETAILS_VIEW_CACHE.computeIfAbsent(selectedChange, change -> databaseChangeDetailsViewFactory.create(change, comparison));
                 changeInfoPane.setCenter(detailsView);
             }
         });
