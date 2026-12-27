@@ -14,6 +14,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -24,6 +25,7 @@ import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.preferences.ai.AiTabViewModel.ConnectionTestState;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
+import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
@@ -80,11 +82,9 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
 
                 .section(Localization.lang("General"), general -> general
                                 // [impl->feat~ai.llms.providers~1]
-                                .checkbox(Localization.lang("Enable AI functionality in JabRef"), viewModel.enableAi())
-                                .info(Localization.lang("AI functionality in Jabref includes:"))
-                                .info(Localization.lang("• Chatting with entries."))
-                                .info(Localization.lang("• Summarizing entries."))
-                                .info(Localization.lang("• Turn a citation into a BibTeX or BibLaTeX entry.")),
+                                .checkbox(Localization.lang("Enable AI functionality in JabRef"), viewModel.enableAi(),
+                                        enableAi -> enableAi
+                                                .description(Localization.lang("Chat with entries, summarize them, and turn citations into BibTeX or BibLaTeX entries."))),
                         generalSection -> generalSection.help(HelpFile.AI_GENERAL_SETTINGS))
 
                 .section(Localization.lang("Connection"), connection -> connection
@@ -112,44 +112,44 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
 
                 .section(Localization.lang("Expert settings"), expertSettings -> expertSettings
                                 .checkbox(Localization.lang("Customize expert settings"), viewModel.customizeExpertSettingsProperty(),
-                                        customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty()))
-                                .group(expert -> expert
-                                                .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
-                                                        baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
-                                                                          .validate(viewModel.getApiBaseUrlValidationStatus()))
-                                                .searchableCombo(Localization.lang("Embedding model"),
-                                                        viewModel.embeddingModelsProperty(),
-                                                        viewModel.selectedEmbeddingModelProperty(),
-                                                        model -> model != null ? model : "",
-                                                        embedding -> embedding.validate(viewModel.getEmbeddingModelValidationStatus()))
-                                                .field(Localization.lang("Embedding model size"), embeddingModelSizeField)
-                                                .field(Localization.lang("Embedding model maximum chunk size"), embeddingModelMaxChunkSizeField)
-                                                // The six numeric expert settings, as two columns of caption-above-field cells.
-                                                // [impl->feat~ai.expert-settings.chat-inference-global~1]
-                                                // [impl->feat~ai.expert-settings.rag-global~1]
-                                                .columns(expertColumns -> expertColumns
-                                                        .group(leftColumn -> leftColumn
-                                                                .stackedField(Localization.lang("Context window size"), integerField(viewModel.contextWindowSizeProperty()),
-                                                                        windowSize -> windowSize.validate(viewModel.getMessageWindowSizeValidationStatus()))
-                                                                .stackedField(Localization.lang("RAG - maximum results count"), integerField(viewModel.ragMaxResultsCountProperty()),
-                                                                        resultsCount -> resultsCount.validate(viewModel.getRagMaxResultsCountValidationStatus()))
-                                                                .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
-                                                                        chunkSize -> chunkSize.validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
-                                                        .group(rightColumn -> rightColumn
-                                                                .stackedField(Localization.lang("Temperature"), textField(viewModel.temperatureProperty()),
-                                                                        temperature -> temperature.validate(viewModel.getTemperatureTypeValidationStatus())
-                                                                                                  .validate(viewModel.getTemperatureRangeValidationStatus()))
-                                                                .stackedField(Localization.lang("RAG - minimum score"), textField(viewModel.ragMinScoreProperty()),
-                                                                        minScore -> minScore.validate(viewModel.getRagMinScoreTypeValidationStatus())
-                                                                                            .validate(viewModel.getRagMinScoreRangeValidationStatus()))
-                                                                .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
-                                                                        overlapSize -> overlapSize.validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
-                                                .checkbox(Localization.lang("Enable AI provider debugging"), viewModel.enableAiDebugProviderProperty())
-                                                .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings),
-                                        // Disabling the group covers every expert control above; individual controls
-                                        // only add their own extra conditions on top.
-                                        expertGroup -> expertGroup.visibleWhen(viewModel.customizeExpertSettingsProperty())
-                                                                  .disableWhen(viewModel.disableExpertSettingsProperty())),
+                                        // Its band is disabled while it is off or AI is off, which covers every expert
+                                        // control; individual controls only add their own extra conditions on top.
+                                        customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty())
+                                                              .dependents(expert -> expert
+                                                                      .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
+                                                                              baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
+                                                                                                .validate(viewModel.getApiBaseUrlValidationStatus())
+                                                                                                .attach(buildResetApiBaseUrlButton()))
+                                                                      .searchableCombo(Localization.lang("Embedding model"),
+                                                                              viewModel.embeddingModelsProperty(),
+                                                                              viewModel.selectedEmbeddingModelProperty(),
+                                                                              model -> model != null ? model : "",
+                                                                              embedding -> embedding.validate(viewModel.getEmbeddingModelValidationStatus()))
+                                                                      .field(Localization.lang("Embedding model size"), embeddingModelSizeField)
+                                                                      .field(Localization.lang("Embedding model maximum chunk size"), embeddingModelMaxChunkSizeField)
+                                                                      // The six numeric expert settings, as two columns of caption-above-field cells.
+                                                                      // [impl->feat~ai.expert-settings.chat-inference-global~1]
+                                                                      // [impl->feat~ai.expert-settings.rag-global~1]
+                                                                      .columns(expertColumns -> expertColumns
+                                                                              .group(leftColumn -> leftColumn
+                                                                                      .stackedField(Localization.lang("Context window size"), integerField(viewModel.contextWindowSizeProperty()),
+                                                                                              windowSize -> windowSize.validate(viewModel.getMessageWindowSizeValidationStatus()))
+                                                                                      .stackedField(Localization.lang("RAG - maximum results count"), integerField(viewModel.ragMaxResultsCountProperty()),
+                                                                                              resultsCount -> resultsCount.validate(viewModel.getRagMaxResultsCountValidationStatus()))
+                                                                                      .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
+                                                                                              chunkSize -> chunkSize.validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
+                                                                              .group(rightColumn -> rightColumn
+                                                                                      // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
+                                                                                      .stackedField(Localization.lang("Temperature"), textField(viewModel.temperatureProperty()),
+                                                                                              temperature -> temperature.validate(viewModel.getTemperatureTypeValidationStatus())
+                                                                                                                        .validate(viewModel.getTemperatureRangeValidationStatus()))
+                                                                                      .stackedField(Localization.lang("RAG - minimum score"), textField(viewModel.ragMinScoreProperty()),
+                                                                                              minScore -> minScore.validate(viewModel.getRagMinScoreTypeValidationStatus())
+                                                                                                                  .validate(viewModel.getRagMinScoreRangeValidationStatus()))
+                                                                                      .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
+                                                                                              overlapSize -> overlapSize.validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
+                                                                      .checkbox(Localization.lang("Enable AI provider debugging"), viewModel.enableAiDebugProviderProperty())
+                                                                      .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings))),
                         expertSection -> expertSection.help(HelpFile.AI_EXPERT_SETTINGS))
 
                 // [impl->feat~ai.expert-settings.templates~1]
@@ -165,8 +165,9 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                         .checkbox(Localization.lang("Automatically generate summaries for new entries"), viewModel.autoGenerateSummaries(),
                                 summaries -> summaries.disableWhen(Bindings.or(aiDisabled, viewModel.disableAutoGenerateSummaries())))
                         .checkbox(Localization.lang("Generate follow-up questions after AI response"), viewModel.generateFollowUpQuestionsProperty(),
-                                followUp -> followUp.disableWhen(viewModel.disableBasicSettingsProperty()))
-                        .field(Localization.lang("Number of follow-up questions"), buildFollowUpQuestionsCountSpinner())
+                                followUp -> followUp.disableWhen(viewModel.disableBasicSettingsProperty())
+                                                    .dependents(questions -> questions
+                                                            .field(Localization.lang("Number of follow-up questions"), buildFollowUpQuestionsCountSpinner())))
                         // [impl->feat~ai.response-engines.default~1]
                         .combo(Localization.lang("Default response engine"),
                                 viewModel.responseEngineKindsProperty(),
@@ -260,7 +261,6 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         spinner.setMaxWidth(100.0);
         spinner.setValueFactory(AiTabViewModel.followUpQuestionsCountValueFactory);
         spinner.getValueFactory().valueProperty().bindBidirectional(viewModel.followUpQuestionsCountProperty().asObject());
-        spinner.disableProperty().bind(viewModel.generateFollowUpQuestionsProperty().not());
         return spinner;
     }
 
@@ -288,6 +288,15 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         TextField field = new TextField();
         field.textProperty().bindBidirectional(value);
         return field;
+    }
+
+    private Button buildResetApiBaseUrlButton() {
+        Button resetButton = new Button();
+        resetButton.setGraphic(IconTheme.JabRefIcons.REFRESH.getGraphicNode());
+        resetButton.getStyleClass().addAll(StyleClasses.NARROW_ICON_BUTTON);
+        resetButton.setTooltip(new Tooltip(Localization.lang("Reset to default")));
+        resetButton.setOnAction(_ -> viewModel.resetApiBaseUrl());
+        return resetButton;
     }
 
     /// One tab per prompt template, plus the two reset buttons underneath.

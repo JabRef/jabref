@@ -366,11 +366,13 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                                          .filter(index -> entriesToSelect.contains(getItems().get(index).getEntry()))
                                          .boxed()
                                          .toList();
-        if (indices.isEmpty() || indices.equals(getSelectionModel().getSelectedIndices())) {
+        if (indices.equals(getSelectionModel().getSelectedIndices())) {
             return;
         }
         getSelectionModel().clearSelection();
-        getSelectionModel().selectIndices(indices.getFirst(), indices.stream().skip(1).mapToInt(Integer::intValue).toArray());
+        if (!indices.isEmpty()) {
+            getSelectionModel().selectIndices(indices.getFirst(), indices.stream().skip(1).mapToInt(Integer::intValue).toArray());
+        }
     }
 
     /// If the entries are equal according to the comparator, compare them by their index in the database.

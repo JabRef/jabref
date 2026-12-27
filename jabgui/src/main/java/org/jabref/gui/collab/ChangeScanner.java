@@ -6,7 +6,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -27,13 +26,6 @@ import org.slf4j.LoggerFactory;
 
 @NullMarked
 public class ChangeScanner {
-
-    /// The library file was parsed, but its content is not a library, for example because of merge conflict markers.
-    public static class UnreadableLibraryFileException extends IOException {
-        public UnreadableLibraryFileException(Path file) {
-            super("Library file cannot be parsed: " + file);
-        }
-    }
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ChangeScanner.class);
     private final BibDatabaseContext database;
@@ -56,30 +48,12 @@ public class ChangeScanner {
 
     public List<DatabaseChange> scanForChanges() {
         try {
-            return scanForChanges(() -> true).orElse(List.of());
+            Optional<Path> path = database.getDatabasePath();
+            return path.isPresent() ? getDatabaseChanges(path.orElseThrow()) : List.of();
         } catch (IOException e) {
             LOGGER.warn("Error while parsing changed file.", e);
             return List.of();
         }
-    }
-
-    /// @param readyToParse consulted right before the file is parsed, e.g. to wait until a sync client has finished writing it; `false` abandons the scan
-    /// @return the changes, or empty when the scan was abandoned
-    /// @throws IOException when the file could not be read or parsed; unlike no changes, a failed read must be retried
-    public Optional<List<DatabaseChange>> scanForChanges(BooleanSupplier readyToParse) throws IOException {
-        if (database.getDatabasePath().isEmpty()) {
-            return Optional.of(List.of());
-        }
-        if (!readyToParse.getAsBoolean()) {
-            return Optional.empty();
-        }
-        Path path = database.getDatabasePath().get();
-        ParserResult result = load(path);
-        if (result.isInvalid()) {
-            // No changes would mark the file as handled, and the next save would overwrite it
-            throw new UnreadableLibraryFileException(path);
-        }
-        return Optional.of(compare(result));
     }
 
     /// Compares the in-memory library with a conflicted copy left by a sync client.
@@ -92,14 +66,14 @@ public class ChangeScanner {
         }
         BibtexImporter importer = new BibtexImporter(preferences.getImportFormatPreferences(), new DummyFileUpdateMonitor());
         ParserResult result = importer.importDatabaseWithoutFollowingLinks(file);
-        if (result.isInvalid()) {
+        if (result.isInvalid() || result.hasSkippedEntries()) {
             throw new IOException("Could not parse " + file + ": " + result.getErrorMessage());
         }
         // A copy without entries is not evidence that the sync client deleted every library entry.
         if (!result.getDatabase().hasEntries()) {
             return Optional.empty();
         }
-        return Optional.of(DatabaseChangeList.compareAndGetChanges(database, result.getDatabaseContext(), entryTypesManager, databaseChangeResolverFactory));
+        return Optional.of(compare(result));
     }
 
     /// @return the given external changes sorted by the side they happened on, see [ChangeTriage#triage]
@@ -117,19 +91,30 @@ public class ChangeScanner {
     }
 
     public List<DatabaseChange> getDatabaseChanges(Path fileToCompare) throws IOException {
-        return compare(load(fileToCompare));
+        ParserResult result = parse(fileToCompare);
+        return result.isInvalid() || result.isEmpty() ? List.of() : compare(result);
     }
 
-    private ParserResult load(Path fileToCompare) throws IOException {
-        ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
-        return OpenDatabase.loadDatabase(fileToCompare, importFormatPreferences, new DummyFileUpdateMonitor());
-    }
-
-    private List<DatabaseChange> compare(ParserResult result) {
-        if (result.isInvalid() || result.isEmpty()) {
-            return List.of();
+    /// A recoverable parse error can leave a usable library with some entries missing. Reject that comparison
+    /// because the merge would otherwise treat the skipped entries as deletions on disk.
+    ///
+    /// @return a complete parse suitable for comparison, or an empty optional if reading the file failed
+    // [impl->req~ux.external-library-changes.skipped-entries~1]
+    Optional<ParserResult> parseForComparison(Path path) throws IOException {
+        ParserResult result = parse(path);
+        if (result.isInvalid() || result.hasSkippedEntries()) {
+            return Optional.empty();
         }
 
+        return Optional.of(result);
+    }
+
+    private ParserResult parse(Path path) throws IOException {
+        ImportFormatPreferences importFormatPreferences = preferences.getImportFormatPreferences();
+        return OpenDatabase.loadDatabase(path, importFormatPreferences, new DummyFileUpdateMonitor());
+    }
+
+    List<DatabaseChange> compare(ParserResult result) {
         BibDatabaseContext databaseOnDisk = result.getDatabaseContext();
         return DatabaseChangeList.compareAndGetChanges(database, databaseOnDisk, entryTypesManager, databaseChangeResolverFactory);
     }

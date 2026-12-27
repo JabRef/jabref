@@ -195,12 +195,53 @@ While a local library is set to automatically merge external changes (a per-libr
 A review is only required for an item (entry field, entry type, metadata, groups, preamble, string) that was changed differently in memory and in the file, or that was deleted on one side and changed on the other.
 Fields changed only in the file are taken over even when other fields of the same entry were changed in memory.
 
-Needs: impl
+Needs: impl, utest
+
+## External comparisons must report BibTeX entries skipped by the parser
+`req~ux.external-library-changes.skipped-entries~1`
+
+If the parser skips an entry after a parse error, JabRef reports the file as unreadable and defers merging until it can compare the complete file.
+
+Needs: impl, utest
 
 ## Automatic library synchronization must merge changes to underscore-prefixed fields
 `req~ux.external-library-changes.underscore-fields~1`
 
 In a local library, automatic synchronization must take over a field addition, edit, or removal made only on disk even if the field name begins with an underscore and another field of the same entry was edited in memory.
+
+Needs: impl, utest
+
+## The external change monitor must track comparison progress in one explicit state
+`req~ux.external-library-changes.comparison-state~1`
+
+Each monitor must be in exactly one comparison state: due, recheck scheduled, running, failed, awaiting review, accounted for, or closed.
+A running comparison or pending review must identify its file snapshot and the undo history revision at which the comparison began.
+A stale result must leave the current comparison intact, and a closed monitor must stay closed.
+A failed comparison must report the problem and allow a later filesystem event to retry.
+Save suspension and the last file version eligible for autosave must be tracked independently of comparison progress.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
+
+Needs: impl, utest
+
+## External change review must apply only to the latest file version
+`req~ux.external-library-changes.current-review~1`
+
+If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
+If a save is in progress, JabRef must leave the pending review available until the save finishes.
+If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+If part of that review cannot be applied, JabRef must keep the unapplied edits available for another review using the changes it captured before the save.
+A save over an intervening external version must not make an older review actionable.
+If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
+Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
+
+Needs: impl, utest
+
+## A comparison with an unverified file snapshot must be retried
+`req~ux.external-library-changes.retry-unverified-scan~1`
+
+When JabRef cannot confirm the file snapshot before or after a comparison, it must recheck the file even if the watcher reports no further events.
 
 Needs: impl, utest
 
@@ -218,7 +259,7 @@ Needs: impl, utest
 While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
 This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
 Autosave must wait until the review is completed or dismissed.
-A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review.
+A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review. While the comparison fails, the save prompt offers overwrite or cancel.
 
 Needs: impl, utest
 
@@ -227,6 +268,15 @@ Needs: impl, utest
 
 An accepted external change is refused if the library no longer holds what the change was compared with, for example because the user edited the entry meanwhile, or an edit of another client was pulled from the shared database.
 The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
+
+## Edits made after a comparison must keep the library marked as changed
+`req~ux.external-library-changes.later-edits~1`
+
+A review only shows the differences found when the library was compared with the file.
+If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
+If an in-memory edit makes a comparison outdated, automatic merging must compare again in the background using the parsed file before advancing the baseline.
 
 Needs: impl, utest
 

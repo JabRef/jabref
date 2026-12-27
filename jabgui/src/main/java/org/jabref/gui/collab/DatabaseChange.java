@@ -27,7 +27,6 @@ import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
-import org.jabref.model.undo.ApplyResult;
 import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableInsertEntries;
 import org.jabref.model.undo.UndoableRemoveEntries;
@@ -102,6 +101,16 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
     ///
     /// @return `true` if all accepted changes were applied; otherwise, the caller has to tell the user
     public static boolean applyAcceptedChanges(List<DatabaseChange> changes, UndoManager undoManager) {
+        return applyAcceptedChangesAndGetUnapplied(changes, undoManager).isEmpty();
+    }
+
+    /// Applies accepted changes as one undo step. Checks for outdated changes before applying any changes,
+    /// since applying one change can affect what another change was compared with.
+    ///
+    /// @param changes     the changes with the user's review decisions
+    /// @param undoManager the undo history for the library
+    /// @return an immutable list of accepted changes that were outdated or reported a failure during application
+    static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager) {
         // Checked before anything is applied, because one change can affect the entry of another one:
         // deleting an entry removes the links to it.
         Map<Boolean, List<DatabaseChange>> acceptedChanges = changes.stream()
@@ -110,19 +119,18 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
         List<DatabaseChange> outdatedChanges = acceptedChanges.get(true);
         outdatedChanges.forEach(change -> LOGGER.info("Did not apply outdated external change: {}", change.getName()));
 
-        List<ApplyResult.Failure> failures = new ArrayList<>();
+        List<DatabaseChange> unappliedChanges = new ArrayList<>(outdatedChanges);
         undoManager.addEdit(Localization.lang("Merged external changes"), edit -> {
-            applyInOrder(acceptedChanges.get(false), edit);
-            failures.addAll(edit.applyResult().failures());
+            applyInOrder(acceptedChanges.get(false), edit, unappliedChanges);
+            edit.applyResult().failures().forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
         });
-        failures.forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
-        return outdatedChanges.isEmpty() && failures.isEmpty();
+        return List.copyOf(unappliedChanges);
     }
 
     /// Adjacent additions and adjacent deletions of entries are applied at once, because each modification of the entry
     /// list updates the main table and the groups, which blocks the user interface when done for thousands of entries.
     /// Only adjacent ones, because the order matters: deleting an entry also removes the links to its citation key.
-    private static void applyInOrder(List<DatabaseChange> changes, CompoundEdit edit) {
+    private static void applyInOrder(List<DatabaseChange> changes, CompoundEdit edit, List<DatabaseChange> unappliedChanges) {
         int start = 0;
         while (start < changes.size()) {
             DatabaseChange first = changes.get(start);
@@ -131,13 +139,24 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
                 end++;
             }
             List<DatabaseChange> adjacentChanges = changes.subList(start, end);
+            int failuresBeforeBatch = edit.getFailureCount();
             switch (first) {
                 case EntryAdd _ ->
                         edit.applyEdit(new UndoableInsertEntries(first.databaseContext.getDatabase(), entriesOf(adjacentChanges, EntryAdd.class, EntryAdd::getAddedEntry)));
                 case EntryDelete _ ->
                         edit.applyEdit(new UndoableRemoveEntries(first.databaseContext.getDatabase(), entriesOf(adjacentChanges, EntryDelete.class, EntryDelete::getDeletedEntry)));
-                default ->
-                        adjacentChanges.forEach(change -> change.applyChange(edit));
+                default -> {
+                    for (DatabaseChange change : adjacentChanges) {
+                        int failuresBeforeChange = edit.getFailureCount();
+                        change.applyChange(edit);
+                        if (edit.getFailureCount() > failuresBeforeChange) {
+                            unappliedChanges.add(change);
+                        }
+                    }
+                }
+            }
+            if ((first instanceof EntryAdd || first instanceof EntryDelete) && edit.getFailureCount() > failuresBeforeBatch) {
+                unappliedChanges.addAll(adjacentChanges);
             }
             start = end;
         }
