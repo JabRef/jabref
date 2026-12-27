@@ -14,7 +14,7 @@ import org.jabref.model.entry.BibEntry;
 ///
 /// - The current IntegrityMessage interface expects a [BibEntry] and a [org.jabref.model.entry.field.Field],
 ///   but .blg warnings come from a different source and may not include a field.
-/// - For now, we map missing fields to a placeholder (InternalField.KEY_FIELD) to make it compatible with the UI.
+///   [BibtexLogParser] fills in a placeholder for those.
 /// - This is a minimal MVP solution to reuse the Integrity tab without changing the UI structure.
 ///
 /// Future direction:
