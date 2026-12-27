@@ -65,12 +65,11 @@ public class DoclingEngine implements OcrEngine {
         command.add(outputDir.toString());
         command.add(pdfPath.toString());
 
-        String fileName = pdfPath.getFileName().toString();
-        String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
-        Path jsonOutputPath = outputDir.resolve(baseName + ".json");
-
-        OcrResult ocrResult = OcrUtils.performOcr(command, getName(), jsonOutputPath);
+        OcrResult ocrResult = OcrUtils.performOcr(command, getName(), outputDir);
         if (ocrResult.isSuccess()) {
+            String fileName = pdfPath.getFileName().toString();
+            String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+            Path jsonOutputPath = outputDir.resolve(baseName + ".json");
             return embedText(jsonOutputPath, pdfPath);
         } else {
             return ocrResult;

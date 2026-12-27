@@ -51,8 +51,8 @@ public final class OcrUtils {
 
     /// Helper method to abstract the common logic of running an OCR engine command and handling its output.
     ///
-    /// @param outputFile the file the engine writes to when it succeeds
-    public static OcrResult performOcr(ArrayList<String> command, String engineName, Path outputFile) {
+    /// @param output the file or directory the engine writes to, returned as part of a successful result
+    public static OcrResult performOcr(ArrayList<String> command, String engineName, Path output) {
         Process process = null;
         try {
             ProcessBuilder processBuilder = new ProcessBuilder(command);
@@ -84,7 +84,7 @@ public final class OcrUtils {
             }
 
             if (process.exitValue() == 0) {
-                return OcrResult.success(outputFile);
+                return OcrResult.success(output);
             } else {
                 return OcrResult.failure(OcrFailureReason.NON_ZERO_EXIT, command, ocrOutput.toString());
             }
