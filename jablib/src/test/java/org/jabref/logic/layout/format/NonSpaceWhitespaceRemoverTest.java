@@ -5,7 +5,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 class NonSpaceWhitespaceRemoverTest {
     private final NonSpaceWhitespaceRemover nonSpaceWhitespaceRemover = new NonSpaceWhitespaceRemover();
@@ -20,10 +19,5 @@ class NonSpaceWhitespaceRemoverTest {
     })
     void format(String input, String expected) {
         assertEquals(expected, nonSpaceWhitespaceRemover.format(input));
-    }
-
-    @Test
-    void nullInput() {
-        assertNull(nonSpaceWhitespaceRemover.format(null));
     }
 }

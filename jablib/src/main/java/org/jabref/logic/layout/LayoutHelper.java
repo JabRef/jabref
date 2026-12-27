@@ -31,7 +31,7 @@ public class LayoutHelper {
     public static final int IS_FILENAME = 9;
     public static final int IS_FILEPATH = 10;
 
-    private static String currentGroup;
+    private static String currentGroup = "";
 
     private final PushbackReader in;
     private final List<StringInt> parsedEntries = new ArrayList<>();

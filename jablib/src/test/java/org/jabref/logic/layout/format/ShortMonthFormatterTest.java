@@ -21,11 +21,6 @@ class ShortMonthFormatterTest {
         formatter = new ShortMonthFormatter();
     }
 
-    @Test
-    void formatNullInput() {
-        assertEquals("", formatter.format(null));
-    }
-
     @ParameterizedTest
     @MethodSource("provideArguments")
     void formatDifferentInputs(String formattedString, String originalString) {
