@@ -24,7 +24,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed the preferences dialog to show each setting as a tile, with switches instead of checkboxes. [#17952](https://github.com/JabRef/jabref/pull/17952)
 - We changed the theme selection in the preferences to a gallery of screenshots. [#16029](https://github.com/JabRef/jabref/issues/16029)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
-- We added a tooltip to the import duplicate dialog explaining that citation keys are generated from the key pattern. [#8644](https://github.com/JabRef/jabref/issues/8644)
 
 ### Fixed
 
