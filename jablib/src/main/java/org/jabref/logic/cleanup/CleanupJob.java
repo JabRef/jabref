@@ -25,6 +25,7 @@ public interface CleanupJob {
     default List<FieldChange> cleanup(BibEntry entry, Consumer<Runnable> mutationScheduler) {
         AtomicReference<List<FieldChange>> result = new AtomicReference<>(List.of());
         mutationScheduler.accept(() -> result.set(cleanup(entry)));
+        // Never null here, but NullAway treats the result of AtomicReference#get as nullable
         return Optional.ofNullable(result.get()).orElseGet(List::of);
     }
 }

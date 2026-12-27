@@ -227,11 +227,11 @@ public class LinkedFileHandler {
 
         LOGGER.debug("Renaming file {} to {}", oldPath, newPath);
         if (Files.exists(newPath) && !pathsDifferOnlyByCase && overwriteExistingFile) {
-            Files.createDirectories(newPath.getParent());
+            Files.createDirectories(newPath.resolveSibling(""));
             LOGGER.debug("Overwriting existing file {}", newPath);
             Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
         } else {
-            Files.createDirectories(newPath.getParent());
+            Files.createDirectories(newPath.resolveSibling(""));
             Files.move(oldPath, newPath);
         }
 

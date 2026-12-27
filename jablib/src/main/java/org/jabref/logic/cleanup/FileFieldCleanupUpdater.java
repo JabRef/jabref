@@ -27,6 +27,7 @@ final class FileFieldCleanupUpdater {
 
         AtomicReference<Optional<FieldChange>> change = new AtomicReference<>(Optional.empty());
         mutationScheduler.accept(() -> change.set(entry.setField(StandardField.FILE, newValue)));
+        // Never null here, but NullAway treats the result of AtomicReference#get as nullable
         return Stream.ofNullable(change.get()).flatMap(Optional::stream).toList();
     }
 }
