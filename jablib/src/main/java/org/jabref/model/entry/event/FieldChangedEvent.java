@@ -1,21 +1,17 @@
 package org.jabref.model.entry.event;
 
-import java.util.Objects;
-
 import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
-import org.jspecify.annotations.Nullable;
-
 /// `FieldChangedEvent` is fired when a field of `BibEntry` has been modified, removed or added.
 ///
-/// A value is `null` when the field had none: before the field was added, or after it was removed.
+/// A value is empty when the field had none: before the field was added, or after it was removed.
 public class FieldChangedEvent extends EntryChangedEvent {
 
     private final Field field;
-    private final @Nullable String oldValue;
-    private final @Nullable String newValue;
+    private final String oldValue;
+    private final String newValue;
     private int charactersChangedCount = 0;
 
     /// @param source   source of this event
@@ -23,7 +19,7 @@ public class FieldChangedEvent extends EntryChangedEvent {
     /// @param field    Name of field which has been changed
     /// @param oldValue old field value
     /// @param newValue new field value
-    public FieldChangedEvent(EntriesEventSource source, BibEntry bibEntry, Field field, @Nullable String oldValue, @Nullable String newValue) {
+    public FieldChangedEvent(EntriesEventSource source, BibEntry bibEntry, Field field, String oldValue, String newValue) {
         super(bibEntry, source);
         this.field = field;
         this.oldValue = oldValue;
@@ -34,7 +30,7 @@ public class FieldChangedEvent extends EntryChangedEvent {
     /// @param bibEntry Affected BibEntry object
     /// @param field    Name of field which has been changed
     /// @param newValue new field value
-    public FieldChangedEvent(BibEntry bibEntry, Field field, @Nullable String oldValue, @Nullable String newValue) {
+    public FieldChangedEvent(BibEntry bibEntry, Field field, String oldValue, String newValue) {
         super(bibEntry);
         this.field = field;
         this.newValue = newValue;
@@ -55,27 +51,25 @@ public class FieldChangedEvent extends EntryChangedEvent {
     }
 
     /// An absent value counts as empty: adding a value changes as many characters as it is long.
-    private static int computeMajorCharacterChange(@Nullable String oldValue, @Nullable String newValue) {
-        String before = Objects.toString(oldValue, "");
-        String after = Objects.toString(newValue, "");
-        if (before.equals(after)) {
+    private static int computeMajorCharacterChange(String oldValue, String newValue) {
+        if (oldValue.equals(newValue)) {
             return 0;
         }
-        if (before.length() == after.length()) {
-            return after.length();
+        if (oldValue.length() == newValue.length()) {
+            return newValue.length();
         }
-        return Math.abs(after.length() - before.length());
+        return Math.abs(newValue.length() - oldValue.length());
     }
 
     public Field getField() {
         return field;
     }
 
-    public @Nullable String getOldValue() {
+    public String getOldValue() {
         return oldValue;
     }
 
-    public @Nullable String getNewValue() {
+    public String getNewValue() {
         return newValue;
     }
 

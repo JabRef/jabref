@@ -35,7 +35,6 @@ import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.texparser.Citation;
-import org.jabref.model.texparser.LatexParserResult;
 import org.jabref.model.texparser.LatexParserResults;
 
 import org.apache.commons.io.filefilter.FileFilterUtils;
@@ -209,14 +208,14 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
         @Override
         public void onFileCreate(File file) {
             Path path = file.toPath();
-            LatexParserResult result = latexParser.parse(path).get();
-            latexFiles.add(path, result);
+            latexParser.parse(path).ifPresent(result -> {
+                latexFiles.add(path, result);
 
-            Optional<String> citationKey = currentEntry.getCitationKey();
-            if (citationKey.isPresent()) {
-                Collection<Citation> citations = result.getCitationsByKey(citationKey.get());
-                UiTaskExecutor.runInJavaFXThread(() -> citationList.addAll(citations));
-            }
+                currentEntry.getCitationKey().ifPresent(citationKey -> {
+                    Collection<Citation> citations = result.getCitationsByKey(citationKey);
+                    UiTaskExecutor.runInJavaFXThread(() -> citationList.addAll(citations));
+                });
+            });
 
             if (updateStatusOnCreate.get()) {
                 updateStatus();
@@ -225,14 +224,12 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
 
         @Override
         public void onFileDelete(File file) {
-            LatexParserResult result = latexFiles.remove(file.toPath());
-
-            Optional<String> citationKey = currentEntry.getCitationKey();
-            if (citationKey.isPresent()) {
-                Collection<Citation> citations = result.getCitationsByKey(citationKey.get());
-                UiTaskExecutor.runInJavaFXThread(() -> citationList.removeAll(citations));
-                updateStatus();
-            }
+            latexFiles.remove(file.toPath())
+                      .flatMap(result -> currentEntry.getCitationKey().map(result::getCitationsByKey))
+                      .ifPresent(citations -> {
+                          UiTaskExecutor.runInJavaFXThread(() -> citationList.removeAll(citations));
+                          updateStatus();
+                      });
         }
 
         @Override
