@@ -49,18 +49,17 @@ Commands:
 ```
 
 > [!NOTE]
-> Due to the high development pace, `--fresh` is used to update `org.jabref:jablib:6.0-SNAPSHOT`.
-> As soon as JabRef 6.0 is released, this won't be required any more.
+> Use `--fresh` to refresh the development snapshot `org.jabref:jablib:6.1-SNAPSHOT`.
 
 > [!NOTE]
-> The scripts depend on the published `org.jabref:jablib:6.0-SNAPSHOT`.
+> The scripts depend on the published `org.jabref:jablib:6.1-SNAPSHOT`.
 > When testing local, unmerged `jablib` changes, publish them to your local Maven repository first:
 >
 > ```console
-> ./gradlew -PprojVersion=6.0 :jablib:publishToMavenLocal
+> ./gradlew -PprojVersion=6.1 :jablib:publishToMavenLocal
 > ```
 >
-> `-PprojVersion=6.0` is required: without it the artifact is published as `0.1.0-SNAPSHOT` and JBang will not pick it up.
+> `-PprojVersion=6.1` is required: without it the artifact is published as `0.1.0-SNAPSHOT` and JBang will not pick it up.
 > The `mavenlocal` repository is listed first in the scripts, so the locally published `jablib` takes precedence.
 
 ### Installing and Running `JabKit` with JBang
