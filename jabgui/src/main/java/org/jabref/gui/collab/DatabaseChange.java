@@ -101,7 +101,12 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
         return applyAcceptedChangesAndGetUnapplied(changes, undoManager).isEmpty();
     }
 
-    /// Applies accepted changes as one undo step and returns the accepted changes that could not be applied.
+    /// Applies accepted changes as one undo step. Checks for outdated changes before applying any changes,
+    /// since applying one change can affect what another change was compared with.
+    ///
+    /// @param changes     the changes with the user's review decisions
+    /// @param undoManager the undo history for the library
+    /// @return an immutable list of accepted changes that were outdated or reported a failure during application
     static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager) {
         // Checked before anything is applied, because one change can affect the entry of another one:
         // deleting an entry removes the links to it.

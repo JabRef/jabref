@@ -39,4 +39,10 @@ class BibLogPathResolverTest {
         Optional<Path> result = BibLogPathResolver.resolve(metaData, Optional.empty(), TEST_USER);
         assertEquals(Optional.empty(), result);
     }
+
+    @Test
+    void returnsEmptyWhenUserIsUnknown() {
+        Optional<Path> result = BibLogPathResolver.resolve(new MetaData(), Optional.of(Path.of("/home/user/MyLibrary.bib")), null);
+        assertEquals(Optional.empty(), result);
+    }
 }
