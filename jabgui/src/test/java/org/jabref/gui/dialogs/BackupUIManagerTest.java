@@ -312,7 +312,7 @@ class BackupUIManagerTest extends JavaFxTest {
         var leftSource = new AtomicReference<Node>();
         var rightSource = new AtomicReference<Node>();
         interact(() -> {
-            var dialog = scenario.equals("generic")
+            var dialog = "generic".equals(scenario)
                          ? new DatabaseChangesResolverDialog(capture.getValue().getResolvedChanges(), new BibDatabaseContext(), "External changes")
                          : capture.getValue();
             review.set(dialog);
@@ -324,7 +324,7 @@ class BackupUIManagerTest extends JavaFxTest {
             var comparison = (SplitPane) details.getChildren().getFirst();
             var left = (VBox) comparison.getItems().getFirst();
             var right = (VBox) comparison.getItems().getLast();
-            if (scenario.equals("supported")) {
+            if ("supported".equals(scenario)) {
                 assertEquals("AI (1)", ((Label) ((ScrollPane) left.getChildren().getLast()).getContent()).getText());
                 assertEquals("AI (0)", ((Label) ((ScrollPane) right.getChildren().getLast()).getContent()).getText());
             } else {
@@ -344,7 +344,7 @@ class BackupUIManagerTest extends JavaFxTest {
             try {
                 dialog.getDialogPane().applyCss();
                 dialog.getDialogPane().layout();
-                boolean highlight = scenario.equals("supported") || scenario.equals("including");
+                boolean highlight = "supported".equals(scenario) || "including".equals(scenario);
                 assertGroupSource(leftSource.get(), highlight, highlight && removal, false);
                 assertGroupSource(rightSource.get(), highlight, false, highlight && !removal);
             } finally {
