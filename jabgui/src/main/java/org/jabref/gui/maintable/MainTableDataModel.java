@@ -31,6 +31,7 @@ import javafx.collections.transformation.SortedList;
 
 import org.jabref.gui.groups.GroupViewMode;
 import org.jabref.gui.groups.GroupsPreferences;
+import org.jabref.gui.groups.SearchGroupMembershipUpdatedEvent;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.search.MatchCategory;
 import org.jabref.gui.util.BindingsHelper;
@@ -93,6 +94,7 @@ public class MainTableDataModel {
 
     private Optional<MatcherSet> groupsMatcher;
     private final Set<String> pendingReferencedEntryUpdates = new HashSet<>();
+    private final Set<BibEntry> pendingSearchGroupUpdates = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean bound = true;
 
     public MainTableDataModel(BibDatabaseContext context,
@@ -327,6 +329,34 @@ public class MainTableDataModel {
         groupMatches.matches().forEach((entry, isMatched) -> updateEntryGroupMatch(entry, isMatched, groupMatches.isFloatingMode()));
     }
 
+    private void updateSearchGroupMatches() {
+        List<BibEntry> changedEntries = List.copyOf(pendingSearchGroupUpdates);
+        pendingSearchGroupUpdates.clear();
+        if (!bound || groupsMatcher.isEmpty()) {
+            return;
+        }
+        EnumSet<GroupViewMode> groupViewMode = groupsPreferences.getGroupViewMode();
+        boolean isInvertMode = groupViewMode.contains(GroupViewMode.INVERT);
+        boolean isFloatingMode = !groupViewMode.contains(GroupViewMode.FILTER);
+        boolean refilterAll = changedEntries.size() > 10;
+        for (BibEntry entry : changedEntries) {
+            int index = bibDatabaseContext.getDatabase().indexOf(entry);
+            if (index < 0 || index >= entriesViewModel.size()) {
+                continue;
+            }
+            BibEntryTableViewModel row = entriesViewModel.get(index);
+            if (row.getEntry() == entry) {
+                updateEntryGroupMatch(row, groupsMatcher, isInvertMode, isFloatingMode);
+                if (!refilterAll) {
+                    FilteredListProxy.refilterListReflection(entriesFiltered, index, index + 1);
+                }
+            }
+        }
+        if (refilterAll) {
+            FilteredListProxy.refilterListReflection(entriesFiltered);
+        }
+    }
+
     private void updateEntryGroupMatch(BibEntryTableViewModel entry, Optional<MatcherSet> groupsMatcher, boolean isInvertMode, boolean isFloatingMode) {
         boolean isMatched = groupsMatcher.map(matcher -> matcher.isMatch(entry.getEntry()) ^ isInvertMode)
                                          .orElse(true);
@@ -369,6 +399,7 @@ public class MainTableDataModel {
     public void unbind() {
         bound = false;
         pendingReferencedEntryUpdates.clear();
+        pendingSearchGroupUpdates.clear();
         inheritedValuesSubscription.unsubscribe();
         // A search still running for this model must not apply its result (and notify the table) after the model is replaced
         searchUpdateSequence.incrementAndGet();
@@ -407,6 +438,18 @@ public class MainTableDataModel {
     }
 
     class SearchIndexListener {
+        @Subscribe
+        public void listen(SearchGroupMembershipUpdatedEvent event) {
+            if (!bound || groupsMatcher.isEmpty() || event.entries().isEmpty()) {
+                return;
+            }
+            boolean schedule = pendingSearchGroupUpdates.isEmpty();
+            pendingSearchGroupUpdates.addAll(event.entries());
+            if (schedule) {
+                Platform.runLater(MainTableDataModel.this::updateSearchGroupMatches);
+            }
+        }
+
         @Subscribe
         public void listen(IndexAddedOrUpdatedEvent indexAddedOrUpdatedEvent) {
             long updateSequence = searchUpdateSequence.get();

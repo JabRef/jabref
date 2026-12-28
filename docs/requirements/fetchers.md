@@ -116,4 +116,11 @@ When a replacement download duplicates an existing file, the missing attachment 
 
 Needs: impl, utest
 
+## WorldCat search must authenticate with the user's WSKey
+`req~fetchers.worldcat-wskey~1`
+
+The WorldCat fetcher exchanges the `key:secret` credentials from the preferences for an access token and reuses that token until it expires.
+
+Needs: impl
+
 <!-- markdownlint-disable-file MD022 -->

@@ -721,12 +721,11 @@ public class BibEntry {
         return Optional.of(change);
     }
 
-    /// Determines whether this entry has all the given fields present. If a non-null
-    /// database argument is given, this method will try to look up missing fields in
-    /// entries linked by the "crossref" field, if any.
+    /// Determines whether this entry has all the given fields present. This method
+    /// will try to look up missing fields in entries linked by the "crossref" field, if any.
     ///
     /// @param fields   An array of field names to be checked.
-    /// @param database The database in which to look up crossref'd entries, if any. This argument can be null, meaning that no attempt will be made to follow crossrefs.
+    /// @param database The database in which to look up crossref'd entries, if any.
     /// @return true if all fields are set or could be resolved, false otherwise.
     public boolean allFieldsPresent(Collection<OrFields> fields, BibDatabase database) {
         return fields.stream().allMatch(field -> this.getResolvedFieldOrAlias(field, database).isPresent());
