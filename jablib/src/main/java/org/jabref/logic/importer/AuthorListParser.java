@@ -125,7 +125,7 @@ public class AuthorListParser {
         Matcher etAlMatcher = ET_AL_SUFFIX.matcher(listOfNames);
         if (StringUtil.endsWithIgnoreCase(listOfNames, andOthersSuffix)) {
             andOthersPresent = true;
-            listOfNames = StringUtil.removeStringAtTheEnd(listOfNames, " and others");
+            listOfNames = listOfNames.substring(0, listOfNames.length() - andOthersSuffix.length()).stripTrailing();
         } else if (etAlMatcher.find()) {
             // Typeset bylines ("Smith, Doe, et al.") use "et al." where BibTeX expects "and others"
             andOthersPresent = true;

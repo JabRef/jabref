@@ -241,4 +241,18 @@ class AuthorListParserTest {
     void parseMultipleCorrectly(AuthorList expected, String authorsString) {
         assertEquals(expected, parser.parse(authorsString));
     }
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Smith, John AND OTHERS",
+            "Smith, John and Others",
+            "Smith, John AnD oThErS"
+    })
+    void parseAndOthersCaseInsensitive(String input) {
+        AuthorList expected = AuthorList.of(
+                new Author("John", "J.", null, "Smith", null),
+                Author.OTHERS
+        );
+        assertEquals(expected, parser.parse(input));
+    }
+
 }
