@@ -20,7 +20,7 @@ import org.tinylog.Logger;
 //DEPS com.ibm.icu:icu4j:78.1
 //DEPS com.nimbusds:oauth2-oidc-sdk:11.30.1
 //DEPS net.minidev:json-smart:2.6.0
-//DEPS org.jabref:jablib:6.0-SNAPSHOT
+//DEPS org.jabref:jablib:6.1-SNAPSHOT
 
 void main() throws Exception {
     var preferences = JabRefCliPreferences.getInstance();

@@ -12,6 +12,7 @@ import com.sun.star.text.XTextRange;
 import com.sun.star.text.XTextViewCursor;
 import com.sun.star.uno.RuntimeException;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Provides a usable [XTextViewCursor] while retaining the original cursor position or selection for restoration.
 ///
@@ -25,16 +26,16 @@ import org.jspecify.annotations.NonNull;
 public class RestorableTextViewCursor {
 
     /* The initial position of the cursor or null. */
-    private final XTextRange initialPosition;
+    private final @Nullable XTextRange initialPosition;
 
     /* The initial selection in the document or null. */
-    private final XServiceInfo initialSelection;
+    private final @Nullable XServiceInfo initialSelection;
 
     /* The view cursor, potentially moved from its original location. */
     private final XTextViewCursor viewCursor;
 
-    private RestorableTextViewCursor(XTextRange initialPosition,
-                                     XServiceInfo initialSelection,
+    private RestorableTextViewCursor(@Nullable XTextRange initialPosition,
+                                     @Nullable XServiceInfo initialSelection,
                                      XTextViewCursor viewCursor) {
         this.initialPosition = initialPosition;
         this.initialSelection = initialSelection;
@@ -99,8 +100,8 @@ public class RestorableTextViewCursor {
     }
 
     private static void restore(XTextDocument doc,
-                                XTextRange initialPosition,
-                                XServiceInfo initialSelection) {
+                                @Nullable XTextRange initialPosition,
+                                @Nullable XServiceInfo initialSelection) {
 
         if (initialPosition != null) {
             XTextViewCursor viewCursor = UnoCursor.getViewCursor(doc).orElse(null);

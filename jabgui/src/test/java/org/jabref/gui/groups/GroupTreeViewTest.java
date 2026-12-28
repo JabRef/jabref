@@ -18,11 +18,14 @@ import javafx.util.Duration;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
+import org.jabref.gui.collab.DatabaseChangeResolverFactory;
+import org.jabref.gui.collab.groupchange.GroupChange;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.logic.ai.AiService;
+import org.jabref.logic.bibtex.comparator.GroupDiff;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -30,6 +33,8 @@ import org.jabref.model.groups.AllEntriesGroup;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
+import org.jabref.model.metadata.MetaData;
+import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import org.jspecify.annotations.NullMarked;
@@ -39,6 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.jabref.gui.testutils.JavaFxExtension.invokeAndWait;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -48,6 +54,7 @@ import static org.mockito.Mockito.when;
 class GroupTreeViewTest {
 
     private GroupTreeView view;
+    private BibDatabaseContext library;
 
     @BeforeEach
     void setUp() {
@@ -57,7 +64,7 @@ class GroupTreeViewTest {
             for (int group = 1; group <= 50; group++) {
                 root.addSubgroup(new ExplicitGroup("Group " + group, GroupHierarchyType.INDEPENDENT, ','));
             }
-            BibDatabaseContext library = new BibDatabaseContext();
+            library = new BibDatabaseContext();
             library.getMetaData().setGroups(root);
             JabRefGuiStateManager stateManager = new JabRefGuiStateManager();
             stateManager.getOpenDatabases().add(library);
@@ -103,6 +110,24 @@ class GroupTreeViewTest {
         assertTrue(elapsed.get() >= TimeUnit.MILLISECONDS.toNanos(350), "The group filter was applied before the debounce interval elapsed");
         invokeAndWait(() -> assertEquals(List.of("Group 42"),
                 tree.getRoot().getChildren().stream().map(item -> ((GroupNodeViewModel) item.getValue()).getDisplayName()).toList()));
+    }
+
+    /// A new view model would determine the entries of the group again, which for a search group means running its query.
+    @Test
+    void externallyReorderedGroupKeepsItsViewModel() {
+        TreeTableView<?> tree = JavaFxExtension.lookup(view, "#group-tree", TreeTableView.class);
+        MetaData onDisk = new MetaData();
+        GroupTreeNode rootOnDisk = library.getMetaData().getGroups().orElseThrow().copySubtree();
+        rootOnDisk.getChildren().get(4).moveTo(rootOnDisk, 0);
+        onDisk.setGroups(rootOnDisk);
+        invokeAndWait(() -> {
+            Object fifthGroup = tree.getRoot().getChildren().get(4).getValue();
+
+            GroupDiff diff = GroupDiff.compare(library.getMetaData(), onDisk).orElseThrow();
+            new GroupChange(diff, library, mock(DatabaseChangeResolverFactory.class)).applyChange(new CompoundEdit("test"));
+
+            assertSame(fifthGroup, tree.getRoot().getChildren().getFirst().getValue());
+        });
     }
 
     @Test

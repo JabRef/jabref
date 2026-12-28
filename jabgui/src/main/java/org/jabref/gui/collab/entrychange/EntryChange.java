@@ -1,7 +1,7 @@
 package org.jabref.gui.collab.entrychange;
 
 import java.util.LinkedHashSet;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.SequencedSet;
 
 import org.jabref.gui.collab.DatabaseChange;
@@ -51,40 +51,56 @@ public final class EntryChange extends DatabaseChange {
         return newEntry;
     }
 
+    /// A new citation key needs a replacement to keep the links in other entries. In a shared library, a replacement
+    /// is published as a single version-checked update, whereas every field edit would be published on its own.
+    private boolean replacesEntry() {
+        return databaseContext.getLocation() == DatabaseLocation.SHARED
+                || !oldEntry.getCitationKey().equals(newEntry.getCitationKey());
+    }
+
+    /// The entry the library holds once this change is applied: the old entry edited in place, or the new entry, which
+    /// has an id of its own.
+    public BibEntry getEntryAfterApplying() {
+        return replacesEntry() ? newEntry : oldEntry;
+    }
+
     // [impl->req~ux.external-library-changes.refused-changes~1]
     @Override
     protected boolean isOutdated() {
         return !isInLibraryWithContent(oldEntry, oldEntrySnapshot);
     }
 
-    /// Changes the entry in place rather than replacing it, so it keeps its identity: table position, selection, and
-    /// an open entry editor stay as they are.
-    ///
-    /// A new citation key needs a replacement to keep the links in other entries. In a shared library, a replacement
-    /// is published as a single version-checked update, whereas every field edit would be published on its own.
+    /// Apply the change in place when possible so that the table selection and editor keep the same entry.
+    /// Reuse the parsed BibTeX text only after a complete edit whose result matches that text's entry. Saving can
+    /// then preserve the file's formatting while still writing out any content produced by a field-level merge.
     // [impl->req~ux.external-library-changes.entry-in-place~1]
     // [impl->req~ux.external-library-changes.preserve-entry-links~1]
     @Override
     public void applyChange(CompoundEdit undoEdit) {
-        if (databaseContext.getLocation() == DatabaseLocation.SHARED
-                || !oldEntry.getCitationKey().equals(newEntry.getCitationKey())) {
+        if (replacesEntry()) {
             undoEdit.applyEdit(new UndoableReplaceEntry(databaseContext.getDatabase(), oldEntry, newEntry));
             return;
         }
-        if (!oldEntry.getType().equals(newEntry.getType())) {
-            undoEdit.applyEdit(new UndoableChangeType(oldEntry, oldEntry.getType(), newEntry.getType()));
+        CompoundEdit entryEdit = new CompoundEdit(getName());
+        if (!Objects.equals(oldEntry.getType(), newEntry.getType())) {
+            entryEdit.applyEdit(new UndoableChangeType(oldEntry, oldEntry.getType(), newEntry.getType()));
         }
         SequencedSet<Field> fields = new LinkedHashSet<>(oldEntry.getFields());
         fields.addAll(newEntry.getFields());
         for (Field field : fields) {
-            Optional<String> before = oldEntry.getField(field);
-            Optional<String> after = newEntry.getField(field);
+            String before = oldEntry.getField(field).orElse("");
+            String after = newEntry.getField(field).orElse("");
             if (!before.equals(after)) {
-                undoEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before.orElse(""), after.orElse("")));
+                entryEdit.applyEdit(new UndoableFieldChange(oldEntry, field, before, after));
             }
         }
         if (!oldEntry.getUserComments().equals(newEntry.getUserComments())) {
-            undoEdit.applyEdit(new UndoableCommentsChange(oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
+            entryEdit.applyEdit(new UndoableCommentsChange(databaseContext.getDatabase(), oldEntry, oldEntry.getUserComments(), newEntry.getUserComments()));
         }
+        if (entryEdit.applyResult().complete() && !newEntry.hasChanged()
+                && !newEntry.getParsedSerialization().isEmpty() && oldEntry.equals(newEntry)) {
+            oldEntry.setParsedSerialization(newEntry.getParsedSerialization());
+        }
+        undoEdit.addEdit(entryEdit);
     }
 }
