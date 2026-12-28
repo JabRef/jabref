@@ -458,6 +458,17 @@ public class ImportHandler {
     /// @param files        files to import into the target library
     /// @param transferMode how linked files should be handled during import
     public void importDroppedFiles(List<Path> files, TransferMode transferMode) {
+        if (files.stream().anyMatch(FileUtil::isBibFile)) {
+            boolean confirmed = dialogService.showConfirmationDialogAndWait(
+                    Localization.lang("Import BibTeX file"),
+                    Localization.lang("Are you sure you want to import the dropped BibTeX file(s) into the current library?"),
+                    Localization.lang("Import"),
+                    Localization.lang("Cancel"));
+            if (!confirmed) {
+                return;
+            }
+        }
+
         importFilesInBackground(files, transferMode)
                 .onSuccess(this::showImportErrors)
                 .onFailure(this::showImportFailure)
