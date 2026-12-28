@@ -660,17 +660,22 @@ jobs:
       - name: Setup JBang
         uses: jbangdev/setup-jbang@2b1b465a7b75f4222b81426f23a01e013aa7b95c # v0.1.1
       - uses: ./.github/actions/setup-gradle
-      # Publish jablib to the local Maven repository so the JBang scripts pick up
-      # unreleased changes. -PprojVersion=6.0 makes the artifact 6.0-SNAPSHOT
-      # (the default would be 0.1.0-SNAPSHOT, which the scripts do not reference).
+      # Publish jablib locally so the JBang scripts pick up unreleased changes.
+      # Derive -PprojVersion from the shared script pin. For example, 6.1 produces 6.1-SNAPSHOT.
+      # The default 0.1.0-SNAPSHOT would not match the scripts' dependency.
       - name: Publish jablib to the local Maven repository
         # -Dmaven.repo.local: the jbang-check action points JBANG_REPO at ~/.jbang/repository,
         # so the snapshot has to be published there instead of into ~/.m2.
         # Gradle does not replace Maven's provenance records for previously downloaded snapshots.
         # Remove the cached jablib snapshot so JBang recognizes the publication as locally installed.
         run: |
-          rm -rf "$HOME/.jbang/repository/org/jabref/jablib/6.0-SNAPSHOT"
-          gradle -Dmaven.repo.local="$HOME/.jbang/repository" -PprojVersion=6.0 :jablib:publishToMavenLocal
+          snapshot_version=$(sed -nE 's|^//DEPS[[:blank:]]+org\.jabref:jablib:||p' .jbang/*.java jablib-examples/jbang/*.java | LC_ALL=C sort -u)
+          if [[ ! "$snapshot_version" =~ ^[0-9]+\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "::error::All JBang scripts that depend on jablib must pin the same major.minor-SNAPSHOT version"
+            exit 1
+          fi
+          rm -rf "$HOME/.jbang/repository/org/jabref/jablib/$snapshot_version"
+          gradle -Dmaven.repo.local="$HOME/.jbang/repository" -PprojVersion="${snapshot_version%-SNAPSHOT}" :jablib:publishToMavenLocal
       - name: Build JBang scripts and run launchers
         uses: ./.github/actions/jbang-check
 

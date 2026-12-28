@@ -386,7 +386,7 @@ public class BibtexParser implements Parser {
             LOGGER.warn("Could not parse entry", ex);
             String errorMessage = Localization.lang("Error occurred when parsing entry") + ": '" + ex.getMessage()
                     + "'. " + "\n\n" + Localization.lang("JabRef skipped the entry.");
-            parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column), errorMessage);
+            parserResult.addSkippedEntryWarning(new ParserResult.Range(startLine, startColumn, line, column), errorMessage);
             dumpTextReadSoFarToString();
         }
     }
