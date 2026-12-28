@@ -11,6 +11,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.jabref.logic.importer.fileformat.MsBibImporter;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 
@@ -40,7 +41,7 @@ public class MSBibDatabase {
     /// Creates a [MSBibDatabase] for **import**
     public MSBibDatabase() {
         entriesForExport = new HashSet<>();
-        factory = DocumentBuilderFactory.newInstance();
+        factory = MsBibImporter.makeSafeDocBuilderFactory(DocumentBuilderFactory.newInstance());
         factory.setNamespaceAware(true);
     }
 

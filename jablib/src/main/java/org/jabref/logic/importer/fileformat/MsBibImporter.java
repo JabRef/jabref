@@ -96,7 +96,7 @@ public class MsBibImporter extends Importer {
     ///
     /// @param dBuild | DocumentBuilderFactory to be made XXE safe.
     /// @return If supported, XXE safe DocumentBuilderFactory. Else, returns original builder given
-    private static DocumentBuilderFactory makeSafeDocBuilderFactory(DocumentBuilderFactory dBuild) {
+    public static DocumentBuilderFactory makeSafeDocBuilderFactory(DocumentBuilderFactory dBuild) {
         String feature = null;
 
         try {
