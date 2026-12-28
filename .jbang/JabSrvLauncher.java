@@ -6,11 +6,11 @@
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
 // mavenlocal is listed first so a locally built jablib (./gradlew :jablib:publishToMavenLocal)
-// takes precedence over the published 6.0-SNAPSHOT - needed when testing unreleased jablib changes.
+// takes precedence over the published 6.1-SNAPSHOT - needed when testing unreleased jablib changes.
 // raw is for https://github.com/unicode-org/icu/pull/2127
 //REPOS mavenlocal,mavencentral,mavencentralsnapshots=https://central.sonatype.com/repository/maven-snapshots/,raw=https://raw.githubusercontent.com/JabRef/jabref/refs/heads/main/jablib/lib/
 
-//DEPS org.jabref:jablib:6.0-SNAPSHOT
+//DEPS org.jabref:jablib:6.1-SNAPSHOT
 
 // Pin JavaFX to override afterburner.fx 2.0.0's transitive javafx-*:20 (Maven nearest-wins).
 // Required because jabsrv CAYW endpoint calls Platform.startup(); mixing javafx.graphics:20 with
@@ -114,20 +114,10 @@
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/server/CORSFilter.java
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/server/Server.java
 
-// new jablib sources not yet in the 6.0-SNAPSHOT artifact
+// new jablib sources not yet in the 6.1-SNAPSHOT artifact
 //SOURCES ../jablib/src/main/java/org/jabref/logic/importer/plaincitation/PlainCitationParserFactory.java
 //SOURCES ../jablib/src/main/java/org/jabref/logic/importer/plaincitation/DoiLookupPlainCitationParser.java
 //SOURCES ../jablib/src/main/java/org/jabref/logic/importer/plaincitation/PlainCitationParserChoice.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/UiCommand.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/citedrive/OAuthSessionRegistry.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/LibrarySearcher.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/NoOpSearchBackend.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/SearchBackend.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/SearchContext.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/inmemory/BibEntryMatchVisitor.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/inmemory/InMemoryLibrarySearcher.java
-//SOURCES ../jablib/src/main/java/org/jabref/logic/search/inmemory/InMemorySearchBackend.java
-//SOURCES ../jablib/src/main/java/org/jabref/model/entry/Keyword.java
 
 //FILES tinylog.properties=../jabsrv-cli/src/main/resources/tinylog.properties
 
