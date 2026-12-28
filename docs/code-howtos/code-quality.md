@@ -15,6 +15,7 @@ JabRef has three code style checkers in place:
   As developer, one can execute `./gradlew rewriteRun` to fix the issues.
   The active recipes are listed in `rewrite.yml`, together with the reason for each excluded one; this includes the SLF4J logging recipes.
   Gradle itself has to run on JDK 25 for this task: OpenRewrite parses with the JVM running Gradle, not with the toolchain, and both older and newer JDKs misparse the sources.
+  The active recipes are listed in `rewrite.yml`; a recipe that is deliberately not used stays there as a comment stating the reason.
   Note that [JabRef is available on the Moderne platform](https://app.moderne.io/organizations/JabRef/jabref?branch=main&origin=github.com), too.
 
 In case a check fails, [the CI](https://github.com/JabRef/jabref/blob/main/.github/workflows/tests.yml#L24C6-L24C6) automatically adds a comment on the pull request.
