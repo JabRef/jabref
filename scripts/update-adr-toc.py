@@ -48,7 +48,7 @@ def build_toc(decisions_dir: Path) -> str:
             continue
         adr_number = match.group(1)
         title = extract_title(path)
-        entries.append((adr_number, path.name, title))
+        entries.append((adr_number, path.name.replace("#", "%23"), title))
 
     return "\n".join(
         f"- [ADR-{adr_number}]({filename}) - {title}"
