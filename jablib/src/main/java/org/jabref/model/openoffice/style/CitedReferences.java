@@ -26,8 +26,8 @@ public class CitedReferences {
         return new ArrayList<>(citedReferenceByCitationKey.values());
     }
 
-    public CitedReference get(String citationKey) {
-        return citedReferenceByCitationKey.get(citationKey);
+    public Optional<CitedReference> get(String citationKey) {
+        return Optional.ofNullable(citedReferenceByCitationKey.get(citationKey));
     }
 
     /// Sort entries for the bibliography.

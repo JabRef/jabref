@@ -3,6 +3,8 @@ package org.jabref.model.openoffice;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 public class CitationEntry implements Comparable<CitationEntry> {
 
     private final String refMarkName;
@@ -13,7 +15,7 @@ public class CitationEntry implements Comparable<CitationEntry> {
         this(refMarkName, context, Optional.empty());
     }
 
-    public CitationEntry(String refMarkName, String context, String pageInfo) {
+    public CitationEntry(String refMarkName, String context, @Nullable String pageInfo) {
         this(refMarkName, context, Optional.ofNullable(pageInfo));
     }
 

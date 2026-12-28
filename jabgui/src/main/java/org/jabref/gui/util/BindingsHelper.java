@@ -208,6 +208,9 @@ public final class BindingsHelper {
     }
 
     /// Returns a wrapper around the given list that posts changes on the JavaFX thread.
+    ///
+    /// Adding elements to a synchronized list, such as the entries of a library, from another thread deadlocks. See
+    /// [UiThreadList] for the reason.
     public static <T> ObservableList<T> forUI(ObservableList<T> list) {
         return new UiThreadList<>(list);
     }
