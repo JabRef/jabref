@@ -49,7 +49,7 @@ Keyring decisions:
 - [ADR-0021](0021-keep-study-as-a-dto.md) - Keep study as a DTO
 - [ADR-0022](0022-remove-stop-words-during-query-transformation.md) - Remove stop words during query transformation
 - [ADR-0023](0023-localized-preferences.md) - Localized Preferences
-- [ADR-0024](0024-use-%23-as-indicator-for-BibTeX-string-constants.md) - Use `#` as indicator for BibTeX string constants
+- [ADR-0024](0024-use-#-as-indicator-for-BibTeX-string-constants.md) - Use `#` as indicator for BibTeX string constants
 - [ADR-0025](0025-reviewdog-reviews.md) - Reviewdog findings are code reviews
 - [ADR-0026](0026-use-jna-to-determine-default-directory.md) - Use Java Native Access to Determine Default Directory
 - [ADR-0027](0027-synchronization.md) - Synchronization with remote databases
