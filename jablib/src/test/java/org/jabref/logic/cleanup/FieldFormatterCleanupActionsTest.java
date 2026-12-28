@@ -400,7 +400,7 @@ public class FieldFormatterCleanupActionsTest {
 
         BibEntry withoutProtectTerms = new BibEntry(StandardEntryType.Article)
                 .withField(StandardField.TITLE, "Mixed Case");
-        FieldFormatterCleanupMapper.applyFormatters(null, List.of(withoutProtectTerms), () -> {
+        FieldFormatterCleanupMapper.applyFormatters("", List.of(withoutProtectTerms), () -> {
             supplierCalls.incrementAndGet();
             return new ProtectedTermsLoader(ProtectedTermsPreferences.getDefault());
         });

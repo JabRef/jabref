@@ -173,6 +173,7 @@ This component deals with saving and exporting bibliographic data to various for
 - Docs: TBD
 
 This component monitors and responds to modifications of library files made outside JabRef, allowing users to review and merge external changes into the current library.
+When automatic merging is enabled, an in-memory edit that makes the comparison outdated triggers another background comparison using the parsed disk version.
 
 ### External Files
 

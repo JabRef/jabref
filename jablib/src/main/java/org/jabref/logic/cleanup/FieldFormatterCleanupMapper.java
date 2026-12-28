@@ -37,7 +37,7 @@ public class FieldFormatterCleanupMapper {
     ///
     /// Example: `pages[normalize_page_numbers]title[escapeAmpersands,escapeDollarSign,escapeUnderscores,latex_cleanup]`
     public static List<FieldFormatterCleanup> parseActions(String formatterString) {
-        if ((formatterString == null) || formatterString.isEmpty()) {
+        if (formatterString.isEmpty()) {
             // no save actions defined in the metadata
             return List.of();
         }
@@ -84,14 +84,14 @@ public class FieldFormatterCleanupMapper {
         return result.toString();
     }
 
-    public static void applyFormatters(@Nullable String fieldFormatters, List<BibEntry> entries) {
+    public static void applyFormatters(String fieldFormatters, List<BibEntry> entries) {
         applyFormatters(fieldFormatters, entries, null);
     }
 
-    public static void applyFormatters(@Nullable String fieldFormatters,
+    public static void applyFormatters(String fieldFormatters,
                                        List<BibEntry> entries,
                                        @Nullable Supplier<ProtectedTermsLoader> protectedTermsLoaderSupplier) {
-        if (!StringUtil.isBlank(fieldFormatters)) {
+        if (!fieldFormatters.isBlank()) {
             String parseableString = fieldFormatters.replaceAll(CLEANUP_FOR_PARSING, "\n");
             FieldFormatterCleanupActions actions = new FieldFormatterCleanupActions(true, parseActions(parseableString));
             ProtectedTermsLoader protectedTermsLoader = protectedTermsLoaderSupplier != null

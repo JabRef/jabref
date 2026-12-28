@@ -3,6 +3,14 @@ parent: Requirements
 ---
 # Groups
 
+## Search groups must reflect entry changes with in-memory search
+`req~groups.search-membership-updates~1`
+
+Editing, adding, or removing entries updates Search group membership and the entry table filtered by a Search group.
+This also applies to changes merged from a library file.
+
+Needs: impl, utest
+
 ## Automatic keyword group must offer subgroup for entries without value
 `req~groups.automatic-keyword.missing-value-subgroup~1`
 

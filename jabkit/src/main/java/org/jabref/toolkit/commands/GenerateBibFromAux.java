@@ -48,7 +48,7 @@ class GenerateBibFromAux implements Callable<Integer> {
     private Path outputFile;
 
     @Option(names = {"--field-formatters"}, description = "Field Formatter")
-    private String fieldFormatters;
+    private String fieldFormatters = "";
 
     @Override
     public Integer call() throws ImportServiceException, ExportServiceException {

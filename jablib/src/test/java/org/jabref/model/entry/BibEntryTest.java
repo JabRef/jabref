@@ -338,10 +338,10 @@ class BibEntryTest {
         List<OrFields> requiredFields = new ArrayList<>();
         requiredFields.add(new OrFields(StandardField.AUTHOR));
         requiredFields.add(new OrFields(StandardField.TITLE));
-        assertTrue(e.allFieldsPresent(requiredFields, null));
+        assertTrue(e.allFieldsPresent(requiredFields, new BibDatabase()));
 
         requiredFields.add(new OrFields(StandardField.YEAR));
-        assertFalse(e.allFieldsPresent(requiredFields, null));
+        assertFalse(e.allFieldsPresent(requiredFields, new BibDatabase()));
     }
 
     @Test
@@ -353,10 +353,10 @@ class BibEntryTest {
 
         List<OrFields> requiredFields = new ArrayList<>();
         requiredFields.add(new OrFields(StandardField.JOURNAL, StandardField.YEAR));
-        assertTrue(e.allFieldsPresent(requiredFields, null));
+        assertTrue(e.allFieldsPresent(requiredFields, new BibDatabase()));
 
         requiredFields.add(new OrFields(StandardField.YEAR, StandardField.ADDRESS));
-        assertFalse(e.allFieldsPresent(requiredFields, null));
+        assertFalse(e.allFieldsPresent(requiredFields, new BibDatabase()));
     }
 
     @Test
