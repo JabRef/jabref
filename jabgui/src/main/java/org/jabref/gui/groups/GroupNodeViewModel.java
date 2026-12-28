@@ -2,14 +2,17 @@ package org.jabref.gui.groups;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javafx.beans.InvalidationListener;
@@ -506,6 +509,7 @@ public class GroupNodeViewModel {
             return;
         }
 
+        Predicate<BibEntry> matchSnapshot = createMatchSnapshot();
         matchedEntriesUpdateInProgress = true;
         BackgroundTask<List<BibEntry>> updateTask = BackgroundTask
                 .wrap(() -> {
@@ -518,7 +522,7 @@ public class GroupNodeViewModel {
                         if (disposed || Thread.currentThread().isInterrupted()) {
                             return List.<BibEntry>of();
                         }
-                        if (isMatchEffective(this, entry)) {
+                        if (matchSnapshot.test(entry)) {
                             matched.add(entry);
                         }
                     }
@@ -666,11 +670,30 @@ public class GroupNodeViewModel {
     /// Moves this group, without recording: a drag can move several groups at once, so the step is
     /// opened by whoever handles the gesture — see [GroupTreeViewModel#recordTreeChange].
     public void moveTo(GroupNodeViewModel target) {
-        getGroupNode().moveTo(target.getGroupNode());
+        GroupTreeNode targetNode = target.getGroupNode();
+        if (getParent().filter(parent -> parent == targetNode).isPresent()) {
+            moveTo(targetNode, targetNode.getNumberOfChildren() - 1);
+        } else {
+            getGroupNode().moveTo(targetNode);
+        }
     }
 
     public void moveTo(GroupTreeNode target, int targetIndex) {
-        getGroupNode().moveTo(target, targetIndex);
+        if (getParent().filter(parent -> parent == target).isPresent()) {
+            List<GroupTreeNode> reorderedChildren = new ArrayList<>(target.getChildren());
+            reorderedChildren.removeIf(child -> child == groupNode);
+            reorderedChildren.add(targetIndex, groupNode);
+
+            Map<GroupTreeNode, Integer> positions = new IdentityHashMap<>();
+            for (int i = 0; i < reorderedChildren.size(); i++) {
+                positions.put(reorderedChildren.get(i), i);
+            }
+
+            target.reorderChildren(Comparator.comparingInt(
+                    child -> positions.getOrDefault(child, Integer.MAX_VALUE)));
+        } else {
+            getGroupNode().moveTo(target, targetIndex);
+        }
     }
 
     public Optional<GroupTreeNode> getParent() {
@@ -927,6 +950,66 @@ public class GroupNodeViewModel {
                 yield true;
             }
         };
+    }
+
+    private Predicate<BibEntry> createMatchSnapshot() {
+        AbstractGroup group = groupNode.getGroup();
+
+        return switch (group.getHierarchicalContext()) {
+            case INDEPENDENT -> group::contains;
+
+            case INCLUDING -> {
+                List<Predicate<BibEntry>> childMatchers = children.stream()
+                                                                 .map(GroupNodeViewModel::createMatchSnapshot)
+                                                                 .toList();
+
+                yield entry -> group.contains(entry)
+                        || childMatchers.stream().anyMatch(matcher -> matcher.test(entry));
+            }
+
+            case REFINING -> {
+                List<Predicate<BibEntry>> matchers = new ArrayList<>();
+                matchers.add(createModelMatchSnapshot(groupNode, GroupHierarchyType.REFINING));
+
+                Optional<GroupTreeNode> parent = groupNode.getParent();
+                while (parent.isPresent()) {
+                    GroupTreeNode ancestor = parent.orElseThrow();
+                    matchers.add(createModelMatchSnapshot(
+                            ancestor, ancestor.getGroup().getHierarchicalContext()));
+                    parent = ancestor.getParent();
+                }
+
+                yield entry -> matchers.stream().allMatch(matcher -> matcher.test(entry));
+            }
+        };
+    }
+
+    private static Predicate<BibEntry> createModelMatchSnapshot(
+            GroupTreeNode node, GroupHierarchyType originalContext) {
+        AbstractGroup group = node.getGroup();
+        GroupHierarchyType context = group.getHierarchicalContext();
+
+        if (context == GroupHierarchyType.INCLUDING
+                && originalContext != GroupHierarchyType.REFINING) {
+            List<Predicate<BibEntry>> childMatchers = node.getChildren().stream()
+                                                          .map(child -> createModelMatchSnapshot(child, originalContext))
+                                                          .toList();
+
+            return entry -> group.contains(entry)
+                    || childMatchers.stream().anyMatch(matcher -> matcher.test(entry));
+        }
+
+        Optional<GroupTreeNode> parent = node.getParent();
+        if (context == GroupHierarchyType.REFINING
+                && originalContext != GroupHierarchyType.INCLUDING
+                && parent.isPresent()) {
+            Predicate<BibEntry> parentMatcher =
+                    createModelMatchSnapshot(parent.orElseThrow(), originalContext);
+
+            return entry -> group.contains(entry) && parentMatcher.test(entry);
+        }
+
+        return group::contains;
     }
 
     class SearchIndexListener {

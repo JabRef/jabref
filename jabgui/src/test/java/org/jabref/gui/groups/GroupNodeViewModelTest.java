@@ -54,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -787,5 +788,91 @@ class GroupNodeViewModelTest {
         childVm = rootVm.findGroupNodeViewModel(childNode).orElseThrow();
         childVm.ensureMatchedEntriesLoaded();
         assertEquals(1, childVm.getHits().getValue().intValue());
+    }
+
+    @Test
+    void reorderingSubgroupDoesNotTriggerCountRefresh() {
+        taskExecutor = spy(new CurrentThreadTaskExecutor());
+
+        databaseContext.getDatabase().insertEntries(
+                new BibEntry().withField(StandardField.KEYWORDS, "read"),
+                new BibEntry().withField(StandardField.KEYWORDS, "skimmed"));
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode parentNode = rootNode.addSubgroup(
+                new ExplicitGroup("Parent", GroupHierarchyType.INCLUDING, ','));
+
+        GroupTreeNode readNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Read", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "read", true, ',', false));
+
+        parentNode.addSubgroup(
+                new WordKeywordGroup("Skimmed", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "skimmed", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel parentVm = rootVm.findGroupNodeViewModel(parentNode).orElseThrow();
+
+        parentVm.ensureMatchedEntriesLoaded();
+        assertEquals(2, parentVm.getHits().getValue().intValue());
+
+        verify(taskExecutor, times(1))
+                .schedule(any(BackgroundTask.class), anyLong(), eq(TimeUnit.MILLISECONDS));
+
+        GroupNodeViewModel readVm = rootVm.findGroupNodeViewModel(readNode).orElseThrow();
+        readVm.moveTo(parentVm);
+
+        assertSame(readNode, parentNode.getChildAt(1).orElseThrow());
+        assertEquals(2, parentVm.getHits().getValue().intValue());
+
+        verify(taskExecutor, times(1))
+                .schedule(any(BackgroundTask.class), anyLong(), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    void hitCountUpdatesWhenHierarchyChangesDuringMatching() {
+        BibEntry entry = new BibEntry().withField(StandardField.KEYWORDS, "read");
+        databaseContext.getDatabase().insertEntry(entry);
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode parentNode = rootNode.addSubgroup(
+                new ExplicitGroup("Parent", GroupHierarchyType.INCLUDING, ','));
+
+        WordKeywordGroup triggerGroup = spy(
+                new WordKeywordGroup("Trigger", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "trigger", true, ',', false));
+
+        WordKeywordGroup readGroup = spy(
+                new WordKeywordGroup("Read", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "read", true, ',', false));
+
+        parentNode.addSubgroup(triggerGroup);
+        GroupTreeNode readNode = parentNode.addSubgroup(readGroup);
+
+        parentNode.addSubgroup(
+                new WordKeywordGroup("Other", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "other", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel parentVm = rootVm.findGroupNodeViewModel(parentNode).orElseThrow();
+
+        AtomicInteger matchCalls = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (matchCalls.getAndIncrement() == 0) {
+                rootVm.findGroupNodeViewModel(readNode).orElseThrow().moveTo(rootVm);
+            }
+            return false;
+        }).when(triggerGroup).contains(entry);
+
+        parentVm.ensureMatchedEntriesLoaded();
+
+        assertEquals(0, parentVm.getHits().getValue().intValue());
+        assertTrue(matchCalls.get() >= 2);
+        verify(readGroup, times(1)).contains(entry);
     }
 }
