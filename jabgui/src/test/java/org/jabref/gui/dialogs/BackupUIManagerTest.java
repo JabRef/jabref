@@ -287,13 +287,16 @@ class BackupUIManagerTest extends JavaFxTest {
                 %s
                 }
                 """.formatted(switch (scenario) {
-                    case "supported" -> "1 StaticGroup:AI\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;";
-                    case "orphan" -> "1 StaticGroup:Other\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;";
-                    default -> """
+            case "supported" ->
+                    "1 StaticGroup:AI\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;";
+            case "orphan" ->
+                    "1 StaticGroup:Other\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;";
+            default ->
+                    """
                             1 StaticGroup:AI\\;2\\;1\\;0x8a8a8aff\\;\\;\\;;
                             2 AutomaticEntryTypeGroup:Types\\;0\\;1\\;0x8a8a8aff\\;\\;\\;;
                             """.strip();
-                });
+        });
         String withoutGroup = saved.replace(", groups = {AI}", "");
         Files.writeString(file, removal ? saved : withoutGroup);
         Files.writeString(backup, removal ? withoutGroup : saved);
@@ -310,8 +313,8 @@ class BackupUIManagerTest extends JavaFxTest {
         var rightSource = new AtomicReference<Node>();
         interact(() -> {
             var dialog = scenario.equals("generic")
-                    ? new DatabaseChangesResolverDialog(capture.getValue().getResolvedChanges(), new BibDatabaseContext(), "External changes")
-                    : capture.getValue();
+                         ? new DatabaseChangesResolverDialog(capture.getValue().getResolvedChanges(), new BibDatabaseContext(), "External changes")
+                         : capture.getValue();
             review.set(dialog);
             assertEquals(1, dialog.getResolvedChanges().size());
             assertNull(dialog.getDialogPane().getHeader());

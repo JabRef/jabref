@@ -86,18 +86,18 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
     }
 
     private EntryChangeDetailsView(BibEntry oldEntry,
-                                  BibEntry newEntry,
-                                  BibDatabaseContext oldDatabaseContext,
-                                  BibDatabaseContext newDatabaseContext,
-                                  DialogService dialogService,
-                                  GuiPreferences preferences,
-                                  BibEntryTypesManager entryTypesManager,
-                                  PreviewViewer previewViewer,
-                                  TaskExecutor taskExecutor,
-                                  String leftLabelText,
-                                  String rightLabelText,
-                                  NativeDesktop nativeDesktop,
-                                  GroupMembershipDiff.Comparison groupComparison) {
+                                   BibEntry newEntry,
+                                   BibDatabaseContext oldDatabaseContext,
+                                   BibDatabaseContext newDatabaseContext,
+                                   DialogService dialogService,
+                                   GuiPreferences preferences,
+                                   BibEntryTypesManager entryTypesManager,
+                                   PreviewViewer previewViewer,
+                                   TaskExecutor taskExecutor,
+                                   String leftLabelText,
+                                   String rightLabelText,
+                                   NativeDesktop nativeDesktop,
+                                   GroupMembershipDiff.Comparison groupComparison) {
         Label inJabRef = new Label(leftLabelText);
         inJabRef.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
         Label onDisk = new Label(rightLabelText);
@@ -136,8 +136,8 @@ public final class EntryChangeDetailsView extends DatabaseChangeDetailsView {
         VBox containerNew = new VBox(onDisk, newEntryTabPane);
 
         List<GroupMembershipDiff> affected = groupComparison.memberships().stream()
-                .filter(diff -> diff.affects(oldEntry, newEntry))
-                .toList();
+                                                            .filter(diff -> diff.affects(oldEntry, newEntry))
+                                                            .toList();
         if (!affected.isEmpty()) {
             addCounts(containerOld, oldEntryTabPane, affected, true);
             addCounts(containerNew, newEntryTabPane, affected, false);

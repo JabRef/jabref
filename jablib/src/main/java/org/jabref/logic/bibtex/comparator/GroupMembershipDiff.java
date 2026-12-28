@@ -202,8 +202,8 @@ public record GroupMembershipDiff(
         return node.stream()
                    .filter(GroupMembershipDiff::canEvaluateMembership)
                    .mapToInt(group -> group.getGroup() instanceof AllEntriesGroup
-                           ? library.getDatabase().getEntries().size()
-                           : Math.toIntExact(library.getDatabase().getEntries().stream().filter(group.getSearchMatcher()::isMatch).count()))
+                                      ? library.getDatabase().getEntries().size()
+                                      : Math.toIntExact(library.getDatabase().getEntries().stream().filter(group.getSearchMatcher()::isMatch).count()))
                    .findFirst();
     }
 }
