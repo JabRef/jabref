@@ -281,16 +281,21 @@ If an in-memory edit makes a comparison outdated, automatic merging must compare
 Needs: impl, utest
 
 ## Conflicted copies left by sync clients are merged
-`req~ux.external-library-changes.conflicted-copies~1`
+`req~ux.external-library-changes.conflicted-copies~2`
 
-When a file synchronization client (Dropbox, Nextcloud, ownCloud, OneDrive, Syncthing) leaves a conflicted copy next to a library that is set to automatically merge external changes and to have such copies merged (a per-library setting with a global default, off unless enabled), JabRef must merge independent additions from that copy and offer a review before replacing or removing existing content.
+When a file synchronization client (Dropbox, Nextcloud, ownCloud, OneDrive, Syncthing) leaves a conflicted copy next to a library that is set to automatically merge external changes and to have such copies merged (a per-library setting with a global default, off unless enabled), JabRef must merge apparent additions and offer a review before replacing or removing existing content. Entries or strings that match a recorded deletion also require review. JabRef must record known deletions when saving the library so they can be recognized after reopening.
+
+For example, if A deletes an entry and saves while B's conflicted copy still contains it, JabRef must ask whether to keep the deletion or restore B's version. It must not restore the entry automatically based on its presence in only one file. If both versions omit the entry, there is nothing to review.
+
+The merge destination is the library with its original filename. The common ancestor is the last version shared by both computers before either edited it. For example, if A creates a library and only B edits it after syncing, A's unchanged version is the ancestor and the sync client can normally propagate B's edit directly. If both edit before syncing, the file at the original name may already contain one side's changes. The copy's filename and dates help identify and check the copy, but do not identify the shared version it came from. [JabRef's Git integration](../code-howtos/git.md) can use the merge-base commit when both versions are in Git history.
+
 JabRef must offer to delete the copy after review is complete and the merged library has been saved.
 Deleting is the user's decision; JabRef must not remove the copy on its own.
 JabRef must ignore a copy with no bibliography entries, leaving both the open library and the copy intact.
 JabRef must warn only once per unreadable copy version in an application session, even if the library is reopened.
-JabRef must discover copies and read their snapshots in the background, and must only parse regular files without following symbolic links.
+JabRef must discover copies on opening and when a matching sibling is created or modified. Discovery and snapshot reads must run in the background, and parsing must accept only regular files without following symbolic links.
 Once a copy has been fully merged or reviewed, the next library save must record its version so the same copy is skipped on reopen.
-A changed copy remains eligible for merging or review.
+Undoing a copy review must also undo its recorded version. A changed copy remains eligible for review.
 
 Needs: impl, utest
 

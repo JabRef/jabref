@@ -2,13 +2,16 @@ package org.jabref.gui.collab;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -18,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
@@ -49,6 +53,8 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangedEvent;
+import org.jabref.model.undo.CompoundEdit;
+import org.jabref.model.undo.UndoableConflictedCopyReceipt;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
@@ -88,6 +94,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     @Nullable private FileSnapshot baselineToAdopt;
     private final ChangeListener<Boolean> synchronizingListener = (_, _, _) -> updateSynchronizing();
     private final ChangeListener<Boolean> mergingCopiesListener = (_, _, _) -> mergeConflictedCopies();
+    private final Consumer<Path> copyFileListener = this::copyFileUpdated;
+    private final Set<Notifications.FileNotification> copyNotifications = new HashSet<>();
     private final Map<Path, FileSnapshot> mergedConflictedCopies = new HashMap<>();
     private final Map<CopyVersion, Boolean> copiesAwaitingSave = new HashMap<>();
     @Nullable private CopyMerge activeCopyMerge;
@@ -176,6 +184,9 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             }
             try {
                 fileMonitor.addListenerForFile(path, this);
+                if (observeSynchronizationPreferences) {
+                    fileMonitor.addListenerForDirectory(path.toAbsolutePath().getParent(), copyFileListener);
+                }
             } catch (IOException e) {
                 LOGGER.error("Error while trying to monitor {}", path, e);
             }
@@ -539,6 +550,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
+    public void rememberDeletedCopyItems() {
+        synchronized (lock) {
+            LibraryBaseline currentBaseline = baseline;
+            if (currentBaseline != null && isMergingConflictedCopies()) {
+                currentBaseline.rememberDeletedCopyItems(database);
+            }
+        }
+    }
+
     /// Records a committed save or a completed comparison using the snapshot associated with that operation.
     /// An unknown snapshot forces the next file event or save attempt to check the file again.
     public void markConsistentWithDisk(@Nullable FileSnapshot diskState) {
@@ -564,12 +584,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             if (isClosed() || monitoredPath.filter(targetPath::equals).isEmpty()) {
                 return;
             }
-            savedCopies = Map.copyOf(copiesAwaitingSave);
-            copiesAwaitingSave.clear();
+            List<String> receipts = database.getMetaData().getMergedConflictedCopyVersions();
+            savedCopies = new HashMap<>(copiesAwaitingSave);
+            savedCopies.keySet().removeIf(copy -> !receipts.contains(copy.receipt()));
+            copiesAwaitingSave.keySet().removeAll(savedCopies.keySet());
         }
         if (!savedCopies.isEmpty()) {
             UiTaskExecutor.runNowOrInJavaFXThread(() -> savedCopies.forEach((copy, everythingApplied) ->
-                    dialogService.notify(new ConflictedCopyMergedNotification(copy, everythingApplied))));
+                    showCopyNotification(new ConflictedCopyMergedNotification(copy, everythingApplied), () -> {
+                    })));
         }
     }
 
@@ -700,7 +723,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             baselineToAdopt = null;
             List<DatabaseChange> toReview = changes;
             Map<EntryAdd, List<String>> deletedOrigins = Map.of();
-            if (baseline != null) {
+            // An empty external file could be an interrupted write. Ask before removing the entire bibliography.
+            if (baseline != null && (fileScan.parsed().getDatabase().hasEntries() || !database.getDatabase().hasEntries())) {
                 ChangeTriage.Triage triage = scanner.triage(baseline, changes);
                 toReview = synchronize(scan, scanner, baseline, triage);
                 deletedOrigins = triage.deletedOrigins();
@@ -751,9 +775,15 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
+    private void copyFileUpdated(Path candidate) {
+        if (monitoredPath.filter(library -> ConflictedCopies.isConflictedCopy(library, candidate)).isPresent()) {
+            mergeConflictedCopies();
+        }
+    }
+
     /// Starts a pass over copies left by a sync client, against the same baseline for every copy.
     /// Directory discovery and snapshot reads run in the background. A newer pass supersedes this one.
-    /// [impl->req~ux.external-library-changes.conflicted-copies~1]
+    /// [impl->req~ux.external-library-changes.conflicted-copies~2]
     private void mergeConflictedCopies() {
         Path path = monitoredPath.orElse(null);
         CopyMerge merge;
@@ -832,7 +862,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                                       return;
                                   }
                                   mergedConflictedCopies.put(copy.path(), copy.state());
-                                  mergeCopy(scanner, scanner.triageCopy(merge.baseline(), scan.changes()), copy);
+                                  reviewCopy(scanner, scanner.triageCopy(merge.baseline(), scan.changes()), copy);
                               }
                               mergeNextCopy(merge, copies);
                           }
@@ -852,38 +882,69 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
-    /// Applies independent additions and offers review for changes to existing content. The copy is offered for
-    /// deletion after the completed merge is saved.
-    ///
-    /// A conflicted copy is never the file the library must match, so the library stays marked as changed. Nor does
-    /// it move the baseline: relative to the library file, what was taken over from the copy is an unsaved edit until
-    /// the library is saved, and the next scan of the file must see it as such.
-    private void mergeCopy(ChangeScanner scanner, ChangeTriage.Triage triage, CopyVersion copy) {
-        if (!triage.diskOnly().isEmpty()) {
-            if (!applyCopyChanges(triage.diskOnly())) {
-                mergedConflictedCopies.remove(copy.path());
+    private void reviewCopy(ChangeScanner scanner, ChangeTriage.Triage triage, CopyVersion copy) {
+        List<DatabaseChange> additions = triage.diskOnly();
+        if (triage.bothSides().isEmpty()) {
+            if (applyCopyReview(copy.path(), copy.state(), additions)) {
+                notifyCopyAdditions(copy, additions.size());
+            }
+            return;
+        }
+        if (!additions.isEmpty()) {
+            if (!applyChanges(additions).isEmpty()) {
+                mergedConflictedCopies.remove(copy.path(), copy.state());
+                dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
                 return;
             }
-            dialogService.notify(Localization.lang("Merged %0 change(s) from the conflicted copy '%1'", String.valueOf(triage.diskOnly().size()), copy.path().getFileName().toString()));
+            notifyCopyAdditions(copy, additions.size());
         }
         List<DatabaseChange> toReview = scanner.changesToReview(triage);
         if (toReview.isEmpty()) {
-            finishCopyReview(copy, true);
+            applyCopyReview(copy.path(), copy.state(), List.of());
         } else {
-            dialogService.notify(new ConflictedCopyReviewNotification(copy, toReview));
+            showCopyNotification(new ConflictedCopyReviewNotification(copy, toReview),
+                    () -> mergedConflictedCopies.remove(copy.path(), copy.state()));
         }
     }
 
-    /// The receipt is saved with the library so a discarded save cannot hide unapplied copy changes on reopen.
-    private void finishCopyReview(CopyVersion copy, boolean everythingApplied) {
+    private void notifyCopyAdditions(CopyVersion copy, int count) {
+        if (count > 0) {
+            dialogService.notify(Localization.lang("Merged %0 change(s) from the conflicted copy '%1'", String.valueOf(count), copy.path().getFileName().toString()));
+        }
+    }
+
+    private void showCopyNotification(Notifications.FileNotification notification, Runnable onRemoval) {
+        synchronized (lock) {
+            if (isClosed()) {
+                return;
+            }
+            dialogService.notify(notification);
+            if (notification.getGroup() == null) {
+                return;
+            }
+            copyNotifications.add(notification);
+            ObservableList<?> notifications = notification.getGroup().getNotifications();
+            notifications.addListener(new ListChangeListener<Object>() {
+                @Override
+                public void onChanged(Change<?> change) {
+                    if (!notifications.contains(notification)) {
+                        notifications.removeListener(this);
+                        synchronized (lock) {
+                            copyNotifications.remove(notification);
+                            onRemoval.run();
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private void recordCopyReceipt(CompoundEdit edit, CopyVersion copy) {
         MetaData metaData = database.getMetaData();
-        List<String> receipts = new ArrayList<>(metaData.getMergedConflictedCopyVersions());
-        String prefix = copy.receiptPrefix();
-        receipts.removeIf(receipt -> receipt.startsWith(prefix));
-        receipts.add(copy.receipt());
-        metaData.setMergedConflictedCopyVersions(receipts);
-        copiesAwaitingSave.put(copy, everythingApplied);
-        undoManager.markChanged();
+        List<String> previousReceipts = metaData.getMergedConflictedCopyVersions().stream()
+                                                .filter(receipt -> receipt.startsWith(copy.receiptPrefix()))
+                                                .toList();
+        edit.applyEdit(new UndoableConflictedCopyReceipt(metaData, previousReceipts, List.of(copy.receipt())));
     }
 
     /// Parses only the discovered version, once settled, and discards results if it changed while parsing.
@@ -927,21 +988,97 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                     ? Localization.lang("All changes of '%0' are in the library.", version.path().getFileName().toString())
                     : Localization.lang("Review of '%0' is complete. The changes you rejected exist only in the copy.", version.path().getFileName().toString()));
             setOnClick(_ -> OnClickBehaviour.REMOVE);
-            // The sync client may replace the copy while the notification is showing; only the merged state is deleted
+            getActions().add(new NotificationAction<>(Localization.lang("Delete copy"), _ -> deleteSavedCopy(version)));
+        }
+    }
+
+    private OnClickBehaviour deleteSavedCopy(CopyVersion version) {
+        synchronized (lock) {
+            if (isClosed() || !database.getMetaData().getMergedConflictedCopyVersions().contains(version.receipt())) {
+                return OnClickBehaviour.REMOVE;
+            }
+            if (changeDetectionSuspended) {
+                return OnClickBehaviour.NONE;
+            }
             Path copy = version.path();
-            getActions().add(new NotificationAction<>(Localization.lang("Delete copy"), _ -> {
-                if (!Files.isRegularFile(copy, LinkOption.NOFOLLOW_LINKS) || !version.state().matches(copy)) {
-                    dialogService.notify(Localization.lang("'%0' has changed since it was merged and was not deleted.", version.path().getFileName().toString()));
+            if (!Files.isRegularFile(copy, LinkOption.NOFOLLOW_LINKS) || !version.state().matches(copy)) {
+                dialogService.notify(Localization.lang("'%0' has changed since it was merged and was not deleted.", copy.getFileName().toString()));
+                return OnClickBehaviour.REMOVE;
+            }
+            Path stagingDirectory;
+            try {
+                stagingDirectory = Files.createTempDirectory(copy.getParent(), ".jabref-conflicted-copy-");
+            } catch (IOException e) {
+                LOGGER.error("Could not prepare to delete conflicted copy {}", copy, e);
+                dialogService.notify(Localization.lang("Could not delete '%0'.", copy.getFileName().toString()));
+                return OnClickBehaviour.NONE;
+            }
+
+            try {
+                Path stagedCopy = stagingDirectory.resolve(copy.getFileName());
+                if (!deleteVerifiedCopy(version, stagedCopy)) {
                     return OnClickBehaviour.REMOVE;
                 }
-                try {
-                    Files.deleteIfExists(copy);
-                } catch (IOException e) {
-                    LOGGER.error("Could not delete conflicted copy {}", copy, e);
-                    dialogService.notify(Localization.lang("Could not delete '%0'.", version.path().getFileName().toString()));
-                }
-                return OnClickBehaviour.REMOVE;
-            }));
+            } catch (IOException e) {
+                LOGGER.error("Could not delete conflicted copy {}", copy, e);
+                dialogService.notify(Localization.lang("Could not delete '%0'.", copy.getFileName().toString()));
+                return OnClickBehaviour.NONE;
+            } finally {
+                removeEmptyStagingDirectory(stagingDirectory);
+            }
+            MetaData metaData = database.getMetaData();
+            List<String> receipts = new ArrayList<>(metaData.getMergedConflictedCopyVersions());
+            receipts.remove(version.receipt());
+            metaData.setMergedConflictedCopyVersions(receipts);
+            mergedConflictedCopies.remove(copy, version.state());
+            undoManager.markChanged();
+            return OnClickBehaviour.REMOVE;
+        }
+    }
+
+    /// Claims the directory entry atomically before verifying it, so a replacement at the original path survives.
+    private boolean deleteVerifiedCopy(CopyVersion version, Path stagedCopy) throws IOException {
+        Files.move(version.path(), stagedCopy, StandardCopyOption.ATOMIC_MOVE);
+        if (!Files.isRegularFile(stagedCopy, LinkOption.NOFOLLOW_LINKS) || !version.state().matches(stagedCopy)) {
+            if (restoreStagedCopy(version.path(), stagedCopy)) {
+                dialogService.notify(Localization.lang("'%0' has changed since it was merged and was not deleted.", version.path().getFileName().toString()));
+            }
+            return false;
+        }
+        try {
+            Files.delete(stagedCopy);
+            return true;
+        } catch (IOException e) {
+            if (restoreStagedCopy(version.path(), stagedCopy)) {
+                throw e;
+            }
+            LOGGER.warn("Could not delete or restore conflicted copy {}", stagedCopy, e);
+            return false;
+        }
+    }
+
+    /// Restores without overwriting a file a sync client created at the original path in the meantime.
+    private boolean restoreStagedCopy(Path original, Path staged) {
+        try {
+            if (Files.isRegularFile(staged, LinkOption.NOFOLLOW_LINKS)) {
+                Files.createLink(original, staged);
+                Files.delete(staged);
+                return true;
+            }
+        } catch (IOException | UnsupportedOperationException e) {
+            LOGGER.warn("Could not restore the conflicted copy to {}", original, e);
+        }
+        dialogService.notify(Localization.lang("The conflicted copy was kept at '%0'.", staged.toString()));
+        return false;
+    }
+
+    private void removeEmptyStagingDirectory(Path directory) {
+        try {
+            Files.delete(directory);
+        } catch (DirectoryNotEmptyException e) {
+            LOGGER.debug("The conflicted copy was kept in {}", directory, e);
+        } catch (IOException e) {
+            LOGGER.debug("Could not clean up {}", directory, e);
         }
     }
 
@@ -949,34 +1086,23 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         return baseline;
     }
 
-    /// Applies the decisions of the review of a conflicted copy and records the copy for deletion after saving. As in [#mergeCopy],
-    /// the library is not marked clean, and the baseline stays.
-    ///
-    /// @param resolved the reviewed changes, accepted or not
-    /// @return whether the decisions were applied
+    /// Records the copy and its accepted changes in one undo step. The main-file baseline stays in place.
     boolean applyCopyReview(Path copy, FileSnapshot state, List<DatabaseChange> resolved) {
         CopyVersion version = new CopyVersion(copy, state);
         synchronized (lock) {
-            if (isClosed() || changeDetectionSuspended || !state.matches(copy)) {
+            if (isClosed() || changeDetectionSuspended || !isMergingConflictedCopies() || !state.matches(copy)) {
                 return false;
             }
-            if (!applyCopyChanges(resolved)) {
-                mergedConflictedCopies.remove(copy);
+            List<DatabaseChange> unapplied = applyChanges(resolved, edit -> recordCopyReceipt(edit, version));
+            if (!unapplied.isEmpty()) {
+                mergedConflictedCopies.remove(copy, state);
+                dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
                 return false;
             }
-            finishCopyReview(version, resolved.stream().allMatch(DatabaseChange::isAccepted));
-        }
-        return true;
-    }
-
-    private boolean applyCopyChanges(List<DatabaseChange> changes) {
-        List<DatabaseChange> unapplied = applyChanges(changes);
-        undoManager.markChanged();
-        if (unapplied.isEmpty()) {
+            copiesAwaitingSave.keySet().removeIf(previous -> previous.path().equals(copy));
+            copiesAwaitingSave.put(version, resolved.stream().allMatch(DatabaseChange::isAccepted));
             return true;
         }
-        dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
-        return false;
     }
 
     @NullMarked
@@ -986,10 +1112,16 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                     Localization.lang("The conflicted copy '%0' contains changes that need review.", copy.path().getFileName().toString()));
             long historyRevision = undoManager.getHistoryRevision();
             setOnClick(_ -> OnClickBehaviour.NONE);
-            getActions().add(new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> OnClickBehaviour.REMOVE));
+            getActions().add(new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
+                synchronized (lock) {
+                    mergedConflictedCopies.remove(copy.path(), copy.state());
+                }
+                return OnClickBehaviour.REMOVE;
+            }));
             getActions().add(new NotificationAction<>(Localization.lang("Review changes"), _ -> {
                 synchronized (lock) {
-                    if (isClosed()) {
+                    if (isClosed() || !isMergingConflictedCopies()) {
+                        mergedConflictedCopies.remove(copy.path(), copy.state());
                         return OnClickBehaviour.REMOVE;
                     }
                     if (historyRevision != undoManager.getHistoryRevision() || !copy.state().matches(copy.path())) {
@@ -1157,14 +1289,20 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private List<DatabaseChange> applyChanges(List<DatabaseChange> changes) {
+        return applyChanges(changes, _ -> {
+        });
+    }
+
+    private List<DatabaseChange> applyChanges(List<DatabaseChange> changes, Consumer<CompoundEdit> recordCompletion) {
         List<SelectedGroup> selectedGroups = stateManager.getSelectedGroups(database).stream()
                                                          .map(node -> new SelectedGroup(node, node.getPath(), node.getIndexedPathFromRoot()))
                                                          .toList();
         Set<GroupTreeNode> groupNodes = Collections.newSetFromMap(new IdentityHashMap<>());
         database.getMetaData().getGroups().ifPresent(root -> root.iterateOverTree().forEach(groupNodes::add));
         libraryTab.suspendSelectionUpdates();
+        ChangeTriage.keepSynchronizationSetting(changes, database.getMetaData());
         try {
-            return DatabaseChange.applyAcceptedChangesAndGetUnapplied(changes, undoManager);
+            return DatabaseChange.applyAcceptedChangesAndGetUnapplied(changes, undoManager, recordCompletion);
         } finally {
             libraryTab.resumeSelectionUpdates();
             restoreGroupSelection(selectedGroups, groupNodes);
@@ -1212,17 +1350,22 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     public void unregister() {
+        List<Notifications.FileNotification> notifications;
         synchronized (lock) {
             comparison = new FileComparison.Closed();
+            notifications = List.copyOf(copyNotifications);
+            copyNotifications.clear();
             activeCopyMerge = null;
             reviewAtSaveStart = null;
             clearScanFailure();
         }
         // A closed monitor does not apply decisions anymore, so it must not keep offering the review
         UiTaskExecutor.runNowOrInJavaFXThread(this::withdrawActiveNotification);
+        UiTaskExecutor.runNowOrInJavaFXThread(() -> notifications.forEach(Notifications.FileNotification::remove));
         monitoredPath.ifPresent(path -> {
             fileMonitor.removeListener(path, this);
             if (observeSynchronizationPreferences) {
+                fileMonitor.removeDirectoryListener(path.toAbsolutePath().getParent(), copyFileListener);
                 preferences.getLibraryPreferences().synchronizeWithFileProperty().removeListener(synchronizingListener);
                 preferences.getLibraryPreferences().mergeConflictedCopiesProperty().removeListener(mergingCopiesListener);
                 database.getMetaData().unregisterListener(this);

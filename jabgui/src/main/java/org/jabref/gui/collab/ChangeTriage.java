@@ -69,6 +69,7 @@ public final class ChangeTriage {
     }
 
     /// The current library baseline is not the common ancestor of changes made by another sync client.
+    /// [impl->adr~sync-conflicted-copy-merge~1]
     static Triage triageCopy(LibraryBaseline baseline, List<DatabaseChange> changes, BibDatabaseContext local, @Nullable DatabaseChangeResolverFactory resolverFactory) {
         return triage(baseline, changes, local, resolverFactory, true);
     }
@@ -78,6 +79,7 @@ public final class ChangeTriage {
         Triage triage = new Triage(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
         // A group change is always accompanied by the metadata change it is part of, which precedes it in the list
         Side groupsSide = Side.BOTH;
+        Set<String> deletedCopyItems = fromConflictedCopy ? Set.copyOf(local.getMetaData().getDeletedCopyItems()) : Set.of();
         LibraryBaseline.Lookup lookup = baseline.lookup();
         Set<DatabaseChange> pairedBySimilarity = Collections.newSetFromMap(new IdentityHashMap<>());
         for (DatabaseChange change : pairSplitEntries(baseline, lookup, changes, local, resolverFactory, pairedBySimilarity)) {
@@ -150,7 +152,7 @@ public final class ChangeTriage {
             };
             switch (side) {
                 case DISK -> {
-                    if (fromConflictedCopy && !(change instanceof EntryAdd || change instanceof BibTexStringAdd)) {
+                    if (fromConflictedCopy && requiresCopyReview(change, deletedCopyItems)) {
                         triage.bothSides().add(change);
                     } else {
                         change.accept();
@@ -164,6 +166,17 @@ public final class ChangeTriage {
             }
         }
         return triage;
+    }
+
+    private static boolean requiresCopyReview(DatabaseChange change, Set<String> deletedCopyItems) {
+        return switch (change) {
+            case EntryAdd addition ->
+                    addition.getAddedEntry().getCitationKey().filter(key -> deletedCopyItems.contains("entry:" + key)).isPresent();
+            case BibTexStringAdd addition ->
+                    deletedCopyItems.contains("string:" + addition.getAddedString().getName());
+            default ->
+                    true;
+        };
     }
 
     /// What is left to be reviewed once [Triage#diskOnly] has been applied. A partly merged entry is compared with

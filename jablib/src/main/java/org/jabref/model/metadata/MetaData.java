@@ -90,6 +90,7 @@ public class MetaData {
 
     public static final String SYNCHRONIZE_WITH_FILE = "synchronizeWithFile";
     public static final String MERGE_CONFLICTED_COPIES = "mergeConflictedCopies";
+    public static final String DELETED_COPY_ITEMS = "deletedCopyItems";
     public static final String MERGED_CONFLICTED_COPY_VERSIONS = "mergedConflictedCopyVersions";
     public static final String GIT_AUTO_PULL = "gitAutoPull";
     public static final String GIT_AUTO_COMMIT = "gitAutoCommit";
@@ -567,10 +568,17 @@ public class MetaData {
         blgFilePathMap.clear();
         blgFilePathMap.putAll(other.blgFilePathMap);
         // Metadata reviews and undo cannot move the record of which copies have been handled.
-        List<String> mergedCopyVersions = (source == MetaDataChangeSource.JOURNAL ? this : other).getMergedConflictedCopyVersions();
+        MetaData copyState = source == MetaDataChangeSource.JOURNAL ? this : other;
+        List<String> mergedCopyVersions = copyState.getMergedConflictedCopyVersions();
+        List<String> deletedCopyItems = copyState.getDeletedCopyItems();
         unknownMetaData.clear();
         unknownMetaData.putAll(other.unknownMetaData);
         setMergedConflictedCopyVersions(mergedCopyVersions);
+        if (!deletedCopyItems.isEmpty()) {
+            unknownMetaData.put(DELETED_COPY_ITEMS, deletedCopyItems);
+        } else {
+            unknownMetaData.remove(DELETED_COPY_ITEMS);
+        }
         unknownJsonMetaData.clear();
         unknownJsonMetaData.putAll(other.unknownJsonMetaData);
 
@@ -696,6 +704,10 @@ public class MetaData {
 
     public Map<String, String> getLatexFileDirectories() {
         return Collections.unmodifiableMap(latexFileDirectory);
+    }
+
+    public List<String> getDeletedCopyItems() {
+        return List.copyOf(unknownMetaData.getOrDefault(DELETED_COPY_ITEMS, List.of()));
     }
 
     /// Version receipts are written with the bibliographic changes they describe.

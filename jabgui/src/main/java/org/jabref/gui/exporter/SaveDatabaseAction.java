@@ -32,6 +32,7 @@ import org.jabref.gui.git.GitPullScheduler;
 import org.jabref.gui.maintable.BibEntryTableViewModel;
 import org.jabref.gui.maintable.columns.MainTableColumn;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.undo.GuiUndoManager;
 import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.exporter.AtomicFileWriter;
@@ -45,6 +46,7 @@ import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.shared.DatabaseLocation;
+import org.jabref.logic.undo.UndoSuspension;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileSnapshot;
@@ -334,7 +336,8 @@ public class SaveDatabaseAction {
         boolean fileChangedDuringSave = false;
         boolean savingOriginal = libraryTab.getBibDatabaseContext().getDatabasePath().filter(targetPath::equals).isPresent();
         boolean autosavingOriginal = mode == SaveDatabaseMode.SILENT && savingOriginal;
-        try {
+        GuiUndoManager undoManager = stateManager.getUndoManager(libraryTab.getBibDatabaseContext());
+        try (UndoSuspension suspended = undoManager.suspendUndo(Localization.lang("Save"))) {
             Optional<FileSnapshot> reviewState = libraryTab.suspendChangeMonitor();
             FileSnapshot expectedState = savingOriginal ? reviewState.orElse(null) : null;
             if (autosavingOriginal) {
@@ -352,9 +355,12 @@ public class SaveDatabaseAction {
             // Make sure to remember which encoding we used
             libraryTab.getBibDatabaseContext().getMetaData().setEncoding(encoding, ChangePropagation.DO_NOT_POST_EVENT);
 
+            if (savingOriginal) {
+                libraryTab.rememberDeletedCopyItems();
+            }
             FileSnapshot committedState = saveDatabase(targetPath, false, encoding, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, getSaveOrder(), expectedState);
 
-            stateManager.getUndoManager(libraryTab.getBibDatabaseContext()).markUnchanged();
+            undoManager.markUnchanged();
             libraryTab.resetChangedProperties(committedState);
             libraryTab.offerDeletionOfSavedConflictedCopies(targetPath);
             if (mayAutoCommit) {

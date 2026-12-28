@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
@@ -120,6 +122,24 @@ public final class LibraryBaseline {
                 context.getDatabase().getPreamble().orElse(null),
                 strings,
                 citationKeyPatterns);
+    }
+
+    /// Remembers items absent at save time so an older conflicted copy does not silently bring them back.
+    public void rememberDeletedCopyItems(BibDatabaseContext context) {
+        MetaData metaData = context.getMetaData();
+        Set<String> deleted = new TreeSet<>(metaData.getDeletedCopyItems());
+        entriesById.values().stream()
+                   .flatMap(entry -> entry.citationKey().stream())
+                   .filter(key -> context.getDatabase().getEntryByCitationKey(key).isEmpty())
+                   .map(key -> "entry:" + key)
+                   .forEach(deleted::add);
+        strings.keySet().stream()
+               .filter(name -> context.getDatabase().getStringByName(name).isEmpty())
+               .map(name -> "string:" + name)
+               .forEach(deleted::add);
+        if (!deleted.isEmpty()) {
+            metaData.putUnknownMetaDataItem(MetaData.DELETED_COPY_ITEMS, List.copyOf(deleted));
+        }
     }
 
     /// Lookup tables over the baseline entries for disk entries without an in-memory counterpart. They are built on
@@ -492,6 +512,7 @@ public final class LibraryBaseline {
         serialized.remove(MetaData.SYNCHRONIZE_WITH_FILE);
         serialized.remove(MetaData.MERGE_CONFLICTED_COPIES);
         serialized.remove(MetaData.MERGED_CONFLICTED_COPY_VERSIONS);
+        serialized.remove(MetaData.DELETED_COPY_ITEMS);
         return serialized;
     }
 }

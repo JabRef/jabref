@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -1197,6 +1198,11 @@ class DatabaseChangeMonitorTest {
 
     private DatabaseChangeMonitor createSynchronizingMonitor(BibDatabaseContext databaseContext, DialogService dialogService,
                                                              TaskExecutor taskExecutor, UndoManager undoManager) {
+        return createSynchronizingMonitor(databaseContext, dialogService, taskExecutor, undoManager, mock(FileUpdateMonitor.class));
+    }
+
+    private DatabaseChangeMonitor createSynchronizingMonitor(BibDatabaseContext databaseContext, DialogService dialogService,
+                                                             TaskExecutor taskExecutor, UndoManager undoManager, FileUpdateMonitor fileMonitor) {
         GuiPreferences preferences = mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS);
         when(preferences.getLibraryPreferences().shouldSynchronizeWithFile()).thenReturn(true);
         when(preferences.getLibraryPreferences().shouldMergeConflictedCopies()).thenReturn(true);
@@ -1204,7 +1210,7 @@ class DatabaseChangeMonitorTest {
         when(preferences.getImportFormatPreferences().bibEntryPreferences().getKeywordSeparator()).thenReturn(',');
         return new DatabaseChangeMonitor(
                 databaseContext,
-                mock(FileUpdateMonitor.class),
+                fileMonitor,
                 taskExecutor,
                 dialogService,
                 preferences,
@@ -1213,6 +1219,20 @@ class DatabaseChangeMonitorTest {
                 stateManager(),
                 mock(LibraryTab.class),
                 mock(NativeDesktop.class));
+    }
+
+    @Test
+    void emptyExternalLibraryRequiresReviewBeforeDeletingEntries(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Files.writeString(library, "@Article{a, title = {A}}");
+        BibDatabaseContext context = loadLibrary(library);
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(context, mock(DialogService.class));
+
+        Files.writeString(library, "");
+        monitor.fileUpdated();
+
+        assertEquals(1, context.getEntries().size());
+        assertInstanceOf(EntryDelete.class, monitor.getActiveNotification().getPendingChanges().getFirst());
     }
 
     @Test
@@ -1233,7 +1253,51 @@ class DatabaseChangeMonitorTest {
         assertFalse(monitor.getBaseline().hasEntry(fromCopy.getId()));
     }
 
-    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
+    @Test
+    void aNewCopyMergesWithoutAMainFileUpdate(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        Files.writeString(library, "@Article{a, title = {A}}");
+        BibDatabaseContext context = loadLibrary(library);
+        DialogService dialogService = mock(DialogService.class);
+        FileUpdateMonitor fileMonitor = mock(FileUpdateMonitor.class);
+        ArgumentCaptor<Consumer<Path>> listener = ArgumentCaptor.captor();
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(context, dialogService, new CurrentThreadTaskExecutor(), new JabRefUndoManager(), fileMonitor);
+        verify(fileMonitor).addListenerForDirectory(eq(tempDir), listener.capture());
+
+        Files.writeString(copy, "@Article{a, title = {A}}\n@Article{b, title = {B}}");
+        listener.getValue().accept(copy);
+
+        assertEquals(Optional.of("B"), context.getDatabase().getEntryByCitationKey("b").orElseThrow().getField(StandardField.TITLE));
+        monitor.unregister();
+        verify(fileMonitor).removeDirectoryListener(tempDir, listener.getValue());
+    }
+
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
+    @Test
+    void undoingCopyMergeBeforeSaveWithdrawsReceiptAndDeletionOffer(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        Files.writeString(library, "@Article{a, title = {A}}");
+        Files.writeString(copy, "@Article{a, title = {A}}\n@Article{b, title = {B}}");
+        BibDatabaseContext context = loadLibrary(library);
+        DialogService dialogService = mock(DialogService.class);
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(context, dialogService, new CurrentThreadTaskExecutor(), undoManager);
+
+        assertEquals(2, context.getEntries().size());
+        undoManager.undo().orElseThrow();
+        monitor.offerDeletionOfSavedConflictedCopies(library);
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(1, context.getEntries().size());
+        assertEquals(List.of(), context.getMetaData().getMergedConflictedCopyVersions());
+        assertTrue(Files.exists(copy));
+        verify(dialogService, never()).notify(any(Notifications.FileNotification.class));
+    }
+
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
     @Test
     void deleteCopyIsOfferedOnlyAfterSavingTheMonitoredLibrary(@TempDir Path tempDir) throws IOException {
         Path library = tempDir.resolve("library.bib");
@@ -1265,6 +1329,48 @@ class DatabaseChangeMonitorTest {
     }
 
     @Test
+    void deletionOfferLeavesAReplacementCopyUntouched(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        String original = "@Article{a, title = {A}}";
+        String merged = original + "\n@Article{b, title = {B}}";
+        Files.writeString(library, original);
+        Files.writeString(copy, merged);
+        DialogService dialogService = mock(DialogService.class);
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(loadLibrary(library), dialogService);
+        Files.writeString(library, merged);
+        monitor.offerDeletionOfSavedConflictedCopies(library);
+        JavaFxExtension.awaitEvents();
+        ArgumentCaptor<Notifications.FileNotification> notification = ArgumentCaptor.forClass(Notifications.FileNotification.class);
+        verify(dialogService).notify(notification.capture());
+
+        String replacement = merged + "\n@Article{c, title = {New entry}}";
+        Files.writeString(copy, replacement);
+        JavaFxExtension.invokeAndWait(() -> assertEquals(OnClickBehaviour.REMOVE,
+                notification.getValue().getActions().getFirst().getOnAction().call(notification.getValue())));
+
+        assertEquals(replacement, Files.readString(copy));
+    }
+
+    @Test
+    void dismissedCopyCanBeOfferedAgainAfterALibraryCheck(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        Files.writeString(library, "@Article{a, title = {A}}");
+        Files.writeString(copy, "@Article{a, title = {B}}");
+        DialogService dialogService = mock(DialogService.class);
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(loadLibrary(library), dialogService);
+        ArgumentCaptor<Notifications.FileNotification> notification = ArgumentCaptor.forClass(Notifications.FileNotification.class);
+        verify(dialogService).notify(notification.capture());
+
+        JavaFxExtension.invokeAndWait(() -> assertEquals(OnClickBehaviour.REMOVE,
+                notification.getValue().getActions().getFirst().getOnAction().call(notification.getValue())));
+        monitor.fileUpdated();
+
+        verify(dialogService, times(2)).notify(any(Notifications.FileNotification.class));
+    }
+
+    @Test
     void conflictedCopyComparisonRetriesAfterAnEntryIsAdded(@TempDir Path tempDir) throws Exception {
         Path library = tempDir.resolve("library.bib");
         Files.writeString(library, "@Article{a, title = {Original}}");
@@ -1281,6 +1387,24 @@ class DatabaseChangeMonitorTest {
         assertEquals(List.of("a", "b"), context.getEntries().stream().map(entry -> entry.getCitationKey().orElseThrow()).toList());
         executor.runNext();
         assertEquals(List.of("a", "b"), context.getEntries().stream().map(entry -> entry.getCitationKey().orElseThrow()).toList());
+    }
+
+    @Test
+    void disablingCopyMergingPreventsApplyingAPreviousReview(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        Files.writeString(library, "@Article{a, title = {A}}");
+        Files.writeString(copy, "@Article{a, title = {B}}");
+        BibDatabaseContext context = loadLibrary(library);
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(context, mock(DialogService.class));
+        List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(context, loadLibrary(copy), new BibEntryTypesManager(), null);
+        changes.forEach(DatabaseChange::accept);
+
+        context.getMetaData().setMergeConflictedCopies(false);
+
+        assertFalse(monitor.applyCopyReview(copy, snapshot(copy), changes));
+        assertEquals(1, context.getEntries().size());
+        assertEquals(List.of(), context.getMetaData().getMergedConflictedCopyVersions());
     }
 
     @Test
@@ -1343,7 +1467,7 @@ class DatabaseChangeMonitorTest {
                 notifications.getAllValues().stream().map(Notifications.FileNotification::getSummary).toList());
     }
 
-    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
     @ParameterizedTest
     @ValueSource(strings = {"", "% Placeholder without entries", "@String{example = {Example}}"})
     void copyWithoutEntriesIsIgnored(String contents, @TempDir Path tempDir) throws IOException {
@@ -1364,7 +1488,7 @@ class DatabaseChangeMonitorTest {
         verifyNoInteractions(dialogService);
     }
 
-    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
     @Test
     void conflictedCopyDiscoveryRunsInTheBackground(@TempDir Path tempDir) throws IOException {
         Path library = tempDir.resolve("library.bib");
@@ -1381,7 +1505,7 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("Copy addition"), context.getDatabase().getEntryByCitationKey("b").orElseThrow().getField(StandardField.TITLE));
     }
 
-    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
     @Test
     void savedCopyReceiptPreventsReapplyingTheSameCopyOnReopen(@TempDir Path tempDir) throws IOException {
         Path library = tempDir.resolve("library.bib");
@@ -1413,7 +1537,36 @@ class DatabaseChangeMonitorTest {
         assertEquals(Optional.of("New copy addition"), reopenedWithNewCopy.getDatabase().getEntryByCitationKey("c").orElseThrow().getField(StandardField.TITLE));
     }
 
-    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
+    @Test
+    void olderCopyCannotRestoreAnEntryOrStringDeletedBeforeSaving(@TempDir Path tempDir) throws IOException {
+        Path library = tempDir.resolve("library.bib");
+        Path copy = tempDir.resolve("library (conflicted copy 2026-09-03).bib");
+        String original = "@Article{a, title = {A}}\n@Article{b, title = {B}}\n@String{removed = {Old value}}";
+        Files.writeString(library, original);
+        BibDatabaseContext context = loadLibrary(library);
+        DatabaseChangeMonitor monitor = createSynchronizingMonitor(context, mock(DialogService.class));
+        context.getDatabase().removeEntries(List.of(context.getDatabase().getEntryByCitationKey("b").orElseThrow()), EntriesEventSource.LOCAL);
+        context.getDatabase().removeString(context.getDatabase().getStringByName("removed").orElseThrow().getId());
+        monitor.rememberDeletedCopyItems();
+        String deletedItems = MetaDataSerializer.getSerializedStringMap(context.getMetaData(), GlobalCitationKeyPatterns.fromPattern("[auth][year]"))
+                                                .get(MetaData.DELETED_COPY_ITEMS);
+        assertNotNull(deletedItems);
+        monitor.unregister();
+
+        Files.writeString(library, "@Article{a, title = {A}}\n@Comment{" + MetaData.META_FLAG + MetaData.DELETED_COPY_ITEMS + ":" + deletedItems + "}");
+        Files.writeString(copy, original + "\n@Article{c, title = {New entry}}");
+        BibDatabaseContext reopened = loadLibrary(library);
+        DialogService dialogService = mock(DialogService.class);
+        createSynchronizingMonitor(reopened, dialogService);
+
+        verify(dialogService).notify(any(Notifications.FileNotification.class));
+        assertEquals(Optional.empty(), reopened.getDatabase().getEntryByCitationKey("b"));
+        assertEquals(Optional.empty(), reopened.getDatabase().getStringByName("removed"));
+        assertEquals(Optional.of("New entry"), reopened.getDatabase().getEntryByCitationKey("c").orElseThrow().getField(StandardField.TITLE));
+    }
+
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
     @Test
     void olderCopyCannotSilentlyReplaceOrRemoveSavedEntries(@TempDir Path tempDir) throws IOException {
         Path library = tempDir.resolve("library.bib");
@@ -1431,7 +1584,7 @@ class DatabaseChangeMonitorTest {
         assertEquals(Localization.lang("External changes detected"), notification.getValue().getTitle());
     }
 
-    // [utest->req~ux.external-library-changes.conflicted-copies~1]
+    // [utest->req~ux.external-library-changes.conflicted-copies~2]
     @Test
     void unreadableCopyWarnsOncePerVersionAcrossScansAndReopening(@TempDir Path tempDir) throws IOException {
         Path library = tempDir.resolve("library.bib");
