@@ -3,11 +3,18 @@ package org.jabref.gui.collab;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
+import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
@@ -15,22 +22,31 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.Notifications;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.collab.entryadd.EntryAdd;
 import org.jabref.gui.collab.entrychange.EntryChange;
 import org.jabref.gui.collab.entrydelete.EntryDelete;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.UiTaskExecutor;
+import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.shared.DatabaseLocation;
+import org.jabref.logic.sync.LibraryBaseline;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.groups.GroupTreeNode;
+import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
+import com.dlsc.gemsfx.infocenter.Notification.OnClickBehaviour;
 import com.dlsc.gemsfx.infocenter.NotificationAction;
+import com.google.common.eventbus.Subscribe;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +55,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DatabaseChangeMonitor.class);
     private static final long FILE_RECHECK_DELAY_MILLIS = 250;
+    private static final int FILE_STABILITY_CONFIRMATIONS = 2;
 
     private final BibDatabaseContext database;
     private final FileUpdateMonitor fileMonitor;
@@ -55,13 +72,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     // A background save can hold the database context lock while waiting for JavaFX.
     private final Object lock = new Object();
     private boolean changeDetectionSuspended;
+    @Nullable private LibraryBaseline baseline;
+    private boolean synchronizing;
+    private final boolean observeSynchronizationPreferences;
+    @Nullable private FileSnapshot baselineToAdopt;
+    private final ChangeListener<Boolean> synchronizingListener = (_, _, _) -> updateSynchronizing();
     @Nullable private ExternalLibraryChangeNotification activeNotification;
     @Nullable private ExternalLibraryChangeNotification reviewAtSaveStart;
     private Notifications.@Nullable FileNotification scanFailureNotification;
 
-    /// Guarded by [#lock].
+    /// Updated under [#lock]. Background scans also read it to skip superseded work before parsing.
     // [impl->req~ux.external-library-changes.comparison-state~1]
-    private FileComparison comparison = new FileComparison.Due();
+    private volatile FileComparison comparison = new FileComparison.Due();
 
     /// The file version that was last [FileComparison.Settled]. It stays while a newer version is being compared or
     /// reviewed, so that autosave recognizes the newer version. Guarded by [#lock].
@@ -125,11 +147,18 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         this.stateManager = stateManager;
         this.libraryTab = libraryTab;
         this.monitoredPath = this.database.getDatabasePath();
+        this.observeSynchronizationPreferences = database.getLocation() == DatabaseLocation.LOCAL;
 
         this.listeners = new ArrayList<>();
 
         monitoredPath.ifPresent(path -> {
             settle(initialFileState.apply(path));
+            synchronizing = isSynchronizing();
+            baseline = autosaveFileState == null ? null : captureBaseline();
+            if (observeSynchronizationPreferences) {
+                preferences.getLibraryPreferences().synchronizeWithFileProperty().addListener(synchronizingListener);
+                database.getMetaData().registerListener(this);
+            }
             try {
                 fileMonitor.addListenerForFile(path, this);
             } catch (IOException e) {
@@ -159,10 +188,99 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         return comparison instanceof FileComparison.Closed;
     }
 
-    void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState) {
+    public boolean isReviewPending() {
+        synchronized (lock) {
+            return activeNotification != null || scanFailureNotification != null;
+        }
+    }
+
+    public boolean hasUnreadableExternalChanges() {
+        synchronized (lock) {
+            return scanFailureNotification != null;
+        }
+    }
+
+    public boolean reviewPendingChanges() {
+        ExternalLibraryChangeNotification notification;
+        synchronized (lock) {
+            notification = activeNotification;
+            if (notification == null) {
+                return scanFailureNotification == null;
+            }
+        }
+        if (notification.review() != OnClickBehaviour.REMOVE) {
+            return false;
+        }
+        if (notification.getGroup() != null) {
+            notification.remove();
+        }
+        synchronized (lock) {
+            return activeNotification == null && scanFailureNotification == null;
+        }
+    }
+
+    /// Discards an in-memory baseline taken from a library modified by a migration.
+    public void forgetBaseline() {
+        synchronized (lock) {
+            baseline = null;
+            baselineToAdopt = null;
+        }
+    }
+
+    /// Synchronizing (silently merging external changes) is decided by the library itself, or, if it does not, by the
+    /// global preference.
+    private boolean isSynchronizing() {
+        return database.getLocation() == DatabaseLocation.LOCAL
+                && database.getMetaData().getSynchronizeWithFile().orElseGet(() -> preferences.getLibraryPreferences().shouldSynchronizeWithFile());
+    }
+
+    /// The library's own setting is part of its metadata, which the library properties dialog changes.
+    @Subscribe
+    public void listen(MetaDataChangedEvent event) {
+        updateSynchronizing();
+    }
+
+    private void updateSynchronizing() {
+        synchronized (lock) {
+            boolean enabled = isSynchronizing();
+            if (isClosed() || enabled == synchronizing) {
+                return;
+            }
+            synchronizing = enabled;
+            baseline = null;
+            baselineToAdopt = enabled && activeNotification == null ? autosaveFileState : null;
+            if (comparison instanceof FileComparison.Settled && enabled && !libraryTab.isModified()) {
+                baseline = captureBaseline();
+                baselineToAdopt = null;
+                return;
+            }
+            if (comparison instanceof FileComparison.Settled && activeNotification != null && activeNotification.replacementState != null) {
+                // A manual save replaced the file under review. The notification holds the remaining copy.
+                return;
+            }
+            withdrawActiveNotification();
+            comparison = new FileComparison.Due();
+            scanIfFileChanged();
+        }
+    }
+
+    private @Nullable LibraryBaseline captureBaseline() {
+        if (!isSynchronizing()) {
+            return null;
+        }
+        return LibraryBaseline.of(database, preferences.getCitationKeyPatternPreferences().getKeyPatterns());
+    }
+
+    @Nullable ExternalLibraryChangeNotification getActiveNotification() {
+        synchronized (lock) {
+            return activeNotification;
+        }
+    }
+
+    void notifyExternalChanges(List<DatabaseChange> changes, FileSnapshot scannedState, Map<EntryAdd, List<String>> deletedOrigins) {
         withdrawActiveNotification();
 
-        ExternalLibraryChangeNotification notification = new ExternalLibraryChangeNotification(changes, scannedState);
+        ExternalLibraryChangeNotification notification = new ExternalLibraryChangeNotification(changes, scannedState, deletedOrigins);
         activeNotification = notification;
         dialogService.notify(notification);
         notification.watchForRemoval(scannedState);
@@ -190,20 +308,25 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
 
     class ExternalLibraryChangeNotification extends Notifications.FileNotification {
         private final FileSnapshot scannedState;
+        private final List<DatabaseChange> comparedChanges;
+        private final Map<EntryAdd, List<String>> deletedOrigins;
         private List<DatabaseChange> pendingChanges;
         @Nullable private FileSnapshot replacementState;
 
-        public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState) {
+        public ExternalLibraryChangeNotification(List<DatabaseChange> changes, FileSnapshot scannedState, Map<EntryAdd, List<String>> deletedOrigins) {
             super(Localization.lang("External changes detected"),
                     Localization.lang("The library has been modified by another program.") + "\n" +
                             monitoredPath.map(Path::toString).orElse(""));
             this.scannedState = scannedState;
-            this.pendingChanges = List.copyOf(changes);
+            this.comparedChanges = List.copyOf(changes);
+            this.deletedOrigins = Map.copyOf(deletedOrigins);
+            this.pendingChanges = comparedChanges;
             setOnClick(_ -> OnClickBehaviour.NONE);
 
             NotificationAction<Path> dismissAction = new NotificationAction<>(Localization.lang("Dismiss changes"), _ -> {
                 synchronized (lock) {
                     if (isReviewPendingFor(scannedState)) {
+                        rebaseAfterReview(comparedChanges, comparedChanges, deletedOrigins);
                         settle(scannedState);
                     }
                     notificationRemoved(this, scannedState);
@@ -211,22 +334,17 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 return OnClickBehaviour.REMOVE;
             });
 
-            NotificationAction<Path> reviewAction = new NotificationAction<>(Localization.lang("Review changes"), _ -> {
-                DatabaseChangesResolverDialog databaseChangesResolverDialog = new DatabaseChangesResolverDialog(
-                        getPendingChanges(),
-                        database,
-                        Localization.lang("External Changes Resolver"));
-                Optional<Boolean> areAllChangesResolved = dialogService.showCustomDialogAndWait(databaseChangesResolverDialog);
-                if (areAllChangesResolved.orElse(false)) {
-                    return completeReview(databaseChangesResolverDialog.getResolvedChanges(),
-                            databaseChangesResolverDialog.resolvedChangesMatchDisk(),
-                            scannedState);
-                }
-
-                return OnClickBehaviour.NONE;
-            });
-
+            NotificationAction<Path> reviewAction = new NotificationAction<>(Localization.lang("Review changes"), _ -> review());
             getActions().addAll(dismissAction, reviewAction);
+        }
+
+        private OnClickBehaviour review() {
+            DatabaseChangesResolverDialog resolver = new DatabaseChangesResolverDialog(
+                    getPendingChanges(), database, Localization.lang("External Changes Resolver"));
+            if (dialogService.showCustomDialogAndWait(resolver).orElse(false)) {
+                return completeReview(resolver.getResolvedChanges(), resolver.resolvedChangesMatchDisk(), scannedState);
+            }
+            return OnClickBehaviour.NONE;
         }
 
         OnClickBehaviour completeReview(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, FileSnapshot scannedState) {
@@ -315,7 +433,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                         && replacementState.equals(file)
                         && monitoredPath.stream().anyMatch(replacementState::matches)) {
                     // The save replaced the reviewed version, so the review holds the remaining copy of those edits.
-                    List<DatabaseChange> unappliedChanges = DatabaseChange.applyAcceptedChangesAndGetUnapplied(resolvedChanges, undoManager);
+                    List<DatabaseChange> unappliedChanges = applyChanges(resolvedChanges);
                     if (unappliedChanges.isEmpty()) {
                         return true;
                     }
@@ -329,7 +447,13 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 scanIfFileChanged();
                 return true;
             }
-            applyResolvedChanges(resolvedChanges, resolvedChangesMatchDisk, scannedState);
+            ExternalLibraryChangeNotification reviewedNotification = activeNotification;
+            if (applyResolvedChanges(resolvedChanges, resolvedChangesMatchDisk, scannedState)) {
+                if (reviewedNotification != null && isSynchronizing()) {
+                    rebaseAfterReview(reviewedNotification.comparedChanges, resolvedChanges, reviewedNotification.deletedOrigins);
+                }
+                settle(scannedState);
+            }
             return true;
         }
     }
@@ -396,6 +520,8 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                 activeNotification.replacementState = activeNotification == reviewAtSaveStart ? diskState : null;
             }
             settle(diskState);
+            baseline = captureBaseline();
+            baselineToAdopt = null;
             clearScanFailure();
         }
     }
@@ -407,7 +533,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
     }
 
     private void scanIfFileChanged() {
-        if (isClosed()) {
+        if (isClosed() || changeDetectionSuspended) {
             return;
         }
         monitoredPath.ifPresent(path -> {
@@ -424,15 +550,63 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         if (!comparison.covers(currentState)) {
             FileComparison.Running scan = new FileComparison.Running(currentState, undoManager.getHistoryRevision());
             comparison = scan;
+            if (synchronizing) {
+                scheduleStabilityCheck(path, scan, FILE_STABILITY_CONFIRMATIONS);
+            } else {
+                scanForChanges(path, scan);
+            }
+        }
+    }
+
+    /// Check that the writer has finished before parsing. Scheduling the checks leaves scan workers available
+    /// between samples, and a superseded scan can stop before it queues more work.
+    private void scheduleStabilityCheck(Path path, FileComparison.Running scan, int remainingChecks) {
+        taskExecutor.schedule(BackgroundTask.wrap(() -> comparison == scan && scan.file().matches(path))
+                                            .onSuccess(stable -> onStabilityChecked(path, scan, remainingChecks, stable))
+                                            .onFailure(e -> {
+                                                LOGGER.error("Could not check whether {} is stable", path, e);
+                                                scanFailed(path, scan);
+                                            }),
+                FILE_RECHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    private void onStabilityChecked(Path path, FileComparison.Running scan, int remainingChecks, boolean stable) {
+        if (!stable) {
+            synchronized (lock) {
+                if (comparison == scan) {
+                    scheduleFileRecheck(path);
+                }
+            }
+            return;
+        }
+        if (comparison != scan) {
+            return;
+        }
+        if (remainingChecks == 1) {
             scanForChanges(path, scan);
+        } else {
+            scheduleStabilityCheck(path, scan, remainingChecks - 1);
         }
     }
 
     private void scanForChanges(Path path, FileComparison.Running scan) {
         ChangeScanner scanner = new ChangeScanner(database, dialogService, preferences, entryTypesManager, stateManager, nativeDesktop);
-        BackgroundTask.wrap(() -> scanner.scanFile(path))
+        compareInBackground(path, scan, scanner, () -> scanner.parseForComparison(path));
+    }
+
+    private void compareInBackground(Path path, FileComparison.Running scan, ChangeScanner scanner,
+                                     Callable<Optional<ParserResult>> loadParsedFile) {
+        BackgroundTask.wrap(() -> {
+                          if (comparison != scan) {
+                              return Optional.<FileScan>empty();
+                          }
+                          return loadParsedFile.call().map(parsed -> {
+                              long historyRevision = undoManager.getHistoryRevision();
+                              return new FileScan(parsed, scanner.compare(parsed), historyRevision);
+                          });
+                      })
                       .onSuccess(result -> result.ifPresentOrElse(
-                              changes -> processScan(path, scan, changes),
+                              fileScan -> processScan(path, scan, scanner, fileScan),
                               () -> scanFailed(path, scan)))
                       .onFailure(e -> {
                           LOGGER.error("Could not compare the library with {}", path, e);
@@ -441,26 +615,87 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
                       .executeWith(taskExecutor);
     }
 
-    private void processScan(Path path, FileComparison.Running scan, List<DatabaseChange> changes) {
+    @NullMarked
+    private record FileScan(ParserResult parsed, List<DatabaseChange> changes, long historyRevision) {
+    }
+
+    /// Retry an outdated comparison in the background using the same parsed file.
+    // [impl->req~ux.external-library-changes.automatic-merge~1]
+    // [impl->req~ux.external-library-changes.later-edits~1]
+    private void processScan(Path path, FileComparison.Running scan, ChangeScanner scanner, FileScan fileScan) {
         synchronized (lock) {
             if (!isCurrentScan(path, scan)) {
                 return;
             }
+            boolean adoptingBaseline = scan.file().equals(baselineToAdopt);
+            if (baseline != null || adoptingBaseline) {
+                long historyRevision = undoManager.getHistoryRevision();
+                if (fileScan.historyRevision() != historyRevision) {
+                    ParserResult parsed = fileScan.parsed();
+                    compareInBackground(path, scan, scanner, () -> Optional.of(parsed));
+                    return;
+                }
+                if (scan.historyRevision() != historyRevision) {
+                    scan = new FileComparison.Running(scan.file(), historyRevision);
+                    comparison = scan;
+                }
+            }
+            List<DatabaseChange> changes = fileScan.changes();
             clearScanFailure();
-            if (changes.isEmpty()) {
-                withdrawActiveNotification();
+            withdrawActiveNotification();
+            if (adoptingBaseline) {
+                rebaseAfterReview(changes, changes, Map.of());
+                baselineToAdopt = null;
+                settle(scan.file());
+                return;
+            }
+            baselineToAdopt = null;
+            List<DatabaseChange> toReview = changes;
+            Map<EntryAdd, List<String>> deletedOrigins = Map.of();
+            if (baseline != null) {
+                ChangeTriage.Triage triage = scanner.triage(baseline, changes);
+                toReview = synchronize(scan, scanner, baseline, triage);
+                deletedOrigins = triage.deletedOrigins();
+                if (comparison != scan) {
+                    return;
+                }
+            }
+            if (toReview.isEmpty()) {
                 settle(scan.file());
             } else {
                 comparison = new FileComparison.ReviewPending(scan.file(), scan.historyRevision());
-                notifyExternalChanges(changes, scan.file());
-                listeners.forEach(listener -> listener.databaseChanged(changes));
+                notifyExternalChanges(toReview, scan.file(), deletedOrigins);
+                for (DatabaseChangeListener listener : listeners) {
+                    listener.databaseChanged(toReview);
+                }
             }
         }
+    }
+
+    private List<DatabaseChange> synchronize(FileComparison.Running scan, ChangeScanner scanner, LibraryBaseline scannedBaseline, ChangeTriage.Triage triage) {
+        if (!triage.diskOnly().isEmpty()) {
+            boolean matchesDisk = triage.bothSides().isEmpty() && triage.memoryOnly().isEmpty();
+            if (!applyResolvedChanges(triage.diskOnly(), matchesDisk, scan.file())) {
+                return List.of();
+            }
+            dialogService.notify(Localization.lang("Merged %0 change(s) from the library file", String.valueOf(triage.diskOnly().size())));
+        }
+        List<DatabaseChange> toReview = scanner.changesToReview(triage);
+        List<DatabaseChange> unresolved = new ArrayList<>(toReview);
+        unresolved.addAll(triage.memoryOnly());
+        LibraryBaseline updated = captureBaseline();
+        if (updated != null) {
+            ChangeTriage.keepUnresolved(updated, scannedBaseline, unresolved, triage.deletedOrigins());
+            triage.ancestors().forEach((change, ancestor) -> updated.recordEntry(change.getEntryAfterApplying().getId(), ancestor));
+        }
+        baseline = updated;
+        return toReview;
     }
 
     private void scanFailed(Path path, FileComparison.Running scan) {
         synchronized (lock) {
             if (isCurrentScan(path, scan)) {
+                withdrawActiveNotification();
                 comparison = new FileComparison.Failed(scan.file());
                 reportScanFailure(path);
             }
@@ -556,53 +791,102 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
     }
 
+    /// After a review, every judged item has the disk version as its ancestor ([ChangeTriage#advance]); everything
+    /// else, unsaved edits made since the scan included, keeps the ancestor it had. Without a baseline so far
+    /// (synchronization switched on while the library was modified, the review settling the difference), the library
+    /// is taken as the ancestor first. The caller holds [#lock].
+    private void rebaseAfterReview(List<DatabaseChange> scanned, List<DatabaseChange> resolved, Map<EntryAdd, List<String>> deletedOrigins) {
+        LibraryBaseline updated = baseline == null ? captureBaseline() : baseline.copy();
+        if (updated != null) {
+            ChangeTriage.advance(updated, scanned, resolved, deletedOrigins);
+        }
+        baseline = updated;
+    }
+
     // [impl->req~ux.external-library-changes.refused-changes~1]
     // [impl->req~ux.external-library-changes.later-edits~1]
-
-    /// Applies the accepted external changes and updates the library's dirty state.
-    /// If a change is refused, the library stays dirty and the remaining differences are offered for review again.
-    ///
-    /// @param resolvedChanges          the externally resolved changes to apply to the in-memory database
-    /// @param resolvedChangesMatchDisk `true` if the accepted result now matches the file on disk, so the library can be marked clean unless it was edited after the comparison; `false` if the resolved result differs from disk and still needs saving
-    void applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, @Nullable FileSnapshot scannedState) {
-        // Checked first, because applying the changes is recorded as well
-        boolean editedAfterComparison = isEditedAfterComparison();
-        if (!DatabaseChange.applyAcceptedChanges(resolvedChanges, undoManager)) {
-            // The file still differs from the library in the refused changes. Comparing again offers exactly what is
-            // left, based on the current state of the library.
+    boolean applyResolvedChanges(List<DatabaseChange> resolvedChanges, boolean resolvedChangesMatchDisk, @Nullable FileSnapshot scannedState) {
+        long historyRevision = undoManager.getHistoryRevision();
+        boolean editedAfterComparison = switch (comparison) {
+            case FileComparison.Running(
+                    _,
+                    long revision
+            ) ->
+                    historyRevision != revision;
+            case FileComparison.ReviewPending(
+                    _,
+                    long revision
+            ) ->
+                    historyRevision != revision;
+            default ->
+                    false;
+        };
+        boolean matchesDisk = resolvedChangesMatchDisk && !editedAfterComparison && !libraryTab.isModified();
+        if (!applyChanges(resolvedChanges).isEmpty()) {
             undoManager.markChanged();
             dialogService.notify(Localization.lang("Some changes could not be applied because the library was changed in the meantime."));
             synchronized (lock) {
                 comparison = new FileComparison.Due();
-                if (!changeDetectionSuspended) {
-                    scanIfFileChanged();
-                }
+                scanIfFileChanged();
             }
-            return;
+            return false;
         }
-
-        if (resolvedChangesMatchDisk && !editedAfterComparison) {
+        if (matchesDisk) {
             libraryTab.resetChangedProperties(scannedState);
         } else {
-            // Nothing on the stack describes a denied change - denying one records nothing - but the
-            // file no longer matches what the user chose to keep, so the library still needs saving.
-            // The same holds for edits made after the comparison: the review did not show them.
             undoManager.markChanged();
-            synchronized (lock) {
-                if (scannedState != null && isReviewPendingFor(scannedState)) {
-                    settle(scannedState);
-                }
-            }
+        }
+        return true;
+    }
+
+    private List<DatabaseChange> applyChanges(List<DatabaseChange> changes) {
+        List<SelectedGroup> selectedGroups = stateManager.getSelectedGroups(database).stream()
+                                                         .map(node -> new SelectedGroup(node, node.getPath(), node.getIndexedPathFromRoot()))
+                                                         .toList();
+        Set<GroupTreeNode> groupNodes = Collections.newSetFromMap(new IdentityHashMap<>());
+        database.getMetaData().getGroups().ifPresent(root -> root.iterateOverTree().forEach(groupNodes::add));
+        libraryTab.suspendSelectionUpdates();
+        try {
+            return DatabaseChange.applyAcceptedChangesAndGetUnapplied(changes, undoManager);
+        } finally {
+            libraryTab.resumeSelectionUpdates();
+            restoreGroupSelection(selectedGroups, groupNodes);
         }
     }
 
-    private boolean isEditedAfterComparison() {
-        synchronized (lock) {
-            return comparison instanceof FileComparison.ReviewPending(
-                    _,
-                    long comparedRevision
-            )
-                    && undoManager.getHistoryRevision() != comparedRevision;
+    /// A group selected in the group panel: its node, its path of names, and its position in the tree.
+    private record SelectedGroup(GroupTreeNode node, String path, List<Integer> position) {
+    }
+
+    /// The group panel drops or moves its selection when the group tree is rearranged underneath it, and a group
+    /// changed in the file gets a new node. The groups selected before are selected again: a replaced one by its
+    /// path, a renamed one by the new node at its position. The group panel follows the selection stored here.
+    ///
+    /// @param nodesBefore all nodes of the group tree before the changes were applied, by identity
+    private void restoreGroupSelection(List<SelectedGroup> selectedBefore, Set<GroupTreeNode> nodesBefore) {
+        Optional<GroupTreeNode> root = database.getMetaData().getGroups();
+        if (root.isEmpty() || selectedBefore.isEmpty()) {
+            return;
+        }
+        List<GroupTreeNode> restored = new ArrayList<>();
+        for (SelectedGroup selected : selectedBefore) {
+            if (selected.node().getRoot() == root.get()) {
+                restored.add(selected.node());
+            } else {
+                root.get().getChildByPath(selected.path())
+                    .or(() -> root.get().getDescendant(selected.position()).filter(node -> !nodesBefore.contains(node)))
+                    .ifPresent(restored::add);
+            }
+        }
+        if (restored.isEmpty()) {
+            // All selected groups were removed: all entries are shown, not those of the group that happens to be next
+            restored.add(root.get());
+        }
+        List<GroupTreeNode> current = stateManager.getSelectedGroups(database);
+        boolean unchanged = (restored.size() == current.size())
+                && IntStream.range(0, restored.size()).allMatch(i -> restored.get(i) == current.get(i));
+        if (!unchanged) {
+            stateManager.setSelectedGroups(database, restored);
         }
     }
 
@@ -618,6 +902,12 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
         }
         // A closed monitor does not apply decisions anymore, so it must not keep offering the review
         UiTaskExecutor.runNowOrInJavaFXThread(this::withdrawActiveNotification);
-        monitoredPath.ifPresent(path -> fileMonitor.removeListener(path, this));
+        monitoredPath.ifPresent(path -> {
+            fileMonitor.removeListener(path, this);
+            if (observeSynchronizationPreferences) {
+                preferences.getLibraryPreferences().synchronizeWithFileProperty().removeListener(synchronizingListener);
+                database.getMetaData().unregisterListener(this);
+            }
+        });
     }
 }
