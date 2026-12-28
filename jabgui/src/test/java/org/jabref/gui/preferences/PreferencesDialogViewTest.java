@@ -131,6 +131,19 @@ class PreferencesDialogViewTest extends JavaFxTest {
         });
     }
 
+    // [utest->req~ux.preferences.search-scroll~1]
+    @Test
+    void narrowingSearchWithinTheShownTabScrollsToTheMatchAgain() {
+        interact(() -> {
+            searchBox().setText("near");
+            scrollPane().setVvalue(0);
+
+            searchBox().setText("near the bottom");
+
+            assertTrue(scrollPane().getVvalue() > 0);
+        });
+    }
+
     @Test
     void narrowingSearchSelectsTheMatchingTabOnce() {
         interact(() -> {
@@ -189,6 +202,18 @@ class PreferencesDialogViewTest extends JavaFxTest {
             assertFalse(heading.isExpanded());
 
             headingCell().fireEvent(primaryPress());
+            assertTrue(heading.isExpanded());
+        });
+    }
+
+    @Test
+    void rightClickOnHeadingLeavesItsGroupOpen() {
+        interact(() -> {
+            TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
+
+            headingCell().fireEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0, MouseButton.SECONDARY, 1,
+                    false, false, false, false, false, false, true, false, false, true, null));
+
             assertTrue(heading.isExpanded());
         });
     }

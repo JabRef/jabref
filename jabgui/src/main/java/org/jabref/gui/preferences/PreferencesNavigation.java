@@ -17,6 +17,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 
 import org.jabref.gui.icon.JabRefIcon;
@@ -222,7 +223,7 @@ final class PreferencesNavigation {
         NavigationCell() {
             addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
                 TreeItem<PreferencesNavigationItem> heading = getTreeItem();
-                if (getItem() instanceof PreferencesNavigationItem.Group && heading != null) {
+                if (event.getButton() == MouseButton.PRIMARY && getItem() instanceof PreferencesNavigationItem.Group && heading != null) {
                     // The whole heading opens and closes the group, not only its arrow; it is not selected.
                     // Focus moves to the side pane as on any other click into it, so that the arrow keys
                     // go on from here.

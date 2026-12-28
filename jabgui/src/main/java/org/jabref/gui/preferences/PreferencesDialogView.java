@@ -147,7 +147,7 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
         EasyBind.subscribe(navigation.shownTabProperty(), tabItem -> {
             showTab(tabItem);
             if (tabItem != null) {
-                searchHandler.firstMatch(tabItem.tab()).ifPresent(this::scrollToSearchMatch);
+                scrollToFirstMatch(searchHandler, tabItem);
             }
         });
         navigation.showTabs(viewModel.getPreferenceTabs(), false);
@@ -156,6 +156,11 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
             searchHandler.filterTabs(newText.toLowerCase(Locale.ROOT));
             navigation.showTabs(searchHandler.filteredPreferenceTabsProperty(), !newText.isBlank());
             navigation.selectFirstTab();
+            // The shown tab may stay the same while the query changes; its first match may not.
+            PreferencesNavigationItem.Tab shown = navigation.shownTabProperty().get();
+            if (shown != null) {
+                scrollToFirstMatch(searchHandler, shown);
+            }
         });
 
         memoryStickMode.selectedProperty().bindBidirectional(viewModel.getMemoryStickProperty());
@@ -175,7 +180,12 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
         Node content = tabItem.tab().getContent();
         preferencesContainer.setContent(content);
         content.getStyleClass().addAll("padding-4", "preferences-tab-content");
+    }
+
+    /// Scrolls the shown tab to the first element matching the search query, or to its top if none does.
+    private void scrollToFirstMatch(PreferencesSearchHandler searchHandler, PreferencesNavigationItem.Tab tabItem) {
         preferencesContainer.setVvalue(0);
+        searchHandler.firstMatch(tabItem.tab()).ifPresent(this::scrollToSearchMatch);
     }
 
     /// Brings the first element matching the search query into view.
