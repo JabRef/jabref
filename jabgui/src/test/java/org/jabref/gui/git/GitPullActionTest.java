@@ -24,6 +24,7 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 
 import com.airhacks.afterburner.injection.Injector;
+import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
@@ -45,7 +46,7 @@ class GitPullActionTest extends JavaFxTest {
     private GuiPreferences guiPreferences;
     private GitHandlerRegistry gitHandlerRegistry;
     private NativeDesktop nativeDesktop;
-    private BibDatabaseContext activeDatabase;
+    private BibDatabaseContext activeLibrary;
     private GitPullAction gitPullAction;
 
     @BeforeEach
@@ -58,13 +59,13 @@ class GitPullActionTest extends JavaFxTest {
 
         Injector.setModelOrService(GitHandlerRegistry.class, gitHandlerRegistry);
 
-        BibDatabase database = new BibDatabase();
-        activeDatabase = new BibDatabaseContext(database);
-        activeDatabase.setDatabasePath(BIB_FILE);
+        BibDatabase library = new BibDatabase();
+        activeLibrary = new BibDatabaseContext(library);
+        activeLibrary.setDatabasePath(BIB_FILE);
 
-        OptionalObjectProperty<BibDatabaseContext> activeDbProperty = OptionalObjectProperty.ofNullable(activeDatabase);
-        when(stateManager.getActiveDatabase()).thenReturn(Optional.of(activeDatabase));
-        when(stateManager.activeDatabaseProperty()).thenReturn(activeDbProperty);
+        OptionalObjectProperty<BibDatabaseContext> activeLibraryProperty = OptionalObjectProperty.ofNullable(activeLibrary);
+        when(stateManager.getActiveDatabase()).thenReturn(Optional.of(activeLibrary));
+        when(stateManager.activeDatabaseProperty()).thenReturn(activeLibraryProperty);
 
         ImportFormatPreferences importFormatPreferences = mock(ImportFormatPreferences.class);
         when(guiPreferences.getImportFormatPreferences()).thenReturn(importFormatPreferences);
@@ -87,11 +88,13 @@ class GitPullActionTest extends JavaFxTest {
         ThreeWayEntryConflict conflict = new ThreeWayEntryConflict(base, local, remote);
 
         MergePlan autoPlan = MergePlan.empty();
+        RevCommit localHead = mock(RevCommit.class);
+        RevCommit remoteCommit = mock(RevCommit.class);
         PullPlan pullPlan = PullPlan.of(
                 org.jabref.logic.git.status.SyncStatus.DIVERGED,
                 Optional.empty(),
-                null,
-                null,
+                localHead,
+                remoteCommit,
                 autoPlan,
                 List.of(conflict)
         );
