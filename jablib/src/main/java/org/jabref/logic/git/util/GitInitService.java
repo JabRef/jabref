@@ -14,10 +14,9 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.transport.URIish;
-import org.jspecify.annotations.NonNull;
 
 public final class GitInitService {
-    public static void initRepoAndSetRemote(@NonNull Path bibPath, @NonNull String remoteUrl, GitHandlerRegistry gitHandlerRegistry) throws JabRefException {
+    public static void initRepoAndSetRemote(Path bibPath, String remoteUrl, GitHandlerRegistry gitHandlerRegistry) throws JabRefException {
         Path libraryFile = GitHandler.resolveToRealPath(bibPath);
         Path expectedRoot = libraryFile.getParent();
         if (expectedRoot == null) {
