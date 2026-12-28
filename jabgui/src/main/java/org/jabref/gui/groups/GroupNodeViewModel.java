@@ -956,12 +956,13 @@ public class GroupNodeViewModel {
         AbstractGroup group = groupNode.getGroup();
 
         return switch (group.getHierarchicalContext()) {
-            case INDEPENDENT -> group::contains;
+            case INDEPENDENT ->
+                    group::contains;
 
             case INCLUDING -> {
                 List<Predicate<BibEntry>> childMatchers = children.stream()
-                                                                 .map(GroupNodeViewModel::createMatchSnapshot)
-                                                                 .toList();
+                                                                  .map(GroupNodeViewModel::createMatchSnapshot)
+                                                                  .toList();
 
                 yield entry -> group.contains(entry)
                         || childMatchers.stream().anyMatch(matcher -> matcher.test(entry));
