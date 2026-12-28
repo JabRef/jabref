@@ -329,6 +329,11 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         }
     }
 
+    public void clearAndSelectForNavigation(List<BibEntry> bibEntries, BibEntry anchorEntry) {
+        this.citationMergeMode = false;
+        clearAndSelect(bibEntries, anchorEntry);
+    }
+
     public void clearAndSelect(List<BibEntry> bibEntries) {
         if (bibEntries.isEmpty()) {
             return;

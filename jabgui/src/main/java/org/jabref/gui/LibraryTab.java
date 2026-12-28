@@ -1633,11 +1633,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         ignoreNextSelectionAfterRemoval = false;
         backOrForwardNavigationActionTriggered = true;
         try {
-            if (selection.entries().size() == 1) {
-                clearAndSelect(selection.entries().getFirst());
-            } else {
-                mainTable.clearAndSelect(selection.entries(), selection.anchorEntry());
-            }
+            mainTable.clearAndSelectForNavigation(selection.entries(), selection.anchorEntry());
         } finally {
             backOrForwardNavigationActionTriggered = false;
         }
@@ -1672,16 +1668,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (entries.size() == 1) {
             return entries.getFirst();
         }
-        BibEntryTableViewModel focusedItem = mainTable.getFocusModel().getFocusedItem();
+        while (event.next()) {
+            if (event.wasAdded() && !event.getAddedSubList().isEmpty()) {
+                return event.getAddedSubList().getLast().getEntry();
+            }
+        }
+        @Nullable BibEntryTableViewModel focusedItem = mainTable.getFocusModel().getFocusedItem();
         if (focusedItem != null) {
             BibEntry focusedEntry = focusedItem.getEntry();
             if (entries.stream().anyMatch(entry -> entry.getId().equals(focusedEntry.getId()))) {
                 return focusedEntry;
-            }
-        }
-        while (event.next()) {
-            if (event.wasAdded() && !event.getAddedSubList().isEmpty()) {
-                return event.getAddedSubList().getLast().getEntry();
             }
         }
         return entries.getLast();
