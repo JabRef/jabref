@@ -165,7 +165,6 @@ public class GroupNodeViewModel {
                                      .sorted((group1, group2) -> group1.getDisplayName().compareToIgnoreCase(group2.getDisplayName()))
                                      .collect(Collectors.toCollection(FXCollections::observableArrayList));
         } else {
-
             children = EasyBind.mapBacked(groupNode.getChildren(), this::toChildViewModel);
             // A node moved within the tree gets a new view model, so a removed one is never shown again
             children.addListener((ListChangeListener<GroupNodeViewModel>) change -> {
