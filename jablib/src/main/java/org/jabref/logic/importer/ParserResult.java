@@ -35,6 +35,7 @@ public class ParserResult {
     /// [impl->req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1]
     @NonNull private BibDatabaseContext databaseContext;
     private boolean invalid;
+    private boolean skippedEntries;
     private boolean changedOnMigration = false;
     @Nullable private FileSnapshot loadedFileState;
 
@@ -133,6 +134,15 @@ public class ParserResult {
 
     public Multimap<Range, String> getWarningsMap() {
         return warnings;
+    }
+
+    public void addSkippedEntryWarning(Range range, String message) {
+        addWarning(range, message);
+        skippedEntries = true;
+    }
+
+    public boolean hasSkippedEntries() {
+        return skippedEntries;
     }
 
     public boolean isInvalid() {
