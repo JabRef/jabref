@@ -109,7 +109,7 @@ public class MsBibImporter extends Importer {
             dBuild.setXIncludeAware(false);
             dBuild.setExpandEntityReferences(false);
         } catch (ParserConfigurationException e) {
-            LOGGER.warn("Builder not fully configured. Feature:'{}' is probably not supported by current XML processor.", feature, e);
+            throw new IllegalStateException("Builder not fully configured. Feature:'" + feature + "' is probably not supported by current XML processor.", e);
         }
 
         return dBuild;
