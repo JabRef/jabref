@@ -13,7 +13,7 @@ public class PageInfo {
      * pageInfo normalization
      */
     public static Optional<OOText> normalizePageInfo(Optional<OOText> optionalText) {
-        if (optionalText == null || optionalText.isEmpty() || "".equals(OOText.toString(optionalText.get()))) {
+        if (optionalText.isEmpty() || "".equals(OOText.toString(optionalText.get()))) {
             return Optional.empty();
         }
         String str = OOText.toString(optionalText.get());

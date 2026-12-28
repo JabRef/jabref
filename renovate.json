@@ -9,6 +9,7 @@
       "managerFilePatterns": [
         ".jbang/*.java",
         "build-support/src/main/java/*.java",
+        "jablib-examples/jbang/*.java",
         "jablib-examples/jbang/*.jbang"
       ],
       "matchStrings": [
@@ -92,6 +93,18 @@
       "description": "Keep major updates in individual pull requests",
       "matchUpdateTypes": ["major"],
       "groupName": null
+    },
+    {
+      "description": "Keep JabRef development snapshots aligned across the launchers and examples",
+      "matchDatasources": ["maven"],
+      "matchPackageNames": ["org.jabref:jablib"],
+      "matchCurrentValue": "/-SNAPSHOT$/",
+      "registryUrls": ["https://central.sonatype.com/repository/maven-snapshots/"],
+      "versioning": "maven",
+      "ignoreUnstable": false,
+      "respectLatest": false,
+      "allowedVersions": "/^\\d+\\.\\d+-SNAPSHOT$/",
+      "groupName": "JabRef development snapshot"
     }
   ]
 }
