@@ -1385,7 +1385,7 @@ public class BibtexParser implements Parser {
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
         } catch (javax.xml.parsers.ParserConfigurationException e) {
-            LOGGER.warn("Could not configure all XML security features on DocumentBuilderFactory", e);
+            throw new IllegalStateException("Could not configure XML security features on DocumentBuilderFactory", e);
         }
         return factory;
     }
