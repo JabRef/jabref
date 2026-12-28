@@ -105,11 +105,11 @@ public class GitPullAction extends SimpleCommand {
                     int autoModifiedCount = autoMergePlan.fieldPatches().size();
                     int autoDeletedCount = autoMergePlan.deletedEntryKeys().size();
 
-                    applyAutoPlan(activeDatabase, autoMergePlan);
-
                     int manualResolvedCount;
                     if (!conflicts.isEmpty()) {
-                        // resolve via GUI (strategy jumps to FX thread internally; safe to call from background)
+                        // Resolve conflicts first (like GitAutoSync), then apply the auto-plan only
+                        // after resolution succeeds. Applying auto-plan before the dialog would leave
+                        // remote additions/deletions in the open library when the user cancels.
                         GitConflictResolverStrategy resolver = new GuiGitConflictResolverStrategy(new GitConflictResolverDialog(dialogService, guiPreferences, stateManager, nativeDesktop));
                         List<BibEntry> resolved = resolver.resolveConflicts(conflicts);
                         if (resolved.isEmpty()) {
@@ -117,8 +117,10 @@ public class GitPullAction extends SimpleCommand {
                             return;
                         }
                         manualResolvedCount = resolved.size();
+                        applyAutoPlan(activeDatabase, autoMergePlan);
                         applyResolved(activeDatabase, resolved);
                     } else {
+                        applyAutoPlan(activeDatabase, autoMergePlan);
                         manualResolvedCount = 0;
                     }
 
