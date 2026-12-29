@@ -309,7 +309,7 @@ public class SourceTab extends EntryEditorTab {
             lastRejectedSource = Optional.of(text);
             String message = Localization.lang("Parsing failed because more than one entry was found. Please check your BibTeX syntax.");
             if (isSwitchingEntry) {
-                message = message + "\n\n" + Localization.lang("Your changes to the previous entry were discarded.");
+                message += "\n\n" + Localization.lang("Your changes to the previous entry were discarded.");
             }
             // We use the error dialog as the notification is hidden
             dialogService.showWarningDialogAndWait(
