@@ -5,6 +5,15 @@ parent: Code Howtos
 
 Diagram showing aspects of groups: [Groups.uml](https://github.com/JabRef/jabref/tree/3b3716b1e05a0d3273c886e102a8efe5e96472e0/docs/Groups.uml).
 
+## Search group membership
+
+A move within the displayed tree transfers the existing view model to its new parent.
+The membership cache and in-flight entry updates move with it.
+The source and destination ancestors update their hierarchy-dependent counts, and moved intersection groups recalculate against their new ancestors.
+
+Initial and index-rebuild queries execute in the background.
+The JavaFX callback applies the result together with any newer per-entry updates before refreshing the group.
+
 ## Editing grouping methods
 
 Changing an explicit group to any other grouping method removes its old name from the entries' `groups` fields.

@@ -263,11 +263,17 @@ public class GroupTreeViewModel extends AbstractViewModel {
     }
 
     private void disposeDisplayedGroups() {
-        GroupNodeViewModel root = rootGroup.get();
-        if (root != null) {
-            root.dispose();
+        List<GroupNodeViewModel> previouslySelectedGroups = List.copyOf(selectedGroups);
+        updatingDisplayedGroups = true;
+        try {
+            GroupNodeViewModel root = rootGroup.get();
+            if (root != null) {
+                root.dispose();
+            }
+            previouslySelectedGroups.forEach(GroupNodeViewModel::dispose);
+        } finally {
+            updatingDisplayedGroups = false;
         }
-        selectedGroups.forEach(GroupNodeViewModel::dispose);
     }
 
     /// Opens "New Group Dialog" and adds the resulting group as subgroup to the specified group

@@ -3,10 +3,13 @@ package org.jabref.gui.groups;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
+import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.binding.IntegerBinding;
@@ -651,6 +654,90 @@ class GroupNodeViewModelTest {
         assertEquals(childNode2, foundVm2.getGroupNode());
         assertSame(childNode1, foundVm1.getGroupNode());
         assertSame(childNode2, foundVm2.getGroupNode());
+    }
+
+    // [utest->req~groups.search-moves.preserve-membership~1]
+    @Test
+    void movingSearchGroupReusesMembershipAndPendingUpdates() {
+        taskExecutor = spy(new CurrentThreadTaskExecutor());
+        SearchContext searchContext = spy(stateManager.getSearchContext(databaseContext));
+        when(stateManager.getSearchContext(any())).thenReturn(searchContext);
+        BibEntry matching = new BibEntry().withField(StandardField.AUTHOR, "Alice");
+        BibEntry edited = new BibEntry().withField(StandardField.AUTHOR, "Bob");
+        databaseContext.getDatabase().insertEntries(matching, edited);
+
+        GroupTreeNode root = new GroupTreeNode(new AllEntriesGroup("All entries"));
+        GroupTreeNode source = root.addSubgroup(new ExplicitGroup("Source", GroupHierarchyType.INCLUDING, ','));
+        GroupTreeNode destination = root.addSubgroup(new ExplicitGroup("Destination", GroupHierarchyType.INCLUDING, ','));
+        SearchGroup searchGroup = new SearchGroup("Search", GroupHierarchyType.INDEPENDENT, "author=Alice", EnumSet.noneOf(SearchFlags.class));
+        GroupTreeNode searchNode = source.addSubgroup(searchGroup);
+        getViewModelForGroup(root).dispose();
+        GroupNodeViewModel rootView = getViewModelForGroup(root);
+        GroupNodeViewModel sourceView = rootView.findGroupNodeViewModel(source).orElseThrow();
+        GroupNodeViewModel destinationView = rootView.findGroupNodeViewModel(destination).orElseThrow();
+        GroupNodeViewModel draggedView = rootView.getChildByPath(searchNode.getPath()).orElseThrow();
+        JavaFxExtension.awaitEvents();
+
+        AtomicReference<BackgroundTask<?>> queuedUpdate = new AtomicReference<>();
+        CompletableFuture<Void> pendingUpdate = new CompletableFuture<>();
+        doAnswer(invocation -> {
+            queuedUpdate.set(invocation.getArgument(0));
+            return pendingUpdate;
+        }).doCallRealMethod().when(taskExecutor).execute(any(BackgroundTask.class));
+
+        JavaFxExtension.invokeAndWait(() -> {
+            edited.setField(StandardField.AUTHOR, "Alice");
+            databaseContext.getDatabase().postEvent(new IndexAddedOrUpdatedEvent(List.of(edited)));
+            draggedView.moveTo(destinationView);
+            assertSame(draggedView, destinationView.getChildren().getFirst());
+            assertEquals(List.of(), sourceView.getChildren());
+            assertTrue(searchGroup.contains(matching));
+            assertFalse(pendingUpdate.isCancelled());
+            new CurrentThreadTaskExecutor().execute(queuedUpdate.get());
+            assertTrue(searchGroup.contains(edited));
+            rootView.dispose();
+        });
+        verify(searchContext, times(2)).search(any());
+    }
+
+    // [utest->req~groups.search-refresh.background~1]
+    @Test
+    void backgroundSearchPreservesNewerEntryUpdates() throws Exception {
+        taskExecutor = spy(new CurrentThreadTaskExecutor());
+        SearchContext searchContext = spy(stateManager.getSearchContext(databaseContext));
+        when(stateManager.getSearchContext(any())).thenReturn(searchContext);
+        doAnswer(invocation -> {
+            assertFalse(Platform.isFxApplicationThread());
+            return invocation.callRealMethod();
+        }).when(searchContext).search(any());
+
+        AtomicReference<BackgroundTask<?>> queuedSearch = new AtomicReference<>();
+        doAnswer(invocation -> {
+            queuedSearch.set(invocation.getArgument(0));
+            return new CompletableFuture<>();
+        }).doCallRealMethod().when(taskExecutor).schedule(any(BackgroundTask.class), anyLong(), eq(TimeUnit.MILLISECONDS));
+
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Alice");
+        databaseContext.getDatabase().insertEntry(entry);
+        SearchGroup searchGroup = new SearchGroup("Search", GroupHierarchyType.INDEPENDENT, "author=Alice", EnumSet.noneOf(SearchFlags.class));
+        AtomicReference<GroupNodeViewModel> model = new AtomicReference<>();
+        JavaFxExtension.invokeAndWait(() -> model.set(getViewModelForGroup(searchGroup)));
+        verify(searchContext, never()).search(any());
+
+        finishSearchAfterEntryUpdate(queuedSearch.get(), entry);
+        JavaFxExtension.awaitEvents();
+        assertFalse(searchGroup.contains(entry));
+        verify(searchContext, times(1)).search(any());
+        JavaFxExtension.invokeAndWait(model.get()::dispose);
+    }
+
+    private <T> void finishSearchAfterEntryUpdate(BackgroundTask<T> search, BibEntry entry) throws Exception {
+        T results = search.call();
+        JavaFxExtension.invokeAndWait(() -> {
+            entry.setField(StandardField.AUTHOR, "Bob");
+            databaseContext.getDatabase().postEvent(new IndexAddedOrUpdatedEvent(List.of(entry)));
+            search.getOnSuccess().accept(results);
+        });
     }
 
     @Test
