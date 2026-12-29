@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.study.Study;
@@ -92,8 +93,8 @@ class StudyYamlParserTest {
                      .findFirst()
                      .orElseThrow()
                      .getReason());
-        assertEquals(100, study.getMaxResultsPerCatalog());
-        assertEquals(500, study.getCatalogs().getFirst().getMaxResultsOrDefault(100));
+        assertEquals(50, study.getMaxResultsPerCatalog());
+        assertEquals(Optional.of(500), study.getCatalogs().getFirst().getMaxResults());
     }
 
     @Test
@@ -158,14 +159,14 @@ class StudyYamlParserTest {
                 List.of("Q1"),
                 List.of(new StudyQuery("Quantum")),
                 List.of(catalogWithLimit));
-        original.setMaxResultsPerCatalog(100);
+        original.setMaxResultsPerCatalog(50);
         Path destination = testDirectory.resolve("limit-study.yml");
 
         new StudyYamlParser().writeStudyYamlFile(original, destination);
         Study roundTripped = new StudyYamlParser().parseStudyYamlFile(destination);
 
         assertEquals(original, roundTripped);
-        assertEquals(100, roundTripped.getMaxResultsPerCatalog());
-        assertEquals(500, roundTripped.getCatalogs().getFirst().getMaxResultsOrDefault(100));
+        assertEquals(50, roundTripped.getMaxResultsPerCatalog());
+        assertEquals(Optional.of(500), roundTripped.getCatalogs().getFirst().getMaxResults());
     }
 }

@@ -1,6 +1,7 @@
 package org.jabref.model.study;
 
 import java.util.Objects;
+import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -17,7 +18,7 @@ public class StudyCatalog {
     private String reason;
 
     @JsonProperty("max-results")
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
     private @Nullable Integer maxResults;
 
     public StudyCatalog(String name, boolean enabled, String reason) {
@@ -61,9 +62,14 @@ public class StudyCatalog {
         this.reason = reason;
     }
 
+    /// Returns the limit set for this catalog itself. It is empty if the limit of the study applies.
+    public Optional<Integer> getMaxResults() {
+        return Optional.ofNullable(maxResults);
+    }
+
     /// Returns the limit of this catalog, or the given limit of the study if the catalog has none.
     public int getMaxResultsOrDefault(int studyLimit) {
-        return maxResults == null ? studyLimit : maxResults;
+        return getMaxResults().orElse(studyLimit);
     }
 
     public void setMaxResults(int maxResults) {

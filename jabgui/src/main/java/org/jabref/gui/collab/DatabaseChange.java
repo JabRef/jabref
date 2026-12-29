@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import javafx.beans.property.BooleanProperty;
@@ -27,6 +29,8 @@ import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.undo.CompoundEdit;
+import org.jabref.model.undo.UndoableInsertEntries;
+import org.jabref.model.undo.UndoableRemoveEntries;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,6 +112,12 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
     /// @param undoManager the undo history for the library
     /// @return an immutable list of accepted changes that were outdated or reported a failure during application
     static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager) {
+        return applyAcceptedChangesAndGetUnapplied(changes, undoManager, _ -> {
+        });
+    }
+
+    static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager,
+                                                                    Consumer<CompoundEdit> recordCompletion) {
         // Checked before anything is applied, because one change can affect the entry of another one:
         // deleting an entry removes the links to it.
         Map<Boolean, List<DatabaseChange>> acceptedChanges = changes.stream()
@@ -118,15 +128,51 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
 
         List<DatabaseChange> unappliedChanges = new ArrayList<>(outdatedChanges);
         undoManager.addEdit(Localization.lang("Merged external changes"), edit -> {
-            for (DatabaseChange change : acceptedChanges.get(false)) {
-                int failuresBeforeChange = edit.getFailureCount();
-                change.applyChange(edit);
-                if (edit.getFailureCount() > failuresBeforeChange) {
-                    unappliedChanges.add(change);
-                }
+            applyInOrder(acceptedChanges.get(false), edit, unappliedChanges);
+            if (unappliedChanges.isEmpty() && edit.applyResult().complete()) {
+                recordCompletion.accept(edit);
             }
             edit.applyResult().failures().forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
         });
         return List.copyOf(unappliedChanges);
+    }
+
+    /// Adjacent additions and adjacent deletions of entries are applied at once, because each modification of the entry
+    /// list updates the main table and the groups, which blocks the user interface when done for thousands of entries.
+    /// Only adjacent ones, because the order matters: deleting an entry also removes the links to its citation key.
+    private static void applyInOrder(List<DatabaseChange> changes, CompoundEdit edit, List<DatabaseChange> unappliedChanges) {
+        int start = 0;
+        while (start < changes.size()) {
+            DatabaseChange first = changes.get(start);
+            int end = start + 1;
+            while (end < changes.size() && changes.get(end).getClass() == first.getClass()) {
+                end++;
+            }
+            List<DatabaseChange> adjacentChanges = changes.subList(start, end);
+            int failuresBeforeBatch = edit.getFailureCount();
+            switch (first) {
+                case EntryAdd _ ->
+                        edit.applyEdit(new UndoableInsertEntries(first.databaseContext.getDatabase(), entriesOf(adjacentChanges, EntryAdd.class, EntryAdd::getAddedEntry)));
+                case EntryDelete _ ->
+                        edit.applyEdit(new UndoableRemoveEntries(first.databaseContext.getDatabase(), entriesOf(adjacentChanges, EntryDelete.class, EntryDelete::getDeletedEntry)));
+                default -> {
+                    for (DatabaseChange change : adjacentChanges) {
+                        int failuresBeforeChange = edit.getFailureCount();
+                        change.applyChange(edit);
+                        if (edit.getFailureCount() > failuresBeforeChange) {
+                            unappliedChanges.add(change);
+                        }
+                    }
+                }
+            }
+            if ((first instanceof EntryAdd || first instanceof EntryDelete) && edit.getFailureCount() > failuresBeforeBatch) {
+                unappliedChanges.addAll(adjacentChanges);
+            }
+            start = end;
+        }
+    }
+
+    private static <T extends DatabaseChange> List<BibEntry> entriesOf(List<DatabaseChange> changes, Class<T> type, Function<T, BibEntry> entry) {
+        return changes.stream().map(type::cast).map(entry).toList();
     }
 }

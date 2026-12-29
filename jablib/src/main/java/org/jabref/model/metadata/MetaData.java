@@ -88,6 +88,10 @@ public class MetaData {
     public static final String BLG_FILE_PATH = "blgFilePath";
     public static final String AI_LIBRARY_ID = "aiLibraryId";
 
+    public static final String SYNCHRONIZE_WITH_FILE = "synchronizeWithFile";
+    public static final String MERGE_CONFLICTED_COPIES = "mergeConflictedCopies";
+    public static final String DELETED_COPY_ITEMS = "deletedCopyItems";
+    public static final String MERGED_CONFLICTED_COPY_VERSIONS = "mergedConflictedCopyVersions";
     public static final String GIT_AUTO_PULL = "gitAutoPull";
     public static final String GIT_AUTO_COMMIT = "gitAutoCommit";
     public static final String GIT_AUTO_PUSH = "gitAutoPush";
@@ -109,6 +113,10 @@ public class MetaData {
     @Nullable private LintSettings formatting;
     @Nullable private BibDatabaseMode mode;
     @Nullable private AbbreviationType libraryAbbreviationType;
+    /// Absent when the library follows the global preference
+    @Nullable private Boolean synchronizeWithFile;
+    /// Absent when the library follows the global preference
+    @Nullable private Boolean mergeConflictedCopies;
     @Nullable private Character keywordSeparator;
     private boolean isProtected;
     @Nullable private String librarySpecificFileDirectory;
@@ -357,6 +365,50 @@ public class MetaData {
         postChange();
     }
 
+    /// Whether external changes of the library file are merged into the library without asking; absent if the
+    /// library does not decide this itself (then the global preference applies)
+    public Optional<Boolean> getSynchronizeWithFile() {
+        return Optional.ofNullable(synchronizeWithFile);
+    }
+
+    public void setSynchronizeWithFile(boolean synchronizeWithFile) {
+        if (Objects.equals(this.synchronizeWithFile, synchronizeWithFile)) {
+            return;
+        }
+        this.synchronizeWithFile = synchronizeWithFile;
+        postChange();
+    }
+
+    public void clearSynchronizeWithFile() {
+        if (this.synchronizeWithFile == null) {
+            return;
+        }
+        this.synchronizeWithFile = null;
+        postChange();
+    }
+
+    /// Whether conflicted copies left by a sync client next to the library file are merged into the library; absent
+    /// if the library does not decide this itself (then the global preference applies)
+    public Optional<Boolean> getMergeConflictedCopies() {
+        return Optional.ofNullable(mergeConflictedCopies);
+    }
+
+    public void setMergeConflictedCopies(boolean mergeConflictedCopies) {
+        if (Objects.equals(this.mergeConflictedCopies, mergeConflictedCopies)) {
+            return;
+        }
+        this.mergeConflictedCopies = mergeConflictedCopies;
+        postChange();
+    }
+
+    public void clearMergeConflictedCopies() {
+        if (this.mergeConflictedCopies == null) {
+            return;
+        }
+        this.mergeConflictedCopies = null;
+        postChange();
+    }
+
     /// The separator used in this library's keyword fields; absent if the library does not declare one (then the global preference applies)
     public Optional<Character> getKeywordSeparator() {
         return Optional.ofNullable(keywordSeparator);
@@ -515,8 +567,18 @@ public class MetaData {
         latexFileDirectory.putAll(other.latexFileDirectory);
         blgFilePathMap.clear();
         blgFilePathMap.putAll(other.blgFilePathMap);
+        // Metadata reviews and undo cannot move the record of which copies have been handled.
+        MetaData copyState = source == MetaDataChangeSource.JOURNAL ? this : other;
+        List<String> mergedCopyVersions = copyState.getMergedConflictedCopyVersions();
+        List<String> deletedCopyItems = copyState.getDeletedCopyItems();
         unknownMetaData.clear();
         unknownMetaData.putAll(other.unknownMetaData);
+        setMergedConflictedCopyVersions(mergedCopyVersions);
+        if (!deletedCopyItems.isEmpty()) {
+            unknownMetaData.put(DELETED_COPY_ITEMS, deletedCopyItems);
+        } else {
+            unknownMetaData.remove(DELETED_COPY_ITEMS);
+        }
         unknownJsonMetaData.clear();
         unknownJsonMetaData.putAll(other.unknownJsonMetaData);
 
@@ -531,6 +593,8 @@ public class MetaData {
         formatting = other.formatting;
         mode = other.mode;
         libraryAbbreviationType = other.libraryAbbreviationType;
+        synchronizeWithFile = other.synchronizeWithFile;
+        mergeConflictedCopies = other.mergeConflictedCopies;
         keywordSeparator = other.keywordSeparator;
         isProtected = other.isProtected;
         librarySpecificFileDirectory = other.librarySpecificFileDirectory;
@@ -543,11 +607,30 @@ public class MetaData {
         groupsInLegacyFormat = other.groupsInLegacyFormat;
         skippedMigrations = other.skippedMigrations;
 
-        other.getGroups()
-             .map(GroupTreeNode::copySubtree)
-             .ifPresentOrElse(root -> setGroups(root, source), () -> clearGroups(source));
+        // Installing a copy of the tree already held would make the group panel rebuild it, which reruns the query of every search group
+        if (!holdsSameGroups(groupsRoot.getValue(), other.groupsRoot.getValue())) {
+            other.getGroups()
+                 .map(GroupTreeNode::copySubtree)
+                 .ifPresentOrElse(root -> setGroups(root, source), () -> clearGroups(source));
+        }
 
         postChange(source);
+    }
+
+    /// Whether both trees have the same structure and share the very same groups, as a tree and its copy do.
+    /// Equality of the groups is not enough, because it leaves out details such as the color.
+    private static boolean holdsSameGroups(@Nullable GroupTreeNode one, @Nullable GroupTreeNode other) {
+        if (one == null || other == null
+                || one.getGroup() != other.getGroup()
+                || one.getNumberOfChildren() != other.getNumberOfChildren()) {
+            return false;
+        }
+        for (int i = 0; i < one.getNumberOfChildren(); i++) {
+            if (!holdsSameGroups(one.getChildren().get(i), other.getChildren().get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Posts a new [MetaDataChangedEvent] on the [EventBus].
@@ -623,6 +706,23 @@ public class MetaData {
         return Collections.unmodifiableMap(latexFileDirectory);
     }
 
+    public List<String> getDeletedCopyItems() {
+        return List.copyOf(unknownMetaData.getOrDefault(DELETED_COPY_ITEMS, List.of()));
+    }
+
+    /// Version receipts are written with the bibliographic changes they describe.
+    public List<String> getMergedConflictedCopyVersions() {
+        return List.copyOf(unknownMetaData.getOrDefault(MERGED_CONFLICTED_COPY_VERSIONS, List.of()));
+    }
+
+    public void setMergedConflictedCopyVersions(List<String> versions) {
+        if (versions.isEmpty()) {
+            unknownMetaData.remove(MERGED_CONFLICTED_COPY_VERSIONS);
+        } else {
+            unknownMetaData.put(MERGED_CONFLICTED_COPY_VERSIONS, List.copyOf(versions));
+        }
+    }
+
     public Map<String, List<String>> getUnknownMetaData() {
         return Collections.unmodifiableMap(unknownMetaData);
     }
@@ -666,6 +766,8 @@ public class MetaData {
                 && Objects.equals(formatting, that.formatting)
                 && (mode == that.mode)
                 && (libraryAbbreviationType == that.libraryAbbreviationType)
+                && Objects.equals(synchronizeWithFile, that.synchronizeWithFile)
+                && Objects.equals(mergeConflictedCopies, that.mergeConflictedCopies)
                 && Objects.equals(keywordSeparator, that.keywordSeparator)
                 && Objects.equals(librarySpecificFileDirectory, that.librarySpecificFileDirectory)
                 && Objects.equals(contentSelectors, that.contentSelectors)

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jabref.logic.ai.chatting.repositories.ChatHistoryRepository;
@@ -89,8 +90,7 @@ public final class ChatHistoryMigrationV1 {
         String libraryId = bibDatabaseContext.getMetaData().getAiLibraryId().get();
 
         Path oldFilePath = Directories.getAiFilesDirectory()
-                                      .getParent()
-                                      .resolve("1")
+                                      .resolveSibling("1")
                                       .resolve(OLD_CHAT_HISTORY_FILE_NAME);
 
         migrate(oldFilePath, libraryId, bibDatabaseContext, repository, notificationService);
@@ -217,18 +217,14 @@ public final class ChatHistoryMigrationV1 {
         List<ChatMessage> newMessages = new ArrayList<>();
 
         Instant baseTime = Instant.now();
-        int index = 0;
         for (Map.Entry<Integer, byte[]> entry : oldMap.entrySet()
                                                       .stream()
                                                       .sorted(Comparator.comparingInt(Map.Entry::getKey))
                                                       .toList()) {
             try {
-                ChatHistoryRecord record = deserializeOldRecord(entry.getValue());
-                if (record != null) {
-                    ChatMessage msg = convertToNewChatMessage(record, baseTime.plusMillis(index));
-                    newMessages.add(msg);
-                    index++;
-                }
+                deserializeOldRecord(entry.getValue())
+                        .map(record -> convertToNewChatMessage(record, baseTime.plusMillis(newMessages.size())))
+                        .ifPresent(newMessages::add);
             } catch (Exception e) {
                 LOGGER.error("Failed to deserialize chat history record at index {}: {}",
                         entry.getKey(), e.getMessage(), e);
@@ -265,18 +261,18 @@ public final class ChatHistoryMigrationV1 {
 
     /// Deserializes old ChatHistoryRecord bytes using a remapping ObjectInputStream.
     /// Remaps the deleted inner class name to the current [ChatHistoryRecord].
-    private static ChatHistoryRecord deserializeOldRecord(byte[] data) {
+    private static Optional<ChatHistoryRecord> deserializeOldRecord(byte[] data) {
         try (ClassRemappingObjectInputStream ois = new ClassRemappingObjectInputStream(
                 new java.io.ByteArrayInputStream(data))) {
             Object obj = ois.readObject();
             if (obj instanceof ChatHistoryRecord record) {
-                return record;
+                return Optional.of(record);
             }
             LOGGER.warn("Deserialized object is not ChatHistoryRecord: {}", obj.getClass());
-            return null;
+            return Optional.empty();
         } catch (Exception e) {
             LOGGER.error("Failed to deserialize old chat history record: {}", e.getMessage(), e);
-            return null;
+            return Optional.empty();
         }
     }
 
