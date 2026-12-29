@@ -862,7 +862,7 @@ class GroupNodeViewModelTest {
 
         AtomicInteger matchCalls = new AtomicInteger();
 
-        doAnswer(invocation -> {
+        doAnswer(_ -> {
             if (matchCalls.getAndIncrement() == 0) {
                 rootVm.findGroupNodeViewModel(readNode).orElseThrow().moveTo(rootVm);
             }
