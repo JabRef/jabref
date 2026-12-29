@@ -296,6 +296,34 @@ class PdfBookMetadataImportTest {
         }
     }
 
+    // [utest->req~import.pdf.conference-article-exclusion~1]
+    @Test
+    void articlePageWithInlineBookCitationFallsBackToPaperImport() throws IOException, URISyntaxException {
+        String articlePage = """
+                УДК 373.5:53
+                Дослідження синтетичного прикладу
+                Іванов І. І.
+                Abstract
+                We study a synthetic example of metadata extraction.
+                Keywords
+                metadata, extraction
+                © Іванов І. І., 2024
+                For further reading see Коваль О. П. К56 Збірник задач з фізики для 8 класу / О. П. Коваль, Н. І. Ткач. — Харків : Ранок, 2010. — 176 с.
+                """;
+
+        try (PDDocument document = loadFixture("ordinary-text-isbn.pdf");
+             MockedStatic<PdfPageScanner> scanner = mockStatic(PdfPageScanner.class)) {
+            scanner.when(() -> PdfPageScanner.scanPages(document)).thenReturn(List.of(articlePage));
+            ParserResult expected = new PdfContentImporter().importPaperContent(document);
+
+            ParserResult result = new PdfContentImporter().importDatabase(Path.of("article-with-inline-citation.pdf"), document);
+
+            assertEquals(expected.getDatabase().getEntries(), result.getDatabase().getEntries());
+            assertEquals(StandardEntryType.InProceedings, result.getDatabase().getEntries().getFirst().getType());
+            assertEquals(List.of(), result.warnings());
+        }
+    }
+
     private void assertExtraction(String fileName, int expectedPage, List<String> expectedIsbns)
             throws IOException, URISyntaxException {
         try (PDDocument document = loadFixture(fileName)) {

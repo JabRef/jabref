@@ -66,10 +66,40 @@ class BibliographicPageDetectorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ABSTRACT", "KEYWORDS", "ACM Reference Format:", "International Conference"})
-    void doesNotExcludeCandidateWithIncompleteArticleEvidence(String missingEvidence) {
-        String page = CONFERENCE_ARTICLE.replace(missingEvidence, "Other information");
+    @ValueSource(strings = {"ABSTRACT", "KEYWORDS"})
+    void doesNotExcludeCandidateWithSingleArticleHeading(String missingHeading) {
+        String page = CONFERENCE_ARTICLE.replace(missingHeading, "Other information");
         assertEquals(Optional.of(page), BibliographicPageDetector.findBibliographicPage(List.of(page)));
+    }
+
+    // [utest->req~import.pdf.conference-article-exclusion~1]
+    @Test
+    void rejectsArticleWithAbstractAndKeywordsHeadingsOnly() {
+        String article = """
+                УДК 373.5:53
+                Дослідження синтетичного прикладу
+                Abstract
+                We study a synthetic example of metadata extraction.
+                Keywords
+                metadata, extraction
+                © Іванов І. І., 2024
+                For further reading see Коваль О. П. К56 Збірник задач / О. П. Коваль. — Харків : Ранок, 2010.
+                """;
+        assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(article)));
+    }
+
+    // [utest->req~import.pdf.conference-article-exclusion~1]
+    @Test
+    void rejectsUkrainianArticleWithAbstractAndKeywordsHeadings() {
+        String article = """
+                УДК 373.5:53
+                Анотація
+                Дослідження синтетичного прикладу.
+                Ключові слова
+                фізика, метадані
+                © Іванов І. І., 2024
+                """;
+        assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(article)));
     }
 
     @Test
