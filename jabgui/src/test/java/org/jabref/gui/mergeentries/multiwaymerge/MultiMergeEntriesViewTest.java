@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
@@ -43,6 +44,9 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         Localization.setLanguage(Language.ENGLISH);
         GuiPreferences preferences = mock(GuiPreferences.class, Answers.RETURNS_DEEP_STUBS);
         dialog = new MultiMergeEntriesView(preferences, new CurrentThreadTaskExecutor());
+        dialog.getDialogPane().getScene().getStylesheets().add(
+                MultiMergeEntriesView.class.getResource("/org/jabref/gui/theme/internal/jabref-base.css").toExternalForm());
+        dialog.show();
     }
 
     @Test
@@ -139,5 +143,29 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         ToggleButton selectionButton = (ToggleButton) ((HBox) firstCell).getChildren().getFirst();
         assertTrue(selectionButton.getStyleClass().contains("selection-box"));
         assertFalse(selectionButton.getStyleClass().contains("toggle-button"));
+        assertEquals(Pos.TOP_LEFT, ((HBox) headerRows.getFirst()).getAlignment());
+
+        HBox textWrapper = assertInstanceOf(HBox.class, selectionButton.getGraphic());
+        assertFalse(textWrapper.isFillHeight());
+        assertEquals(Pos.CENTER_LEFT, textWrapper.getAlignment());
+        assertInstanceOf(DiffHighlightingEllipsingTextFlow.class, selectionButton.getUserData());
+
+        interact(() -> {
+            dialog.getDialogPane().applyCss();
+            dialog.getDialogPane().layout();
+
+            Node btnText = (Node) selectionButton.getUserData();
+            double expectedCenterY = (textWrapper.getHeight() - btnText.getLayoutBounds().getHeight()) / 2.0;
+            assertEquals(expectedCenterY, btnText.getLayoutY(), 1.0);
+
+            ToggleButton hdr = (ToggleButton) supplierHeader.getChildren().getFirst();
+            double unfocusedHeaderHeight = hdr.getHeight();
+            double unfocusedTopHeight = topScrollPane.getHeight();
+            hdr.requestFocus();
+            dialog.getDialogPane().applyCss();
+            dialog.getDialogPane().layout();
+            assertEquals(unfocusedHeaderHeight, hdr.getHeight(), 0.01);
+            assertEquals(unfocusedTopHeight, topScrollPane.getHeight(), 0.01);
+        });
     }
 }

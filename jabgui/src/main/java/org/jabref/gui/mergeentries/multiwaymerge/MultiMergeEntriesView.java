@@ -393,7 +393,12 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                         widthProperty(), cellHorizontalInsets, buttonHorizontalInsets);
                 buttonText.maxWidthProperty().bind(availableWidth);
                 buttonText.maxHeightProperty().bind(Bindings.max(18, heightProperty().subtract(cellVerticalInsets).subtract(buttonVerticalInsets)));
-                cellButton.setGraphic(buttonText);
+                HBox.setHgrow(buttonText, Priority.ALWAYS);
+                HBox textWrapper = new HBox(buttonText);
+                textWrapper.setFillHeight(false);
+                textWrapper.setAlignment(isMultilineField(field) ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
+                cellButton.setGraphic(textWrapper);
+                cellButton.setUserData(buttonText);
                 cellButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
 
                 // Tooltip
@@ -526,7 +531,7 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                 if (newValue == null) {
                     viewModel.setMergedFieldValue(field, null);
                 } else {
-                    viewModel.setMergedFieldValue(field, ((DiffHighlightingEllipsingTextFlow) ((ToggleButton) newValue).getGraphic()).getFullText());
+                    viewModel.setMergedFieldValue(field, ((DiffHighlightingEllipsingTextFlow) ((ToggleButton) newValue).getUserData()).getFullText());
                     headerToggleGroup.selectToggle(null);
                 }
             });
@@ -557,7 +562,7 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
             Label fieldHeaderLabel = new Label(FieldTextMapper.getDisplayName(field));
             HBox fieldHeaderCell = new HBox(fieldHeaderLabel);
             fieldHeaderCell.getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-8", FieldNameCell.DEFAULT_STYLE_CLASS);
-            fieldHeaderCell.setAlignment(Pos.CENTER_LEFT);
+            fieldHeaderCell.setAlignment(Pos.TOP_LEFT);
             applyRowParity(fieldHeaderCell, rowIndex);
             fieldHeaderCell.prefHeightProperty().bind(editorWrapper.heightProperty());
             fieldHeaderCell.setMinHeight(Control.USE_PREF_SIZE);
