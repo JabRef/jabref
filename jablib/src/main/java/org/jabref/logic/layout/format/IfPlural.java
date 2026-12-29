@@ -14,8 +14,8 @@ import org.jabref.model.entry.AuthorList;
 /// should expand to `Eds.` if the document has more than one editor and `Ed.` if it only has one.
 public class IfPlural extends AbstractParamLayoutFormatter {
 
-    private String pluralText;
-    private String singularText;
+    private String pluralText = "";
+    private String singularText = "";
 
     @Override
     public void setArgument(String arg) {
@@ -30,7 +30,7 @@ public class IfPlural extends AbstractParamLayoutFormatter {
 
     @Override
     public String format(String fieldText) {
-        if ((fieldText == null) || fieldText.isEmpty() || (pluralText == null)) {
+        if (fieldText.isEmpty()) {
             return ""; // TODO: argument missing or invalid. Print an error message here?
         }
         if (AuthorList.parse(fieldText).getNumberOfAuthors() > 1) {

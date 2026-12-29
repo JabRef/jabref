@@ -111,7 +111,7 @@ class JStyleTestHelper {
      * Unlike getNumCitationMarker, formatNumericCitation can handle pageInfo.
      */
     static CitationMarkerNumericEntry numEntry(String key, int num, String pageInfoOrNull) {
-        Optional<OOText> pageInfo = Optional.ofNullable(OOText.fromString(pageInfoOrNull));
+        Optional<OOText> pageInfo = Optional.ofNullable(pageInfoOrNull).map(OOText::fromString);
         return new CitationMarkerNumericEntryImpl(key, num, pageInfo);
     }
 
@@ -142,7 +142,7 @@ class JStyleTestHelper {
         Citation result = new Citation(citationKey);
         result.setLookupResult(Optional.of(new CitationLookupResult(entry, database)));
         result.setUniqueLetter(Optional.ofNullable(uniqueLetterQ));
-        Optional<OOText> pageInfo = Optional.ofNullable(OOText.fromString(pageInfoQ));
+        Optional<OOText> pageInfo = Optional.ofNullable(pageInfoQ).map(OOText::fromString);
         result.setPageInfo(PageInfo.normalizePageInfo(pageInfo));
         result.setIsFirstAppearanceOfSource(isFirstAppearanceOfSource);
         return result;
