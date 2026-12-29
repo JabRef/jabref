@@ -346,11 +346,11 @@ class RegExpBasedFileFinderTest {
 
     // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
     @ParameterizedTest
-    @CsvSource({
-            "jul, juillet, 2024-07.pdf",
-            "nov, marraskuu, 2024-11.pdf",
-            "marketing, July, 2024-07.pdf"
-    })
+    @CsvSource(textBlock = """
+                jul,       juillet,   2024-07.pdf
+                nov,       marraskuu, 2024-11.pdf
+                marketing, July,      2024-07.pdf
+            """)
     void dateFallbackPrefersBuiltInMonthStrings(String name, String content, String expectedFile) throws IOException {
         BibDatabase database = new BibDatabase();
         database.addString(new BibtexString(name, content));
@@ -366,10 +366,10 @@ class RegExpBasedFileFinderTest {
 
     // [utest->req~logic.externalfiles.regex.date-specificity~1]
     @ParameterizedTest
-    @CsvSource({
-            "2024-07-07, 2024-07-07.pdf",
-            "#eventdate#, 2024-07.pdf"
-    })
+    @CsvSource(textBlock = """
+                2024-07-07,    2024-07-07.pdf
+                '#eventdate#', 2024-07.pdf
+            """)
     void dateFallbackUsesInheritedDate(String inheritedDate, String expectedFile) throws IOException {
         BibEntry parent = new BibEntry()
                 .withCitationKey("event")
