@@ -78,6 +78,7 @@ public class BackupFileUtil {
     }
 
     private static Path getDirectoryOfLibrary(Path targetFile) {
+        // resolveSibling("") returns the parent, and the empty path instead of null if there is none
         return targetFile.toAbsolutePath().resolveSibling("");
     }
 
