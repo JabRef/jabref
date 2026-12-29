@@ -22,6 +22,7 @@ import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.SaveOrder.OrderType;
+import org.jabref.model.metadata.event.MetaDataChangeSource;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,18 @@ class MetaDataOverwriteWithTest {
         }
     }
 
+    @Test
+    void journalMetadataChangesPreserveCopyReceipts() {
+        MetaData metadata = new MetaData();
+        metadata.setMergedConflictedCopyVersions(List.of("current receipt"));
+        MetaData replacement = new MetaData();
+        replacement.setMergedConflictedCopyVersions(List.of("other receipt"));
+
+        metadata.overwriteWith(replacement, MetaDataChangeSource.JOURNAL);
+
+        assertEquals(List.of("current receipt"), metadata.getMergedConflictedCopyVersions());
+    }
+
     private static MetaData populated() {
         MetaData metaData = new MetaData();
         metaData.setSaveOrder(new SaveOrder(OrderType.ORIGINAL, List.of()));
@@ -83,8 +96,11 @@ class MetaDataOverwriteWithTest {
         metaData.setCiteKeyPattern(new CitationKeyPattern("[auth]", CitationKeyPattern.Category.AUTHOR_RELATED),
                 Map.of(StandardEntryType.Article, new CitationKeyPattern("[auth][year]", CitationKeyPattern.Category.AUTHOR_RELATED)));
         metaData.setSaveActions(new FieldFormatterCleanupActions(true, List.of()));
+        metaData.setFormatting(LintSettings.of(RuleSelector.of("surrounding-whitespace"), RuleMode.CHECK));
         metaData.setMode(BibDatabaseMode.BIBLATEX);
         metaData.setLibraryAbbreviationType(AbbreviationType.DOTLESS);
+        metaData.setSynchronizeWithFile(true);
+        metaData.setMergeConflictedCopies(true);
         metaData.setKeywordSeparator(';');
         metaData.addContentSelector(new ContentSelector(StandardField.AUTHOR, "Einstein"));
         metaData.setLibrarySpecificFileDirectory("/tmp/library");
@@ -96,6 +112,7 @@ class MetaDataOverwriteWithTest {
         metaData.setEncoding(StandardCharsets.ISO_8859_1);
         metaData.setEncodingExplicitlySupplied(true);
         metaData.putUnknownMetaDataItem("unknown", List.of("value"));
+        metaData.putUnknownJsonMetaDataItem("unknownJson", "{\"a\":1}");
         metaData.setBlgFilePath("user-host", Path.of("/tmp/library.blg"));
         metaData.markGroupsAsLegacy();
         metaData.setSkippedMigrations(List.of("markings"));

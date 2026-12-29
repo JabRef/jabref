@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
@@ -148,8 +149,29 @@ public class GroupTreeViewModel extends AbstractViewModel {
                 // Event bursts coalesce naturally: after the first rebuild, the displayed root is
                 // the current one, and the remaining queued callbacks fall through here
                 refresh();
+            } else {
+                followStoredSelection(currentRoot);
             }
         });
+    }
+
+    /// The stored selection can change without the group panel, e.g. when an external change replaced the node of
+    /// a selected group and the group at its place is selected instead.
+    private void followStoredSelection(GroupNodeViewModel root) {
+        List<GroupTreeNode> stored = currentDatabase.map(stateManager::getSelectedGroups).map(List::copyOf).orElse(List.of());
+        List<GroupTreeNode> shown = selectedGroups.stream().map(GroupNodeViewModel::getGroupNode).toList();
+        boolean same = (stored.size() == shown.size())
+                && IntStream.range(0, stored.size()).allMatch(i -> stored.get(i) == shown.get(i));
+        if (stored.isEmpty() || same) {
+            return;
+        }
+        List<GroupNodeViewModel> toSelect = stored.stream()
+                                                  .map(root::findGroupNodeViewModel)
+                                                  .flatMap(Optional::stream)
+                                                  .toList();
+        if (toSelect.size() == stored.size()) {
+            selectedGroups.setAll(toSelect);
+        }
     }
 
     public ObjectProperty<GroupNodeViewModel> rootGroupProperty() {

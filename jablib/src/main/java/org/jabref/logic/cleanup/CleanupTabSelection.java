@@ -1,7 +1,6 @@
 package org.jabref.logic.cleanup;
 
 import java.util.EnumSet;
-import java.util.Objects;
 import java.util.Optional;
 
 public record CleanupTabSelection(
@@ -10,9 +9,8 @@ public record CleanupTabSelection(
         Optional<FieldFormatterCleanupActions> formatters) {
 
     public CleanupTabSelection {
-        allJobs = allJobs == null ? EnumSet.noneOf(CleanupPreferences.CleanupStep.class) : EnumSet.copyOf(allJobs);
-        selectedJobs = selectedJobs == null ? EnumSet.noneOf(CleanupPreferences.CleanupStep.class) : EnumSet.copyOf(selectedJobs);
-        formatters = Objects.requireNonNullElse(formatters, Optional.empty());
+        allJobs = EnumSet.copyOf(allJobs);
+        selectedJobs = EnumSet.copyOf(selectedJobs);
     }
 
     public static CleanupTabSelection ofJobs(EnumSet<CleanupPreferences.CleanupStep> allJobs, EnumSet<CleanupPreferences.CleanupStep> selectedJobs) {

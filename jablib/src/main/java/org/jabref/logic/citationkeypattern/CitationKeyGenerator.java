@@ -2,7 +2,6 @@ package org.jabref.logic.citationkeypattern;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -20,7 +19,6 @@ import org.jabref.model.entry.types.EntryType;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.CharMatcher;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,9 +55,9 @@ public class CitationKeyGenerator extends BracketedPattern {
                 reservedCitationKeys);
     }
 
-    public CitationKeyGenerator(@NonNull AbstractCitationKeyPatterns citeKeyPattern,
-                                @NonNull BibDatabase database,
-                                @NonNull CitationKeyPatternPreferences citationKeyPatternPreferences) {
+    public CitationKeyGenerator(AbstractCitationKeyPatterns citeKeyPattern,
+                                BibDatabase database,
+                                CitationKeyPatternPreferences citationKeyPatternPreferences) {
         this(citeKeyPattern, database, citationKeyPatternPreferences, citationKeyPatternPreferences.getKeywordSeparator(), Set.of());
     }
 
@@ -167,26 +165,24 @@ public class CitationKeyGenerator extends BracketedPattern {
     ///
     /// @param entry a [BibEntry]
     /// @return a citation key based on the user's preferences
-    public String generateKey(@NonNull BibEntry entry) {
-        String currentKey = entry.getCitationKey().orElse(null);
-
+    public String generateKey(BibEntry entry) {
         String newKey = createCitationKeyFromPattern(entry);
         newKey = replaceWithRegex(newKey);
-        newKey = appendLettersToKey(newKey, currentKey);
+        newKey = appendLettersToKey(newKey, entry);
         newKey = cleanKey(newKey, unwantedCharacters);
         return transliterateIfNeeded(newKey);
     }
 
     /// A letter will be appended to the key based on the user's preferences, either always or to prevent duplicated keys.
     ///
-    /// @param key    the new key
-    /// @param oldKey the old key
+    /// @param key   the new key
+    /// @param entry the entry with the old key
     /// @return a key, if needed, with an appended letter
-    private String appendLettersToKey(String key, String oldKey) {
+    private String appendLettersToKey(String key, BibEntry entry) {
         String collisionKey = getCollisionKey(key);
         long occurrences = database.getNumberOfCitationKeyOccurrences(collisionKey);
 
-        if ((occurrences > 0) && Objects.equals(oldKey, collisionKey)) {
+        if ((occurrences > 0) && entry.getCitationKey().equals(Optional.of(collisionKey))) {
             occurrences--; // No change, so we can accept one dupe.
         }
 
@@ -210,7 +206,7 @@ public class CitationKeyGenerator extends BracketedPattern {
                 collisionKey = getCollisionKey(moddedKey);
                 occurrences = database.getNumberOfCitationKeyOccurrences(collisionKey);
                 // only happens if #getAddition() is buggy
-                if (Objects.equals(oldKey, collisionKey)) {
+                if (entry.getCitationKey().equals(Optional.of(collisionKey))) {
                     occurrences--;
                 }
             } while (occurrences > 0 || reservedCitationKeys.contains(collisionKey));
@@ -260,7 +256,7 @@ public class CitationKeyGenerator extends BracketedPattern {
         // get the type of entry
         EntryType entryType = entry.getType();
         CitationKeyPattern citationKeyPattern = citeKeyPattern.getValue(entryType);
-        if (citationKeyPattern == null || CitationKeyPattern.NULL_CITATION_KEY_PATTERN.equals(citationKeyPattern)) {
+        if (CitationKeyPattern.NULL_CITATION_KEY_PATTERN.equals(citationKeyPattern)) {
             return "";
         }
         return expandBrackets(citationKeyPattern.stringRepresentation(), expandBracketContent(entry));

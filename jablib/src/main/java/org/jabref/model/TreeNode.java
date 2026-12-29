@@ -457,6 +457,16 @@ public abstract class TreeNode<T extends TreeNode<T>> {
         }
     }
 
+    /// Sorts the direct children in place. In contrast to [#sortChildren], no child is removed and added again, so
+    /// observers of [#getChildren] see a permutation and can keep what they associate with the children.
+    ///
+    /// @param comparator the comparator used to compare the child nodes
+    public void reorderChildren(Comparator<? super T> comparator) {
+        FXCollections.sort(children, comparator);
+
+        notifyAboutDescendantChange((T) this);
+    }
+
     /// Removes this node from its parent and makes it a child of the specified node
     /// by adding it to the specified position in the children list.
     /// In this way the whole subtree based at this node is moved to the given node.

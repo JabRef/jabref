@@ -78,7 +78,8 @@ public class XmpUtilReader {
         // Only support Dublin Core since JabRef 4.2
         for (String xmpDescription : getXmpDescriptions(document)) {
             parseXmpDescription(xmpDescription)
-                    .map(xmpMeta -> DublinCoreSchemaCustom.copyDublinCoreSchema(xmpMeta.getDublinCoreSchema()))
+                    .map(XMPMetadata::getDublinCoreSchema)
+                    .map(DublinCoreSchemaCustom::copyDublinCoreSchema)
                     .flatMap(dcSchema -> {
                         // xmpbox drops the rdf:resource attributes, thus they are read from the raw XML
                         List<String> relationResources = RELATION_RESOURCE_READER.readRelationResources(xmpDescription);
