@@ -123,7 +123,7 @@ public class NameFormatter implements LayoutFormatter {
         AuthorList al = AuthorList.parse(toFormat);
         String parameters;
 
-        if ((inParameters == null) || inParameters.isEmpty()) {
+        if (inParameters.isEmpty()) {
             parameters = "*:*:\"{ff}{vv}{ll}{,jj} \"";
         } else {
             parameters = inParameters;

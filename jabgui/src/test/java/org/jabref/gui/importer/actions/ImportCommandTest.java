@@ -5,11 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import javafx.collections.FXCollections;
+
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
-import org.jabref.gui.util.UiTaskExecutor;
-import org.jabref.logic.importer.ImportFormatReader;
+import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.fileformat.MsBibImporter;
 import org.jabref.logic.l10n.Localization;
@@ -23,6 +24,7 @@ import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Answers;
@@ -30,16 +32,15 @@ import org.mockito.Answers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @NullMarked
+@ExtendWith(JavaFxExtension.class)
 @ResourceLock("Localization.lang")
 class ImportCommandTest {
     @TempDir Path tempDir;
@@ -50,6 +51,7 @@ class ImportCommandTest {
     void setUp() {
         dialogService = mock(DialogService.class);
         CliPreferences preferences = mock(CliPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        when(preferences.getImporterPreferences().getCustomImporters()).thenReturn(FXCollections.emptyObservableSet());
         when(preferences.getBibEntryPreferences().getKeywordSeparator()).thenReturn(',');
         when(preferences.getOwnerPreferences()).thenReturn(OwnerPreferences.getDefault());
         when(preferences.getTimestampPreferences()).thenReturn(TimestampPreferences.getDefault());
@@ -91,18 +93,38 @@ class ImportCommandTest {
         assertEquals(List.of(), result.getDatabase().getEntries());
     }
 
+    @Test
+    void warningsKeepSelectionPositionsAfterFailedImport() throws IOException {
+        Path failed = Files.createFile(tempDir.resolve("empty.bib"));
+        String missingComma = """
+                @article{Key
+                  title = {Example}
+                }
+                """;
+        Path second = Files.writeString(Files.createDirectory(tempDir.resolve("a")).resolve("refs.bib"), missingComma);
+        Path third = Files.writeString(Files.createDirectory(tempDir.resolve("b")).resolve("refs.bib"), missingComma);
+
+        ParserResult result = command.doImport(List.of(failed, second, third), null);
+
+        assertEquals(2, result.warnings().size());
+        assertTrue(result.warnings().stream().anyMatch(warning -> warning.startsWith("[2] refs.bib: ")));
+        assertTrue(result.warnings().stream().anyMatch(warning -> warning.startsWith("[3] refs.bib: ")));
+    }
+
+    @Test
+    void reportsNoEntriesWhenAutoDetectionFailsForAllFiles() throws IOException {
+        Path failed = Files.createFile(tempDir.resolve("empty.bib"));
+
+        IOException exception = assertThrows(IOException.class, () -> command.doImport(List.of(failed), null));
+        assertEquals(Localization.lang("No entries found. Please make sure you are using the correct import filter."), exception.getLocalizedMessage());
+        verify(dialogService).showWarningDialogAndWait(anyString(), contains(Localization.lang("Please check your library file for wrong syntax.")));
+    }
+
     private Path writeXml(String name, String content) throws IOException {
         return Files.writeString(tempDir.resolve(name), content);
     }
 
     private ParserResult importFiles(List<Path> files) throws IOException {
-        try (var readers = mockConstruction(ImportFormatReader.class);
-             var fx = mockStatic(UiTaskExecutor.class)) {
-            fx.when(() -> UiTaskExecutor.runAndWaitInJavaFXThread(any())).thenAnswer(invocation -> {
-                invocation.<Runnable>getArgument(0).run();
-                return null;
-            });
-            return command.doImport(files, new MsBibImporter());
-        }
+        return command.doImport(files, new MsBibImporter());
     }
 }

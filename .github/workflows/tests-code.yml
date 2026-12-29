@@ -359,6 +359,10 @@ jobs:
         with:
           submodules: 'false'
           show-progress: 'false'
+      - name: No blank lines between entries
+        run: |
+          # markdownlint and heylogs both accept "loose" lists
+          awk 'prev2 ~ /^- / && prev == "" && /^- / { printf "::error file=CHANGELOG.md,line=%d::Blank line between two changelog entries\n", FNR - 1; bad = 1 } { prev2 = prev; prev = $0 } END { exit bad }' CHANGELOG.md
       - name: Generate JBang cache key
         id: cache-key
         shell: bash
@@ -417,15 +421,27 @@ jobs:
           tar xzvf clparse-0.9.1-x86_64-unknown-linux-musl.tar.gz
       - name: Install clparse
         run: sudo mv /tmp/clparse /usr/local/bin/clparse
-      - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: jq
           version: 1.0
       - name: Check CHANGELOG.md diff
+        # "bash" enables pipefail
+        shell: bash
         run: |
-          diff \
-            <(git show "origin/${{ github.base_ref }}":CHANGELOG.md | clparse --format=json --separator=– - | jq '.releases[] | select(.version != null)') \
-            <(git show HEAD:CHANGELOG.md | clparse --format=json --separator=– - | jq '.releases[] | select(.version != null)')
+          # The separator has to match the one in the version headings; otherwise, clparse reports each version as null.
+          # "jq -e" fails if no released version is found, because comparing two empty outputs would always succeed.
+          released() {
+            local releases
+            if ! releases=$(git show "$1:CHANGELOG.md" | clparse --format=json --separator=- - | jq -e '.releases[] | select(.version != null)') || [[ -z "$releases" ]]; then
+              echo "::error::No released version found in $1:CHANGELOG.md; check the heading separator passed to clparse" >&2
+              return 1
+            fi
+            printf '%s\n' "$releases"
+          }
+          released "origin/${{ github.base_ref }}" > /tmp/released-base.json
+          released HEAD > /tmp/released-head.json
+          diff /tmp/released-base.json /tmp/released-head.json
 
   javadoc:
     needs: changes
@@ -487,7 +503,7 @@ jobs:
         run: gradle :jabkit:runJabKitPortableSmokeTest
       - name: Prepare format failed test results
         if: needs.changes.outputs.run-gradle-ci-full == 'true' && failure()
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: xml-twig-tools xsltproc
           version: 1.0
@@ -644,17 +660,22 @@ jobs:
       - name: Setup JBang
         uses: jbangdev/setup-jbang@2b1b465a7b75f4222b81426f23a01e013aa7b95c # v0.1.1
       - uses: ./.github/actions/setup-gradle
-      # Publish jablib to the local Maven repository so the JBang scripts pick up
-      # unreleased changes. -PprojVersion=6.0 makes the artifact 6.0-SNAPSHOT
-      # (the default would be 0.1.0-SNAPSHOT, which the scripts do not reference).
+      # Publish jablib locally so the JBang scripts pick up unreleased changes.
+      # Derive -PprojVersion from the shared script pin. For example, 6.1 produces 6.1-SNAPSHOT.
+      # The default 0.1.0-SNAPSHOT would not match the scripts' dependency.
       - name: Publish jablib to the local Maven repository
         # -Dmaven.repo.local: the jbang-check action points JBANG_REPO at ~/.jbang/repository,
         # so the snapshot has to be published there instead of into ~/.m2.
         # Gradle does not replace Maven's provenance records for previously downloaded snapshots.
         # Remove the cached jablib snapshot so JBang recognizes the publication as locally installed.
         run: |
-          rm -rf "$HOME/.jbang/repository/org/jabref/jablib/6.0-SNAPSHOT"
-          gradle -Dmaven.repo.local="$HOME/.jbang/repository" -PprojVersion=6.0 :jablib:publishToMavenLocal
+          snapshot_version=$(sed -nE 's|^//DEPS[[:blank:]]+org\.jabref:jablib:||p' .jbang/*.java jablib-examples/jbang/*.java | LC_ALL=C sort -u)
+          if [[ ! "$snapshot_version" =~ ^[0-9]+\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "::error::All JBang scripts that depend on jablib must pin the same major.minor-SNAPSHOT version"
+            exit 1
+          fi
+          rm -rf "$HOME/.jbang/repository/org/jabref/jablib/$snapshot_version"
+          gradle -Dmaven.repo.local="$HOME/.jbang/repository" -PprojVersion="${snapshot_version%-SNAPSHOT}" :jablib:publishToMavenLocal
       - name: Build JBang scripts and run launchers
         uses: ./.github/actions/jbang-check
 
@@ -727,7 +748,7 @@ jobs:
           CI: "true"
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
           DBMS: "postgresql"
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: (github.ref == 'refs/heads/main') && (steps.checksecrets.outputs.secretspresent == 'YES')
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

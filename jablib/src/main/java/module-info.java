@@ -45,6 +45,7 @@ open module org.jabref.jablib {
     exports org.jabref.logic.shared.notifications;
     exports org.jabref.logic.util;
     exports org.jabref.logic.util.io;
+    exports org.jabref.logic.sync;
     exports org.jabref.logic.xmp;
     exports org.jabref.model.database;
     exports org.jabref.model.entry;
@@ -143,6 +144,9 @@ open module org.jabref.jablib {
     exports org.jabref.logic.bibtex.comparator.plausibility;
     exports org.jabref.logic.citedrive;
     exports org.jabref.logic.ocr;
+    exports org.jabref.logic.lint;
+    exports org.jabref.logic.lint.rule;
+    exports org.jabref.logic.lint.rules;
 
     // region: AI
     exports org.jabref.logic.ai;
@@ -291,7 +295,6 @@ open module org.jabref.jablib {
     requires transitive ai.djl.api;
     requires /*runtime*/ ai.djl.pytorch_model_zoo;
     requires ai.djl.tokenizers;
-    requires jvm.openai;
     requires langchain4j;
     requires transitive langchain4j.core;
     uses ai.djl.engine.EngineProvider;

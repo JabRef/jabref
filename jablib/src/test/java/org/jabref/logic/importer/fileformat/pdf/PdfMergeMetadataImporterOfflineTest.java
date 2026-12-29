@@ -54,7 +54,7 @@ class PdfMergeMetadataImporterOfflineTest {
     /// Single creator-style candidate (as produced from PDF document properties): a Misc entry without a
     /// citation key. Its author survives only when confirmed by the document text; an empty expected value
     /// means it is dropped. Columns: author | leadingPagesText | expectedAuthor (an empty leadingPagesText
-    /// column arrives as `null`, modelling a PDF whose text could not be extracted).
+    /// column models a PDF whose text could not be extracted).
     // [utest->req~import.pdf.author-confirmed-by-text~1]
     // [utest->req~import.pdf.author-preserved-without-text~1,req~import.pdf.author-unconfirmed-single-removed~1]
     // [utest->req~import.pdf.author-unconfirmed-multiple-retained~1]
@@ -75,7 +75,7 @@ class PdfMergeMetadataImporterOfflineTest {
     void singleCreatorCandidateAuthorIsCrossCheckedAgainstText(String author, @Nullable String leadingPagesText, @Nullable String expectedAuthor) {
         BibEntry candidate = new BibEntry().withField(StandardField.AUTHOR, author);
 
-        BibEntry merged = PdfMergeMetadataImporter.mergeCandidates(List.of(candidate), leadingPagesText);
+        BibEntry merged = PdfMergeMetadataImporter.mergeCandidates(List.of(candidate), Optional.ofNullable(leadingPagesText).orElse(""));
 
         assertEquals(Optional.ofNullable(expectedAuthor), merged.getField(StandardField.AUTHOR));
     }
