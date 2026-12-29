@@ -79,9 +79,15 @@ public final class BookIsbnResolver {
         if (evidence.contains(Assessment.UNKNOWN)) {
             return Assessment.UNKNOWN;
         }
-        if (localBook.getField(StandardField.EDITION).isPresent()
-                && compareField(localBook, candidate, StandardField.EDITION) != Assessment.MATCH) {
-            return Assessment.UNKNOWN;
+        if (localBook.getField(StandardField.EDITION).isPresent()) {
+            Assessment edition = compareField(localBook, candidate, StandardField.EDITION);
+            if (edition == Assessment.MISMATCH) {
+                // A candidate printed in a different edition is ruled out, not left unknown.
+                return Assessment.MISMATCH;
+            }
+            if (edition == Assessment.UNKNOWN) {
+                return Assessment.UNKNOWN;
+            }
         }
 
         if (title == Assessment.MATCH && contributors == Assessment.MATCH) {

@@ -204,6 +204,18 @@ class BookIsbnResolverTest {
                 MATCHING_ISBN, Optional.of(matching), OTHER_ISBN, Optional.of(alternative))));
     }
 
+    @Test
+    void selectsMatchWhenAlternativeHasDifferentEdition() {
+        BibEntry local = localBook().withField(StandardField.EDITION, "2");
+        BibEntry matching = matchingBook().withField(StandardField.EDITION, "2");
+        BibEntry otherEdition = localBook()
+                .withField(StandardField.ISBN, OTHER_ISBN.asString())
+                .withField(StandardField.EDITION, "1");
+
+        assertEquals(Optional.of(MATCHING_ISBN), resolver.resolve(local, Map.of(
+                MATCHING_ISBN, Optional.of(matching), OTHER_ISBN, Optional.of(otherEdition))));
+    }
+
     private Optional<ISBN> resolve(BibEntry matching, BibEntry alternative) {
         return resolver.resolve(localBook(), Map.of(
                 MATCHING_ISBN, Optional.of(matching), OTHER_ISBN, Optional.of(alternative)));
