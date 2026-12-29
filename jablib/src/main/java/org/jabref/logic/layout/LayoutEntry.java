@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 import org.jabref.logic.formatter.bibtexfields.HtmlToLatexFormatter;
@@ -99,12 +98,12 @@ import org.slf4j.LoggerFactory;
 class LayoutEntry {
     private static final Logger LOGGER = LoggerFactory.getLogger(LayoutEntry.class);
 
-    private List<LayoutFormatter> option;
+    private List<LayoutFormatter> option = List.of();
     // Formatter to be run after other formatters:
-    private LayoutFormatter postFormatter;
+    private LayoutFormatter postFormatter = fieldText -> fieldText;
 
-    private String text;
-    private List<LayoutEntry> layoutEntries;
+    private String text = "";
+    private List<LayoutEntry> layoutEntries = List.of();
     private final int type;
     private final List<String> invalidFormatter = new ArrayList<>();
 
@@ -118,7 +117,7 @@ class LayoutEntry {
                        JournalAbbreviationRepository abbreviationRepository) {
         this.preferences = preferences;
         this.abbreviationRepository = abbreviationRepository;
-        this.fileDirForDatabase = Objects.requireNonNullElse(fileDirForDatabase, List.of());
+        this.fileDirForDatabase = fileDirForDatabase;
 
         type = si.i;
         switch (type) {
@@ -141,7 +140,7 @@ class LayoutEntry {
                        JournalAbbreviationRepository abbreviationRepository) {
         this.preferences = preferences;
         this.abbreviationRepository = abbreviationRepository;
-        this.fileDirForDatabase = Objects.requireNonNullElse(fileDirForDatabase, List.of());
+        this.fileDirForDatabase = fileDirForDatabase;
 
         List<LayoutEntry> tmpEntries = new ArrayList<>();
         String blockStart = parsedEntries.getFirst().s;
@@ -163,7 +162,7 @@ class LayoutEntry {
                     break;
                 case LayoutHelper.IS_FIELD_END:
                 case LayoutHelper.IS_GROUP_END:
-                    if (blockStart.equals(parsedEntry.s)) {
+                    if ((blockEntries != null) && blockStart.equals(parsedEntry.s)) {
                         blockEntries.add(parsedEntry);
                         int groupType = parsedEntry.i == LayoutHelper.IS_GROUP_END ? LayoutHelper.IS_GROUP_START :
                                         LayoutHelper.IS_FIELD_START;
@@ -200,30 +199,26 @@ class LayoutEntry {
         this.postFormatter = formatter;
     }
 
-    public String doLayout(BibEntry bibEntry, BibDatabase database) {
+    /// @return the text to print, or empty if this entry is skipped because its field is not set or its group did not change
+    public Optional<String> doLayout(BibEntry bibEntry, BibDatabase database) {
         switch (type) {
             case LayoutHelper.IS_LAYOUT_TEXT:
-                return text;
+                return Optional.of(text);
             case LayoutHelper.IS_SIMPLE_COMMAND:
                 String value = bibEntry.getResolvedFieldOrAlias(FieldFactory.parseField(text), database).orElse("");
-
-                // If a post formatter has been set, call it:
-                if (postFormatter != null) {
-                    value = postFormatter.format(value);
-                }
-                return value;
+                return Optional.of(postFormatter.format(value));
             case LayoutHelper.IS_FIELD_START:
             case LayoutHelper.IS_GROUP_START:
                 return handleFieldOrGroupStart(bibEntry, database);
             case LayoutHelper.IS_OPTION_FIELD:
-                return handleOptionField(bibEntry, database);
+                return Optional.of(handleOptionField(bibEntry, database));
             case LayoutHelper.IS_ENCODING_NAME:
                 // Printing the encoding name is not supported in entry layouts, only
                 // in begin/end layouts. This prevents breakage if some users depend
                 // on a field called "encoding". We simply return this field instead:
-                return bibEntry.getResolvedFieldOrAlias(new UnknownField("encoding"), database).orElse(null);
+                return bibEntry.getResolvedFieldOrAlias(new UnknownField("encoding"), database);
             default:
-                return "";
+                return Optional.of("");
         }
     }
 
@@ -232,9 +227,6 @@ class LayoutEntry {
         if (text.startsWith("\\")) {
             return bidEntry.getResolvedFieldOrAlias(FieldFactory.parseField(text.substring(1)), database)
                            .orElse("");
-        }
-        if (database == null) {
-            return text;
         }
         return database.resolveForStrings(text);
     }
@@ -251,21 +243,14 @@ class LayoutEntry {
             fieldEntry = resolveFieldEntry(bibtex, database);
         }
 
-        if (option != null) {
-            for (LayoutFormatter anOption : option) {
-                fieldEntry = anOption.format(fieldEntry);
-            }
+        for (LayoutFormatter anOption : option) {
+            fieldEntry = anOption.format(fieldEntry);
         }
 
-        // If a post formatter has been set, call it:
-        if (postFormatter != null) {
-            fieldEntry = postFormatter.format(fieldEntry);
-        }
-
-        return fieldEntry;
+        return postFormatter.format(fieldEntry);
     }
 
-    private String handleFieldOrGroupStart(BibEntry bibtex, BibDatabase database) {
+    private Optional<String> handleFieldOrGroupStart(BibEntry bibtex, BibDatabase database) {
         Optional<String> field;
         boolean negated = false;
         if (type == LayoutHelper.IS_GROUP_START) {
@@ -296,49 +281,46 @@ class LayoutEntry {
 
         if ((field.isPresent() == negated) || ((type == LayoutHelper.IS_GROUP_START)
                 && field.get().equalsIgnoreCase(LayoutHelper.getCurrentGroup()))) {
-            return null;
+            return Optional.empty();
         } else {
             if (type == LayoutHelper.IS_GROUP_START) {
                 LayoutHelper.setCurrentGroup(field.get());
             }
             StringBuilder sb = new StringBuilder(100);
-            String fieldText;
             boolean previousSkipped = false;
 
             for (int i = 0; i < layoutEntries.size(); i++) {
-                fieldText = layoutEntries.get(i).doLayout(bibtex, database);
+                Optional<String> entryText = layoutEntries.get(i).doLayout(bibtex, database);
 
-                if (fieldText == null) {
-                    if ((i + 1) < layoutEntries.size()) {
-                        if (layoutEntries.get(i + 1).doLayout(bibtex, database).isBlank()) {
-                            i++;
-                            previousSkipped = true;
-                            continue;
-                        }
+                if (entryText.isEmpty() && ((i + 1) < layoutEntries.size())
+                        && layoutEntries.get(i + 1).doLayout(bibtex, database).orElse("").isBlank()) {
+                    i++;
+                    previousSkipped = true;
+                    continue;
+                }
+
+                String fieldText = entryText.orElse("");
+                // if previous was skipped --> remove leading line
+                // breaks
+                if (previousSkipped) {
+                    int eol = 0;
+
+                    while ((eol < fieldText.length())
+                            && ((fieldText.charAt(eol) == '\n') || (fieldText.charAt(eol) == '\r'))) {
+                        eol++;
+                    }
+
+                    if (eol < fieldText.length()) {
+                        sb.append(fieldText.substring(eol));
                     }
                 } else {
-                    // if previous was skipped --> remove leading line
-                    // breaks
-                    if (previousSkipped) {
-                        int eol = 0;
-
-                        while ((eol < fieldText.length())
-                                && ((fieldText.charAt(eol) == '\n') || (fieldText.charAt(eol) == '\r'))) {
-                            eol++;
-                        }
-
-                        if (eol < fieldText.length()) {
-                            sb.append(fieldText.substring(eol));
-                        }
-                    } else {
-                        sb.append(fieldText);
-                    }
+                    sb.append(fieldText);
                 }
 
                 previousSkipped = false;
             }
 
-            return sb.toString();
+            return Optional.of(sb.toString());
         }
     }
 
@@ -362,20 +344,12 @@ class LayoutEntry {
                 throw new UnsupportedOperationException("field and group ends not allowed in begin or end layout");
 
             case LayoutHelper.IS_OPTION_FIELD:
-                String field = Optional.ofNullable(databaseContext.getDatabase())
-                                       .map(db -> db.resolveForStrings(text))
-                                       .orElse(text);
-                if (option != null) {
-                    for (LayoutFormatter anOption : option) {
-                        field = anOption.format(field);
-                    }
-                }
-                // If a post formatter has been set, call it:
-                if (postFormatter != null) {
-                    field = postFormatter.format(field);
+                String field = databaseContext.getDatabase().resolveForStrings(text);
+                for (LayoutFormatter anOption : option) {
+                    field = anOption.format(field);
                 }
 
-                return field;
+                return postFormatter.format(field);
 
             case LayoutHelper.IS_ENCODING_NAME:
                 return encoding.displayName();
@@ -529,7 +503,7 @@ class LayoutEntry {
             case "RisMonth" ->
                     new RisMonth();
             case "RisPdfLinks" ->
-                    new FileLink(fileDirForDatabase, preferences.getMainFileDirectory())::formatRisPdfLinks;
+                    new FileLink(getFileDirectories())::formatRisPdfLinks;
             case "RTFChars" ->
                     new RTFChars();
             case "ToLowerCase" ->
@@ -541,7 +515,7 @@ class LayoutEntry {
             case "Default" ->
                     new Default();
             case "FileLink" ->
-                    new FileLink(fileDirForDatabase, preferences.getMainFileDirectory());
+                    new FileLink(getFileDirectories());
             case "Number" ->
                     new Number();
             case "RisAuthors" ->
@@ -555,7 +529,7 @@ class LayoutEntry {
             case "WrapContent" ->
                     new WrapContent();
             case "WrapFileLinks" ->
-                    new WrapFileLinks(fileDirForDatabase, preferences.getMainFileDirectory());
+                    new WrapFileLinks(getFileDirectories());
             case "Markdown" ->
                     new MarkdownFormatter();
             case "MarkdownEscaper" ->
@@ -569,15 +543,31 @@ class LayoutEntry {
             case "HayagrivaType" ->
                     new HayagrivaType();
             default ->
-                    null;
+                    getUserDefinedFormatter(name);
         };
+    }
+
+    private LayoutFormatter getUserDefinedFormatter(String name) {
+        Map<String, String> userNameFormatter = NameFormatter.getNameFormatters(preferences.getNameFormatterPreferences());
+        if (!userNameFormatter.containsKey(name)) {
+            return new NotFoundFormatter(name);
+        }
+        NameFormatter nameFormatter = new NameFormatter();
+        nameFormatter.setParameter(userNameFormatter.get(name));
+        return nameFormatter;
+    }
+
+    private List<Path> getFileDirectories() {
+        // The main file directory is unset by default
+        return fileDirForDatabase.isEmpty()
+               ? preferences.getMainFileDirectory().map(List::of).orElseGet(List::of)
+               : fileDirForDatabase;
     }
 
     /// Return an array of LayoutFormatters found in the given formatterName string (in order of appearance).
     private List<LayoutFormatter> getOptionalLayout(String formatterName) {
         List<List<String>> formatterStrings = parseMethodsCalls(formatterName);
         List<LayoutFormatter> results = new ArrayList<>(formatterStrings.size());
-        Map<String, String> userNameFormatter = NameFormatter.getNameFormatters(preferences.getNameFormatterPreferences());
         for (List<String> strings : formatterStrings) {
             String nameFormatterName = strings.getFirst().trim();
 
@@ -592,25 +582,11 @@ class LayoutEntry {
 
             // Try to load from formatters in formatter folder
             LayoutFormatter formatter = getLayoutFormatterByName(nameFormatterName);
-            if (formatter != null) {
-                // If this formatter accepts an argument, check if we have one, and set it if so
-                if ((formatter instanceof ParamLayoutFormatter layoutFormatter) && (strings.size() >= 2)) {
-                    layoutFormatter.setArgument(strings.get(1));
-                }
-                results.add(formatter);
-                continue;
+            // If this formatter accepts an argument, check if we have one, and set it if so
+            if ((formatter instanceof ParamLayoutFormatter layoutFormatter) && (strings.size() >= 2)) {
+                layoutFormatter.setArgument(strings.get(1));
             }
-
-            // Then check whether this is a user defined formatter
-            String formatterParameter = userNameFormatter.get(nameFormatterName);
-            if (formatterParameter != null) {
-                NameFormatter nf = new NameFormatter();
-                nf.setParameter(formatterParameter);
-                results.add(nf);
-                continue;
-            }
-
-            results.add(new NotFoundFormatter(nameFormatterName));
+            results.add(formatter);
         }
 
         return results;

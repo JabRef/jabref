@@ -18,6 +18,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.libraryproperties.PropertiesTabViewModel;
@@ -196,24 +197,24 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
                 promptUserToConfirmAction(laTexFileDirectoryStatus);
     }
 
-    public void browseLibrarySpecificDir() {
+    public void browseLibrarySpecificDir(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(getBrowseDirectory(librarySpecificDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(dir -> setDirectory(librarySpecificDirectoryProperty, dir));
     }
 
-    public void browseUserDir() {
+    public void browseUserDir(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(getBrowseDirectory(userSpecificFileDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(dir -> setDirectory(userSpecificFileDirectoryProperty, dir));
     }
 
-    public void browseLatexDir() {
+    public void browseLatexDir(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(getBrowseDirectory(laTexFileDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(dir -> setDirectory(laTexFileDirectoryProperty, dir));
     }
 

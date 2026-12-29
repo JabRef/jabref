@@ -217,6 +217,6 @@ public class SharedDatabaseLoginDialogView extends BaseDialog<Void> {
 
     @FXML
     private void showSaveDbToFileDialog(ActionEvent event) {
-        viewModel.showSaveDbToFileDialog();
+        viewModel.showSaveDbToFileDialog(getDialogPane().getScene().getWindow());
     }
 }

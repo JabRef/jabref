@@ -4,7 +4,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import javafx.stage.Window;
+
 import org.jabref.gui.DialogService;
+import org.jabref.gui.util.DirectoryDialogConfiguration;
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.undo.JabRefUndoManager;
@@ -25,10 +28,30 @@ import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GeneralPropertiesViewModelTest {
+
+    @Test
+    void directoryPickersUseCallingDialogAsOwner(@TempDir Path directory) {
+        DialogService dialogService = mock(DialogService.class);
+        Window owner = mock(Window.class);
+        CliPreferences preferences = mock(CliPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        when(preferences.getFilePreferences().getWorkingDirectory()).thenReturn(directory);
+        when(dialogService.showDirectorySelectionDialog(any(DirectoryDialogConfiguration.class), same(owner))).thenReturn(Optional.empty());
+        GeneralPropertiesViewModel viewModel = new GeneralPropertiesViewModel(new BibDatabaseContext(new BibDatabase()), dialogService, preferences, mock(UndoManager.class));
+
+        viewModel.browseLibrarySpecificDir(owner);
+        viewModel.browseUserDir(owner);
+        viewModel.browseLatexDir(owner);
+
+        verify(dialogService, times(3)).showDirectorySelectionDialog(any(DirectoryDialogConfiguration.class), same(owner));
+    }
 
     @Test
     void leavesKeywordSeparatorUnsetWhenLibraryUsesGlobalFallback() {

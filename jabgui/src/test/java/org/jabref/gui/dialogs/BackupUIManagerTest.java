@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.layout.StackPane;
 
 import org.jabref.gui.DialogService;
@@ -59,6 +60,7 @@ import org.mockito.InOrder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -117,6 +119,41 @@ class BackupUIManagerTest extends JavaFxTest {
                 eq(Localization.lang("Restore backup")),
                 eq(Localization.lang("Could not restore the backup file '%0'.", backupFile)),
                 any(DirectoryNotEmptyException.class));
+    }
+
+    // [utest->req~jabgui.autosaveandbackup.reveal-reviewed-file~1]
+    @Test
+    void reviewBackupRevealsComparedFileWhenOnlyAnEntryWasAdded(@TempDir Path tempDir) throws IOException {
+        Path backupDir = tempDir.resolve("backups");
+        acceptAllChangesWhenReviewingBackup(backupDir);
+        NativeDesktop nativeDesktop = mock(NativeDesktop.class);
+        Injector.setModelOrService(NativeDesktop.class, nativeDesktop);
+
+        Path originalFile = tempDir.resolve("library.bib");
+        Files.writeString(originalFile, "@Article{original, title = {Original}}\n");
+        Path backupFile = BackupFileUtil.getPathForNewBackupFileAndCreateDirectory(originalFile, BackupFileType.BACKUP, backupDir);
+        Files.writeString(backupFile, Files.readString(originalFile) + "@Article{added, title = {Added}}\n");
+        LibraryTabContainer tabContainer = mock(LibraryTabContainer.class);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.emptyObservableList());
+        doAnswer(invocation -> {
+            DatabaseChangesResolverDialog dialog = invocation.getArgument(0);
+            assertEquals(1, dialog.getResolvedChanges().size());
+            dialog.show();
+            try {
+                Hyperlink link = assertInstanceOf(Hyperlink.class, dialog.getDialogPane().lookup(".hyperlink"));
+                assertEquals(backupFile.toString(), link.getTooltip().getText());
+                link.fire();
+                dialog.getResolvedChanges().forEach(DatabaseChange::accept);
+            } finally {
+                dialog.close();
+            }
+            return Optional.of(true);
+        }).when(dialogService).showCustomDialogAndWait(any(DatabaseChangesResolverDialog.class));
+
+        BackupUIManager.showRestoreBackupDialog(dialogService, tabContainer, originalFile, preferences,
+                mock(BibEntryTypesManager.class), mock(FileUpdateMonitor.class), new JabRefGuiStateManager(), nativeDesktop);
+
+        verify(nativeDesktop).revealFileInSystemFileBrowser(backupFile);
     }
 
     /// The review runs while the library is still being opened, so no tab exists for it yet and the active tab may be

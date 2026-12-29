@@ -146,6 +146,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     private final LayoutFormatterPreferences layoutPreferences;
     private final JournalAbbreviationRepository abbreviationRepository;
     private String name = "";
+    /// Layout for entry types without a dedicated one; empty until the style file provides a default.
     private Layout defaultBibLayout;
     private boolean valid;
 
@@ -155,7 +156,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     private final Path styleFile;
 
     private long styleFileModificationTime = Long.MIN_VALUE;
-    private String localCopy;
+    private String localCopy = "";
     private boolean isDefaultLayoutPresent;
 
     public JStyle(@NonNull Path styleFile,
@@ -164,6 +165,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
         this.layoutPreferences = layoutPreferences;
         this.abbreviationRepository = abbreviationRepository;
         this.styleFile = styleFile;
+        this.defaultBibLayout = new Layout(List.of(), List.of(), layoutPreferences, abbreviationRepository);
         setDefaultProperties();
         reload();
         fromResource = false;
@@ -175,6 +177,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
                   JournalAbbreviationRepository abbreviationRepository) throws IOException {
         this.layoutPreferences = layoutPreferences;
         this.abbreviationRepository = abbreviationRepository;
+        this.defaultBibLayout = new Layout(List.of(), List.of(), layoutPreferences, abbreviationRepository);
 
         setDefaultProperties();
         // we need to distinguish if it's a style from the local resources or a file on disk
@@ -187,6 +190,32 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
         }
         initialize(stream);
         path = resourcePath;
+    }
+
+    private JStyle(JStyle source) {
+        path = source.path;
+        layoutPreferences = source.layoutPreferences;
+        abbreviationRepository = source.abbreviationRepository;
+        styleFile = source.styleFile;
+        fromResource = source.fromResource;
+        name = source.name;
+        defaultBibLayout = source.defaultBibLayout;
+        valid = source.valid;
+        styleFileModificationTime = source.styleFileModificationTime;
+        localCopy = source.localCopy;
+        isDefaultLayoutPresent = source.isDefaultLayoutPresent;
+        journals.addAll(source.journals);
+        bibLayout.putAll(source.bibLayout);
+        properties.putAll(source.properties);
+        citProperties.putAll(source.citProperties);
+    }
+
+    public JStyle withWriterStyleNames(String paragraphFormat, String headerFormat, String characterFormat) {
+        JStyle copy = new JStyle(this);
+        copy.properties.put(REFERENCE_PARAGRAPH_FORMAT, paragraphFormat);
+        copy.properties.put(REFERENCE_HEADER_PARAGRAPH_FORMAT, headerFormat);
+        copy.citProperties.put(CITATION_CHARACTER_FORMAT, characterFormat);
+        return copy;
     }
 
     public Layout getDefaultBibLayout() {
@@ -224,7 +253,6 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
         citProperties.put(MAX_AUTHORS_FIRST, -1);
         citProperties.put(AUTHOR_SEPARATOR, ", ");
         citProperties.put(AUTHOR_LAST_SEPARATOR, " & ");
-        citProperties.put(AUTHOR_LAST_SEPARATOR_IN_TEXT, null);
         citProperties.put(ET_AL_STRING, " et al.");
         citProperties.put(YEAR_SEPARATOR, ", ");
         citProperties.put(IN_TEXT_YEAR_SEPARATOR, " ");
@@ -473,7 +501,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     ///
     /// @return true if we use numbered citations, false otherwise.
     public boolean isNumberEntries() {
-        return !isCitationKeyCiteMarkers() && (Boolean) getProperty(IS_NUMBER_ENTRIES);
+        return !isCitationKeyCiteMarkers() && getBooleanProperty(IS_NUMBER_ENTRIES);
     }
 
     /// Convenience method for checking the property for whether we sort the bibliography
@@ -481,7 +509,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     ///
     /// @return true to sort by appearance, false to sort alphabetically.
     public boolean isSortByPosition() {
-        return (Boolean) getProperty(IS_SORT_BY_POSITION);
+        return getBooleanProperty(IS_SORT_BY_POSITION);
     }
 
     /// Convenience method for checking whether citation markers should be italicized.
@@ -489,7 +517,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     ///
     /// @return true to indicate that citations should be in italics.
     public boolean isItalicCitations() {
-        return (Boolean) citProperties.get(ITALIC_CITATIONS);
+        return getBooleanCitProperty(ITALIC_CITATIONS);
     }
 
     /// Convenience method for checking whether citation markers should be bold.
@@ -497,7 +525,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     ///
     /// @return true to indicate that citations should be in bold.
     public boolean isBoldCitations() {
-        return (Boolean) citProperties.get(BOLD_CITATIONS);
+        return getBooleanCitProperty(BOLD_CITATIONS);
     }
 
     /// Convenience method for checking whether citation markers formatted
@@ -506,43 +534,45 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     ///
     /// @return true to indicate that citations should be in italics.
     public boolean isFormatCitations() {
-        return (Boolean) citProperties.get(FORMAT_CITATIONS);
+        return getBooleanCitProperty(FORMAT_CITATIONS);
     }
 
     public boolean spaceBeforeCitation() {
-        return (Boolean) citProperties.get(SPACE_BEFORE);
+        return getBooleanCitProperty(SPACE_BEFORE);
     }
 
     public boolean isCitationKeyCiteMarkers() {
-        return (Boolean) citProperties.get(CITATION_KEY_CITATIONS);
+        return getBooleanCitProperty(CITATION_KEY_CITATIONS);
     }
 
     /// Get boolean property.
     ///
     /// @param key The property key
-    /// @return the value
+    /// @return the value, `false` if the property is not set
     public boolean getBooleanCitProperty(String key) {
-        return (Boolean) citProperties.get(key);
+        return (Boolean) citProperties.getOrDefault(key, Boolean.FALSE);
     }
 
+    /// @return the value, 0 if the property is not set
     public int getIntCitProperty(String key) {
-        return (Integer) citProperties.get(key);
+        return (Integer) citProperties.getOrDefault(key, 0);
     }
 
+    /// @return the value, empty string if the property is not set
     public String getStringCitProperty(String key) {
-        return (String) citProperties.get(key);
+        return findStringCitProperty(key).orElse("");
+    }
+
+    private Optional<String> findStringCitProperty(String key) {
+        return Optional.ofNullable((String) citProperties.get(key));
     }
 
     public String getCitationCharacterFormat() {
         return getStringCitProperty(CITATION_CHARACTER_FORMAT);
     }
 
-    /// Get a style property.
-    ///
-    /// @param propName The property name.
-    /// @return The property value, or null if it doesn't exist.
-    public Object getProperty(String propName) {
-        return properties.get(propName);
+    private boolean getBooleanProperty(String propName) {
+        return (Boolean) properties.getOrDefault(propName, Boolean.FALSE);
     }
 
     /// Indicate if it is an internal style
@@ -774,7 +804,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     }
 
     private String getStringProperty(String propName) {
-        return (String) properties.get(propName);
+        return (String) properties.getOrDefault(propName, "");
     }
 
     /// Should citation markers be italicized?
@@ -844,9 +874,7 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
 
     /* As getAuthorLastSeparator, for in-text citation. */
     protected String getAuthorLastSeparatorInTextWithFallBack() {
-        String preferred = getStringCitProperty(JStyle.AUTHOR_LAST_SEPARATOR_IN_TEXT);
-        String fallback = getStringCitProperty(JStyle.AUTHOR_LAST_SEPARATOR);
-        return Objects.requireNonNullElse(preferred, fallback);
+        return findStringCitProperty(JStyle.AUTHOR_LAST_SEPARATOR_IN_TEXT).orElseGet(this::getAuthorLastSeparator);
     }
 
     protected String getPageInfoSeparator() {
@@ -890,29 +918,16 @@ public final class JStyle implements Comparable<JStyle>, OOStyle {
     }
 
     /// Opening parenthesis before citation marker in the bibliography.
-    private String getBracketBeforeInList() {
-        return getStringCitProperty(JStyle.BRACKET_BEFORE_IN_LIST);
-    }
-
     public String getBracketBeforeInListWithFallBack() {
-        return Objects.requireNonNullElse(getBracketBeforeInList(), getBracketBefore());
+        return findStringCitProperty(JStyle.BRACKET_BEFORE_IN_LIST).orElseGet(this::getBracketBefore);
     }
 
     /// Closing parenthesis after citation marker in the bibliography
-    private String getBracketAfterInList() {
-        return getStringCitProperty(JStyle.BRACKET_AFTER_IN_LIST);
-    }
-
     String getBracketAfterInListWithFallBack() {
-        return Objects.requireNonNullElse(getBracketAfterInList(), getBracketAfter());
+        return findStringCitProperty(JStyle.BRACKET_AFTER_IN_LIST).orElseGet(this::getBracketAfter);
     }
 
     public OOText getFormattedBibliographyTitle() {
-        JStyle style = this;
-        OOText title = style.getReferenceHeaderText();
-        String parStyle = style.getReferenceHeaderParagraphFormat();
-        return parStyle == null
-               ? OOFormat.paragraph(title)
-               : OOFormat.paragraph(title, parStyle);
+        return OOFormat.paragraph(getReferenceHeaderText(), getReferenceHeaderParagraphFormat());
     }
 }

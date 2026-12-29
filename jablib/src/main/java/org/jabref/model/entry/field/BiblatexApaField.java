@@ -6,6 +6,8 @@ import java.util.Optional;
 
 import org.jabref.model.entry.types.BiblatexApaEntryType;
 
+import org.jspecify.annotations.Nullable;
+
 public enum BiblatexApaField implements Field {
 
     AMENDMENT("amendment"),
@@ -18,34 +20,19 @@ public enum BiblatexApaField implements Field {
     SOURCE("source");
 
     private final String name;
-    private final String displayName;
     private final EnumSet<FieldProperty> properties;
 
     BiblatexApaField(String name) {
         this.name = name;
-        this.displayName = null;
         this.properties = EnumSet.noneOf(FieldProperty.class);
-    }
-
-    BiblatexApaField(String name, String displayName) {
-        this.name = name;
-        this.displayName = displayName;
-        this.properties = EnumSet.noneOf(FieldProperty.class);
-    }
-
-    BiblatexApaField(String name, String displayName, FieldProperty first, FieldProperty... rest) {
-        this.name = name;
-        this.displayName = displayName;
-        this.properties = EnumSet.of(first, rest);
     }
 
     BiblatexApaField(String name, FieldProperty first, FieldProperty... rest) {
         this.name = name;
-        this.displayName = null;
         this.properties = EnumSet.of(first, rest);
     }
 
-    public static <T> Optional<BiblatexApaField> fromName(T type, String name) {
+    public static <T> Optional<BiblatexApaField> fromName(@Nullable T type, String name) {
         if (!(type instanceof BiblatexApaEntryType)) {
             // Also returns nothing if no type is given.
             // Reason: The field should also be recognized in the presence of a BiblatexApa entry type.

@@ -72,6 +72,7 @@ class ManageStudyDefinitionViewModelTest {
                 new StudyCatalogItem("SemanticScholar", false),
                 new StudyCatalogItem("Springer", true),
                 new StudyCatalogItem("Unpaywall", false),
+                new StudyCatalogItem("WorldCat", false),
                 new StudyCatalogItem("zbMATH", false)
         ), manageStudyDefinitionViewModel.getCatalogs());
     }
@@ -108,6 +109,7 @@ class ManageStudyDefinitionViewModelTest {
                 new StudyCatalogItem("SemanticScholar", false),
                 new StudyCatalogItem("Springer", false),
                 new StudyCatalogItem("Unpaywall", false),
+                new StudyCatalogItem("WorldCat", false),
                 new StudyCatalogItem("zbMATH", false)
         ), manageStudyDefinitionViewModel.getCatalogs());
     }
@@ -144,6 +146,23 @@ class ManageStudyDefinitionViewModelTest {
         ManageStudyDefinitionViewModel viewModel = getManageStudyDefinitionViewModel(tempDir);
         SlrStudyAndDirectory result = viewModel.saveStudy();
         assertEquals(Study.CURRENT_SCHEMA_VERSION, result.getStudy().getVersion());
+    }
+
+    @Test
+    void buildStudyPreservesResultLimits(@TempDir Path tempDir) {
+        StudyCatalog catalogWithLimit = new StudyCatalog("ACM Portal", true);
+        catalogWithLimit.setMaxResults(500);
+        Study study = new Study(
+                List.of("Name"),
+                "title",
+                List.of("RQ1"),
+                List.of(new StudyQuery("Q1")),
+                List.of(catalogWithLimit, new StudyCatalog("arXiv", true)));
+        study.setMaxResultsPerCatalog(50);
+        ManageStudyDefinitionViewModel viewModel = new ManageStudyDefinitionViewModel(
+                study, tempDir, importFormatPreferences, importerPreferences, workspacePreferences, gitPreferences, dialogService);
+
+        assertEquals(study, viewModel.buildStudy());
     }
 
     @Test

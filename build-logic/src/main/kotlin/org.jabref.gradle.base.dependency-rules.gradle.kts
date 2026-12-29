@@ -268,6 +268,8 @@ extraJavaModuleInfo {
         mergeJar("dev.langchain4j:langchain4j-mistral-ai")
         mergeJar("dev.langchain4j:langchain4j-open-ai")
         mergeJar("dev.langchain4j:langchain4j-google-ai-gemini")
+        mergeJar("dev.langchain4j:langchain4j-anthropic")
+        mergeJar("dev.langchain4j:langchain4j-reactive-streaming")
         requires("java.net.http")
         uses("dev.langchain4j.http.client.HttpClientBuilderFactory")
         uses("dev.langchain4j.spi.json.ProviderJsonCodecFactory")
@@ -275,6 +277,9 @@ extraJavaModuleInfo {
         // Loaded by MistralAiChatModel.builder() and build(); missing uses crashes JabRef start with Mistral AI selected
         uses("dev.langchain4j.model.mistralai.spi.MistralAiChatModelBuilderFactory")
         uses("dev.langchain4j.model.mistralai.internal.client.MistralAiClientBuilderFactory")
+        uses("dev.langchain4j.model.openai.spi.OpenAiChatModelBuilderFactory")
+        uses("dev.langchain4j.model.openai.internal.spi.OpenAiClientBuilderFactory")
+        uses("dev.langchain4j.model.anthropic.internal.client.AnthropicClientBuilderFactory")
         exportAllPackages()
         requireAllDefinedDependencies()
     }
@@ -284,6 +289,8 @@ extraJavaModuleInfo {
     module("dev.langchain4j:langchain4j-hugging-face", "langchain4j.hugging.face")
     module("dev.langchain4j:langchain4j-mistral-ai", "langchain4j.mistral.ai")
     module("dev.langchain4j:langchain4j-open-ai", "langchain4j.open.ai")
+    module("dev.langchain4j:langchain4j-anthropic", "langchain4j.anthropic")
+    module("dev.langchain4j:langchain4j-reactive-streaming", "langchain4j.reactive.streaming")
 
     module("io.smallrye.reactive:mutiny-zero", "io.smallrye.mutiny.zero") {
         preserveExisting()
@@ -324,6 +331,7 @@ extraJavaModuleInfo {
     module("org.apache.pdfbox:pdfbox-io", "org.apache.pdfbox.io")
     module("org.apache.sshd:sshd-osgi", "org.apache.sshd.osgi") {
         exportAllPackages()
+        requires("org.bouncycastle.provider")
         requires("java.logging")
         requires("java.management") // Reason: ExceptionUtils unwraps javax.management exceptions
         requires("java.rmi") // Reason: ExceptionUtils unwraps java.rmi exceptions
@@ -359,11 +367,6 @@ extraJavaModuleInfo {
         requires("org.eclipse.jgit")
         requires("org.eclipse.jgit.ssh.apache")
         requires("org.slf4j")
-    }
-    module("org.fxmisc.undo:undofx", "org.fxmisc.undo")
-    module("org.fxmisc.wellbehaved:wellbehavedfx", "wellbehavedfx") {
-        exportAllPackages()
-        requires("javafx.graphics")
     }
     module("org.javassist:javassist", "org.javassist")
     module("org.jbibtex:jbibtex", "jbibtex")
@@ -473,26 +476,6 @@ extraJavaModuleInfo {
         requiresTransitive("org.controlsfx.controls")
     }
 
-    module("org.reactfx:reactfx", "reactfx") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.controls")
-    }
-    module("org.fxmisc.flowless:flowless", "org.fxmisc.flowless") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.controls")
-    }
-    module("org.fxmisc.richtext:richtextfx", "org.fxmisc.richtext") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requiresTransitive("javafx.graphics")
-    }
-    module("io.github.stefanbratanov:jvm-openai", "jvm.openai") {
-        exportAllPackages()
-        requireAllDefinedDependencies()
-        requires("java.net.http")
-    }
     module("io.zonky.test:embedded-postgres", "embedded.postgres") {
         exportAllPackages()
         requireAllDefinedDependencies()

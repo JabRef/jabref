@@ -44,8 +44,10 @@ public final class UpdatePipeline {
 
     public RenderResult render(OOStyle style, List<CitationGroup> groups, List<BibDatabase> databases, boolean includeBibliography)
             throws RenderException, WrappedTargetException {
-        CitationRenderer renderer = renderers.create(style);
-        checkPreconditions(style, includeBibliography);
+        OOStyle renderingStyle = style instanceof JStyle jStyle
+                                 ? resolveWriterStyles(jStyle, includeBibliography)
+                                 : style;
+        CitationRenderer renderer = renderers.create(renderingStyle);
         RenderOptions options = new RenderOptions(preferences.getBstCitationFormat(),
                 includeBibliography && renderer.capabilities().hasBibliography(),
                 style instanceof JStyle ? "" : preferences.getCslBibliographyTitle(),
@@ -54,23 +56,31 @@ public final class UpdatePipeline {
         return renderer.render(new RenderRequest(groups, databases, options));
     }
 
-    private void checkPreconditions(OOStyle style, boolean includeBibliography) throws WrappedTargetException, RenderException {
-        if (style instanceof JStyle jStyle) {
-            if (includeBibliography) {
-                checkParagraphStyle(jStyle.getReferenceParagraphFormat());
-                checkParagraphStyle(jStyle.getReferenceHeaderParagraphFormat());
-            }
-            if (jStyle.isFormatCitations() && !jStyle.getCitationCharacterFormat().isEmpty()
-                    && UnoStyle.getCharacterStyle(document, jStyle.getCitationCharacterFormat()).isEmpty()) {
-                throw MissingWriterStyleException.character(jStyle.getCitationCharacterFormat());
-            }
+    private JStyle resolveWriterStyles(JStyle style, boolean includeBibliography) throws WrappedTargetException, RenderException {
+        String paragraphFormat = style.getReferenceParagraphFormat();
+        String headerFormat = style.getReferenceHeaderParagraphFormat();
+        String characterFormat = style.getCitationCharacterFormat();
+
+        if (includeBibliography) {
+            paragraphFormat = resolveParagraphStyle(paragraphFormat);
+            headerFormat = resolveParagraphStyle(headerFormat);
         }
+
+        if (style.isFormatCitations() && !characterFormat.isEmpty()) {
+            String requestedFormat = characterFormat;
+            characterFormat = UnoStyle.getInternalNameOfCharacterStyle(document, requestedFormat)
+                                      .orElseThrow(() -> MissingWriterStyleException.character(requestedFormat));
+        }
+
+        return style.withWriterStyleNames(paragraphFormat, headerFormat, characterFormat);
     }
 
-    private void checkParagraphStyle(String name) throws WrappedTargetException, RenderException {
-        if (!name.isEmpty() && UnoStyle.getParagraphStyle(document, name).isEmpty()) {
-            throw MissingWriterStyleException.paragraph(name);
+    private String resolveParagraphStyle(String name) throws WrappedTargetException, RenderException {
+        if (name.isEmpty()) {
+            return name;
         }
+        return UnoStyle.getInternalNameOfParagraphStyle(document, name)
+                       .orElseThrow(() -> MissingWriterStyleException.paragraph(name));
     }
 
     public void apply(OOStyle style, MarkStore store, List<CitationGroup> groups, RenderResult result, boolean rebuildBibliography)

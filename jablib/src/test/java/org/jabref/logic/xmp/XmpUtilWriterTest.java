@@ -2,6 +2,7 @@ package org.jabref.logic.xmp;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -387,6 +388,27 @@ class XmpUtilWriterTest {
         List<BibEntry> reimported = new XmpUtilReader().readXmp(pdf, xmpPreferences);
 
         assertEquals(List.of(Optional.of(original)), reimported.stream().map(entry -> entry.getField(StandardField.DOI)).toList());
+    }
+
+    // [utest->req~export.xmp-url-as-rdf-resource~1]
+    @Test
+    void writeUrlAsRdfResourceAndReadItBack() throws IOException, TransformerException {
+        Path pdfFile = this.createDefaultFile("JabRef_url.pdf", tempDir);
+        BibEntry entry = new BibEntry(StandardEntryType.Misc)
+                .withField(StandardField.TITLE, "Markdown Architectural Decision Records")
+                .withField(StandardField.URL, "https://adr.github.io/madr/");
+
+        new XmpUtilWriter(xmpPreferences).writeXmp(pdfFile, entry, null);
+
+        String xmp;
+        try (PDDocument document = Loader.loadPDF(pdfFile.toFile())) {
+            xmp = new String(document.getDocumentCatalog().getMetadata().toByteArray(), StandardCharsets.UTF_8);
+        }
+        assertEquals(List.of("https://adr.github.io/madr/"), new XmpRelationResourceReader().readRelationResources(xmp));
+
+        List<BibEntry> entriesRead = new XmpUtilReader().readXmp(pdfFile, xmpPreferences);
+        entriesRead.forEach(entryRead -> entryRead.clearField(StandardField.FILE));
+        assertEquals(List.of(entry), entriesRead);
     }
 
     /// Creates a temporary PDF-file with a single empty page.

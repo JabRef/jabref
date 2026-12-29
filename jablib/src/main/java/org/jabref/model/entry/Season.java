@@ -2,11 +2,9 @@ package org.jabref.model.entry;
 
 import java.util.Optional;
 
-import org.jabref.architecture.AllowedToUseLogic;
-import org.jabref.logic.util.strings.StringUtil;
+import org.jspecify.annotations.Nullable;
 
 /// Represents a Season of the Year.
-@AllowedToUseLogic("Uses StringUtil temporarily")
 public enum Season {
 
     SPRING("spring", 21),
@@ -55,8 +53,8 @@ public enum Season {
     ///
     /// @param value the given value
     /// @return the corresponding Season instance
-    public static Optional<Season> parse(String value) {
-        if (StringUtil.isBlank(value)) {
+    public static Optional<Season> parse(@Nullable String value) {
+        if ((value == null) || value.isBlank()) {
             return Optional.empty();
         }
 

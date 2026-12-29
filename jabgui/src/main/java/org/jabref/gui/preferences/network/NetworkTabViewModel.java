@@ -16,6 +16,7 @@ import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
@@ -70,14 +71,17 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
     private final AtomicBoolean sslCertificatesChanged = new AtomicBoolean(false);
 
     private final CliPreferences preferences;
+    private final LocalServersViewModel localServers;
 
     public NetworkTabViewModel(DialogService dialogService,
                                CliPreferences preferences,
                                InternalPreferences internalPreferences,
                                SSLPreferences sslPreferences,
                                FilePreferences filePreferences,
-                               ReadOnlyBooleanProperty keyringAvailable) {
+                               ReadOnlyBooleanProperty keyringAvailable,
+                               LocalServersViewModel localServers) {
         this.dialogService = dialogService;
+        this.localServers = localServers;
         this.filePreferences = filePreferences;
         this.preferences = preferences;
         this.passwordPersistAvailable = keyringAvailable;
@@ -132,6 +136,7 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
     public void setValues() {
         versionCheckProperty.setValue(internalPreferences.isVersionCheckEnabled());
 
+        localServers.setValues();
         setProxyValues();
         setSSLValues();
     }
@@ -175,6 +180,8 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
         ProxyRegisterer.register(proxyPreferences);
 
         trustStoreManager.flush();
+
+        localServers.storeSettings();
     }
 
     @Override
@@ -210,6 +217,7 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
     @Override
     public boolean validateSettings() {
         CompositeValidator validator = new CompositeValidator();
+        localServers.addValidators(validator);
 
         if (proxyUseProperty.getValue()) {
             validator.addValidators(proxyHostnameValidator);
@@ -276,6 +284,10 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
         }
     }
 
+    public LocalServersViewModel localServers() {
+        return localServers;
+    }
+
     public BooleanProperty versionCheckProperty() {
         return versionCheckProperty;
     }
@@ -316,14 +328,14 @@ public class NetworkTabViewModel implements PreferenceTabViewModel {
         return customCertificateListProperty;
     }
 
-    public void addCertificateFile() {
+    public void addCertificateFile(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(new FileChooser.ExtensionFilter(Localization.lang("SSL certificate file"), "*.crt", "*.cer"))
                 .withDefaultExtension(Localization.lang("SSL certificate file"), StandardFileType.CER)
                 .withInitialDirectory(filePreferences.getWorkingDirectory())
                 .build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(certPath -> SSLCertificate.fromPath(certPath).ifPresent(sslCertificate -> {
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(certPath -> SSLCertificate.fromPath(certPath).ifPresent(sslCertificate -> {
             if (!trustStoreManager.certificateExists(formatCustomAlias(sslCertificate.getSHA256Thumbprint()))) {
                 customCertificateListProperty.add(CustomCertificateViewModel.fromSSLCertificate(sslCertificate)
                                                                             .setPath(certPath.toAbsolutePath().toString()));

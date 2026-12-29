@@ -343,7 +343,8 @@ public class PdfContentImporter extends PdfImporter {
             }
             // Characters in a title typically remain close together,
             // so a distant character is unlikely to be part of the title.
-            return lastPositionMap.containsKey(fontSize) && isFarAway(lastPositionMap.get(fontSize), textPosition);
+            TextPosition lastPosition = lastPositionMap.get(fontSize);
+            return lastPosition != null && isFarAway(lastPosition, textPosition);
         }
 
         @NullMarked
@@ -378,11 +379,11 @@ public class PdfContentImporter extends PdfImporter {
                 if (isUnwantedText(previousTextPosition, textPosition, lastPositionMap, fontSize)) {
                     continue;
                 }
-                fontSizeTextMap.putIfAbsent(fontSize, new StringBuilder());
+                StringBuilder fontSizeText = fontSizeTextMap.computeIfAbsent(fontSize, _ -> new StringBuilder());
                 if (previousTextPosition != null && isThereSpace(previousTextPosition, textPosition)) {
-                    fontSizeTextMap.get(fontSize).append(" ");
+                    fontSizeText.append(" ");
                 }
-                fontSizeTextMap.get(fontSize).append(textPosition.getUnicode());
+                fontSizeText.append(textPosition.getUnicode());
                 lastPositionMap.put(fontSize, textPosition);
                 previousTextPosition = textPosition;
             }

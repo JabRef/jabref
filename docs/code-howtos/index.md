@@ -44,7 +44,55 @@ To test a different (e.g., locally built) JavaFX, override it via the gradle pro
 
 Setting `javafxVersion` enables `mavenLocal()` implicitly, so a JavaFX build published to `~/.m2` is picked up without setting `useMavenLocal`.
 
+If an Apple Silicon JavaFX build publishes its jars with the `mac` classifier, rename them to the `mac-aarch64` classifier expected by JabRef:
+
+```shell
+python3 gradle/rename-javafx-macos-artifacts.py 28-pr2369-0aefd620
+```
+
+Replace the version with your locally published version. Only use this for jars built for Apple Silicon; `mac` is the correct classifier for Intel builds.
+The script handles both JavaFX and incubator modules, skips existing targets without deleting either jar, and accepts `--repository /path/to/repository` for a custom Maven repository.
+
+### Trying out a JavaFX pull request
+
+To run JabRef with the JavaFX of an [openjdk/jfx](https://github.com/openjdk/jfx/pulls) pull request, pass its link (or number) via the gradle property `javafxPr`:
+
+```shell
+./gradlew :jabgui:run -PjavafxPr=https://github.com/openjdk/jfx/pull/2369
+```
+
+PR URLs may include query strings or comment fragments; only the numeric PR segment of the path is used.
+
+`javafxPr` supports JVM runs only. GUI native-image builds (including `:jabgui:nativeCompile` and `:jabgui:nativeRun`) reject it because the release StaticFX libraries do not contain the PR's native code. Remove `-PjavafxPr` for native-image builds; matching PR-built StaticFX libraries are not currently supplied.
+
+`javafxPr` cannot be combined with bundled JavaFX (`useLibericaJdkFull`), because JabRef would use the JDK's JavaFX instead of the PR build.
+If bundled JavaFX is enabled in your Gradle properties, add `-PuseLibericaJdkFull=false` to test a JavaFX PR. Gradle rejects the conflicting options before resolving the PR build's toolchain or fetching the PR.
+
+Gradle fetches the PR into a unique directory under the JVM temporary directory (`java.io.tmpdir`), builds the JavaFX modules JabRef overrides (no WebView, no media) with JDK 25 (taken from the toolchains, downloaded if missing), publishes it as `<major>-pr<number>-<commit>`, and uses it.
+PR builds use a dedicated Maven repository at `<Gradle user home>/caches/jabref/javafx-pr/repository` for publication, cache checks, artifact renaming, and dependency resolution.
+Only OpenJFX PR versions are resolved from this repository. Setting `javafxPr` alone does not enable `mavenLocal()` or change unrelated dependencies.
+The checkout and native build output are deleted after each online run, including failed builds. An interrupted JVM may leave a temporary directory behind.
+The first run takes several minutes; later runs fetch the PR head but only rebuild JavaFX when its completion marker or complete publication is missing.
+Completion markers stay in `<Gradle user home>/caches/jabref/javafx-pr/publications/<number>` so offline use does not depend on temporary files.
+PR resolution is deferred until the JavaFX constraints are needed, so commands such as `help` and `clean` do not fetch or build JavaFX.
+With `--offline`, a consuming task reuses the most recently used complete local publication for that PR without fetching or building it, or reports that an online run is required. All overridden modules must have their POM and platform jar cached.
+Concurrent builds of the same PR wait for a shared lock covering checkout, publication, and artifact renaming. Different PRs can build independently.
+Git commands and the nested JavaFX build clear inherited Git repository overrides, such as `GIT_DIR` and `GIT_WORK_TREE`, to keep operations inside the cached checkout.
+On macOS AArch64 (Apple Silicon), Gradle automatically runs the artifact rename script for this version, including when reusing an existing build. This requires `python3` on `PATH`.
+On Windows, the nested build invokes the wrapper main class directly with Java, preserving repository paths containing spaces or shell metacharacters.
+This runs the PR's build scripts on your machine with your permissions: only use PRs you trust.
+Building JavaFX needs its native build prerequisites (C compiler, GTK development headers on Linux, ...), see [Building OpenJFX](https://wiki.openjdk.org/display/OpenJFX/Building+OpenJFX).
+
 The override applies only to the non-web JavaFX modules; `javafx-web` always stays on the default version defined in `versions/build.gradle.kts`.
+
+#### Reclaiming JavaFX PR cache space
+
+Published artifacts and completion markers have no automatic expiry, so testing successive commits can increase disk usage.
+Checkouts created by older versions may remain under `checkouts/<number>` in this cache; they can be removed with the cache as described below.
+Wait until all builds using `javafxPr` have finished, then delete the entire `<Gradle user home>/caches/jabref/javafx-pr` directory using your file manager.
+With the default Gradle user home, this directory is `~/.gradle/caches/jabref/javafx-pr`; use your configured Gradle user home if you set `GRADLE_USER_HOME` or `--gradle-user-home`.
+This removes all cached JavaFX PR versions, including those available for offline use.
+The next task that consumes JavaFX with `javafxPr` must run online, without `--offline`, to fetch, build, and publish JavaFX again. Commands such as `help` and `clean` do not recreate the cache.
 
 ## Selecting the JDK vendor and version
 

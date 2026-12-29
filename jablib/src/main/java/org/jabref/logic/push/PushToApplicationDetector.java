@@ -21,20 +21,14 @@ public class PushToApplicationDetector {
 
     public static <T extends PushToApplication> Map<T, String> detectApplicationPaths(List<T> apps) {
         return apps.parallelStream()
-                   .map(app -> {
-                       String path = findApplicationPath(app);
-                       if (path != null) {
-                           LOGGER.debug("Detected application {}: {}", app.getDisplayName(), path);
-                           return Optional.of(Map.entry(app, path));
-                       }
-                       return Optional.<Map.Entry<T, String>>empty();
-                   })
-                   .filter(Optional::isPresent)
-                   .map(Optional::get)
+                   .flatMap(app -> findApplicationPath(app).map(path -> {
+                       LOGGER.debug("Detected application {}: {}", app.getDisplayName(), path);
+                       return Map.entry(app, path);
+                   }).stream())
                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    public static boolean isValidAbsolutePath(String path) {
+    public static boolean isValidAbsolutePath(@Nullable String path) {
         if (path == null || path.isBlank()) {
             return false;
         }
@@ -42,13 +36,13 @@ public class PushToApplicationDetector {
         return p.isAbsolute() && Files.exists(p);
     }
 
-    private static @Nullable String findApplicationPath(PushToApplication app) {
+    private static Optional<String> findApplicationPath(PushToApplication app) {
         String name = app.getDisplayName();
         String[] names = getPossibleExecutableNames(name);
 
         for (String exe : names) {
-            String path = findExecutableInPath(exe);
-            if (path != null) {
+            Optional<String> path = findExecutableInPath(exe);
+            if (path.isPresent()) {
                 return path;
             }
         }
@@ -56,14 +50,14 @@ public class PushToApplicationDetector {
         return findExecutableInCommonPaths(names);
     }
 
-    private static @Nullable String findExecutableInCommonPaths(String[] names) {
+    private static Optional<String> findExecutableInCommonPaths(String[] names) {
         List<Path> paths = getCommonPaths();
 
         for (Path base : paths) {
             try {
                 if (Files.exists(base)) {
-                    String result = findExecutableInDirectory(base, names);
-                    if (result != null) {
+                    Optional<String> result = findExecutableInDirectory(base, names);
+                    if (result.isPresent()) {
                         return result;
                     }
                 }
@@ -72,7 +66,7 @@ public class PushToApplicationDetector {
             }
         }
 
-        return null;
+        return Optional.empty();
     }
 
     private static List<Path> getCommonPaths() {
@@ -108,16 +102,16 @@ public class PushToApplicationDetector {
         return paths;
     }
 
-    private static @Nullable String findExecutableInDirectory(Path dir, String[] names) {
+    private static Optional<String> findExecutableInDirectory(Path dir, String[] names) {
         try (Stream<Path> stream = Files.walk(dir, 3)) {
             return stream
                     .filter(p -> isValidExecutable(p, names))
                     .map(Path::toAbsolutePath)
                     .map(Path::toString)
-                    .findFirst().orElse(null);
+                    .findFirst();
         } catch (IOException e) {
             LOGGER.trace("Error searching directory {}: {}", dir, e.getMessage(), e);
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -176,34 +170,25 @@ public class PushToApplicationDetector {
         };
     }
 
-    private static @Nullable String findExecutableInPath(String exe) {
-        String result = trySystemCommand("which", exe);
-        if (result != null) {
-            return result;
-        }
-
-        result = trySystemCommand("where", exe);
-        if (result != null) {
-            String[] lines = result.split("\n");
-            return lines.length > 0 && !lines[0].isBlank() ? lines[0].trim() : null;
-        }
-
-        return null;
+    private static Optional<String> findExecutableInPath(String exe) {
+        return trySystemCommand("which", exe)
+                .or(() -> trySystemCommand("where", exe).flatMap(result -> result.lines().findFirst())
+                                                        .map(String::trim));
     }
 
-    private static @Nullable String trySystemCommand(String cmd, String arg) {
+    private static Optional<String> trySystemCommand(String cmd, String arg) {
         try {
             ProcessBuilder pb = new ProcessBuilder(cmd, arg);
             Process proc = pb.start();
             if (proc.waitFor() == 0) {
                 String result = new String(proc.getInputStream().readAllBytes()).trim();
                 if (!result.isEmpty()) {
-                    return result;
+                    return Optional.of(result);
                 }
             }
         } catch (IOException | InterruptedException e) {
             LOGGER.trace("Failed to execute '{}' command: {}", cmd, e.getMessage(), e);
         }
-        return null;
+        return Optional.empty();
     }
 }

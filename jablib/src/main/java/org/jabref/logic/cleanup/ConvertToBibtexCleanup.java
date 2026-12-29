@@ -7,6 +7,7 @@ import java.util.Map;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.Date;
 import org.jabref.model.entry.EntryConverter;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
@@ -20,7 +21,8 @@ public class ConvertToBibtexCleanup implements CleanupJob {
 
         // Dates: get date and fill year and month
         // If there already exists a non blank/empty value for the field, then it is not overwritten
-        entry.getPublicationDate().ifPresent(date -> {
+        // Only the `date` field itself is converted: a malformed date must not be replaced by a partial year
+        entry.getField(StandardField.DATE).flatMap(Date::parse).ifPresent(date -> {
             if (StringUtil.isBlank(entry.getField(StandardField.YEAR))) {
                 date.getYear().flatMap(year -> entry.setField(StandardField.YEAR, year.toString())).ifPresent(changes::add);
             }

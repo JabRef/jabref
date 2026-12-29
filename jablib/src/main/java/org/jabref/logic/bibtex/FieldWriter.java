@@ -155,10 +155,6 @@ public class FieldWriter {
     /// @param content the content of the field
     /// @return a formatted string suitable for output
     public String write(Field field, String content) {
-        if (content == null) {
-            return FIELD_START + "" + FIELD_END;
-        }
-
         // Always sanitize the braces
         String sanitized = sanitizeUnbalancedBraces(content);
 

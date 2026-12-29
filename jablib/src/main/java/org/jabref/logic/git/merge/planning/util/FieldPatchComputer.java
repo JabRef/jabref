@@ -3,6 +3,7 @@ package org.jabref.logic.git.merge.planning.util;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.jabref.model.entry.BibEntry;
@@ -25,6 +26,15 @@ public final class FieldPatchComputer {
     /// @param remote remote version
     /// @return A map from field to new value
     public static Map<Field, String> compute(BibEntry base, BibEntry local, BibEntry remote) {
+        return compute(base, local, remote, field -> !isMetaField(field));
+    }
+
+    /// Computes a field patch for a local library file, where underscore-prefixed fields can hold user data.
+    public static Map<Field, String> computeAllFields(BibEntry base, BibEntry local, BibEntry remote) {
+        return compute(base, local, remote, _ -> true);
+    }
+
+    private static Map<Field, String> compute(BibEntry base, BibEntry local, BibEntry remote, Predicate<Field> includeField) {
         Map<Field, String> patch = new LinkedHashMap<>();
 
         if (remote == null) {
@@ -34,7 +44,7 @@ public final class FieldPatchComputer {
         BibEntry baseSafe = (base == null) ? EMPTY_ENTRY : base;
         Stream.concat(baseSafe.getFields().stream(), remote.getFields().stream())
               .distinct()
-              .filter(field -> !isMetaField(field))
+              .filter(includeField)
               .forEach(field -> {
                   String baseValue = baseSafe.getField(field).orElse(null);
                   String remoteValue = remote.getField(field).orElse(null);

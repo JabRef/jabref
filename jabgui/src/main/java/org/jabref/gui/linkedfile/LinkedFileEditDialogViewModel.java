@@ -86,16 +86,24 @@ public class LinkedFileEditDialogViewModel extends AbstractViewModel {
     public void openBrowseDialog(Window owner) {
         String fileText = link.get();
 
-        Optional<Path> file = FileUtil.find(database, fileText, filePreferences);
+        FileDialogConfiguration.Builder fileDialogConfigurationBuilder = new FileDialogConfiguration.Builder();
 
-        Path workingDir = file.orElse(filePreferences.getWorkingDirectory());
-        String fileName = Path.of(fileText).getFileName().toString();
+        if (fileText != null && LinkedFile.isOnlineLink(fileText)) {
+            fileDialogConfigurationBuilder.withInitialDirectory(filePreferences.getWorkingDirectory());
+        } else {
+            Optional<Path> file = FileUtil.find(database, fileText, filePreferences);
+            Path workingDir = file.orElse(filePreferences.getWorkingDirectory());
+            fileDialogConfigurationBuilder.withInitialDirectory(workingDir);
 
-        FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
-                .withInitialDirectory(workingDir)
-                .withInitialFileName(fileName)
-                .build();
+            if (fileText != null) {
+                Path filePath = Path.of(fileText);
+                if (filePath.getFileName() != null) {
+                    fileDialogConfigurationBuilder.withInitialFileName(filePath.getFileName().toString());
+                }
+            }
+        }
 
+        FileDialogConfiguration fileDialogConfiguration = fileDialogConfigurationBuilder.build();
         dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(this::checkForBadFileNameAndAdd);
     }
 
@@ -141,7 +149,7 @@ public class LinkedFileEditDialogViewModel extends AbstractViewModel {
         Optional<ExternalFileType> fileType = ExternalFileTypes.getExternalFileTypeByLinkedFile(linkedFile, false, externalApplicationsPreferences);
         if (fileType.isPresent() && !(fileType.get() instanceof UnknownExternalFileType)) {
             selectedExternalFileType.setValue(fileType.get());
-        } else if ((linkedFile.getLink() != null) && (!linkedFile.getLink().isEmpty())) {
+        } else if (!linkedFile.getLink().isEmpty()) {
             setExternalFileTypeByExtension(linkedFile.getLink());
         }
     }

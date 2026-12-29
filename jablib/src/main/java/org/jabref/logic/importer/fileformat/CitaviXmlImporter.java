@@ -39,6 +39,7 @@ import org.jabref.logic.importer.fileformat.citavi.KnowledgeItem;
 import org.jabref.logic.importer.fileformat.citavi.Reference;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.Author;
 import org.jabref.model.entry.AuthorList;
@@ -53,6 +54,7 @@ import org.jabref.model.entry.types.StandardEntryType;
 import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,14 +75,16 @@ public class CitaviXmlImporter extends Importer implements Parser {
     private final Map<String, String> knownPublishers = new HashMap<>();
     private final List<Reference> references = new ArrayList<>();
     private final List<KnowledgeItem> knowledgeItems = new ArrayList<>();
-    private final XMLInputFactory xmlInputFactory;
     private final Map<String, List<String>> refIdWithAuthorIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithEditorIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithKeywordsIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithPublisherIds = new HashMap<>();
 
+    private final @Nullable XMLInputFactory xmlInputFactory;
+
+    // [impl->req~import.xml-input-resources~1]
     public CitaviXmlImporter() {
-        xmlInputFactory = XMLInputFactory.newFactory();
+        xmlInputFactory = XmlParserFactory.tryCreateInputFactory();
     }
 
     @Override
@@ -127,7 +131,7 @@ public class CitaviXmlImporter extends Importer implements Parser {
     @Override
     public ParserResult importDatabase(@NonNull Path filePath) throws IOException {
         try (BufferedReader reader = getReaderFromZip(filePath)) {
-            XMLStreamReader xmlStreamReader = xmlInputFactory.createXMLStreamReader(reader);
+            XMLStreamReader xmlStreamReader = XmlParserFactory.createStreamReader(xmlInputFactory, reader);
 
             if (xmlStreamReader.hasNext()) {
                 xmlStreamReader.next();

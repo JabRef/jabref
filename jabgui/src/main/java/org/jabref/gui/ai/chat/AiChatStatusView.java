@@ -185,12 +185,12 @@ public class AiChatStatusView extends VBox {
 
     @FXML
     private void exportJson() {
-        viewModel.exportJson();
+        viewModel.exportJson(getScene().getWindow());
     }
 
     @FXML
     private void exportMarkdown() {
-        viewModel.exportMarkdown();
+        viewModel.exportMarkdown(getScene().getWindow());
     }
 
     // [impl->feat~ai.chat.clear-history~1]

@@ -25,7 +25,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.search.query.SearchResults;
 
-import com.google.common.base.Strings;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -139,11 +138,11 @@ public class LinkedFilesIndexManager {
                 if (existing != null && existing.generation() > generation) {
                     return existing;
                 }
-                String oldValue = Strings.nullToEmpty(event.getOldValue());
+                String oldValue = event.getOldValue();
                 if (existing != null && existing.generation() == generation) {
                     oldValue = existing.oldValue();
                 }
-                return new FileDelta(generation, oldValue, Strings.nullToEmpty(event.getNewValue()));
+                return new FileDelta(generation, oldValue, event.getNewValue());
             });
             indexUpdateThrottler.schedule(() -> updatePendingFileChange(generation, entry, entryId));
         }

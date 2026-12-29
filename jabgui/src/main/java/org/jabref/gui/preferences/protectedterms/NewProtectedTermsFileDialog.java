@@ -35,7 +35,7 @@ public class NewProtectedTermsFileDialog extends BaseDialog<Void> {
                 .build();
 
         Button browse = new Button(Localization.lang("Browse"));
-        browse.setOnAction(_ -> this.dialogService.showFileSaveDialog(fileDialogConfiguration)
+        browse.setOnAction(_ -> this.dialogService.showFileSaveDialog(fileDialogConfiguration, this.getDialogPane().getScene().getWindow())
                                                   .ifPresent(file -> newFile.setText(file.toAbsolutePath().toString())));
 
         TextField newDescription = new TextField();

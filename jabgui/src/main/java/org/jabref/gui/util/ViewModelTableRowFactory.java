@@ -22,8 +22,6 @@ import javafx.util.Callback;
 
 import org.jabref.logic.util.strings.StringUtil;
 
-import org.reactfx.util.TriConsumer;
-
 /// Constructs a [javafx.scene.control.TreeTableCell] based on the view model of the row and a bunch of specified converter methods.
 ///
 /// @param <S> view model

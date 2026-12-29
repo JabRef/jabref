@@ -84,6 +84,6 @@ public class ThemeDialog extends FXDialog {
 
     @FXML
     void importTheme() {
-        viewModel.importCSSFile();
+        viewModel.importCSSFile(getDialogPane().getScene().getWindow());
     }
 }

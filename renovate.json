@@ -9,6 +9,7 @@
       "managerFilePatterns": [
         ".jbang/*.java",
         "build-support/src/main/java/*.java",
+        "jablib-examples/jbang/*.java",
         "jablib-examples/jbang/*.jbang"
       ],
       "matchStrings": [
@@ -69,7 +70,7 @@
     },
     {
       "groupName": "all dependencies",
-      "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest"],
+      "matchUpdateTypes": ["minor", "patch"],
       "matchDepTypes": ["*"]
     },
     {"allowedVersions": "!/ea/i", "matchPackageNames": ["org.openjfx:{/,}**"]},
@@ -87,6 +88,23 @@
       "matchPackageNames": ["us.hebi.graalvm:jfx-static-libs"],
       "allowedVersions": "/^\\d+(?:\\.\\d+)*$/",
       "groupName": "JavaFX and static libraries"
+    },
+    {
+      "description": "Keep major updates in individual pull requests",
+      "matchUpdateTypes": ["major"],
+      "groupName": null
+    },
+    {
+      "description": "Keep JabRef development snapshots aligned across the launchers and examples",
+      "matchDatasources": ["maven"],
+      "matchPackageNames": ["org.jabref:jablib"],
+      "matchCurrentValue": "/-SNAPSHOT$/",
+      "registryUrls": ["https://central.sonatype.com/repository/maven-snapshots/"],
+      "versioning": "maven",
+      "ignoreUnstable": false,
+      "respectLatest": false,
+      "allowedVersions": "/^\\d+\\.\\d+-SNAPSHOT$/",
+      "groupName": "JabRef development snapshot"
     }
   ]
 }
