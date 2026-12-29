@@ -49,6 +49,7 @@ class RegExpBasedFileFinder implements FileFinder {
     }
 
     /// Creates a pattern that matches the file name with any bracketed patterns expanded.
+    /// [impl->req~logic.externalfiles.regex.resolved-fields~1]
     ///
     /// @throws IOException if the expanded filename expression is invalid
     private Pattern createFileNamePattern(String fileName, String extensionRegExp, BibEntry entry) throws IOException {
@@ -136,6 +137,7 @@ class RegExpBasedFileFinder implements FileFinder {
     }
 
     /// Assembles a partial date from resolved fields and normalizes recognized months to two digits.
+    /// [impl->req~logic.externalfiles.regex.date-month-normalization~1]
     private Optional<String> getDateFromFields(BibEntry entry) {
         String year = entry.getResolvedFieldOrAlias(StandardField.YEAR, database).orElse("");
         if (year.isEmpty()) {
@@ -247,6 +249,7 @@ class RegExpBasedFileFinder implements FileFinder {
             }
         }
 
+        // [impl->req~logic.externalfiles.regex.date-specificity~1]
         private void matchFile(Path path, List<Pattern> patterns) {
             String fileName = path.getFileName().toString();
             for (int candidate = 0; candidate <= bestCandidate; candidate++) {

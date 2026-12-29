@@ -76,9 +76,11 @@ class RegExpBasedFileFinderTest {
         assertEquals(expected, result);
     }
 
+    // [utest->req~logic.externalfiles.regex.resolved-fields~1]
     @Test
     void findFilesResolvesMonthString() throws IOException {
         Path expected = Files.createFile(directory.resolve("July.pdf"));
+        Files.createFile(directory.resolve("#jul#.pdf"));
         BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.MONTH, "#jul#");
         RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[month]\\\\.[extension]", ',', new BibDatabase());
 
@@ -96,6 +98,7 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
     }
 
+    // [utest->req~logic.externalfiles.regex.resolved-fields~1]
     @Test
     void findFilesResolvesNestedStringsAcrossDirectoriesAndRefreshesAfterEdit() throws IOException {
         Path firstRoot = Files.createDirectory(directory.resolve("first"));
@@ -122,6 +125,7 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(renamedMatch), fileFinder.findAssociatedFiles(localEntry, roots, PDF_EXTENSION));
     }
 
+    // [utest->req~logic.externalfiles.regex.resolved-fields~1]
     @Test
     void findFilesUsesInheritedField() throws IOException {
         Path expected = Files.createFile(directory.resolve("2020.pdf"));
@@ -240,6 +244,7 @@ class RegExpBasedFileFinderTest {
         assertTrue(result.isEmpty());
     }
 
+    // [utest->req~logic.externalfiles.regex.date-specificity~1]
     @ParameterizedTest
     @CsvSource(textBlock = """
                 exact date finds exact file,        2021-07-07,            2021-07-07.pdf;2021-07.pdf, 2021-07-07.pdf, **/.*[DATE].*\\\\.[extension]
@@ -297,6 +302,7 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(directory.resolve(expectedFile)), result);
     }
 
+    // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
     @Test
     void dateFallbackNormalizesNestedMonthString() throws IOException {
         BibDatabase database = new BibDatabase();
@@ -311,6 +317,7 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
     }
 
+    // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
     @Test
     void dateFallbackUsesComponentsWhenDateMacroExpandsToEmpty() throws IOException {
         BibDatabase database = new BibDatabase();
@@ -325,6 +332,7 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
     }
 
+    // [utest->req~logic.externalfiles.regex.date-specificity~1]
     @Test
     void dateFallbackPrefersMostSpecificMatchAcrossRoots() throws IOException {
         Path firstRoot = Files.createDirectory(directory.resolve("first"));
