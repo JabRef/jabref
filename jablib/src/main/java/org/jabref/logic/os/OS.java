@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.metadata.UserHostInfo;
@@ -106,34 +108,23 @@ public class OS {
             }
         }
 
-        String progFiles = System.getenv("ProgramFiles(x86)");
-        String programPath;
-        if (progFiles != null) {
-            programPath = getProgramPath(programName, directoryName, progFiles);
-            if (programPath != null) {
-                return programPath;
-            }
-        }
-
-        progFiles = System.getenv("ProgramFiles");
-        programPath = getProgramPath(programName, directoryName, progFiles);
-        if (programPath != null) {
-            return programPath;
-        }
-
-        return "";
+        return Stream.of("ProgramFiles(x86)", "ProgramFiles")
+                     .flatMap(variable -> Optional.ofNullable(System.getenv(variable)).stream())
+                     .flatMap(progFiles -> getProgramPath(programName, directoryName, progFiles).stream())
+                     .findFirst()
+                     .orElse("");
     }
 
-    private static String getProgramPath(String programName, String directoryName, String progFiles) {
+    private static Optional<String> getProgramPath(String programName, String directoryName, String progFiles) {
         Path programPath;
-        if ((directoryName != null) && !directoryName.isEmpty()) {
+        if (!directoryName.isEmpty()) {
             programPath = Path.of(progFiles, directoryName, programName + DEFAULT_EXECUTABLE_EXTENSION);
         } else {
             programPath = Path.of(progFiles, programName + DEFAULT_EXECUTABLE_EXTENSION);
         }
         if (Files.exists(programPath)) {
-            return programPath.toString();
+            return Optional.of(programPath.toString());
         }
-        return null;
+        return Optional.empty();
     }
 }

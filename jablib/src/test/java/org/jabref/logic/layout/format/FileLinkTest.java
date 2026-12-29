@@ -23,7 +23,7 @@ class FileLinkTest {
 
     @BeforeEach
     void setUp() {
-        fileLinkLayoutFormatter = new FileLink(List.of(), Path.of(""));
+        fileLinkLayoutFormatter = new FileLink(List.of(Path.of("")));
     }
 
     @ParameterizedTest
@@ -39,13 +39,12 @@ class FileLinkTest {
     void absoluteLinkWithoutAnyFileDirectory(@TempDir Path tempDir) throws IOException {
         Path file = Files.createFile(tempDir.resolve("test.pdf"));
 
-        assertEquals(file.toString(), new FileLink(List.of(), null).format(file.toString()));
+        assertEquals(file.toString(), new FileLink(List.of()).format(file.toString()));
     }
 
     private static Stream<Arguments> provideFileLinks() {
         return Stream.of(
                 Arguments.of("", "", ""),
-                Arguments.of("", null, ""),
                 Arguments.of("test.pdf", "test.pdf", ""),
                 Arguments.of("test.pdf", "paper:test.pdf:PDF", ""),
                 Arguments.of("test.pdf", "paper:test.pdf:PDF;presentation:pres.ppt:PPT", ""),

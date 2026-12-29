@@ -14,11 +14,6 @@ class RisKeywordsTest {
     }
 
     @Test
-    void testNull() {
-        assertEquals("", new RisKeywords().format(null));
-    }
-
-    @Test
     void singleKeyword() {
         assertEquals("KW  - abcd", new RisKeywords().format("abcd"));
     }
