@@ -32,7 +32,6 @@ import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.logic.auxparser.DefaultAuxParser;
 import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.logic.util.strings.StringUtil;
@@ -340,6 +339,7 @@ public class GroupDialogViewModel {
                             false);
                 }
             } else if (Boolean.TRUE.equals(typeSearchProperty.getValue())) {
+                // [impl->req~groups.search-save.single-query~1]
                 resultingGroup = new SearchGroup(
                         groupName,
                         groupHierarchySelectedProperty.getValue(),
@@ -356,10 +356,6 @@ public class GroupDialogViewModel {
                         currentDatabase.getMetaData().setGroupSearchSyntaxVersion(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1);
                     }
                 }
-
-                SearchContext searchContext = stateManager.getSearchContext(currentDatabase);
-                SearchGroup searchGroup = (SearchGroup) resultingGroup;
-                searchGroup.setMatchedEntries(searchContext.search(searchGroup.getSearchQuery()).getMatchedEntries());
             } else if (Boolean.TRUE.equals(typeAutoProperty.getValue())) {
                 if (Boolean.TRUE.equals(autoGroupKeywordsOptionProperty.getValue())) {
                     // Set default value for delimiters: ',' for base and '>' for hierarchical

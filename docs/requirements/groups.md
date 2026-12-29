@@ -27,6 +27,28 @@ Publishing the results must preserve newer updates to individual entries.
 
 Needs: impl, utest
 
+## Union counts must use the same hierarchy rules as table filters
+`req~groups.union-count.hierarchy~1`
+
+A refining subgroup contributes its own matches when evaluated as part of a union.
+When selected directly, it still intersects with its parent.
+
+Needs: impl, utest
+
+## Union counts must follow search subgroup membership changes
+`req~groups.union-count.search-updates~1`
+
+When an entry changes search subgroup membership, the union count includes it if any of the union's groups still match it.
+
+Needs: impl, utest
+
+## Saving a search group must evaluate its query once in the background
+`req~groups.search-save.single-query~1`
+
+The dialog saves the group definition, and the displayed group requests the initial membership calculation.
+
+Needs: impl, utest
+
 ## Automatic keyword group must offer subgroup for entries without value
 `req~groups.automatic-keyword.missing-value-subgroup~1`
 

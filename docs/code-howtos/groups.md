@@ -12,7 +12,10 @@ The membership cache and in-flight entry updates move with it.
 The source and destination ancestors update their hierarchy-dependent counts, and moved intersection groups recalculate against their new ancestors.
 
 Initial and index-rebuild queries execute in the background.
+The dialog saves the search definition and lets the displayed group start the query.
 The JavaFX callback applies the result together with any newer per-entry updates before refreshing the group.
+Entry-level membership changes update the affected union ancestors.
+When counting a union, a refining subgroup contributes its own matches, as it does in the table filter.
 
 ## Editing grouping methods
 

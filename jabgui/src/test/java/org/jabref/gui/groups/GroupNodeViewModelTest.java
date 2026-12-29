@@ -740,6 +740,72 @@ class GroupNodeViewModelTest {
         });
     }
 
+    // [utest->req~groups.union-count.hierarchy~1]
+    @Test
+    void unionCountsRefiningChildMatchesUsingTheSameRulesAsTheTable() {
+        JavaFxExtension.invokeAndWait(() -> {
+            BibEntry childOnly = new BibEntry().withField(StandardField.KEYWORDS, "beta");
+            BibEntry edited = new BibEntry().withField(StandardField.KEYWORDS, "other");
+            databaseContext.getDatabase().insertEntries(childOnly, edited);
+
+            GroupTreeNode root = new GroupTreeNode(new AllEntriesGroup("All entries"));
+            GroupTreeNode union = root.addSubgroup(new WordKeywordGroup("Alpha", GroupHierarchyType.INCLUDING,
+                    StandardField.KEYWORDS, "alpha", true, ',', false));
+            union.addSubgroup(new WordKeywordGroup("Beta", GroupHierarchyType.REFINING,
+                    StandardField.KEYWORDS, "beta", true, ',', false));
+
+            GroupNodeViewModel rootView = getViewModelForGroup(root);
+            GroupNodeViewModel unionView = rootView.getChildren().getFirst();
+            GroupNodeViewModel refiningView = unionView.getChildren().getFirst();
+            unionView.ensureMatchedEntriesLoaded();
+            refiningView.ensureMatchedEntriesLoaded();
+
+            assertTrue(union.getSearchMatcher().isMatch(childOnly));
+            assertEquals(1, unionView.getHits().get());
+            assertEquals(0, refiningView.getHits().get());
+
+            edited.setField(StandardField.KEYWORDS, "beta");
+            assertEquals(2, unionView.getHits().get());
+            assertEquals(0, refiningView.getHits().get());
+            rootView.dispose();
+        });
+    }
+
+    // [utest->req~groups.union-count.search-updates~1]
+    @Test
+    void searchChildEntryEditsUpdateAllIncludingAncestors() {
+        JavaFxExtension.invokeAndWait(() -> {
+            BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Bob");
+            databaseContext.getDatabase().insertEntry(entry);
+
+            GroupTreeNode root = new GroupTreeNode(new AllEntriesGroup("All entries"));
+            GroupTreeNode outerUnion = root.addSubgroup(new ExplicitGroup("Outer", GroupHierarchyType.INCLUDING, ','));
+            GroupTreeNode innerUnion = outerUnion.addSubgroup(new ExplicitGroup("Inner", GroupHierarchyType.INCLUDING, ','));
+            innerUnion.addSubgroup(new SearchGroup("Alice", GroupHierarchyType.INDEPENDENT, "author=Alice", EnumSet.noneOf(SearchFlags.class)));
+            outerUnion.addSubgroup(new WordKeywordGroup("Keep", GroupHierarchyType.INDEPENDENT,
+                    StandardField.KEYWORDS, "keep", true, ',', false));
+
+            GroupNodeViewModel rootView = getViewModelForGroup(root);
+            GroupNodeViewModel outerView = rootView.getChildren().getFirst();
+            GroupNodeViewModel innerView = outerView.getChildren().getFirst();
+            GroupNodeViewModel searchView = innerView.getChildren().getFirst();
+            List<GroupNodeViewModel> affectedGroups = List.of(outerView, innerView, searchView);
+            affectedGroups.forEach(GroupNodeViewModel::ensureMatchedEntriesLoaded);
+            List<IntegerBinding> counts = affectedGroups.stream().map(GroupNodeViewModel::getHits).toList();
+            assertEquals(List.of(0, 0, 0), counts.stream().map(IntegerBinding::get).toList());
+
+            entry.setField(StandardField.AUTHOR, "Alice");
+            databaseContext.getDatabase().postEvent(new IndexAddedOrUpdatedEvent(List.of(entry)));
+            assertEquals(List.of(1, 1, 1), counts.stream().map(IntegerBinding::get).toList());
+
+            entry.setField(StandardField.KEYWORDS, "keep");
+            entry.setField(StandardField.AUTHOR, "Bob");
+            databaseContext.getDatabase().postEvent(new IndexAddedOrUpdatedEvent(List.of(entry)));
+            assertEquals(List.of(1, 0, 0), counts.stream().map(IntegerBinding::get).toList());
+            rootView.dispose();
+        });
+    }
+
     @Test
     void disposingCancelsSearchIndexTasksAndPreventsUpdates() {
         SearchGroup searchGroup = new SearchGroup("Search", GroupHierarchyType.INDEPENDENT, "author=Alice", EnumSet.noneOf(SearchFlags.class));

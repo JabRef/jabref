@@ -473,26 +473,13 @@ public class GroupNodeViewModel {
             } else if (change.wasPermutated()) {
                 // Nothing to do, as permutation doesn't change matched entries
             } else if (change.wasUpdated()) {
-                for (BibEntry changedEntry : change.getList().subList(change.getFrom(), change.getTo())) {
-                    if (isMatchEffective(this, changedEntry)) {
-                        // ADR-0038
-                        addMatchedEntry(changedEntry.getId());
-                    } else {
-                        // ADR-0038
-                        removeMatchedEntry(changedEntry.getId());
-                    }
-                }
+                change.getList().subList(change.getFrom(), change.getTo()).forEach(this::updateEntryMatch);
             } else {
                 for (BibEntry removedEntry : change.getRemoved()) {
                     // ADR-0038
                     removeMatchedEntry(removedEntry.getId());
                 }
-                for (BibEntry addedEntry : change.getAddedSubList()) {
-                    if (isMatchEffective(this, addedEntry)) {
-                        // ADR-0038
-                        addMatchedEntry(addedEntry.getId());
-                    }
-                }
+                change.getAddedSubList().forEach(this::updateEntryMatch);
             }
         }
     }
@@ -961,61 +948,85 @@ public class GroupNodeViewModel {
         };
     }
 
-    /// Returns whether the given entry should be considered part of this group
-    /// for the purpose of the groups sidebar (hit counter, highlighting, etc.).
-    ///
-    /// We cannot simply use groupNode.matches(entry) here. That only checks
-    /// the rule of this single group and ignores the configured hierarchy type and
-    /// any child groups created in the view model (for example automatic subgroups)
-    ///
-    /// This method applies the hierarchy type:
-    /// INDEPENDENT: match this group only,
-    /// INCLUDING: match this group or any child group,
-    /// REFINING: match this group and its parent according to the model's hierarchy rules.
-    private boolean isMatchEffective(GroupNodeViewModel vm, BibEntry entry) {
-        GroupTreeNode node = vm.groupNode;
-        return switch (node.getGroup().getHierarchicalContext()) {
-            case INDEPENDENT ->
-                    node.matches(entry);
+    private void updateEntryMatch(BibEntry entry) {
+        if (groupNode.getGroup().getHierarchicalContext() == GroupHierarchyType.REFINING
+            ? groupNode.matches(entry)
+            : matchesWithinUnion(entry)) {
+            addMatchedEntry(entry.getId());
+        } else {
+            removeMatchedEntry(entry.getId());
+        }
+    }
 
-            case INCLUDING -> {
-                if (node.getGroup().contains(entry)) {
-                    yield true;
+    /// A refining child contributes its own matches to a union, without applying its parent filter.
+    /// Traversing the view model also includes generated subgroups that are absent from the model tree.
+    // [impl->req~groups.union-count.hierarchy~1]
+    private boolean matchesWithinUnion(BibEntry entry) {
+        AbstractGroup group = groupNode.getGroup();
+        if (group.contains(entry)) {
+            return true;
+        }
+        if (group.getHierarchicalContext() == GroupHierarchyType.INCLUDING) {
+            for (GroupNodeViewModel child : children) {
+                if (child.matchesWithinUnion(entry)) {
+                    return true;
                 }
-                boolean matched = false;
-                for (GroupNodeViewModel childVm : vm.children) {
-                    if (isMatchEffective(childVm, entry)) {
-                        matched = true;
-                        break;
-                    }
-                }
-                yield matched;
             }
-
-            case REFINING ->
-                    node.matches(entry);
-        };
+        }
+        return false;
     }
 
     private Predicate<BibEntry> createMatchSnapshot() {
+        if (groupNode.getGroup().getHierarchicalContext() == GroupHierarchyType.REFINING) {
+            return groupNode.getSearchMatcher()::isMatch;
+        }
+        return createUnionMatchSnapshot();
+    }
+
+    private Predicate<BibEntry> createUnionMatchSnapshot() {
         AbstractGroup group = groupNode.getGroup();
+        if (group.getHierarchicalContext() != GroupHierarchyType.INCLUDING) {
+            return group::contains;
+        }
 
-        return switch (group.getHierarchicalContext()) {
-            case INDEPENDENT ->
-                    group::contains;
-
-            case INCLUDING -> {
-                List<Predicate<BibEntry>> childMatchers = children.stream()
-                                                                  .map(GroupNodeViewModel::createMatchSnapshot)
-                                                                  .toList();
-
-                yield entry -> group.contains(entry)
-                        || childMatchers.stream().anyMatch(matcher -> matcher.test(entry));
+        List<Predicate<BibEntry>> childMatchers = children.stream()
+                                                          .map(GroupNodeViewModel::createUnionMatchSnapshot)
+                                                          .toList();
+        return entry -> {
+            if (group.contains(entry)) {
+                return true;
             }
-
-            case REFINING ->
-                    groupNode.getSearchMatcher()::isMatch;
+            for (Predicate<BibEntry> matcher : childMatchers) {
+                if (matcher.test(entry)) {
+                    return true;
+                }
+            }
+            return false;
         };
+    }
+
+    // [impl->req~groups.union-count.search-updates~1]
+    private void updateSearchDependentCounts(List<BibEntry> changedEntries) {
+        if (disposed) {
+            return;
+        }
+
+        if (matchedEntriesUpdateInProgress
+                || (matchedEntriesInitialized && changedEntries.size() > BULK_CHANGE_THRESHOLD)) {
+            updateMatchedEntries();
+        } else if (matchedEntriesInitialized || groupNode.getGroup() instanceof SearchGroup) {
+            for (BibEntry entry : changedEntries) {
+                if (databaseContext.getDatabase().getEntryById(entry.getId()).orElse(null) == entry) {
+                    updateEntryMatch(entry);
+                } else {
+                    removeMatchedEntry(entry.getId());
+                }
+            }
+        }
+
+        Optional.ofNullable(parentViewModel)
+                .filter(parent -> parent.groupNode.getGroup().getHierarchicalContext() == GroupHierarchyType.INCLUDING)
+                .ifPresent(parent -> parent.updateSearchDependentCounts(changedEntries));
     }
 
     class SearchIndexListener {
@@ -1150,14 +1161,10 @@ public class GroupNodeViewModel {
                 }
                 searchGroup.updateMatches(entry, match.matched());
                 recordFullSearchOverride(entry.getId(), match.matched());
-                if (isMatchEffective(GroupNodeViewModel.this, entry)) {
-                    addMatchedEntry(entry.getId());
-                } else {
-                    removeMatchedEntry(entry.getId());
-                }
                 updatedEntries.add(entry);
             }
             if (!updatedEntries.isEmpty()) {
+                updateSearchDependentCounts(updatedEntries);
                 matchUpdates.scheduleRefresh(updatedEntries);
                 databaseContext.getMetaData().groupsBinding().invalidate();
                 databaseContext.getDatabase().postEvent(new SearchGroupMembershipUpdatedEvent(List.copyOf(updatedEntries)));
@@ -1177,8 +1184,8 @@ public class GroupNodeViewModel {
                 pendingMatches.remove(entry.getId());
                 searchGroup.updateMatches(entry, false);
                 recordFullSearchOverride(entry.getId(), false);
-                removeMatchedEntry(entry.getId());
             }
+            updateSearchDependentCounts(entries);
             matchUpdates.scheduleRefresh(entries);
             databaseContext.getMetaData().groupsBinding().invalidate();
         }
