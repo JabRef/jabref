@@ -12,6 +12,7 @@ import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import java.util.stream.Stream;
 
+import org.jabref.logic.JabRefException;
 import org.jabref.logic.citationstyle.CSLStyleLoader;
 import org.jabref.logic.citationstyle.CSLStyleUtils;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
@@ -47,7 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -157,15 +160,21 @@ class JabRefCliPreferencesTest {
     }
 
     @Test
-    void fileHistoryChangeIsWrittenThrough() throws BackingStoreException {
-        Preferences node = Preferences.userRoot().node("/org/jabref-file-history-test-" + UUID.randomUUID());
+    void fileHistoryChangeFlushesBackingStoreWithoutMemoryStickExport() throws BackingStoreException, JabRefException {
+        Preferences node = spy(Preferences.userRoot().node("/org/jabref-file-history-test-" + UUID.randomUUID()));
         try {
             JabRefCliPreferences preferences = spy(new JabRefCliPreferences(node));
+            preferences.getInternalPreferences().setMemoryStickMode(true);
+            doNothing().when(preferences).exportPreferences(Path.of("jabref.xml"));
 
             preferences.getLastFilesOpenedPreferences().getFileHistory().newFile(Path.of("library.bib"));
 
-            verify(preferences).flush();
+            verify(node).flush();
+            verify(preferences, never()).exportPreferences(Path.of("jabref.xml"));
             assertEquals("library.bib", node.get("recentDatabases", ""));
+
+            preferences.flush();
+            verify(preferences).exportPreferences(Path.of("jabref.xml"));
         } finally {
             node.removeNode();
         }

@@ -730,6 +730,10 @@ public class JabRefCliPreferences implements CliPreferences {
                 LOGGER.warn("Could not export preferences for memory stick mode: {}", e.getMessage(), e);
             }
         }
+        flushBackingStore();
+    }
+
+    private void flushBackingStore() {
         try {
             preferencesNode.flush();
         } catch (BackingStoreException ex) {
@@ -2375,7 +2379,7 @@ public class JabRefCliPreferences implements CliPreferences {
 
         // Preferences reach the disk at a regular shutdown only. Opening or saving a library is rare enough to write the
         // store through right away, so that a killed JabRef still lists the library under "Recent libraries".
-        lastFilesOpenedPreferences.getFileHistory().addListener((ListChangeListener<Path>) _ -> flush());
+        lastFilesOpenedPreferences.getFileHistory().addListener((ListChangeListener<Path>) _ -> flushBackingStore());
 
         return lastFilesOpenedPreferences;
     }
