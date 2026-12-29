@@ -5,13 +5,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import org.jabref.logic.bst.BstVM;
 import org.jabref.logic.openoffice.style.OOStyle;
 
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 
 /// An [OOStyle] backed by a `.bst` file - either an internal (classpath) style bundled with
 /// JabRef or an external (filesystem) style supplied by the user.
@@ -24,10 +24,8 @@ public final class BstStyle implements OOStyle {
     public static final String INTERNAL_APA_PATH = "/resource/openoffice/apa.bst";
 
     private final boolean internal;
-    /// Classpath resource path for internal styles; `null` for external styles.
-    private final @Nullable String resourcePath;
-    /// Filesystem path for external styles; `null` for internal styles.
-    private final @Nullable Path filePath;
+    /// Classpath resource path for internal styles; filesystem path for external styles.
+    private final String path;
     private final String name;
     private final String source;
     /// Parsed executable program for this specific `.bst` style.
@@ -38,12 +36,10 @@ public final class BstStyle implements OOStyle {
     private final BstVM bstVM;
     private final boolean hasSortCommand;
 
-    private BstStyle(@Nullable String resourcePath, @Nullable Path filePath, boolean internal, String source, BstVM bstVM) {
+    private BstStyle(String path, boolean internal, String source, BstVM bstVM) {
         this.internal = internal;
-        this.resourcePath = resourcePath;
-        this.filePath = filePath;
-        String filename = internal ? Path.of(resourcePath).getFileName().toString() : filePath.getFileName().toString();
-        this.name = stripBstExtension(filename);
+        this.path = path;
+        this.name = stripBstExtension(Path.of(path).getFileName().toString());
         this.source = source;
         this.bstVM = bstVM;
         this.hasSortCommand = bstVM.hasSortCommand();
@@ -53,7 +49,7 @@ public final class BstStyle implements OOStyle {
     public static BstStyle loadExternal(Path path) throws IOException {
         String source = Files.readString(path);
         try {
-            return new BstStyle(null, path, false, source, new BstVM(path));
+            return new BstStyle(path.toString(), false, source, new BstVM(path));
         } catch (ParseCancellationException e) {
             throw new IOException("Could not parse BST style: " + path, e);
         }
@@ -67,7 +63,7 @@ public final class BstStyle implements OOStyle {
             }
             String source = new String(is.readAllBytes(), StandardCharsets.UTF_8);
             try {
-                return new BstStyle(resourcePath, null, true, source, new BstVM(source));
+                return new BstStyle(resourcePath, true, source, new BstVM(source));
             } catch (ParseCancellationException e) {
                 throw new IOException("Could not parse internal BST style: " + resourcePath, e);
             }
@@ -102,16 +98,12 @@ public final class BstStyle implements OOStyle {
     /// This value is persisted by [org.jabref.logic.preferences.JabRefCliPreferences] and used to reconstruct the style on startup.
     @Override
     public String getPath() {
-        if (filePath != null) {
-            return filePath.toString();
-        }
-        assert resourcePath != null;
-        return resourcePath;
+        return path;
     }
 
-    /// Returns the filesystem [Path] for external styles, or `null` for internal styles.
-    public @Nullable Path getFilePath() {
-        return filePath;
+    /// Returns the filesystem [Path] for external styles, or empty for internal styles.
+    public Optional<Path> getFilePath() {
+        return internal ? Optional.empty() : Optional.of(Path.of(path));
     }
 
     @Override

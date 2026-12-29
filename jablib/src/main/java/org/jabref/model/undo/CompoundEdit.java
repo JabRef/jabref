@@ -59,7 +59,10 @@ public final class CompoundEdit {
         return new ApplyResult(failures);
     }
 
-    /// Lets callers identify which operation in a batch registered a new failure.
+    /// Lets callers detect whether a specific operation in a batch registered a failure by comparing
+    /// the count before and after the operation.
+    ///
+    /// @return the number of failures recorded in this edit so far
     public int getFailureCount() {
         return failures.size();
     }
@@ -77,6 +80,7 @@ public final class CompoundEdit {
     /// Folds another recorder in as a nested change, so one user action stays one undo step
     /// even when a command delegates its collecting.
     public void addEdit(CompoundEdit nested) {
+        failures.addAll(nested.failures);
         if (nested.hasEdits()) {
             changes.add(nested.toChangeSet());
         }

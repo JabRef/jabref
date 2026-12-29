@@ -73,7 +73,7 @@ The query uses JabRef's search syntax (field=value pairs, boolean operators). De
 jabkit convert --input library.bib --output library.html --output-format html
 ```
 
-`--output-format` defaults to `bibtex`. Use `--input-format "*"` to auto-detect the input. Apply field formatters during conversion with `--field-formatters`.
+`--output-format` defaults to `bibtex`. The input format is detected automatically unless `--input-format` is given. Apply field formatters during conversion with `--field-formatters`.
 
 ## Pseudonymize before sharing
 

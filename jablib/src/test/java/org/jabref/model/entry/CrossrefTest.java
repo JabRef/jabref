@@ -62,12 +62,12 @@ class CrossrefTest {
         child.setType(childType);
 
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.AUTHOR, null),
+                parent.getResolvedFieldOrAlias(StandardField.AUTHOR, db),
                 child.getResolvedFieldOrAlias(StandardField.AUTHOR, db)
         );
 
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.AUTHOR, null),
+                parent.getResolvedFieldOrAlias(StandardField.AUTHOR, db),
                 child.getResolvedFieldOrAlias(StandardField.BOOKAUTHOR, db)
         );
     }
@@ -90,15 +90,15 @@ class CrossrefTest {
         child.setType(childType);
 
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.TITLE, null),
+                parent.getResolvedFieldOrAlias(StandardField.TITLE, db),
                 child.getResolvedFieldOrAlias(StandardField.MAINTITLE, db)
         );
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.SUBTITLE, null),
+                parent.getResolvedFieldOrAlias(StandardField.SUBTITLE, db),
                 child.getResolvedFieldOrAlias(StandardField.MAINSUBTITLE, db)
         );
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.TITLEADDON, null),
+                parent.getResolvedFieldOrAlias(StandardField.TITLEADDON, db),
                 child.getResolvedFieldOrAlias(StandardField.MAINTITLEADDON, db)
         );
     }
@@ -126,15 +126,15 @@ class CrossrefTest {
         child.setType(childType);
 
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.TITLE, null),
+                parent.getResolvedFieldOrAlias(StandardField.TITLE, db),
                 child.getResolvedFieldOrAlias(StandardField.BOOKTITLE, db)
         );
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.SUBTITLE, null),
+                parent.getResolvedFieldOrAlias(StandardField.SUBTITLE, db),
                 child.getResolvedFieldOrAlias(StandardField.BOOKSUBTITLE, db)
         );
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.TITLEADDON, null),
+                parent.getResolvedFieldOrAlias(StandardField.TITLEADDON, db),
                 child.getResolvedFieldOrAlias(StandardField.BOOKTITLEADDON, db)
         );
     }
@@ -158,11 +158,11 @@ class CrossrefTest {
         child.setType(childType);
 
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.TITLE, null),
+                parent.getResolvedFieldOrAlias(StandardField.TITLE, db),
                 child.getResolvedFieldOrAlias(StandardField.JOURNALTITLE, db)
         );
         assertEquals(
-                parent.getResolvedFieldOrAlias(StandardField.SUBTITLE, null),
+                parent.getResolvedFieldOrAlias(StandardField.SUBTITLE, db),
                 child.getResolvedFieldOrAlias(StandardField.JOURNALSUBTITLE, db)
         );
     }
@@ -218,7 +218,7 @@ class CrossrefTest {
         assertTrue(parent.setField(field, "parent_FIELD").isPresent());
 
         assertEquals(
-                parent.getResolvedFieldOrAlias(field, null),
+                parent.getResolvedFieldOrAlias(field, db),
                 child.getResolvedFieldOrAlias(field, db)
         );
     }

@@ -97,7 +97,7 @@ Needs: impl, utest
 While autosave is enabled for a library, every change to the library must lead to the library being saved shortly afterwards without user interaction.
 Entry mutations made by save actions must run on the JavaFX event thread, while formatting and file writing remain in the background.
 
-When the autosave manager is shut down, its periodic task must stop and pending callbacks must not post further autosave events.
+When the autosave manager is shut down, its periodic task must stop and queued callbacks must not start another save.
 
 Needs: impl, utest
 
@@ -107,6 +107,20 @@ Needs: impl, utest
 Autosave must only replace the library file version that JabRef has parsed, saved, or accounted for through an external change comparison and any resulting review.
 If the file changes before the writer starts or while it is writing, autosave must preserve the newer file and leave local edits pending for a later attempt.
 Install the parsed file snapshot before starting the watcher so a file update during library opening does not start duplicate comparisons.
+
+Needs: impl, utest
+
+## The autosave scheduler must receive the deferral status directly
+`req~jabgui.autosaveandbackup.direct-save-callback~1`
+
+The scheduler must call a per-library save callback on a background thread, outside the scheduler lock.
+The callback must report whether the attempt was deferred without exposing the save action's result type to the scheduler.
+A deferred result must leave the save pending for the next eligible tick.
+If the callback throws a runtime exception, the scheduler must log it and leave the save pending for the next eligible tick.
+Edits made during the callback must remain pending when it returns, including after a successful save.
+Closing a library must be able to shut down the scheduler while the callback is running.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
 
 Needs: impl, utest
 

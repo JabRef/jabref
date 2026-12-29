@@ -95,7 +95,7 @@ Place before the subcommand:
 | `pseudonymize` | Replace identifying data in a library (writes a key file for reversal) |
 | `search` | Search in a library using JabRef's search syntax |
 
-Input files are passed positionally or via `--input`; both forms are equivalent. `--input-format "*"` auto-detects the input format.
+Input files are passed positionally or via `--input`; both forms are equivalent. `--input-format "*"` auto-detects the input format; `convert` does so by default.
 
 ## Examples
 
