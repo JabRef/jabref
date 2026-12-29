@@ -298,6 +298,35 @@ class RegExpBasedFileFinderTest {
     }
 
     @Test
+    void dateFallbackNormalizesNestedMonthString() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("summermonth", "#jul#"));
+        database.addString(new BibtexString("period", "#summermonth#"));
+        BibEntry localEntry = new BibEntry()
+                .withField(StandardField.YEAR, "2024")
+                .withField(StandardField.MONTH, "#period#");
+        Path expected = Files.createFile(directory.resolve("2024-07.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void dateFallbackPrefersMostSpecificMatchAcrossRoots() throws IOException {
+        Path firstRoot = Files.createDirectory(directory.resolve("first"));
+        Files.createFile(firstRoot.resolve("2024.pdf"));
+        Path secondRoot = Files.createDirectory(directory.resolve("second"));
+        Path nested = Files.createDirectory(secondRoot.resolve("nested"));
+        Path exactInNested = Files.createFile(nested.resolve("2024-07-14.pdf"));
+        Path exactInRoot = Files.createFile(secondRoot.resolve("2024-07-14.pdf"));
+        BibEntry localEntry = new BibEntry().withField(StandardField.DATE, "2024-07-14");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[DATE]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(exactInNested, exactInRoot),
+                fileFinder.findAssociatedFiles(localEntry, List.of(firstRoot, secondRoot), PDF_EXTENSION));
+    }
+
+    @Test
     void nonDatePatternUnaffectedByFallbackLogic() throws IOException {
         // given - pattern uses [YEAR] not [DATE]; fallback logic should not trigger
         BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.YEAR, "2021");

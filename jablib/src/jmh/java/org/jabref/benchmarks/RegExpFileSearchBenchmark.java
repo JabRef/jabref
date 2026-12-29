@@ -47,7 +47,11 @@ public class RegExpFileSearchBenchmark {
     private @Nullable Path rootDirectory;
     private List<Path> directories = List.of();
     private List<BibEntry> entries = List.of();
+    // JMH calls setup before any benchmark.
+    @SuppressWarnings("NullAway.Init")
     private FileFinder fileFinder;
+    @SuppressWarnings("NullAway.Init")
+    private FileFinder dateFileFinder;
 
     @Setup
     public void setup() throws IOException {
@@ -72,9 +76,15 @@ public class RegExpFileSearchBenchmark {
         AutoLinkPreferences preferences = new AutoLinkPreferences(
                 AutoLinkPreferences.CitationKeyDependency.REGEX, "**/[journal]\\\\.[extension]", true, ',');
         fileFinder = FileFinders.constructFromConfiguration(preferences, database);
+        AutoLinkPreferences datePreferences = new AutoLinkPreferences(
+                AutoLinkPreferences.CitationKeyDependency.REGEX, "**/[journal]_[date]\\\\.[extension]", true, ',');
+        dateFileFinder = FileFinders.constructFromConfiguration(datePreferences, database);
         for (BibEntry entry : entries) {
             if (fileFinder.findAssociatedFiles(entry, directories, EXTENSIONS).size() != 1) {
                 throw new IOException("Expected one matching PDF for " + entry);
+            }
+            if (!dateFileFinder.findAssociatedFiles(entry, directories, EXTENSIONS).isEmpty()) {
+                throw new IOException("Expected no date-specific PDF for " + entry);
             }
         }
     }
@@ -88,7 +98,9 @@ public class RegExpFileSearchBenchmark {
             database.addString(new BibtexString(label, journal));
             journal = "#" + label + "#";
         }
-        return new BibEntry().withField(StandardField.JOURNAL, journal);
+        return new BibEntry()
+                .withField(StandardField.JOURNAL, journal)
+                .withField(StandardField.DATE, "2024-07-14");
     }
 
     @Benchmark
@@ -96,6 +108,14 @@ public class RegExpFileSearchBenchmark {
     public void findAssociatedFiles(Blackhole blackhole) throws IOException {
         for (BibEntry entry : entries) {
             blackhole.consume(fileFinder.findAssociatedFiles(entry, directories, EXTENSIONS));
+        }
+    }
+
+    @Benchmark
+    @OperationsPerInvocation(ENTRY_COUNT)
+    public void findAssociatedFilesWithDateMiss(Blackhole blackhole) throws IOException {
+        for (BibEntry entry : entries) {
+            blackhole.consume(dateFileFinder.findAssociatedFiles(entry, directories, EXTENSIONS));
         }
     }
 
