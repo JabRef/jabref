@@ -32,6 +32,7 @@ public class LibrariesTab extends AbstractPreferenceTabView<LibrariesTabViewMode
                         .checkbox(Localization.lang("Autosave local libraries"), viewModel.autosaveLocalLibrariesProperty(),
                                 autosave -> autosave.help(HelpFile.AUTOSAVE))
                         .checkbox(Localization.lang("Automatically merge external changes (libraries can override this)"), viewModel.synchronizeLocalLibrariesProperty())
+                        .checkbox(Localization.lang("Merge conflicted copies left by sync clients (libraries can override this)"), viewModel.mergeConflictedCopiesProperty())
                         .checkWithField(Localization.lang("Create backup"), viewModel.createBackupProperty(),
                                 viewModel.backupDirectoryProperty(),
                                 directory -> directory
