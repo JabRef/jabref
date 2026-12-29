@@ -44,8 +44,12 @@ final class BookCitationBlock {
 
     // Digits, area dashes and copyright signs prevent publisher text from extending into the pages area.
     // The optional pages area ("— 176 с.") is only matched to know where the citation ends.
+    private static final int MAX_PUBLISHER_LENGTH = 100;
+
+    // The whitespace after the colon is consumed possessively and the publisher capture is length-bounded,
+    // so a candidate without a year cannot rescan the rest of the page while backtracking.
     private static final Pattern PUBLICATION_AREA = Pattern.compile(
-            AREA_SEPARATOR + PLACE + SPACE + "+:" + SPACE + "+(?<publisher>[^\\d\\u2014\\u2013©]+?)," + SPACE + "*(?<year>\\d{4})(?!\\d)"
+            AREA_SEPARATOR + PLACE + SPACE + "+:" + SPACE + "++(?<publisher>[^\\d\\u2014\\u2013©]{1," + MAX_PUBLISHER_LENGTH + "}?)," + SPACE + "*(?<year>\\d{4})(?!\\d)"
                     + "(?!" + SPACE + "*[\\u2014\\u2013-]" + SPACE + "*\\d)"
                     + "(?:" + AREA_SEPARATOR + "\\d+" + SPACE + "*с\\.)?",
             FLAGS);

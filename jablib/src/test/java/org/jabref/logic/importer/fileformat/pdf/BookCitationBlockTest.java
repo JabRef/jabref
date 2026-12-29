@@ -356,4 +356,15 @@ class BookCitationBlockTest {
         assertEquals(Optional.of("Видавництво «Ранок»"), BookCitationBlock.findPublisher(block));
         assertEquals(Optional.of("2010"), BookCitationBlock.findYear(block));
     }
+
+    // [utest->req~import.pdf.book-citation-publication~1]
+    @Test
+    void rejectsLongMalformedPublicationAreaWithoutYear() {
+        String block = "К56 Збірник задач / О. П. Коваль. — Харків : " + " \n".repeat(50)
+                + "дуже довге видавництво без року, ".repeat(50);
+
+        assertEquals(Optional.empty(), BookCitationBlock.find(block));
+        assertEquals(Optional.empty(), BookCitationBlock.findPublisher(block));
+        assertEquals(Optional.empty(), BookCitationBlock.findYear(block));
+    }
 }
