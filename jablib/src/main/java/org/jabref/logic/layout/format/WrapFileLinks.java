@@ -5,14 +5,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.jabref.logic.importer.util.FileFieldParser;
 import org.jabref.logic.layout.AbstractParamLayoutFormatter;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.entry.LinkedFile;
-
-import org.jspecify.annotations.Nullable;
 
 /// This formatter iterates over all file links, or all file links of a specified
 /// type, outputting a format string given as the first argument. The format string
@@ -109,13 +106,11 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
 
     private final Map<String, String> replacements = new HashMap<>();
     private final List<Path> fileDirectories;
-    private final @Nullable Path mainFileDirectory;
-    private String fileType;
-    private List<FormatEntry> format;
+    private String fileType = "";
+    private List<FormatEntry> format = List.of();
 
-    public WrapFileLinks(List<Path> fileDirectories, @Nullable Path mainFileDirectory) {
+    public WrapFileLinks(List<Path> fileDirectories) {
         this.fileDirectories = fileDirectories;
-        this.mainFileDirectory = mainFileDirectory;
     }
 
     /// Parse a format string and return a list of FormatEntry objects. The format
@@ -132,12 +127,13 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
         for (int i = 0; i < format.length(); i++) {
             char c = format.charAt(i);
             if (escaped) {
+                Integer entryType = WrapFileLinks.ESCAPE_SEQ.get(c);
                 escaped = false; // we know we'll be out of escape mode after this
                 // Check if this escape sequence is meaningful:
                 if (c == '\\') {
                     // Escaped backslash: means that we add a backslash:
                     sb.append('\\');
-                } else if (WrapFileLinks.ESCAPE_SEQ.containsKey(c)) {
+                } else if (entryType != null) {
                     // Ok, we have the code. Add the previous string (if any) and
                     // the entry indicated by the escape sequence:
                     if (!sb.isEmpty()) {
@@ -145,7 +141,7 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
                         // Clear the buffer:
                         sb = new StringBuilder();
                     }
-                    l.add(new FormatEntry(WrapFileLinks.ESCAPE_SEQ.get(c)));
+                    l.add(new FormatEntry(entryType));
                 } else {
                     // Unknown escape sequence.
                     sb.append('\\');
@@ -184,10 +180,6 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
 
     @Override
     public String format(String field) {
-        if (field == null) {
-            return "";
-        }
-
         StringBuilder sb = new StringBuilder();
         // Build the list containing the links:
         List<LinkedFile> fileList = FileFieldParser.parse(field);
@@ -195,7 +187,7 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
         int piv = 1; // counter for relevant iterations
         for (LinkedFile flEntry : fileList) {
             // Use this entry if we don't discriminate on types, or if the type fits:
-            if ((fileType == null) || flEntry.getFileType().equalsIgnoreCase(fileType)) {
+            if (fileType.isEmpty() || flEntry.getFileType().equalsIgnoreCase(fileType)) {
                 for (FormatEntry entry : format) {
                     switch (entry.getType()) {
                         case STRING:
@@ -205,12 +197,7 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
                             sb.append(piv);
                             break;
                         case FILE_PATH:
-                            // The main file directory is unset by default
-                            List<Path> dirs = fileDirectories.isEmpty()
-                                              ? Optional.ofNullable(mainFileDirectory).map(List::of).orElseGet(List::of)
-                                              : fileDirectories;
-
-                            String pathString = flEntry.findIn(dirs)
+                            String pathString = flEntry.findIn(fileDirectories)
                                                        .map(path -> path.toAbsolutePath().toString())
                                                        .orElse(flEntry.getLink());
 
@@ -266,7 +253,7 @@ public class WrapFileLinks extends AbstractParamLayoutFormatter {
     static class FormatEntry {
 
         private final int type;
-        private String string;
+        private String string = "";
 
         public FormatEntry(int type) {
             this.type = type;
