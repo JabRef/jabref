@@ -42,7 +42,7 @@ To reveal actions in a collapsed notification group, `click` the card's `path` o
 
 ## Right-click helper
 
-The main helper does not support right-click. Use [`jabref-rightclick.swift`](jabref-rightclick.swift) to open context menus at screen coordinates obtained from `point`:
+The main helper does not support right-click. Use [`jabref-rightclick.swift`](jabref-rightclick.swift) to open context menus at screen coordinates obtained from `point`. The helper activates the target application before posting the click, so the event lands in the correct app:
 
 ```sh
 swiftc scripts/jabref-rightclick.swift -o /tmp/jabref-rightclick
