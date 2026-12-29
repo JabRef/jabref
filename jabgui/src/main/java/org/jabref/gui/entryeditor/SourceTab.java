@@ -265,8 +265,8 @@ public class SourceTab extends EntryEditorTab {
     private void showParseError(String invalidSource, String message, boolean isSwitchingEntry) {
         lastRejectedSource = Optional.of(invalidSource);
         String fullMessage = isSwitchingEntry
-                ? message + "\n\n" + Localization.lang("Your changes to the previous entry were discarded.")
-                : message;
+                             ? message + "\n\n" + Localization.lang("Your changes to the previous entry were discarded.")
+                             : message;
         dialogService.showErrorDialogAndWait(Localization.lang("Failed to parse Bib(La)TeX"), fullMessage);
     }
 

@@ -49,11 +49,14 @@ import org.mockito.Answers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -87,7 +90,7 @@ class SourceTabTest {
             activeDatabase = OptionalObjectProperty.empty();
             when(stateManager.activeDatabaseProperty()).thenReturn(activeDatabase);
             when(stateManager.activeTabProperty()).thenReturn(OptionalObjectProperty.empty());
-            keyBindingRepository = new KeyBindingRepository(List.of(), List.of());
+            keyBindingRepository = spy(new KeyBindingRepository(List.of(), List.of()));
             keyBindingRepository.put(KeyBinding.SAVE_LIBRARY, "Ctrl+S");
             ImportFormatPreferences importFormatPreferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);
             when(importFormatPreferences.bibEntryPreferences().getKeywordSeparator()).thenReturn(',');
@@ -661,6 +664,8 @@ class SourceTabTest {
             sourceArea.clear();
             sourceArea.appendText("invalid bibtex");
 
+            // Avoid KeyCharacterCombination.match() which throws UnsupportedOperationException in JavaFX Headless Glass (JDK-8391883).
+            doReturn(Optional.of(KeyBinding.SAVE_LIBRARY)).when(keyBindingRepository).mapToKeyBinding(any(KeyEvent.class));
             KeyEvent saveEvent = new KeyEvent(KeyEvent.KEY_PRESSED, "s", "S", KeyCode.S, false, true, false, false);
             Event.fireEvent(sourceArea, saveEvent);
             Event.fireEvent(sourceArea, saveEvent);
