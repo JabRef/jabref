@@ -21,6 +21,10 @@ Keyring decisions:
 
 - [ADR-0085: Store custom API keys in one keyring item](0085-bundle-custom-api-keys.md).
 
+File synchronization decisions:
+
+- [ADR-0088: Merge sync conflicted copies without a known ancestor](0088-merge-sync-conflicted-copies-without-a-known-ancestor.md).
+
 ## All Decision Records
 
 <!-- adrlog -->
@@ -113,5 +117,6 @@ Keyring decisions:
 - [ADR-0085](0085-bundle-custom-api-keys.md) - Store custom API keys in one keyring item
 - [ADR-0086](0086-export-ordered-bibo-authors-and-creators.md) - Export ordered BIBO authors and Dublin Core creators
 - [ADR-0087](0087-per-rule-modes-in-the-formatting-configuration.md) - Per-rule modes in the formatting configuration
+- [ADR-0088](0088-merge-sync-conflicted-copies-without-a-known-ancestor.md) - Merge sync conflicted copies without a known ancestor
 
 <!-- adrlogstop -->
