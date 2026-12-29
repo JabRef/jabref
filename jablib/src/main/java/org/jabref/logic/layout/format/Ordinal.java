@@ -13,9 +13,6 @@ public class Ordinal implements LayoutFormatter {
 
     @Override
     public String format(String fieldText) {
-        if (fieldText == null) {
-            return null;
-        }
         Matcher m = NUMBER_PATTERN.matcher(fieldText);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {

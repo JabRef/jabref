@@ -16,7 +16,7 @@ class AbstractParamLayoutFormatterTest {
 
         @Override
         public String format(String fieldText) {
-            return null;
+            return fieldText;
         }
 
         @Override

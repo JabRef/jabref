@@ -24,7 +24,7 @@ class OcrUtilsTest {
         ).toString();
         ArrayList<String> command = new ArrayList<>(List.of(javaExecutable, "-cp", classPath, FailingProcess.class.getName()));
 
-        OcrResult result = OcrUtils.performOcr(command, "Test OCR");
+        OcrResult result = OcrUtils.performOcr(command, "Test OCR", Path.of("output.pdf"));
 
         OcrResult.Failure failure = assertInstanceOf(OcrResult.Failure.class, result);
         assertEquals(OcrFailureReason.NON_ZERO_EXIT, failure.reason());

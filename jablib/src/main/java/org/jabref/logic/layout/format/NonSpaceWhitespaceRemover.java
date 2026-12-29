@@ -3,18 +3,13 @@ package org.jabref.logic.layout.format;
 import org.jabref.logic.layout.LayoutFormatter;
 
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 
 /// Remove non-printable character formatter.
 @NullMarked
 public class NonSpaceWhitespaceRemover implements LayoutFormatter {
 
     @Override
-    public @Nullable String format(@Nullable String fieldEntry) {
-        if (fieldEntry == null) {
-            return null;
-        }
-
+    public String format(String fieldEntry) {
         int length = fieldEntry.length();
         int firstRemoveIndex = -1;
 
