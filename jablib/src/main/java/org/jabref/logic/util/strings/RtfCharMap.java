@@ -262,7 +262,8 @@ public class RtfCharMap {
         rtfMap.put(key, value);
     }
 
+    /// @return the RTF representation, empty if there is none
     public String get(String key) {
-        return rtfMap.get(key);
+        return rtfMap.getOrDefault(key, "");
     }
 }

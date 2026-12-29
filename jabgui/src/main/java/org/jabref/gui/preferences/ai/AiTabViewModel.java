@@ -142,12 +142,12 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final ListProperty<TokenEstimatorKind> tokenEstimationAlgorithmsProperty =
             new SimpleListProperty<>(FXCollections.observableArrayList(TokenEstimatorKind.values()));
 
-    private final StringProperty temperature = new SimpleStringProperty();
+    private final StringProperty temperature = new SimpleStringProperty("");
     private final IntegerProperty contextWindowSize = new SimpleIntegerProperty();
     private final IntegerProperty documentSplitterChunkSize = new SimpleIntegerProperty();
     private final IntegerProperty documentSplitterOverlapSize = new SimpleIntegerProperty();
     private final IntegerProperty ragMaxResultsCount = new SimpleIntegerProperty();
-    private final StringProperty ragMinScore = new SimpleStringProperty();
+    private final StringProperty ragMinScore = new SimpleStringProperty("");
 
     private final BooleanProperty disableBasicSettings = new SimpleBooleanProperty(true);
     private final BooleanProperty disableExpertSettings = new SimpleBooleanProperty(true);

@@ -1,8 +1,9 @@
 package org.jabref.logic.util;
 
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -23,7 +24,7 @@ public class DelayTaskThrottler {
 
     private int delay;
 
-    private ScheduledFuture<?> scheduledTask;
+    private Future<?> scheduledTask = CompletableFuture.completedFuture(null);
 
     /// @param delay delay in milliseconds
     public DelayTaskThrottler(int delay) {
@@ -33,28 +34,22 @@ public class DelayTaskThrottler {
         this.executor.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 
-    public ScheduledFuture<?> schedule(Runnable command) {
-        if (scheduledTask != null) {
-            cancel();
-        }
+    public void schedule(Runnable command) {
+        cancel();
         try {
             scheduledTask = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException _) {
             LOGGER.debug("Rejecting while another process is already running.");
         }
-        return scheduledTask;
     }
 
-    public <T> ScheduledFuture<?> scheduleTask(Callable<?> command) {
-        if (scheduledTask != null) {
-            cancel();
-        }
+    public <T> void scheduleTask(Callable<?> command) {
+        cancel();
         try {
             scheduledTask = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException _) {
             LOGGER.debug("Rejecting while another process is already running.");
         }
-        return scheduledTask;
     }
 
     /// Execute scheduled Runnable early
@@ -65,10 +60,7 @@ public class DelayTaskThrottler {
 
     /// Cancel scheduled Runnable gracefully
     public void cancel() {
-        if (scheduledTask != null) {
-            scheduledTask.cancel(false);
-            scheduledTask = null;
-        }
+        scheduledTask.cancel(false);
     }
 
     /// Shuts everything down. Upon termination, this method returns.

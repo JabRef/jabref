@@ -78,7 +78,7 @@ public class BackupFileUtil {
     }
 
     private static Path getDirectoryOfLibrary(Path targetFile) {
-        return targetFile.toAbsolutePath().getParent();
+        return targetFile.toAbsolutePath().resolveSibling("");
     }
 
     ///

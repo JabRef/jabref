@@ -53,16 +53,6 @@ class StringUtilTest {
     }
 
     @Test
-    void quoteNullQuotation() {
-        assertEquals("a::", StringUtil.quote("a:", null, ':'));
-    }
-
-    @Test
-    void quoteNullString() {
-        assertEquals("", StringUtil.quote(null, ";", ':'));
-    }
-
-    @Test
     void quoteQuotationCharacter() {
         assertEquals("a:::;", StringUtil.quote("a:;", ";", ':'));
     }
@@ -143,11 +133,6 @@ class StringUtilTest {
             """)
     void shaveString(String input, String expected) {
         assertEquals(expected, StringUtil.shaveString(input));
-    }
-
-    @Test
-    void shaveStringReturnsEmptyWhenNull() {
-        assertEquals("", StringUtil.shaveString(null));
     }
 
     @ParameterizedTest
@@ -349,11 +334,6 @@ class StringUtilTest {
     }
 
     @Test
-    void intValueOfWithNullExceptionIfStringNull() {
-        assertEquals(Optional.empty(), StringUtil.intValueOfOptional(null));
-    }
-
-    @Test
     void intValueOfWithNullExceptionfIfStringEmpty() {
         assertEquals(Optional.empty(), StringUtil.intValueOfOptional(""));
     }
@@ -363,7 +343,7 @@ class StringUtilTest {
             "'Test', 'Test', 20",
             "'...', 'Test', 3",
             "'TestTes...', 'TestTestTestTestTest', 10",
-            "'', , 10"
+            "'', '', 10"
     })
     void limitStringLength(String expected, String input, int maxLength) {
         assertEquals(expected, StringUtil.limitStringLength(input, maxLength));
@@ -394,13 +374,13 @@ class StringUtilTest {
     }
 
     @Test
-    void boldHTMLReturnsOriginalTextIfNonNull() {
+    void boldHTMLReturnsOriginalTextIfNotEmpty() {
         assertEquals("<b>AA</b>", StringUtil.boldHTML("AA", "BB"));
     }
 
     @Test
-    void boldHTMLReturnsAlternativeTextIfNull() {
-        assertEquals("<b>BB</b>", StringUtil.boldHTML(null, "BB"));
+    void boldHTMLReturnsAlternativeTextIfEmpty() {
+        assertEquals("<b>BB</b>", StringUtil.boldHTML("", "BB"));
     }
 
     @ParameterizedTest

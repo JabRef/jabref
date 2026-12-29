@@ -1,5 +1,7 @@
 package org.jabref.gui.util;
 
+import java.util.Collections;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -35,7 +37,7 @@ public class UiTaskExecutor implements TaskExecutor {
 
     private final ExecutorService executor = Executors.newFixedThreadPool(5);
     private final ScheduledExecutorService scheduledExecutor = Executors.newScheduledThreadPool(2);
-    private final WeakHashMap<DelayTaskThrottler, Void> throttlers = new WeakHashMap<>();
+    private final Set<DelayTaskThrottler> throttlers = Collections.newSetFromMap(new WeakHashMap<>());
 
     public static <V> V runInJavaFXThread(Callable<V> callable) {
         if (Platform.isFxApplicationThread()) {
@@ -215,13 +217,13 @@ public class UiTaskExecutor implements TaskExecutor {
         }
         executor.shutdownNow();
         scheduledExecutor.shutdownNow();
-        throttlers.forEach((throttler, _) -> throttler.shutdown());
+        throttlers.forEach(DelayTaskThrottler::shutdown);
     }
 
     @Override
     public DelayTaskThrottler createThrottler(int delay) {
         DelayTaskThrottler throttler = new DelayTaskThrottler(delay);
-        throttlers.put(throttler, null);
+        throttlers.add(throttler);
         return throttler;
     }
 
@@ -253,22 +255,18 @@ public class UiTaskExecutor implements TaskExecutor {
             }
         };
         Runnable onRunning = task.getOnRunning();
-        if (onRunning != null) {
-            javaTask.setOnRunning(_ -> onRunning.run());
-        }
+        javaTask.setOnRunning(_ -> onRunning.run());
         Consumer<V> onSuccess = task.getOnSuccess();
         javaTask.setOnSucceeded(_ -> {
             // Set to 100% completed on completion
             task.updateProgress(1, 1);
 
-            if (onSuccess != null && !javaTask.isCancelled()) {
+            if (!javaTask.isCancelled()) {
                 onSuccess.accept(javaTask.getValue());
             }
         });
         Consumer<Exception> onException = task.getOnException();
-        if (onException != null) {
-            javaTask.setOnFailed(_ -> onException.accept(convertToException(javaTask.getException())));
-        }
+        javaTask.setOnFailed(_ -> onException.accept(convertToException(javaTask.getException())));
         return javaTask;
     }
 

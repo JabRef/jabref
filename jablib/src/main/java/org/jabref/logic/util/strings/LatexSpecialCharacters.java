@@ -14,10 +14,7 @@ import java.util.function.ObjIntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Finds unescaped LaTeX special characters in bibliography text.
-@NullMarked
 public final class LatexSpecialCharacters {
     private static final String SCOPED_ENVIRONMENT = "(?:equation|gather|gathered|multline|math|displaymath|"
             + "(?<alignment>align|alignat|flalign|eqnarray|split|aligned|alignedat|cases|array|smallmatrix|"
@@ -40,14 +37,12 @@ public final class LatexSpecialCharacters {
     private static final ObjIntConsumer<LiteralIssue> IGNORE_LITERAL_ISSUE = (_, _) -> {
     };
 
-    @NullMarked
     public enum LiteralIssue {
         INLINE_URL_CHARACTER,
         INLINE_URL_DELIMITER,
         KEY_PERCENT
     }
 
-    @NullMarked
     private enum Mode {
         TEXT,
         TEXT_ALIGNMENT,
@@ -55,7 +50,6 @@ public final class LatexSpecialCharacters {
         ALIGNMENT
     }
 
-    @NullMarked
     private record Scope(String end, int openingDollar, int braceDepth, Mode mode) {
     }
 
@@ -185,7 +179,6 @@ public final class LatexSpecialCharacters {
         }
     }
 
-    @NullMarked
     private static final class TokenScanner {
         private final String value;
         private final Matcher tokens;
