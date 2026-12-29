@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -281,6 +282,25 @@ class GroupTreeViewModelTest {
 
         assertEquals(Optional.of("biology"), entry.getField(StandardField.KEYWORDS));
         assertEquals(Optional.of("2"), entry.getField(StandardField.GROUPS));
+    }
+
+    @Test
+    void editingSearchGroupTransfersMatchedEntriesToNewGroup() {
+        BibEntry matchingEntry = new BibEntry().withCitationKey("matching");
+        BibEntry nonMatchingEntry = new BibEntry().withCitationKey("nonMatching");
+        databaseContext.getDatabase().insertEntries(List.of(matchingEntry, nonMatchingEntry));
+
+        SearchContext searchContext = mock(SearchContext.class);
+        SearchResults searchResults = mock(SearchResults.class);
+        when(searchResults.getMatchedEntries()).thenReturn(Set.of(matchingEntry.getId()));
+        when(searchContext.search(any())).thenReturn(searchResults);
+        when(stateManager.getSearchContext(databaseContext)).thenReturn(searchContext);
+
+        SearchGroup original = new SearchGroup("1", GroupHierarchyType.INDEPENDENT, "title = any", EnumSet.noneOf(SearchFlags.class));
+        editGroup(original, new ExplicitGroup("2", GroupHierarchyType.INDEPENDENT, ','), ButtonType.YES);
+
+        assertEquals(Optional.of("2"), matchingEntry.getField(StandardField.GROUPS));
+        assertEquals(Optional.empty(), nonMatchingEntry.getField(StandardField.GROUPS));
     }
 
     @Test

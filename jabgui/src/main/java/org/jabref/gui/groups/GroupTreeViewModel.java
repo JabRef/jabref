@@ -449,6 +449,17 @@ public class GroupTreeViewModel extends AbstractViewModel {
         return true;
     }
 
+    /// Runs the given action after the old group's membership has been computed.
+    /// For search groups, waits for the initial asynchronous query to finish so that
+    /// assignment-preserving edits do not see an empty membership cache.
+    private void runAfterMembershipReady(GroupNodeViewModel oldGroup, Runnable action) {
+        if (oldGroup.getGroupNode().getGroup() instanceof SearchGroup) {
+            oldGroup.whenMembershipReady().thenRun(() -> UiTaskExecutor.runNowOrInJavaFXThread(action));
+        } else {
+            action.run();
+        }
+    }
+
     /// Opens "Edit Group Dialog" and changes the given group to the edited one.
     public void editGroup(GroupNodeViewModel oldGroup) {
         currentDatabase.ifPresent(database -> {
@@ -478,31 +489,35 @@ public class GroupTreeViewModel extends AbstractViewModel {
                     boolean removePreviousAssignments = groupsWithSameName < 2;
 
                     boolean keepPreviousAssignments = true;
-                    recordTreeChange(Localization.lang("Modify group"), edit -> {
-                        edit.addAll(oldGroup.getGroupNode().setGroup(
-                                group,
-                                keepPreviousAssignments,
-                                removePreviousAssignments,
-                                database.getEntries()));
+                    runAfterMembershipReady(oldGroup, () -> {
+                        recordTreeChange(Localization.lang("Modify group"), edit -> {
+                            edit.addAll(oldGroup.getGroupNode().setGroup(
+                                    group,
+                                    keepPreviousAssignments,
+                                    removePreviousAssignments,
+                                    database.getEntries()));
 
-                        dialogService.notify(Localization.lang("Modified group \"%0\".", group.getName()));
+                            dialogService.notify(Localization.lang("Modified group \"%0\".", group.getName()));
+                        });
+                        // This is ugly, but we have no proper update mechanism in place to propagate the changes, so redraw everything
+                        refresh();
                     });
-                    // This is ugly, but we have no proper update mechanism in place to propagate the changes, so redraw everything
-                    refresh();
                     return;
                 }
 
                 if (groupTypeEqual && onlyMinorChanges(oldGroup.getGroupNode().getGroup(), group)) {
                     boolean keepPreviousAssignments = true;
                     boolean removePreviousAssignments = true;
-                    recordTreeChange(Localization.lang("Modify group"), edit ->
-                            edit.addAll(oldGroup.getGroupNode().setGroup(
-                                    group,
-                                    keepPreviousAssignments,
-                                    removePreviousAssignments,
-                                    database.getEntries())));
+                    runAfterMembershipReady(oldGroup, () -> {
+                        recordTreeChange(Localization.lang("Modify group"), edit ->
+                                edit.addAll(oldGroup.getGroupNode().setGroup(
+                                        group,
+                                        keepPreviousAssignments,
+                                        removePreviousAssignments,
+                                        database.getEntries())));
 
-                    refresh();
+                        refresh();
+                    });
                     return;
                 }
 
@@ -545,19 +560,21 @@ public class GroupTreeViewModel extends AbstractViewModel {
                 boolean keepPreviousAssignments = previousAssignments.isPresent()
                         && (previousAssignments.get().getButtonData() == ButtonBar.ButtonData.YES);
                 boolean removeAssignmentsFromOldGroup = removePreviousAssignments;
-                recordTreeChange(Localization.lang("Modify group"), edit -> {
-                    if (previousAssignments.isPresent()) {
-                        edit.addAll(oldGroup.getGroupNode().setGroup(
-                                group,
-                                keepPreviousAssignments,
-                                removeAssignmentsFromOldGroup,
-                                database.getEntries()));
-                    }
+                runAfterMembershipReady(oldGroup, () -> {
+                    recordTreeChange(Localization.lang("Modify group"), edit -> {
+                        if (previousAssignments.isPresent()) {
+                            edit.addAll(oldGroup.getGroupNode().setGroup(
+                                    group,
+                                    keepPreviousAssignments,
+                                    removeAssignmentsFromOldGroup,
+                                    database.getEntries()));
+                        }
 
-                    dialogService.notify(Localization.lang("Modified group \"%0\".", group.getName()));
+                        dialogService.notify(Localization.lang("Modified group \"%0\".", group.getName()));
+                    });
+                    // This is ugly, but we have no proper update mechanism in place to propagate the changes, so redraw everything
+                    refresh();
                 });
-                // This is ugly, but we have no proper update mechanism in place to propagate the changes, so redraw everything
-                refresh();
             });
         });
     }

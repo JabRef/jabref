@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -131,6 +132,8 @@ public class GroupNodeViewModel {
     private boolean matchedEntriesUpdateInProgress;
     private boolean matchedEntriesUpdatePending;
     private boolean disposed;
+    /// Completes when the initial search-group membership query has finished. For non-search groups this is already complete.
+    private final CompletableFuture<Void> membershipReady;
 
     public GroupNodeViewModel(@NonNull BibDatabaseContext databaseContext,
                               @NonNull StateManager stateManager,
@@ -218,6 +221,9 @@ public class GroupNodeViewModel {
         if (isAllEntriesGroup()) {
             updateAllEntriesCount();
         }
+        membershipReady = groupNode.getGroup() instanceof SearchGroup
+                          ? new CompletableFuture<>()
+                          : CompletableFuture.completedFuture(null);
         searchIndexListener.refreshAllMatches();
     }
 
@@ -293,6 +299,12 @@ public class GroupNodeViewModel {
 
     public IntegerBinding getHits() {
         return Bindings.createIntegerBinding(matchedEntriesCount::get, matchedEntriesCount.getReadOnlyProperty());
+    }
+
+    /// Returns a future that completes when the initial search-group membership query has finished.
+    /// For non-search groups, the returned future is already complete.
+    public CompletableFuture<Void> whenMembershipReady() {
+        return membershipReady;
     }
 
     void ensureMatchedEntriesLoaded() {
@@ -1073,6 +1085,7 @@ public class GroupNodeViewModel {
                             }
                         });
                         searchGroup.setMatchedEntries(matches);
+                        membershipReady.complete(null);
                         anySelectedEntriesMatched.invalidate();
                         allSelectedEntriesMatched.invalidate();
                         refreshGroup();
@@ -1084,6 +1097,7 @@ public class GroupNodeViewModel {
                         if (revision == fullSearchRevision) {
                             fullSearchOverrides = null;
                             fullSearchFuture = null;
+                            membershipReady.completeExceptionally(exception);
                         }
                         LOGGER.warn("Could not refresh search group {}", groupNode.getName(), exception);
                     });
