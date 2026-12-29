@@ -1,6 +1,8 @@
 package org.jabref.gui.collab;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -12,14 +14,17 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.OpenDatabase;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.importer.fileformat.BibtexImporter;
 import org.jabref.logic.sync.LibraryBaseline;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+@NullMarked
 public class ChangeScanner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ChangeScanner.class);
@@ -51,9 +56,33 @@ public class ChangeScanner {
         }
     }
 
+    /// Parses a conflicted copy left by a sync client.
+    ///
+    /// @return the parsed copy, or an empty optional if it contains no entries
+    /// @throws IOException when the copy cannot be read or parsed
+    Optional<ParserResult> parseCopy(Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Conflicted copy is not a regular file: " + file);
+        }
+        BibtexImporter importer = new BibtexImporter(preferences.getImportFormatPreferences(), new DummyFileUpdateMonitor());
+        ParserResult result = importer.importDatabaseWithoutFollowingLinks(file);
+        if (result.isInvalid() || result.hasSkippedEntries()) {
+            throw new IOException("Could not parse " + file + ": " + result.getErrorMessage());
+        }
+        // A copy without entries is not evidence that the sync client deleted every library entry.
+        if (!result.getDatabase().hasEntries()) {
+            return Optional.empty();
+        }
+        return Optional.of(result);
+    }
+
     /// @return the given external changes sorted by the side they happened on, see [ChangeTriage#triage]
     public ChangeTriage.Triage triage(LibraryBaseline baseline, List<DatabaseChange> changes) {
         return ChangeTriage.triage(baseline, changes, database, databaseChangeResolverFactory);
+    }
+
+    ChangeTriage.Triage triageCopy(LibraryBaseline baseline, List<DatabaseChange> changes) {
+        return ChangeTriage.triageCopy(baseline, changes, database, databaseChangeResolverFactory);
     }
 
     /// @return what is left to be reviewed, see [ChangeTriage#changesToReview]
