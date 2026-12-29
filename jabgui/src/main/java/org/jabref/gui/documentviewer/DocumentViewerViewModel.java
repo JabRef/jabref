@@ -114,7 +114,7 @@ public class DocumentViewerViewModel extends AbstractViewModel {
     }
 
     private boolean isPdfFile(LinkedFile file) {
-        if (file == null || file.getLink() == null || file.getLink().isBlank()) {
+        if (file == null || file.getLink().isBlank()) {
             return false;
         }
 

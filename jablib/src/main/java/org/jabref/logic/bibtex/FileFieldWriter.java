@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.LinkedFile;
 
 public class FileFieldWriter {
@@ -16,7 +15,7 @@ public class FileFieldWriter {
         String[][] array = new String[fields.size()][];
         int i = 0;
         for (LinkedFile entry : fields) {
-            if (StringUtil.isNullOrEmpty(entry.getSourceUrl())) {
+            if (entry.getSourceUrl().isEmpty()) {
                 array[i] = new String[] {entry.getDescription(), entry.getLink(), entry.getFileType()};
             } else {
                 array[i] = new String[] {entry.getDescription(), entry.getLink(), entry.getFileType(), entry.getSourceUrl()};
