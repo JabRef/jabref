@@ -24,7 +24,6 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
@@ -74,16 +73,10 @@ public class CitaviXmlImporter extends Importer implements Parser {
     private final Map<String, String> knownPublishers = new HashMap<>();
     private final List<Reference> references = new ArrayList<>();
     private final List<KnowledgeItem> knowledgeItems = new ArrayList<>();
-    private final XMLInputFactory xmlInputFactory;
     private final Map<String, List<String>> refIdWithAuthorIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithEditorIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithKeywordsIds = new HashMap<>();
     private final Map<String, List<String>> refIdWithPublisherIds = new HashMap<>();
-
-    // [impl->req~import.xml-input-resources~1]
-    public CitaviXmlImporter() {
-        xmlInputFactory = XmlParserFactory.createInputFactory();
-    }
 
     @Override
     public String getName() {
@@ -129,7 +122,7 @@ public class CitaviXmlImporter extends Importer implements Parser {
     @Override
     public ParserResult importDatabase(@NonNull Path filePath) throws IOException {
         try (BufferedReader reader = getReaderFromZip(filePath)) {
-            XMLStreamReader xmlStreamReader = xmlInputFactory.createXMLStreamReader(reader);
+            XMLStreamReader xmlStreamReader = XmlParserFactory.createInputFactory().createXMLStreamReader(reader);
 
             if (xmlStreamReader.hasNext()) {
                 xmlStreamReader.next();

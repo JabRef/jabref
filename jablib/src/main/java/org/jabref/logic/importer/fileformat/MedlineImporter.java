@@ -54,15 +54,6 @@ public class MedlineImporter extends Importer implements Parser {
     private static final String KEYWORD_SEPARATOR = "; ";
 
     private static final Locale ENGLISH = Locale.ENGLISH;
-    private final XMLInputFactory xmlInputFactory;
-
-    public MedlineImporter() {
-        this.xmlInputFactory = XmlParserFactory.createInputFactory();
-        // required for reading Unicode characters such as &#xf6;
-        xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
-        // TODO: decide if necessary, if disabled MedlineImporterTestNbib fails
-        xmlInputFactory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
-    }
 
     @Override
     public String getName() {
@@ -111,7 +102,13 @@ public class MedlineImporter extends Importer implements Parser {
     public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
 
+        // [impl->req~import.xml-input-resources~1]
         try {
+            XMLInputFactory xmlInputFactory = XmlParserFactory.createInputFactory(factory -> {
+                factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+                // Required for the NBIB XML fixture.
+                factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
+            });
             XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
 
             while (reader.hasNext()) {

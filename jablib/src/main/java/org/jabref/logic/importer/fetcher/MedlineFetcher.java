@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import javax.xml.stream.FactoryConfigurationError;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -129,7 +128,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
             }
         } catch (IOException | URISyntaxException e) {
             throw new FetcherException("Unable to get PubMed IDs", Localization.lang("Unable to get PubMed IDs"), e);
-        } catch (XMLStreamException | IllegalArgumentException | FactoryConfigurationError e) {
+        } catch (XMLStreamException | IllegalArgumentException e) {
             throw new FetcherException("Error while parsing ID list", Localization.lang("Error while parsing ID list"),
                     e);
         }

@@ -1,5 +1,7 @@
 package org.jabref.logic.util.io;
 
+import java.util.function.Consumer;
+
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -16,8 +18,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xml.sax.SAXException;
 
-/// Shared XML security settings. Callers select whether DOCTYPE declarations are accepted,
-/// retain their configured factory, and create a fresh reader or builder for each input.
+/// Shared XML security settings. Callers select whether DOCTYPE declarations are accepted
+/// and create a fresh reader or builder for each input.
 @NullMarked
 public final class XmlParserFactory {
     private static final Logger LOGGER = LoggerFactory.getLogger(XmlParserFactory.class);
@@ -65,8 +67,20 @@ public final class XmlParserFactory {
     }
 
     // [impl->req~import.xml-input-resources~1]
-    public static XMLInputFactory createInputFactory() {
-        return hardenInputFactory(XMLInputFactory.newFactory());
+    public static XMLInputFactory createInputFactory() throws XMLStreamException {
+        return createInputFactory(_ -> {
+        });
+    }
+
+    /// Apply parser-specific settings as part of the guarded StAX setup.
+    public static XMLInputFactory createInputFactory(Consumer<XMLInputFactory> configure) throws XMLStreamException {
+        try {
+            XMLInputFactory factory = hardenInputFactory(XMLInputFactory.newFactory());
+            configure.accept(factory);
+            return factory;
+        } catch (IllegalArgumentException | UnsupportedOperationException | javax.xml.stream.FactoryConfigurationError e) {
+            throw new XMLStreamException("Could not configure XML parser", e);
+        }
     }
 
     static XMLInputFactory hardenInputFactory(XMLInputFactory factory) {

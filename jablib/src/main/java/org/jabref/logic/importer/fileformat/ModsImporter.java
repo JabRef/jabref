@@ -18,7 +18,6 @@ import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.events.XMLEvent;
@@ -61,11 +60,9 @@ public class ModsImporter extends Importer implements Parser {
     private static final Pattern MODS_PATTERN = Pattern.compile("<mods(?:\\s|>)");
 
     private final String keywordSeparator;
-    private final XMLInputFactory xmlInputFactory;
 
     public ModsImporter(ImportFormatPreferences importFormatPreferences) {
         keywordSeparator = importFormatPreferences.bibEntryPreferences().getKeywordSeparator() + " ";
-        xmlInputFactory = XmlParserFactory.createInputFactory();
     }
 
     @Override
@@ -78,7 +75,7 @@ public class ModsImporter extends Importer implements Parser {
     public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
         try {
-            XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
+            XMLStreamReader reader = XmlParserFactory.createInputFactory().createXMLStreamReader(input);
             parseModsCollection(bibItems, reader);
         } catch (XMLStreamException e) {
             LOGGER.debug("could not parse document", e);

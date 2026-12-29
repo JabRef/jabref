@@ -41,6 +41,18 @@ class XmlParserFactoryTest {
         }
     }
 
+    // [utest->req~import.xml-input-resources~1]
+    @Test
+    void unavailableStaxProviderBecomesCheckedParsingFailure() {
+        var failure = new javax.xml.stream.FactoryConfigurationError("Unavailable provider");
+        try (var factories = mockStatic(XMLInputFactory.class)) {
+            factories.when(XMLInputFactory::newFactory).thenThrow(failure);
+
+            XMLStreamException exception = assertThrows(XMLStreamException.class, XmlParserFactory::createInputFactory);
+            assertEquals(failure, exception.getCause());
+        }
+    }
+
     // [utest->req~import.xml-external-entities~1]
     @Test
     void rejectingPolicyRejectsInternalDoctype() throws ParserConfigurationException {
@@ -93,7 +105,7 @@ class XmlParserFactoryTest {
 
     // [utest->req~import.xml-input-resources~1]
     @Test
-    void streamResolverRejectsExternalResources() {
+    void streamResolverRejectsExternalResources() throws XMLStreamException {
         XMLInputFactory factory = XmlParserFactory.createInputFactory();
 
         assertThrows(XMLStreamException.class, () -> factory.getXMLResolver().resolveEntity("", "https://example.com/untrusted.dtd", "", ""));

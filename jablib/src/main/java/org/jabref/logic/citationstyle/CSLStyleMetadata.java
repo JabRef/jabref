@@ -11,6 +11,7 @@ import javax.xml.stream.XMLStreamReader;
 import org.jabref.logic.util.io.XmlParserFactory;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,19 +28,22 @@ public record CSLStyleMetadata(String styleId,
                                boolean usesHangingIndent) {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CSLStyleMetadata.class);
-    private static final XMLInputFactory XML_INPUT_FACTORY = XmlParserFactory.createInputFactory();
+    private static @Nullable XMLInputFactory xmlInputFactory;
 
     // [impl->req~import.xml-input-resources~1]
-    static {
-        XML_INPUT_FACTORY.setProperty(XMLInputFactory.IS_COALESCING, true);
+    private static synchronized XMLStreamReader openReader(String content) throws XMLStreamException {
+        XMLInputFactory factory = xmlInputFactory;
+        if (factory == null) {
+            factory = XmlParserFactory.createInputFactory(inputFactory -> inputFactory.setProperty(XMLInputFactory.IS_COALESCING, true));
+            xmlInputFactory = factory;
+        }
+        return factory.createXMLStreamReader(Reader.of(content));
     }
 
     public static Optional<CSLStyleMetadata> parseStyleInfo(String filename, String content) {
         XMLStreamReader reader;
         try {
-            synchronized (XML_INPUT_FACTORY) {
-                reader = XML_INPUT_FACTORY.createXMLStreamReader(Reader.of(content));
-            }
+            reader = openReader(content);
         } catch (XMLStreamException exception) {
             LOGGER.error("Error opening CSL XML for file {}", filename, exception);
             return Optional.empty();

@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.stream.Stream;
 
+import javax.xml.stream.XMLInputFactory;
+
 import javafx.collections.FXCollections;
 
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
@@ -16,10 +18,17 @@ import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class ImportFormatReaderIntegrationTest {
@@ -28,15 +37,39 @@ class ImportFormatReaderIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        reader = createReader();
+    }
+
+    private ImportFormatReader createReader() {
         ImporterPreferences importerPreferences = mock(ImporterPreferences.class, Answers.RETURNS_DEEP_STUBS);
         when(importerPreferences.getCustomImporters()).thenReturn(FXCollections.emptyObservableSet());
         CitationKeyPatternPreferences citationKeyPatternPreferences = mock(CitationKeyPatternPreferences.class);
         when(citationKeyPatternPreferences.getUnwantedCharacters()).thenReturn(CitationKeyPatternPreferences.DEFAULT_UNWANTED_CHARACTERS);
-        reader = new ImportFormatReader(
+        return new ImportFormatReader(
                 importerPreferences,
                 mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS),
                 citationKeyPatternPreferences, new DummyFileUpdateMonitor()
         );
+    }
+
+    // [utest->req~import.xml-input-resources~1]
+    @ParameterizedTest
+    @ValueSource(strings = {XMLInputFactory.SUPPORT_DTD, XMLInputFactory.IS_COALESCING})
+    void unsupportedStaxSettingDoesNotBlockOtherImportFormats(String setting) throws ImportException, URISyntaxException {
+        XMLInputFactory provider = spy(XMLInputFactory.newFactory());
+        doThrow(new IllegalArgumentException("Unsupported setting")).when(provider).setProperty(eq(setting), anyBoolean());
+        Path xmlFile = Path.of(ImportFormatReaderIntegrationTest.class.getResource("fileformat/EndnoteXmlImporterTestArticle.xml").toURI());
+        Path risFile = Path.of(ImportFormatReaderIntegrationTest.class.getResource("fileformat/RisImporterTest1.ris").toURI());
+
+        try (var factories = mockStatic(XMLInputFactory.class)) {
+            factories.when(XMLInputFactory::newFactory).thenReturn(provider);
+
+            ImportFormatReader importReader = createReader();
+            ParserResult rejected = importReader.importFromFile("endnote", xmlFile);
+            assertTrue(rejected.isInvalid());
+            assertEquals("Could not configure XML parser Caused by: Unsupported setting", rejected.getErrorMessage());
+            assertEquals(1, importReader.importFromFile("ris", risFile).getDatabase().getEntryCount());
+        }
     }
 
     @ParameterizedTest

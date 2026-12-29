@@ -93,15 +93,8 @@ public class EndnoteXmlImporter extends Importer implements Parser {
 
     private final ImportFormatPreferences preferences;
 
-    private final XMLInputFactory xmlInputFactory;
-
-    // [impl->req~import.xml-input-resources~1]
     public EndnoteXmlImporter(ImportFormatPreferences preferences) {
         this.preferences = preferences;
-        xmlInputFactory = XmlParserFactory.createInputFactory();
-
-        // required for reading Unicode characters such as &#xf6;
-        xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
     }
 
     @Override
@@ -142,7 +135,10 @@ public class EndnoteXmlImporter extends Importer implements Parser {
     public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
 
+        // [impl->req~import.xml-input-resources~1]
         try {
+            XMLInputFactory xmlInputFactory = XmlParserFactory.createInputFactory(
+                    factory -> factory.setProperty(XMLInputFactory.IS_COALESCING, true));
             XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
 
             while (reader.hasNext()) {

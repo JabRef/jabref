@@ -265,7 +265,8 @@ Resolvers must reject unapproved external resources.
 MathML transformations may resolve only their bundled stylesheet includes.
 Shared XML configuration must keep the declaration-allowing BibDesk policy separate from the DOCTYPE-rejecting MSBib policy.
 Unsupported security settings or unavailable transformer providers must disable transformation without preventing class initialization.
-Unavailable DOM providers must yield a checked parsing failure rather than prevent class initialization.
+Unavailable DOM or StAX providers must yield a checked parsing failure rather than prevent class initialization.
+Unsupported StAX settings must fail the affected parse while keeping unrelated import formats available.
 Zotero insertion and refresh must reject unreadable preferences before editing citation marks, citation text, or the bibliography.
 Concurrent PubMed searches must not hold a shared XML factory lock while reading a response.
 
