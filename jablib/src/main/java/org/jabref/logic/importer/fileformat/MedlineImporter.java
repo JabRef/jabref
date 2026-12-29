@@ -30,6 +30,7 @@ import org.jabref.logic.importer.fileformat.medline.PersonalNameSubject;
 import org.jabref.logic.importer.util.MathMLParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Date;
@@ -41,6 +42,7 @@ import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,16 +55,15 @@ public class MedlineImporter extends Importer implements Parser {
     private static final String KEYWORD_SEPARATOR = "; ";
 
     private static final Locale ENGLISH = Locale.ENGLISH;
-    private final XMLInputFactory xmlInputFactory;
+
+    private final @Nullable XMLInputFactory xmlInputFactory;
 
     public MedlineImporter() {
-        this.xmlInputFactory = XMLInputFactory.newInstance();
-        // required for reading Unicode characters such as &#xf6;
-        xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
-        // TODO: decide if necessary, if disabled MedlineImporterTestNbib fails
-        xmlInputFactory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
-        xmlInputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        xmlInputFactory = XmlParserFactory.tryCreateInputFactory(factory -> {
+            factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+            // Required for the NBIB XML fixture.
+            factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
+        });
     }
 
     @Override
@@ -112,8 +113,9 @@ public class MedlineImporter extends Importer implements Parser {
     public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
 
+        // [impl->req~import.xml-input-resources~1]
         try {
-            XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
+            XMLStreamReader reader = XmlParserFactory.createStreamReader(xmlInputFactory, input);
 
             while (reader.hasNext()) {
                 reader.next();
