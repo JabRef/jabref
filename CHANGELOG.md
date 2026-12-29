@@ -26,7 +26,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed the theme selection in the preferences to a gallery of screenshots. [#16029](https://github.com/JabRef/jabref/issues/16029)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
 - We changed the preferences dialog to list its pages in collapsible groups. [#18239](https://github.com/JabRef/jabref/pull/18239)
-- We changed choices between options in the preferences to show their options below the caption of a single setting. TODO
+- We changed choices between options in the preferences to show their options below the caption of a single setting. [#18278](https://github.com/JabRef/jabref/pull/18278)
 
 ### Fixed
 
