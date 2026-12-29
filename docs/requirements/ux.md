@@ -389,7 +389,7 @@ Needs: impl, utest
 ## Preferences side pane must list the tabs in collapsible groups
 `req~ux.preferences.grouped-navigation~1`
 
-The side pane lists every tab under the heading of its group. A group heading is no page of its own: clicking it opens or closes the group, and selection by keyboard passes over an open heading.
+The side pane lists every tab under the heading of its group. A group heading is no page of its own: clicking it, or pressing Enter or Space while it is selected, opens or closes the group; while it is selected, the tab shown before stays shown.
 Closing the group of the shown tab keeps that tab shown.
 While a search filters the side pane, all groups holding a match are open; once the search is cleared, the groups the user closed are closed again.
 

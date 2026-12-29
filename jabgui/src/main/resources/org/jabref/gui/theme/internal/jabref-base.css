@@ -1348,8 +1348,10 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-bg-sidepane;
 }
 
+/* Headings are taller than tabs, so the rows do not share the fixed height of other trees. */
 .preferences-dialog .preferences-tab-list {
     -fx-background-color: transparent;
+    -fx-fixed-cell-size: -1;
 }
 
 .preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell {
@@ -1357,10 +1359,10 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-fg-default;
 }
 
-/* The rows have the fixed height of all trees (2em). Themes may pad tree cells more than that leaves
-   room for (Primer pads 0.5em above and below), so the side pane sets its own padding. */
+/* The side pane sets its own padding, so that its rows look alike in all themes (Primer, for one,
+   pads tree cells 0.5em above and below). */
 .preferences-tab-list .tree-cell {
-    -fx-padding: 0.25em;
+    -fx-padding: 0.333em 0.25em;
 }
 
 /* Only group headings open and close: tabs have no arrow, and take no room for one. */
@@ -1380,12 +1382,7 @@ We want to have a look that matches our icons in the tool-bar */
 
 .preferences-tab-list .tree-cell:group {
     -fx-font-weight: bold;
-    -fx-padding: 8 4 2 4;
-}
-
-/* An open heading is never selected (the tab below it is); a closed one is, to be opened by keyboard. */
-.preferences-tab-list .tree-cell:group:expanded:selected {
-    -fx-background-color: transparent;
+    -fx-padding: 0.666em 0.25em 0.333em 0.25em;
 }
 
 /* The group in the heading above a tab's content, before the tab's own title. */

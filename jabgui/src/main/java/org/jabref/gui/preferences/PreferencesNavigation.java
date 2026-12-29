@@ -5,12 +5,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 
-import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
-import javafx.beans.value.ObservableValue;
 import javafx.css.PseudoClass;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
@@ -27,8 +24,8 @@ import org.jspecify.annotations.Nullable;
 
 /// The side pane of the preferences dialog: the tabs listed under the headings of their groups.
 ///
-/// A heading is no page of its own. A click on it opens or closes its group, the arrow keys pass over
-/// an open heading, and the left arrow on a tab closes the tab's group. The groups the user closed are
+/// A heading is no page of its own. A click on it, or Enter or space while it is selected, opens or
+/// closes its group, and the left arrow on a tab closes the tab's group. The groups the user closed are
 /// remembered while a search opens all groups. Which tab is to be shown is offered as
 /// [#shownTabProperty()]; showing it is up to the dialog.
 @NullMarked
@@ -66,8 +63,7 @@ final class PreferencesNavigation {
             }
             // A selected heading is no page: the tab shown before stays shown.
         });
-        tree.getSelectionModel().selectedItemProperty().addListener(this::skipGroupHeading);
-        tree.addEventFilter(KeyEvent.KEY_PRESSED, this::closeGroupOfSelectedTab);
+        tree.addEventFilter(KeyEvent.KEY_PRESSED, this::handleGroupKeys);
     }
 
     ReadOnlyObjectProperty<PreferencesNavigationItem.@Nullable Tab> shownTabProperty() {
@@ -96,7 +92,7 @@ final class PreferencesNavigation {
             TreeItem<PreferencesNavigationItem> heading = new TreeItem<>(new PreferencesNavigationItem.Group(group));
             heading.getChildren().setAll(rows);
             heading.setExpanded(openAllGroups || !collapsedGroups.contains(group));
-            heading.expandedProperty().addListener((_, _, expanded) -> groupToggled(heading, group, expanded));
+            heading.expandedProperty().addListener((_, _, expanded) -> groupToggled(group, expanded));
             root.getChildren().add(heading);
         });
         tree.setRoot(root);
@@ -141,30 +137,30 @@ final class PreferencesNavigation {
                    .findFirst();
     }
 
-    /// Remembers a group the user opened or closed, unless a search opened all groups. Opening the
-    /// heading the selection is on moves the selection back to a tab: the shown one if it is in this
-    /// group, else the group's first. However a group is opened (click, right arrow, a tab selected in
-    /// it), this is where it is handled.
-    private void groupToggled(TreeItem<PreferencesNavigationItem> heading, PreferencesGroup group, boolean expanded) {
-        if (!allGroupsOpen) {
-            if (expanded) {
-                collapsedGroups.remove(group);
-            } else {
-                collapsedGroups.add(group);
-            }
+    /// Remembers a group the user opened or closed, unless a search opened all groups. However a group
+    /// is opened or closed (click, keys, a tab selected in it), this is where it is handled.
+    private void groupToggled(PreferencesGroup group, boolean expanded) {
+        if (allGroupsOpen) {
+            return;
         }
-        if (expanded && isSelected(heading) && !heading.getChildren().isEmpty()) {
-            TreeItem<PreferencesNavigationItem> tab = heading.getChildren().stream()
-                                                             .filter(child -> child.getValue().equals(shownTab.get()))
-                                                             .findFirst()
-                                                             .orElse(heading.getChildren().getFirst());
-            selectLater(tab, () -> isSelected(heading));
+        if (expanded) {
+            collapsedGroups.remove(group);
+        } else {
+            collapsedGroups.add(group);
         }
     }
 
-    /// Closes a group, by a click on its heading or the left arrow on one of its tabs. If the selection
-    /// is in the group, it moves to the heading, which stays selected while closed; the shown tab stays
-    /// shown.
+    /// Opens a closed group and closes an open one.
+    private void toggleGroup(TreeItem<PreferencesNavigationItem> heading) {
+        if (heading.isExpanded()) {
+            closeGroup(heading);
+        } else {
+            heading.setExpanded(true);
+        }
+    }
+
+    /// Closes a group, by a click on its heading or a key. If the selection is in the group, it moves
+    /// to the heading; the shown tab stays shown.
     private void closeGroup(TreeItem<PreferencesNavigationItem> heading) {
         TreeItem<PreferencesNavigationItem> selected = tree.getSelectionModel().getSelectedItem();
         boolean holdsSelection = selected != null && selected.getParent() == heading;
@@ -174,47 +170,22 @@ final class PreferencesNavigation {
         }
     }
 
-    /// Left arrow on a tab closes its group, as it does on the group heading itself. Without this, the
-    /// tree would move the selection to the open heading, which then passes it on to the row above.
-    private void closeGroupOfSelectedTab(KeyEvent event) {
+    /// Up and down walk through headings and tabs alike; a selected heading leaves the shown tab shown.
+    /// Enter and space open or close the group of a selected heading; Enter must not reach the dialog,
+    /// which would save. Left on a tab closes its group, as it does on the heading itself.
+    private void handleGroupKeys(KeyEvent event) {
         TreeItem<PreferencesNavigationItem> selected = tree.getSelectionModel().getSelectedItem();
-        if (event.getCode() == KeyCode.LEFT && selected != null && selected.getValue() instanceof PreferencesNavigationItem.Tab) {
+        if (selected == null) {
+            return;
+        }
+        boolean onHeading = selected.getValue() instanceof PreferencesNavigationItem.Group;
+        if (onHeading && (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE)) {
+            toggleGroup(selected);
+            event.consume();
+        } else if (!onHeading && event.getCode() == KeyCode.LEFT) {
             closeGroup(selected.getParent());
             event.consume();
         }
-    }
-
-    /// An open group heading cannot be selected: moving onto it with the arrow keys goes on to the next
-    /// row in the same direction, so that up and down walk through the tabs alone. A closed heading
-    /// stays selected, so that the right arrow can open it. A click on a heading opens or closes it (see
-    /// [NavigationCell]).
-    private void skipGroupHeading(ObservableValue<? extends TreeItem<PreferencesNavigationItem>> observable,
-                                  @Nullable TreeItem<PreferencesNavigationItem> oldItem,
-                                  @Nullable TreeItem<PreferencesNavigationItem> newItem) {
-        if (newItem == null || !(newItem.getValue() instanceof PreferencesNavigationItem.Group) || !newItem.isExpanded()) {
-            return;
-        }
-        int row = tree.getRow(newItem);
-        boolean movingUp = oldItem != null && tree.getRow(oldItem) > row;
-        TreeItem<PreferencesNavigationItem> next = tree.getTreeItem(movingUp && row > 0 ? row - 1 : row + 1);
-        Optional.ofNullable(next != null ? next : oldItem)
-                .ifPresent(item -> selectLater(item, () -> true));
-    }
-
-    private boolean isSelected(TreeItem<PreferencesNavigationItem> item) {
-        return tree.getSelectionModel().getSelectedItem() == item;
-    }
-
-    /// Selects `item` once the current event is handled: changing the selection from within its own
-    /// change notification confuses the selection model. The selection is dropped if other tabs were
-    /// listed in between (a search selected its own result), or if `stillWanted` no longer holds.
-    private void selectLater(TreeItem<PreferencesNavigationItem> item, BooleanSupplier stillWanted) {
-        TreeItem<PreferencesNavigationItem> queuedRoot = root;
-        Platform.runLater(() -> {
-            if (root == queuedRoot && stillWanted.getAsBoolean()) {
-                tree.getSelectionModel().select(item);
-            }
-        });
     }
 
     /// A row of the side pane: a group heading with its icon, or a tab.
@@ -228,11 +199,7 @@ final class PreferencesNavigation {
                     // Focus moves to the side pane as on any other click into it, so that the arrow keys
                     // go on from here.
                     tree.requestFocus();
-                    if (heading.isExpanded()) {
-                        closeGroup(heading);
-                    } else {
-                        heading.setExpanded(true);
-                    }
+                    toggleGroup(heading);
                     event.consume();
                 }
             });

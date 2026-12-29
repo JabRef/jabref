@@ -220,6 +220,24 @@ class PreferencesDialogViewTest extends JavaFxTest {
 
     // [utest->req~ux.preferences.grouped-navigation~1]
     @Test
+    void enterOnSelectedHeadingClosesAndOpensItsGroupAndKeepsTheTabShown() {
+        interact(() -> {
+            TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
+            tree().getSelectionModel().select(heading);
+            assertEquals("First", ((Label) dialog.getDialogPane().lookup("#tabTitle")).getText());
+
+            tree().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertFalse(heading.isExpanded());
+
+            tree().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertTrue(heading.isExpanded());
+            assertEquals(heading, tree().getSelectionModel().getSelectedItem());
+            assertEquals("First", ((Label) dialog.getDialogPane().lookup("#tabTitle")).getText());
+        });
+    }
+
+    // [utest->req~ux.preferences.grouped-navigation~1]
+    @Test
     void leftArrowOnTabClosesItsGroupAndSelectsItsHeading() {
         interact(() -> {
             TreeItem<PreferencesNavigationItem> heading = tree().getRoot().getChildren().getFirst();
