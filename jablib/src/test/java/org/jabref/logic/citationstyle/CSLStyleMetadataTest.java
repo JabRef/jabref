@@ -32,6 +32,17 @@ class CSLStyleMetadataTest {
                 CSLStyleUtils.parseStyleInfo("example.csl", source));
     }
 
+    // [utest->req~import.xml-input-resources~1]
+    @Test
+    void styleMetadataDoesNotExpandEntities() {
+        String source = """
+                <!DOCTYPE style [<!ENTITY injected "Untrusted title">]>
+                <style><info><title>&injected;</title></info><citation/></style>
+                """;
+
+        assertEquals(Optional.empty(), CSLStyleMetadata.parseStyleInfo("untrusted.csl", source));
+    }
+
     @Test
     void citationOnlyStyleHasNoBibliographyCapabilities() {
         String source = "<style class=\"note\"><info><title>Notes</title></info><citation><layout/></citation></style>";

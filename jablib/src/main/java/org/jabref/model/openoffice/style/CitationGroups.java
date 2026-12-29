@@ -115,7 +115,7 @@ public class CitationGroups {
         // Propagate to each CitationGroup
         for (int i = 0; i < globalOrder.size(); i++) {
             CitationGroupId groupId = globalOrder.get(i);
-            citationGroupsUnordered.get(groupId).setIndexInGlobalOrder(Optional.of(i));
+            getCitationGroup(groupId).orElseThrow().setIndexInGlobalOrder(Optional.of(i));
         }
     }
 
