@@ -102,17 +102,18 @@ public class PdfMergeMetadataImporter extends PdfImporter {
         Map<String, Optional<BibEntry>> isbnCache = new HashMap<>();
         List<String> warnings = new ArrayList<>();
         Set<ISBN> unresolvedBookIsbns = new HashSet<>();
-        List<BibEntry> extractedCandidates = extractCandidatesFromPdf(filePath, document, warnings, isbnCache, unresolvedBookIsbns);
-        if (extractedCandidates.isEmpty()) {
+        ExtractedCandidates extraction = extractCandidatesFromPdf(filePath, document, warnings, isbnCache, unresolvedBookIsbns);
+        if (extraction.candidates().isEmpty()) {
             ParserResult result = new ParserResult();
             warnings.forEach(result::addWarning);
             return result;
         }
 
-        List<BibEntry> fetchedCandidates = fetchIdsOfCandidates(extractedCandidates, isbnCache, unresolvedBookIsbns);
+        List<BibEntry> fetchedCandidates = fetchIdsOfCandidates(extraction.candidates(), isbnCache, unresolvedBookIsbns,
+                extraction.selectedBookIsbn());
 
         List<BibEntry> allCandidates = new ArrayList<>(fetchedCandidates);
-        allCandidates.addAll(extractedCandidates);
+        allCandidates.addAll(extraction.candidates());
         BibEntry entry = mergeCandidates(allCandidates, extractLeadingPagesText(document));
         if (!unresolvedBookIsbns.isEmpty()) {
             entry.clearField(StandardField.ISBN);
@@ -136,15 +137,18 @@ public class PdfMergeMetadataImporter extends PdfImporter {
         }
     }
 
-    private List<BibEntry> extractCandidatesFromPdf(Path filePath, PDDocument document, List<String> warnings,
-                                                    Map<String, Optional<BibEntry>> isbnCache, Set<ISBN> unresolvedBookIsbns) {
+    private ExtractedCandidates extractCandidatesFromPdf(Path filePath, PDDocument document, List<String> warnings,
+                                                         Map<String, Optional<BibEntry>> isbnCache, Set<ISBN> unresolvedBookIsbns) {
         List<BibEntry> candidates = new ArrayList<>();
+        Optional<ISBN> selectedBookIsbn = Optional.empty();
 
         for (PdfImporter metadataImporter : metadataImporters) {
             try {
                 ParserResult importerResult;
                 if (metadataImporter instanceof PdfContentImporter contentImporter) {
-                    importerResult = importContent(contentImporter, document, isbnCache, unresolvedBookIsbns);
+                    ContentImport contentImport = importContent(contentImporter, document, isbnCache, unresolvedBookIsbns);
+                    importerResult = contentImport.result();
+                    selectedBookIsbn = contentImport.selectedBookIsbn();
                 } else {
                     importerResult = metadataImporter.importDatabase(filePath, document);
                 }
@@ -157,20 +161,25 @@ public class PdfMergeMetadataImporter extends PdfImporter {
             }
         }
 
-        return candidates;
+        return new ExtractedCandidates(candidates, selectedBookIsbn);
     }
 
-    private ParserResult importContent(PdfContentImporter contentImporter, PDDocument document,
-                                       Map<String, Optional<BibEntry>> isbnCache, Set<ISBN> unresolvedBookIsbns) throws IOException {
+    private ContentImport importContent(PdfContentImporter contentImporter, PDDocument document,
+                                        Map<String, Optional<BibEntry>> isbnCache, Set<ISBN> unresolvedBookIsbns) throws IOException {
         Optional<BookMetadataExtractionResult> extractedBook = contentImporter.extractBook(document);
         if (extractedBook.isEmpty()) {
-            return contentImporter.importPaperContent(document);
+            return new ContentImport(contentImporter.importPaperContent(document), Optional.empty());
         }
-        BookMetadataExtractionResult book = resolveBookIsbn(extractedBook.orElseThrow(), isbnCache);
+        BookMetadataExtractionResult extracted = extractedBook.orElseThrow();
+        BookMetadataExtractionResult book = resolveBookIsbn(extracted, isbnCache);
         if (book.isbnCandidates().size() > 1) {
             unresolvedBookIsbns.addAll(book.isbnCandidates());
         }
-        return contentImporter.importBook(book);
+        // A reduction to a single candidate means the resolver ruled out the other ISBNs
+        Optional<ISBN> selectedBookIsbn = extracted.isbnCandidates().size() > 1 && book.isbnCandidates().size() == 1
+                ? Optional.of(book.isbnCandidates().getFirst())
+                : Optional.empty();
+        return new ContentImport(contentImporter.importBook(book), selectedBookIsbn);
     }
 
     // [impl->req~import.pdf.book-isbn-resolution~1]
@@ -206,8 +215,17 @@ public class PdfMergeMetadataImporter extends PdfImporter {
         });
     }
 
+    /// The outcome of the content import: the parser result and the ISBN the book ISBN resolver selected,
+    /// if it ruled out other candidates.
+    private record ContentImport(ParserResult result, Optional<ISBN> selectedBookIsbn) {
+    }
+
+    /// The candidates extracted by the metadata importers and the ISBN the book ISBN resolver selected, if any.
+    private record ExtractedCandidates(List<BibEntry> candidates, Optional<ISBN> selectedBookIsbn) {
+    }
+
     private List<BibEntry> fetchIdsOfCandidates(List<BibEntry> candidates, Map<String, Optional<BibEntry>> isbnCache,
-                                                Set<ISBN> unresolvedBookIsbns) {
+                                                Set<ISBN> unresolvedBookIsbns, Optional<ISBN> selectedBookIsbn) {
         List<BibEntry> fetchedCandidates = new ArrayList<>();
 
         // Collects Ids already looked for - to avoid multiple calls for one id
@@ -220,12 +238,16 @@ public class PdfMergeMetadataImporter extends PdfImporter {
             // One should also check if `archivePrefix` is equal to `arXiv`, and handle other cases too.
             fetchData(candidate, StandardField.EPRINT, arXivFetcher, fetchedIds, fetchedCandidates);
 
+            // [impl->req~import.pdf.book-isbn-selection-controls-merge~1]
             if (unresolvedBookIsbns.isEmpty()) {
                 candidate.getField(StandardField.ISBN)
                          .map(identifier -> ISBN.parse(identifier)
                                                 .flatMap(ISBN::asIsbn13)
                                                 .map(ISBN::asString)
                                                 .orElse(identifier))
+                         .filter(identifier -> selectedBookIsbn
+                                 .map(selected -> selected.asString().equals(identifier))
+                                 .orElse(true))
                          .filter(fetchedIds::add)
                          .flatMap(identifier -> fetchIsbn(identifier, isbnCache))
                          .ifPresent(fetchedCandidates::add);

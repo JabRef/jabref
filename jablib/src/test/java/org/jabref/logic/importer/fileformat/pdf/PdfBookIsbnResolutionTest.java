@@ -88,6 +88,37 @@ class PdfBookIsbnResolutionTest {
         verifyNoMoreInteractions(isbnFetcher);
     }
 
+    // [utest->req~import.pdf.book-isbn-selection-controls-merge~1]
+    @Test
+    void selectedIsbnOverridesIsbnFromXmpMetadata() throws IOException, ParseException, FetcherException {
+        ImportFormatPreferences preferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        when(preferences.fieldPreferences().getNonWrappableFields()).thenReturn(FXCollections.emptyObservableList());
+        when(preferences.grobidPreferences().isGrobidEnabled()).thenReturn(false);
+        when(isbnFetcher.performSearchById(MATCHING_ISBN))
+                .thenReturn(Optional.of(localBook().withField(StandardField.ISBN, MATCHING_ISBN)));
+        when(isbnFetcher.performSearchById(OTHER_ISBN)).thenReturn(Optional.of(differentYearBook()));
+        BibEntry xmpEntry = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.ISBN, OTHER_ISBN)
+                .withField(StandardField.NOTE, "XMP metadata");
+
+        try (MockedConstruction<PdfXmpImporter> xmpImporters = mockConstruction(PdfXmpImporter.class,
+                (xmpImporter, _) -> when(xmpImporter.importDatabase(any(Path.class), any(PDDocument.class)))
+                        .thenReturn(new ParserResult(List.of(xmpEntry))))) {
+            importer = new PdfMergeMetadataImporter(preferences, isbnFetcher);
+
+            ParserResult result = importBook(AMBIGUOUS_ISBNS);
+
+            BibEntry expected = localBook()
+                    .withField(StandardField.ISBN, MATCHING_ISBN)
+                    .withField(StandardField.NOTE, "XMP metadata");
+            assertEquals(List.of(withPdf(expected)), result.getDatabase().getEntries());
+            assertEquals(List.of(), result.warnings());
+            verify(isbnFetcher).performSearchById(MATCHING_ISBN);
+            verify(isbnFetcher).performSearchById(OTHER_ISBN);
+            verifyNoMoreInteractions(isbnFetcher);
+        }
+    }
+
     @Test
     void resolvesBookIsbnAndMergesGrobidHeaderMetadataTogether() throws IOException, ParseException, FetcherException {
         ImportFormatPreferences preferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);

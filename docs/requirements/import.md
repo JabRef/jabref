@@ -246,6 +246,15 @@ Equivalent ISBN-10 and ISBN-13 forms count as one candidate. If the multiple val
 
 Needs: impl, utest
 
+## PDF book imports must let the selected ISBN control the merged lookup results
+`req~import.pdf.book-isbn-selection-controls-merge~1`
+
+When the ISBN resolver selects one ISBN among several candidates, lookup results for the rejected ISBNs stay out of the merge, even when another importer such as XMP metadata carries a rejected ISBN. The selected ISBN determines which ISBN lookup result is merged.
+
+See [JabRef issue #12874](https://github.com/JabRef/jabref/issues/12874).
+
+Needs: impl, utest
+
 ## BibTeX importer must recover citation keys whose comma is missing
 `req~import.bibtex.key-missing-comma~1`
 
