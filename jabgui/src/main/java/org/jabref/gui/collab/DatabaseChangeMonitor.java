@@ -723,6 +723,7 @@ public class DatabaseChangeMonitor implements FileUpdateListener {
             baselineToAdopt = null;
             List<DatabaseChange> toReview = changes;
             Map<EntryAdd, List<String>> deletedOrigins = Map.of();
+            // [impl->req~ux.external-library-changes.review-empty-library~1]
             // An empty external file could be an interrupted write. Ask before removing the entire bibliography.
             if (baseline != null && (fileScan.parsed().getDatabase().hasEntries() || !database.getDatabase().hasEntries())) {
                 ChangeTriage.Triage triage = scanner.triage(baseline, changes);

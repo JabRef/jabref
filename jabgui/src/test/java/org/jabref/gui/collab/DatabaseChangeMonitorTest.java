@@ -1221,18 +1221,28 @@ class DatabaseChangeMonitorTest {
                 mock(NativeDesktop.class));
     }
 
-    @Test
-    void emptyExternalLibraryRequiresReviewBeforeDeletingEntries(@TempDir Path tempDir) throws IOException {
+    // [utest->req~ux.external-library-changes.review-empty-library~1]
+    @ParameterizedTest
+    @ValueSource(strings = {"", "% Placeholder without entries"})
+    void emptyExternalLibraryRequiresReviewBeforeDeletingEntries(String contents, @TempDir Path tempDir) throws IOException {
         Path library = tempDir.resolve("library.bib");
         Files.writeString(library, "@Article{a, title = {A}}");
         BibDatabaseContext context = loadLibrary(library);
+        BibEntry original = context.getEntries().getFirst();
         DatabaseChangeMonitor monitor = createSynchronizingMonitor(context, mock(DialogService.class));
+        Optional<FileSnapshot> autosaveState = monitor.getAutosaveFileState();
 
-        Files.writeString(library, "");
+        Files.writeString(library, contents);
         monitor.fileUpdated();
 
-        assertEquals(1, context.getEntries().size());
-        assertInstanceOf(EntryDelete.class, monitor.getActiveNotification().getPendingChanges().getFirst());
+        assertEquals(List.of(original), context.getEntries());
+        assertEquals(contents, Files.readString(library));
+        assertEquals(autosaveState, monitor.getAutosaveFileState());
+        DatabaseChangeMonitor.ExternalLibraryChangeNotification notification = monitor.getActiveNotification();
+        assertNotNull(notification);
+        List<DatabaseChange> pendingChanges = notification.getPendingChanges();
+        assertEquals(1, pendingChanges.size());
+        assertEquals(original, assertInstanceOf(EntryDelete.class, pendingChanges.getFirst()).getDeletedEntry());
     }
 
     @Test

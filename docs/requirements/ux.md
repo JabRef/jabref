@@ -191,9 +191,16 @@ Needs: impl, utest
 ## Automatically merging external changes into a library
 `req~ux.external-library-changes.automatic-merge~1`
 
-While a local library is set to automatically merge external changes (a per-library setting with a global default, off unless enabled), changes made to its file outside JabRef must be merged into the in-memory library without asking, and unsaved in-memory changes must not be reported as external changes.
-A review is only required for an item (entry field, entry type, metadata, groups, preamble, string) that was changed differently in memory and in the file, or that was deleted on one side and changed on the other.
+While a local library is set to automatically merge external changes (a per-library setting with a global default, off unless enabled), JabRef must merge changes made to the file outside JabRef without asking unless review is required. Unsaved in-memory changes must not be reported as external changes.
+Review is required when an external edit empties the monitored library or when an item (entry field, entry type, metadata, groups, preamble, string) was changed differently in memory and in the file, or was deleted on one side and changed on the other.
 Fields changed only in the file are taken over even when other fields of the same entry were changed in memory.
+
+Needs: impl, utest
+
+## An external edit that empties the monitored library must require review before deleting entries
+`req~ux.external-library-changes.review-empty-library~1`
+
+If the file at the library's original path contains no bibliography entries and the open library still has entries, JabRef must offer the deletions for review and keep the entries until the user accepts their deletion. This also applies when automatic merging is enabled, because an interrupted write can leave an empty file.
 
 Needs: impl, utest
 
