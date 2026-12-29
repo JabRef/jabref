@@ -107,9 +107,9 @@ public final class ObservablesHelper {
             public ObservableList<?> getDependencies() {
                 return (dependencies.length == 0) ?
                        FXCollections.emptyObservableList()
-                                                                              : (dependencies.length == 1) ?
-                                                                                FXCollections.singletonObservableList(dependencies[0])
-                                                                                                           : FXCollections.unmodifiableObservableList(FXCollections.observableArrayList(dependencies));
+                                                  : (dependencies.length == 1) ?
+                                                    FXCollections.singletonObservableList(dependencies[0])
+                                                                               : FXCollections.unmodifiableObservableList(FXCollections.observableArrayList(dependencies));
             }
         };
     }
