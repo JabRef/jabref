@@ -12,6 +12,7 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,12 +45,12 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
     private static final String NEWLINE_MARKER = "__NEWLINE__";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TextBasedPreviewLayout.class);
-    private Layout layout;
+    private @Nullable Layout layout;
     private String name;
     private String text;
     private final String id;
-    private LayoutFormatterPreferences layoutFormatterPreferences;
-    private JournalAbbreviationRepository abbreviationRepository;
+    private final LayoutFormatterPreferences layoutFormatterPreferences;
+    private final JournalAbbreviationRepository abbreviationRepository;
 
     private TextBasedPreviewLayout(CustomizedPreviewStyle style,
                                    LayoutFormatterPreferences layoutFormatterPreferences,
@@ -63,6 +64,8 @@ public final class TextBasedPreviewLayout implements PreviewLayout {
 
     private TextBasedPreviewLayout(Layout layout) {
         this.layout = layout;
+        this.layoutFormatterPreferences = LayoutFormatterPreferences.getDefault();
+        this.abbreviationRepository = new JournalAbbreviationRepository();
         this.text = decodeNewlines(layout.getText());
         this.id = CustomizedPreviewStyle.newId();
         this.name = NAME;
