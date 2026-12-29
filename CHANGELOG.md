@@ -58,6 +58,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)
 - We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
 - We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
+- We fixed the regular expression file search ignoring BibTeX strings, such as months, and inherited fields. [#18267](https://github.com/JabRef/jabref/issues/18267)
 
 ### Removed
 

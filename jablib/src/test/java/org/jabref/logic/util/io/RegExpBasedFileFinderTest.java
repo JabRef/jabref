@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
@@ -62,7 +64,7 @@ class RegExpBasedFileFinderTest {
         // given
         BibEntry localEntry = new BibEntry(StandardEntryType.Article).withCitationKey("pdfInDatabase");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -73,9 +75,43 @@ class RegExpBasedFileFinderTest {
     }
 
     @Test
+    void findFilesResolvesMonthString() throws IOException {
+        Path expected = Files.createFile(directory.resolve("July.pdf"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.MONTH, "#jul#");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[month]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesResolvesUserDefinedString() throws IOException {
+        Path expected = Files.createFile(directory.resolve("Software Engineering.pdf"));
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("tse", "Software Engineering"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.JOURNAL, "#tse#");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[journal]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesUsesInheritedField() throws IOException {
+        Path expected = Files.createFile(directory.resolve("2020.pdf"));
+        BibEntry parent = new BibEntry(StandardEntryType.Proceedings)
+                .withCitationKey("conf")
+                .withField(StandardField.YEAR, "2020");
+        BibEntry child = new BibEntry(StandardEntryType.InProceedings)
+                .withField(StandardField.CROSSREF, "conf");
+        BibDatabase database = new BibDatabase(List.of(parent, child));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(child, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
     void yearAuthFirstPageFindFiles() throws IOException {
         // given
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(entry, List.of(directory), PDF_EXTENSION);
@@ -89,7 +125,7 @@ class RegExpBasedFileFinderTest {
     void findAssociatedFilesFindFileContainingBracketsFromBracketedExpression() throws IOException {
         BibEntry bibEntry = new BibEntry().withField(StandardField.TITLE, "Regexp from [A-Z]");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[TITLE]\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[TITLE]\\\\.[extension]", ',', new BibDatabase());
 
         List<Path> result = fileFinder.findAssociatedFiles(bibEntry, List.of(directory), PDF_EXTENSION);
         List<Path> pdfFile = List.of(directory.resolve("Regexp from [A-Z].pdf"));
@@ -101,7 +137,7 @@ class RegExpBasedFileFinderTest {
     void findAssociatedFilesFindCleanedFileFromBracketedExpression() throws IOException {
         BibEntry bibEntry = new BibEntry().withField(StandardField.JOURNAL, "ACM/IEEE-CS");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[JOURNAL]\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[JOURNAL]\\\\.[extension]", ',', new BibDatabase());
 
         List<Path> result = fileFinder.findAssociatedFiles(bibEntry, List.of(directory), PDF_EXTENSION);
         List<Path> pdfFile = List.of(directory.resolve("ACM_IEEE-CS.pdf"));
@@ -117,7 +153,7 @@ class RegExpBasedFileFinderTest {
                                           .withField(StandardField.JOURNAL, "Inorganic Chemistry Communications")
                                           .withField(StandardField.YEAR, "2010");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[TITLE].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[TITLE].*\\\\.[extension]", ',', new BibDatabase());
 
         List<Path> result = fileFinder.findAssociatedFiles(bibEntry, List.of(directory), PDF_EXTENSION);
         List<Path> pdfFile = List.of(directory.resolve("directory/subdirectory/GUO ea - INORG CHEM COMMUN 2010 - Ferroelectric Metal Organic Framework (MOF).pdf"));
@@ -133,7 +169,7 @@ class RegExpBasedFileFinderTest {
         localEntry.setField(StandardField.AUTHOR, "Gražulis, Saulius and O. Kitsune");
         localEntry.setField(StandardField.PAGES, "726--729");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage]\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage]\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -150,7 +186,7 @@ class RegExpBasedFileFinderTest {
         localEntry.setCitationKey("pdfInSubdirectory");
         localEntry.setField(StandardField.YEAR, "2017");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -167,7 +203,7 @@ class RegExpBasedFileFinderTest {
         localEntry.setCitationKey("pdfInSubdirectory");
         localEntry.setField(StandardField.YEAR, "2017");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("*/[citationkey].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("*/[citationkey].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -196,7 +232,7 @@ class RegExpBasedFileFinderTest {
             }
         }
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder(pattern, ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder(pattern, ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -224,7 +260,7 @@ class RegExpBasedFileFinderTest {
         }
         Files.createFile(directory.resolve(expectedFile));
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[DATE].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[DATE].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -239,7 +275,7 @@ class RegExpBasedFileFinderTest {
         BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.YEAR, "2021");
         Files.createFile(directory.resolve("2021.pdf"));
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[YEAR].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[YEAR].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);

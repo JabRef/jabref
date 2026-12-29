@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.citationkeypattern.BracketedPattern;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
@@ -33,11 +34,14 @@ class RegExpBasedFileFinder implements FileFinder {
 
     private final String regExp;
     private final Character keywordDelimiter;
+    private final BibDatabase database;
 
-    /// @param regExp The expression deciding which names are acceptable.
-    RegExpBasedFileFinder(String regExp, Character keywordDelimiter) {
+    /// @param regExp   The expression deciding which names are acceptable.
+    /// @param database The database for resolving strings and inherited fields.
+    RegExpBasedFileFinder(String regExp, Character keywordDelimiter, BibDatabase database) {
         this.regExp = regExp;
         this.keywordDelimiter = keywordDelimiter;
+        this.database = database;
     }
 
     /// Creates a Pattern that matches the file name corresponding to the last element of `fileParts` with any bracketed patterns expanded.
@@ -48,7 +52,7 @@ class RegExpBasedFileFinder implements FileFinder {
         String filePart = fileParts[fileParts.length - 1].replace("[extension]", EXT_MARKER);
 
         // We need to supply a custom function to deal with the content of a bracketed expression and expandBracketContent is the default function
-        Function<String, String> expandBracket = BracketedPattern.expandBracketContent(keywordDelimiter, entry);
+        Function<String, String> expandBracket = BracketedPattern.expandBracketContent(keywordDelimiter, entry, database);
         // but, we want to post-process the expanded content so that it can be used as a regex for finding a file name
         Function<String, String> bracketToFileNameRegex = expandBracket.andThen(RegExpBasedFileFinder::toFileNameRegex);
 
