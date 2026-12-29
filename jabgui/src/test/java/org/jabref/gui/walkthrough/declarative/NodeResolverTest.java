@@ -2,10 +2,14 @@ package org.jabref.gui.walkthrough.declarative;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
@@ -67,6 +71,25 @@ class NodeResolverTest {
         NodeResolver resolver = NodeResolver.firstOf(NodeResolver.fxId("preferred"), NodeResolver.fxId("fallback"));
 
         assertEquals(Optional.of(preferred), resolver.resolve(scene));
+    }
+
+    /// A tree renders cells only for the rows in view, so a row below the view has no cell to find
+    /// until the tree is scrolled to it.
+    @Test
+    void treeCellWithTextScrollsRowBelowTheViewIntoIt() {
+        TreeItem<String> root = new TreeItem<>("root");
+        IntStream.range(0, 100).mapToObj(i -> new TreeItem<>("row " + i)).forEach(root.getChildren()::add);
+        root.setExpanded(true);
+        TreeView<String> tree = new TreeView<>(root);
+        tree.setShowRoot(false);
+        tree.getStyleClass().add("test-tree");
+        tree.setPrefHeight(100);
+        Scene scene = show(tree);
+
+        AtomicReference<Optional<Node>> found = new AtomicReference<>();
+        JavaFxExtension.invokeAndWait(() -> found.set(NodeResolver.treeCellWithText(".test-tree", "row 90"::equals).resolve(scene)));
+
+        assertEquals(Optional.of("row 90"), found.get().map(cell -> ((TreeCell<?>) cell).getItem()));
     }
 
     private Scene show(Node root) {
