@@ -23,7 +23,6 @@ class DOIStripTest {
     private static Stream<Arguments> provideDOI() {
         return Stream.of(
                 Arguments.of("", ""),
-                Arguments.of(null, null),
                 Arguments.of("10.1000/ISBN1-900512-44-0", "10.1000/ISBN1-900512-44-0"),
                 Arguments.of("10.1000/ISBN1-900512-44-0", "http://dx.doi.org/10.1000/ISBN1-900512-44-0"),
                 Arguments.of("10.1000/ISBN1-900512-44-0", "http://doi.acm.org/10.1000/ISBN1-900512-44-0"),

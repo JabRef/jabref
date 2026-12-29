@@ -7,4 +7,7 @@
 /// belong to [org.jabref.logic.openoffice.engine].
 ///
 /// @see <a href="https://devdocs.jabref.org/code-howtos/openoffice/code-reorganization.html#citation-model-and-jstyle-processing">JStyle processing</a>
+@NullMarked
 package org.jabref.logic.layout.format;
+
+import org.jspecify.annotations.NullMarked;
