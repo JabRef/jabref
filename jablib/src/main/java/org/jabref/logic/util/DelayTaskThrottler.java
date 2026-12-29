@@ -1,9 +1,11 @@
 package org.jabref.logic.util;
 
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -34,21 +36,29 @@ public class DelayTaskThrottler {
         this.executor.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 
-    public void schedule(Runnable command) {
+    /// @return the scheduled task, empty if the throttler does not accept tasks anymore
+    public Optional<ScheduledFuture<?>> schedule(Runnable command) {
         cancel();
         try {
-            scheduledTask = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> future = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
+            scheduledTask = future;
+            return Optional.of(future);
         } catch (RejectedExecutionException _) {
             LOGGER.debug("Rejecting while another process is already running.");
+            return Optional.empty();
         }
     }
 
-    public <T> void scheduleTask(Callable<?> command) {
+    /// @return the scheduled task, empty if the throttler does not accept tasks anymore
+    public <T> Optional<ScheduledFuture<?>> scheduleTask(Callable<?> command) {
         cancel();
         try {
-            scheduledTask = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> future = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
+            scheduledTask = future;
+            return Optional.of(future);
         } catch (RejectedExecutionException _) {
             LOGGER.debug("Rejecting while another process is already running.");
+            return Optional.empty();
         }
     }
 

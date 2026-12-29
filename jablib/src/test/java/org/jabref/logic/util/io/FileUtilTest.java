@@ -723,6 +723,8 @@ class FileUtilTest {
 
     @ParameterizedTest
     @CsvSource({
+            "''                             , ''                                  ,  0",
+            "''                             , ''                                  , 10",
             "''                             , thisisatestfile.pdf                 , -5",
             "''                             , thisisatestfile.pdf                 ,  0",
             "...                            , thisisatestfile.pdf                 ,  3",
