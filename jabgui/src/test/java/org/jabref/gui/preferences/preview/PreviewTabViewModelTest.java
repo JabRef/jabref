@@ -87,7 +87,7 @@ class PreviewTabViewModelTest extends JavaFxTest {
 
     private PreviewTabViewModel viewModelWith(PreviewPreferences previewPreferences) {
         return new PreviewTabViewModel(dialogService, previewPreferences, layoutFormatterPreferences,
-                taskExecutor, stateManager, abbreviationRepository);
+                taskExecutor, stateManager, abbreviationRepository, bibEntryTypesManager);
     }
 
     private MultipleSelectionModel<PreviewLayout> selectionModelWith(ObservableList<PreviewLayout> items) {

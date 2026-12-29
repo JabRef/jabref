@@ -10,24 +10,23 @@ import org.jabref.model.entry.BibEntryType;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 /// Wrapper around a [BibEntry] offering methods for [BibDatabaseMode]-dependent results
 public class TypedBibEntry {
 
     private final BibEntry entry;
-    private final Optional<BibDatabase> database;
+    private final BibDatabase database;
     private final BibDatabaseMode mode;
 
-    public TypedBibEntry(@NonNull BibEntry entry, @Nullable BibDatabaseMode mode) {
+    public TypedBibEntry(@NonNull BibEntry entry, BibDatabaseMode mode) {
         this.entry = entry;
-        this.database = Optional.empty();
+        this.database = new BibDatabase();
         this.mode = mode;
     }
 
     public TypedBibEntry(@NonNull BibEntry entry, @NonNull BibDatabaseContext databaseContext) {
         this.entry = entry;
-        this.database = Optional.of(databaseContext.getDatabase());
+        this.database = databaseContext.getDatabase();
         this.mode = databaseContext.getMode();
     }
 
@@ -38,7 +37,7 @@ public class TypedBibEntry {
     public boolean hasAllRequiredFields(BibEntryTypesManager entryTypesManager) {
         Optional<BibEntryType> type = entryTypesManager.enrich(entry.getType(), this.mode);
         if (type.isPresent()) {
-            return entry.allFieldsPresent(type.get().getRequiredFields(), database.orElse(null));
+            return entry.allFieldsPresent(type.get().getRequiredFields(), database);
         } else {
             return true;
         }
