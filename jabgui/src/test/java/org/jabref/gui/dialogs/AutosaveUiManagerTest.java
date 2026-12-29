@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.jabref.gui.DialogService;
+import org.jabref.gui.JabRefGuiStateManager;
 import org.jabref.gui.LibraryTab;
-import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.git.util.GitHandlerRegistry;
@@ -67,7 +67,7 @@ class AutosaveUiManagerTest {
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
                 new BibEntryTypesManager(),
-                mock(StateManager.class),
+                new JabRefGuiStateManager(),
                 mock(JournalAbbreviationRepository.class));
 
         assertTrue(autosaveUiManager.save());

@@ -67,6 +67,7 @@ import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -461,5 +462,77 @@ class SaveDatabaseActionTest {
         var inOrder = inOrder(libraryTab);
         inOrder.verify(libraryTab).suspendChangeMonitor();
         inOrder.verify(libraryTab).resumeChangeMonitor();
+    }
+
+    // [utest->req~ux.external-library-changes.save-with-pending-review~1]
+    @Test
+    void savingWithAPendingReviewKeepsTheFileWhenCanceled() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        choosePendingReviewButton(2);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals("external content", Files.readString(file));
+    }
+
+    @Test
+    void savingWithAPendingReviewOverwritesTheFileOnRequest() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        choosePendingReviewButton(1);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+
+        assertNotEquals("external content", Files.readString(file));
+        verify(libraryTab, never()).reviewPendingChanges();
+    }
+
+    @Test
+    void savingGoesOnAfterThePendingReviewIsCompleted() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.reviewPendingChanges()).thenReturn(true);
+        choosePendingReviewButton(0);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+
+        assertNotEquals("external content", Files.readString(file));
+    }
+
+    @Test
+    void savingStopsWhenThePendingReviewIsNotCompleted() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.reviewPendingChanges()).thenReturn(false);
+        choosePendingReviewButton(0);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals("external content", Files.readString(file));
+    }
+
+    @Test
+    void savingOverAnUnreadableFileOffersOverwriteAndCancel() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.hasUnreadableExternalChanges()).thenReturn(true);
+        when(dialogService.showCustomButtonDialogAndWait(any(), any(), any(),
+                any(ButtonType.class), any(ButtonType.class))).thenAnswer(invocation -> {
+            assertEquals("Overwrite", invocation.getArgument(3, ButtonType.class).getText());
+            assertEquals(ButtonType.CANCEL, invocation.getArgument(4));
+            return Optional.of(ButtonType.CANCEL);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+        assertEquals("external content", Files.readString(file));
+    }
+
+    private SaveDatabaseAction createSaveDatabaseActionWithPendingReview() throws IOException {
+        SaveDatabaseAction action = createSaveDatabaseActionForBibDatabase(new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first"))));
+        Files.writeString(file, "external content");
+        when(libraryTab.isReviewPending()).thenReturn(true);
+        return action;
+    }
+
+    /// @param index the button to press: review, overwrite, or cancel
+    private void choosePendingReviewButton(int index) {
+        when(dialogService.showCustomButtonDialogAndWait(any(), any(), any(), any(ButtonType[].class)))
+                .thenAnswer(invocation -> Optional.of(invocation.getArgument(3 + index, ButtonType.class)));
     }
 }

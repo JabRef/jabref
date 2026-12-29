@@ -16,7 +16,7 @@ public class StudyQuery {
     private Map<String, String> catalogSpecific;
 
     public StudyQuery(String query) {
-        this.query = query != null ? query : "";
+        this.query = query;
         this.catalogSpecific = new LinkedHashMap<>();
     }
 
@@ -39,7 +39,7 @@ public class StudyQuery {
     }
 
     public void setCatalogSpecific(Map<String, String> catalogSpecific) {
-        this.catalogSpecific = catalogSpecific != null ? catalogSpecific : new LinkedHashMap<>();
+        this.catalogSpecific = catalogSpecific;
     }
 
     /// Returns the first non-blank override for the catalog, matched case-insensitively.
@@ -47,7 +47,7 @@ public class StudyQuery {
         return catalogSpecific.entrySet().stream()
                               .filter(entry -> entry.getKey().equalsIgnoreCase(catalogName))
                               .map(Map.Entry::getValue)
-                              .filter(value -> value != null && !value.isBlank())
+                              .filter(value -> !value.isBlank())
                               .findFirst();
     }
 
