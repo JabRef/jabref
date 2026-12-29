@@ -33,7 +33,6 @@ import org.jabref.model.entry.AuthorList;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Keyword;
 import org.jabref.model.entry.KeywordList;
-import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
@@ -303,7 +302,7 @@ public class BracketedPattern {
         try {
             if (pattern.startsWith("auth") || pattern.startsWith("pureauth")) {
                 // result the author
-                String unparsedAuthors = resolveField(entry, database, StandardField.AUTHOR).orElse("");
+                String unparsedAuthors = entry.getResolvedFieldOrAlias(StandardField.AUTHOR, database).orElse("");
 
                 if (pattern.startsWith("pure")) {
                     // "pure" is used in the context of authors to resolve to authors only and not fallback to editors
@@ -313,7 +312,7 @@ public class BracketedPattern {
                     pattern = pattern.substring(4);
                 } else if (unparsedAuthors.isEmpty()) {
                     // special feature: A pattern starting with "auth" falls back to the editor
-                    unparsedAuthors = resolveField(entry, database, StandardField.EDITOR).orElse("");
+                    unparsedAuthors = entry.getResolvedFieldOrAlias(StandardField.EDITOR, database).orElse("");
                 }
 
                 AuthorList authorList = createAuthorList(unparsedAuthors);
@@ -365,12 +364,12 @@ public class BracketedPattern {
                 } else {
                     // This "auth" business was a dead end, so just
                     // use it literally:
-                    return resolveField(entry, database, FieldFactory.parseField(pattern)).orElse("");
+                    return entry.getResolvedFieldOrAlias(FieldFactory.parseField(pattern), database).orElse("");
                 }
             } else if (pattern.startsWith("ed")) {
                 // Gather all markers starting with "ed" here, so we
                 // don't have to check all the time.
-                String unparsedEditors = resolveField(entry, database, StandardField.EDITOR).orElse("");
+                String unparsedEditors = entry.getResolvedFieldOrAlias(StandardField.EDITOR, database).orElse("");
                 AuthorList editorList = createAuthorList(unparsedEditors);
 
                 switch (pattern) {
@@ -410,35 +409,35 @@ public class BracketedPattern {
                 } else {
                     // This "ed" business was a dead end, so just
                     // use it literally:
-                    return resolveField(entry, database, FieldFactory.parseField(pattern)).orElse("");
+                    return entry.getResolvedFieldOrAlias(FieldFactory.parseField(pattern), database).orElse("");
                 }
             } else if ("firstpage".equals(pattern)) {
-                return firstPage(resolveField(entry, database, StandardField.PAGES).orElse(""));
+                return firstPage(entry.getResolvedFieldOrAlias(StandardField.PAGES, database).orElse(""));
             } else if ("pageprefix".equals(pattern)) {
-                return pagePrefix(resolveField(entry, database, StandardField.PAGES).orElse(""));
+                return pagePrefix(entry.getResolvedFieldOrAlias(StandardField.PAGES, database).orElse(""));
             } else if ("lastpage".equals(pattern)) {
-                return lastPage(resolveField(entry, database, StandardField.PAGES).orElse(""));
+                return lastPage(entry.getResolvedFieldOrAlias(StandardField.PAGES, database).orElse(""));
             } else if ("title".equals(pattern)) {
-                return camelizeSignificantWordsInTitle(resolveField(entry, database, StandardField.TITLE).orElse(""));
+                return camelizeSignificantWordsInTitle(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse(""));
             } else if ("fulltitle".equals(pattern)) {
-                return resolveField(entry, database, StandardField.TITLE).orElse("");
+                return entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("");
             } else if ("shorttitle".equals(pattern)) {
                 return getTitleWords(3,
-                        removeSmallWords(resolveField(entry, database, StandardField.TITLE).orElse("")));
+                        removeSmallWords(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("")));
             } else if ("shorttitleINI".equals(pattern)) {
                 return keepLettersAndDigitsOnly(
-                        applyModifiers(getTitleWordsWithSpaces(3, resolveField(entry, database, StandardField.TITLE).orElse("")),
+                        applyModifiers(getTitleWordsWithSpaces(3, entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("")),
                                 List.of("abbr"), 0, Function.identity()));
             } else if ("veryshorttitle".equals(pattern)) {
                 return getTitleWords(1,
-                        removeSmallWords(resolveField(entry, database, StandardField.TITLE).orElse("")));
+                        removeSmallWords(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("")));
             } else if (pattern.matches("camel[\\d]+")) {
                 int num = Integer.parseInt(pattern.substring(5));
-                return getCamelizedTitle_N(resolveField(entry, database, StandardField.TITLE).orElse(""), num);
+                return getCamelizedTitle_N(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse(""), num);
             } else if ("camel".equals(pattern)) {
-                return getCamelizedTitle(resolveField(entry, database, StandardField.TITLE).orElse(""));
+                return getCamelizedTitle(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse(""));
             } else if ("shortyear".equals(pattern)) {
-                String yearString = resolveField(entry, database, StandardField.YEAR).orElse("");
+                String yearString = entry.getResolvedFieldOrAlias(StandardField.YEAR, database).orElse("");
                 if (yearString.isEmpty()) {
                     return yearString;
                     // In press/in preparation/submitted
@@ -450,7 +449,7 @@ public class BracketedPattern {
                     return yearString;
                 }
             } else if ("entrytype".equals(pattern)) {
-                return resolveField(entry, database, InternalField.TYPE_HEADER).orElse("");
+                return entry.getResolvedFieldOrAlias(InternalField.TYPE_HEADER, database).orElse("");
             } else if (pattern.matches("keyword\\d+")) {
                 // according to LabelPattern.php, it returns keyword number n
                 int num = Integer.parseInt(pattern.substring(7));
@@ -484,16 +483,12 @@ public class BracketedPattern {
                 return sb.toString();
             } else {
                 // we haven't seen any special demands
-                return resolveField(entry, database, FieldFactory.parseField(pattern)).orElse("");
+                return entry.getResolvedFieldOrAlias(FieldFactory.parseField(pattern), database).orElse("");
             }
         } catch (NullPointerException | NumberFormatException ex) {
             LOGGER.debug("Could not expand bracketed expression '{}'", pattern, ex);
             return "";
         }
-    }
-
-    private static Optional<String> resolveField(BibEntry entry, BibDatabase database, Field field) {
-        return entry.getResolvedFieldOrAlias(field, database);
     }
 
     /// Parses the provided string to an [AuthorList], which are then formatted by [LatexToUnicodeAdapter].
