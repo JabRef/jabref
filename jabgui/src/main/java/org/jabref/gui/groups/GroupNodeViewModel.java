@@ -425,8 +425,21 @@ public class GroupNodeViewModel {
             updateMatchedEntries();
         }
 
+        refreshSelectedGroupMatches();
+
         Optional.ofNullable(parentViewModel)
                 .ifPresent(GroupNodeViewModel::refreshHierarchicalCount);
+    }
+
+    private void refreshSelectedGroupMatches() {
+        ObservableList<GroupTreeNode> selectedGroups = stateManager.getSelectedGroups(databaseContext);
+        for (int i = 0; i < selectedGroups.size(); i++) {
+            if (selectedGroups.get(i) == groupNode) {
+                // Notify the table to rebuild its matcher without changing the selection.
+                selectedGroups.set(i, groupNode);
+                return;
+            }
+        }
     }
 
     /// Gets invoked if an entry in the current database changes.
@@ -915,7 +928,7 @@ public class GroupNodeViewModel {
     /// This method applies the hierarchy type:
     /// INDEPENDENT: match this group only,
     /// INCLUDING: match this group or any child group,
-    /// REFINING: match this group and all ancestor groups.
+    /// REFINING: match this group and its parent according to the model's hierarchy rules.
     private boolean isMatchEffective(GroupNodeViewModel vm, BibEntry entry) {
         GroupTreeNode node = vm.groupNode;
         return switch (node.getGroup().getHierarchicalContext()) {
@@ -936,19 +949,8 @@ public class GroupNodeViewModel {
                 yield matched;
             }
 
-            case REFINING -> {
-                if (!node.matches(entry)) {
-                    yield false;
-                }
-                Optional<GroupTreeNode> parent = node.getParent();
-                while (parent.isPresent()) {
-                    if (!parent.get().matches(entry)) {
-                        yield false;
-                    }
-                    parent = parent.get().getParent();
-                }
-                yield true;
-            }
+            case REFINING ->
+                    node.matches(entry);
         };
     }
 
@@ -968,49 +970,9 @@ public class GroupNodeViewModel {
                         || childMatchers.stream().anyMatch(matcher -> matcher.test(entry));
             }
 
-            case REFINING -> {
-                List<Predicate<BibEntry>> matchers = new ArrayList<>();
-                matchers.add(createModelMatchSnapshot(groupNode, GroupHierarchyType.REFINING));
-
-                Optional<GroupTreeNode> parent = groupNode.getParent();
-                while (parent.isPresent()) {
-                    GroupTreeNode ancestor = parent.orElseThrow();
-                    matchers.add(createModelMatchSnapshot(
-                            ancestor, ancestor.getGroup().getHierarchicalContext()));
-                    parent = ancestor.getParent();
-                }
-
-                yield entry -> matchers.stream().allMatch(matcher -> matcher.test(entry));
-            }
+            case REFINING ->
+                    groupNode.getSearchMatcher()::isMatch;
         };
-    }
-
-    private static Predicate<BibEntry> createModelMatchSnapshot(
-            GroupTreeNode node, GroupHierarchyType originalContext) {
-        AbstractGroup group = node.getGroup();
-        GroupHierarchyType context = group.getHierarchicalContext();
-
-        if (context == GroupHierarchyType.INCLUDING
-                && originalContext != GroupHierarchyType.REFINING) {
-            List<Predicate<BibEntry>> childMatchers = node.getChildren().stream()
-                                                          .map(child -> createModelMatchSnapshot(child, originalContext))
-                                                          .toList();
-
-            return entry -> group.contains(entry)
-                    || childMatchers.stream().anyMatch(matcher -> matcher.test(entry));
-        }
-
-        Optional<GroupTreeNode> parent = node.getParent();
-        if (context == GroupHierarchyType.REFINING
-                && originalContext != GroupHierarchyType.INCLUDING
-                && parent.isPresent()) {
-            Predicate<BibEntry> parentMatcher =
-                    createModelMatchSnapshot(parent.orElseThrow(), originalContext);
-
-            return entry -> group.contains(entry) && parentMatcher.test(entry);
-        }
-
-        return group::contains;
     }
 
     class SearchIndexListener {

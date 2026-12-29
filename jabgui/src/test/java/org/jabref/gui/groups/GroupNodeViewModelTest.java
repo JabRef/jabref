@@ -875,4 +875,106 @@ class GroupNodeViewModelTest {
         assertTrue(matchCalls.get() >= 2);
         verify(readGroup, times(1)).contains(entry);
     }
+
+    @Test
+    void refiningChildDoesNotMatchEntriesExcludedByIncludingParent() {
+        BibEntry matchingEntry = new BibEntry()
+                .withField(StandardField.KEYWORDS, "alpha, beta");
+        BibEntry childOnlyEntry = new BibEntry()
+                .withField(StandardField.KEYWORDS, "beta");
+
+        databaseContext.getDatabase().insertEntries(matchingEntry, childOnlyEntry);
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode parentNode = rootNode.addSubgroup(
+                new WordKeywordGroup("Alpha", GroupHierarchyType.INCLUDING,
+                        StandardField.KEYWORDS, "alpha", true, ',', false));
+
+        GroupTreeNode childNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Beta", GroupHierarchyType.REFINING,
+                        StandardField.KEYWORDS, "beta", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel childVm = rootVm.findGroupNodeViewModel(childNode).orElseThrow();
+
+        assertTrue(childNode.matches(matchingEntry));
+        assertFalse(childNode.matches(childOnlyEntry));
+
+        childVm.ensureMatchedEntriesLoaded();
+
+        assertEquals(1, childVm.getHits().getValue().intValue());
+    }
+
+    @Test
+    void nestedRefiningGroupsDoNotRepeatAncestorMatching() {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.KEYWORDS, "alpha, beta, gamma");
+
+        databaseContext.getDatabase().insertEntry(entry);
+
+        WordKeywordGroup ancestorGroup = spy(
+                new WordKeywordGroup("Alpha", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "alpha", true, ',', false));
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode ancestorNode = rootNode.addSubgroup(ancestorGroup);
+
+        GroupTreeNode parentNode = ancestorNode.addSubgroup(
+                new WordKeywordGroup("Beta", GroupHierarchyType.REFINING,
+                        StandardField.KEYWORDS, "beta", true, ',', false));
+
+        GroupTreeNode childNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Gamma", GroupHierarchyType.REFINING,
+                        StandardField.KEYWORDS, "gamma", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel childVm = rootVm.findGroupNodeViewModel(childNode).orElseThrow();
+
+        childVm.ensureMatchedEntriesLoaded();
+
+        assertEquals(1, childVm.getHits().getValue().intValue());
+
+        verify(ancestorGroup, times(1)).contains(entry);
+    }
+
+    @Test
+    void refiningGroupMatchesStopAtIndependentParent() {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.KEYWORDS, "alpha, beta");
+
+        databaseContext.getDatabase().insertEntry(entry);
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode ancestorNode = rootNode.addSubgroup(
+                new WordKeywordGroup("Outer", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "outer", true, ',', false));
+
+        GroupTreeNode parentNode = ancestorNode.addSubgroup(
+                new WordKeywordGroup("Alpha", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "alpha", true, ',', false));
+
+        GroupTreeNode childNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Beta", GroupHierarchyType.REFINING,
+                        StandardField.KEYWORDS, "beta", true, ',', false));
+
+        GroupNodeViewModel rootVm = getViewModelForGroup(rootNode);
+        GroupNodeViewModel childVm = rootVm.findGroupNodeViewModel(childNode).orElseThrow();
+
+        assertTrue(childNode.matches(entry));
+        assertTrue(childNode.getSearchMatcher().isMatch(entry));
+
+        childVm.ensureMatchedEntriesLoaded();
+        assertEquals(1, childVm.getHits().getValue().intValue());
+
+        databaseContext.getDatabase().insertEntry(
+                new BibEntry().withField(StandardField.KEYWORDS, "alpha, beta"));
+
+        assertEquals(2, childVm.getHits().getValue().intValue());
+    }
 }
