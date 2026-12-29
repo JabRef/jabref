@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 import javafx.util.Pair;
@@ -73,20 +72,6 @@ class StringUtilTest {
             """)
     void unifyLineBreaks(String input, String expected) {
         assertEquals(expected, StringUtil.unifyLineBreaks(input, expected));
-    }
-
-    @ParameterizedTest
-    @CsvSource(textBlock = """
-            aa,     bib, aa.bib
-            .login, bib, .login.bib
-            a.bib,  bib, a.bib
-            a.bib,  BIB, a.bib
-            a,      bib, a.bib
-            a.bb,   bib, a.bb
-            '',     bib, .bib
-            """)
-    void getCorrectFileName(String filename, String extension, String expected) {
-        assertEquals(expected, StringUtil.getCorrectFileName(filename, extension));
     }
 
     @ParameterizedTest
@@ -309,36 +294,6 @@ class StringUtilTest {
     }
 
     @ParameterizedTest
-    @CsvSource(textBlock = """
-            1, 1
-            2, 2
-            8, 8
-            """)
-    void intValueOfWithNullSingleDigit(int expected, String input) {
-        assertEquals(Optional.of(expected), StringUtil.intValueOfOptional(input));
-    }
-
-    @Test
-    void intValueOfWithNullLongString() {
-        assertEquals(Optional.of(1234567890), StringUtil.intValueOfOptional("1234567890"));
-    }
-
-    @Test
-    void intValueOfWithNullStartWithZeros() {
-        assertEquals(Optional.of(1234), StringUtil.intValueOfOptional("001234"));
-    }
-
-    @Test
-    void intValueOfWithNullExceptionIfStringContainsLetter() {
-        assertEquals(Optional.empty(), StringUtil.intValueOfOptional("12A2"));
-    }
-
-    @Test
-    void intValueOfWithNullExceptionfIfStringEmpty() {
-        assertEquals(Optional.empty(), StringUtil.intValueOfOptional(""));
-    }
-
-    @ParameterizedTest
     @CsvSource({
             "'Test', 'Test', 20",
             "'...', 'Test', 3",
@@ -366,21 +321,6 @@ class StringUtilTest {
     @Test
     void replaceSpecialCharactersWithNonNormalizedUnicode() {
         assertEquals("Modele", StringUtil.replaceSpecialCharacters("Modèle"));
-    }
-
-    @Test
-    void boldHTML() {
-        assertEquals("<b>AA</b>", StringUtil.boldHTML("AA"));
-    }
-
-    @Test
-    void boldHTMLReturnsOriginalTextIfNotEmpty() {
-        assertEquals("<b>AA</b>", StringUtil.boldHTML("AA", "BB"));
-    }
-
-    @Test
-    void boldHTMLReturnsAlternativeTextIfEmpty() {
-        assertEquals("<b>BB</b>", StringUtil.boldHTML("", "BB"));
     }
 
     @ParameterizedTest

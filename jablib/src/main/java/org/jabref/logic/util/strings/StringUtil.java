@@ -159,21 +159,6 @@ public class StringUtil {
         return toStrip;
     }
 
-    /// extends the filename with a default Extension, if no Extension '.x' could
-    /// be found
-    public static String getCorrectFileName(String orgName, String defaultExtension) {
-        if (orgName.toLowerCase(Locale.ROOT).endsWith("." + defaultExtension.toLowerCase(Locale.ROOT))) {
-            return orgName;
-        }
-
-        int hiddenChar = orgName.indexOf('.', 1); // hidden files Linux/Unix (?)
-        if (hiddenChar < 1) {
-            return orgName + "." + defaultExtension;
-        }
-
-        return orgName;
-    }
-
     /// Formats field contents for output. Must be "symmetric" with the parse method above, so stored and reloaded fields
     /// are not mangled.
     ///
@@ -458,34 +443,6 @@ public class StringUtil {
         }
     }
 
-    /// Optimized method for converting a String into an Integer
-    ///
-    /// From http://stackoverflow.com/questions/1030479/most-efficient-way-of-converting-string-to-integer-in-java
-    ///
-    /// @param str the String holding an Integer value
-    /// @return the int value of str or Optional.empty() if not possible
-    public static Optional<Integer> intValueOfOptional(String str) {
-        int idx = 0;
-        int end;
-        boolean sign = false;
-        char ch;
-
-        if (((end = str.length()) == 0) || ((((ch = str.charAt(0)) < '0') || (ch > '9')) && (!(sign = ch == '-') || (++idx == end) || ((ch = str.charAt(idx)) < '0') || (ch > '9')))) {
-            return Optional.empty();
-        }
-
-        int ival = 0;
-        for (; ; ival *= 10) {
-            ival += '0' - ch;
-            if (++idx == end) {
-                return Optional.of(sign ? ival : -ival);
-            }
-            if (((ch = str.charAt(idx)) < '0') || (ch > '9')) {
-                return Optional.empty();
-            }
-        }
-    }
-
     /// This method ensures that the output String has only
     /// valid XML unicode characters as specified by the
     /// XML 1.0 standard. For reference, please see
@@ -573,16 +530,6 @@ public class StringUtil {
 
     public static boolean isNotBlank(Optional<String> string) {
         return string.isPresent() && isNotBlank(string.get());
-    }
-
-    /// Return string enclosed in HTML bold tags
-    public static String boldHTML(String input) {
-        return "<b>" + input + "</b>";
-    }
-
-    /// Return string enclosed in HTML bold tags if not empty, otherwise return alternative text in HTML bold tags
-    public static String boldHTML(String input, String alternative) {
-        return boldHTML(input.isEmpty() ? alternative : input);
     }
 
     /// Unquote special characters.
