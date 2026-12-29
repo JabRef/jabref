@@ -18,6 +18,7 @@ public sealed interface BibChange permits
         UndoableCommentsChange,
         UndoableGroupTreeChange,
         UndoableMetaDataChange,
+        UndoableConflictedCopyReceipt,
         UndoablePreambleChange,
         UndoableStringChange,
         UndoableReplaceStrings,

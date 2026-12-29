@@ -1598,6 +1598,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         changeMonitor.ifPresent(monitor -> monitor.markConsistentWithDisk(diskState));
     }
 
+    public void rememberDeletedCopyItems() {
+        changeMonitor.ifPresent(DatabaseChangeMonitor::rememberDeletedCopyItems);
+    }
+
+    public void offerDeletionOfSavedConflictedCopies(Path targetPath) {
+        changeMonitor.ifPresent(monitor -> monitor.offerDeletionOfSavedConflictedCopies(targetPath));
+    }
+
     public void back() {
         navigationHistory.back().ifPresent(this::navigateToEntry);
     }
