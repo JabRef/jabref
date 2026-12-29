@@ -41,7 +41,7 @@ class Convert implements Callable<Integer> {
     private String outputFormat = "bibtex";
 
     @Option(names = {"--field-formatters"}, description = "Field Formatter")
-    private String fieldFormatters;
+    private String fieldFormatters = "";
 
     @Override
     public Integer call() throws ImportServiceException, ExportServiceException {
