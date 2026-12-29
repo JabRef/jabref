@@ -8,7 +8,6 @@ import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
@@ -40,8 +39,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import com.google.common.annotations.VisibleForTesting;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,11 +74,6 @@ public class BracketedPattern {
     private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}");
 
     private static final RemoveEnclosingBracesFormatter ENCLOSING_BRACES_FORMATTER = new RemoveEnclosingBracesFormatter();
-
-    private static final Map<Character, Integer> ROMAN_DECIMAL_MAP = Map.of(
-            'I', 1, 'V', 5, 'X', 10, 'L', 50,
-            'C', 100, 'D', 500, 'M', 1000
-    );
 
     private enum Institution {
         SCHOOL,
@@ -149,7 +141,7 @@ public class BracketedPattern {
     /// @param bibentry The bibentry to expand.
     /// @param database The database to use for string-lookups and cross-refs.
     /// @return The expanded pattern. The empty string is returned, if it could not be expanded.
-    public String expand(@NonNull BibEntry bibentry, BibDatabase database) {
+    public String expand(BibEntry bibentry, BibDatabase database) {
         Character keywordDelimiter = ';';
         return expand(bibentry, keywordDelimiter, database);
     }
@@ -160,7 +152,7 @@ public class BracketedPattern {
     /// @param keywordDelimiter The keyword delimiter to use.
     /// @param database         The database to use for string-lookups and cross-refs.
     /// @return The expanded pattern. The empty string is returned, if it could not be expanded.
-    public String expand(@NonNull BibEntry bibentry, Character keywordDelimiter, BibDatabase database) {
+    public String expand(BibEntry bibentry, Character keywordDelimiter, BibDatabase database) {
         return expandBrackets(this.pattern, keywordDelimiter, bibentry, database);
     }
 
@@ -171,7 +163,7 @@ public class BracketedPattern {
     /// @param entry            The bibEntry to use for expansion
     /// @param database         The database for field resolving.
     /// @return The expanded pattern. Not null.
-    public static String expandBrackets(@NonNull String pattern, Character keywordDelimiter, @NonNull BibEntry entry, BibDatabase database) {
+    public static String expandBrackets(String pattern, Character keywordDelimiter, BibEntry entry, BibDatabase database) {
         return expandBrackets(pattern, expandBracketContent(keywordDelimiter, entry, database));
     }
 
@@ -221,7 +213,7 @@ public class BracketedPattern {
     /// @param pattern               The pattern to expand
     /// @param bracketContentHandler A function taking the string representation of the content of a bracketed pattern and expanding it
     /// @return The expanded pattern. Not null.
-    public static String expandBrackets(@NonNull String pattern, Function<String, String> bracketContentHandler) {
+    public static String expandBrackets(String pattern, Function<String, String> bracketContentHandler) {
         StringBuilder expandedPattern = new StringBuilder();
         pattern = pattern.replace("\\\"", "\u0A17");
         // The parser dispatches on single characters only, so each character forms a token of its own.
@@ -1107,10 +1099,10 @@ public class BracketedPattern {
         String roman = s.toUpperCase();
         int value = 0;
         for (int i = 0; i < roman.length(); i++) {
-            int currentValue = ROMAN_DECIMAL_MAP.get(roman.charAt(i));
+            int currentValue = romanDigitToInteger(roman.charAt(i));
 
             if (i + 1 < roman.length()) {
-                int nextValue = ROMAN_DECIMAL_MAP.get(roman.charAt(i + 1));
+                int nextValue = romanDigitToInteger(roman.charAt(i + 1));
                 if (currentValue >= nextValue) {
                     value += currentValue;
                 } else {
@@ -1121,6 +1113,27 @@ public class BracketedPattern {
             }
         }
         return value;
+    }
+
+    private static int romanDigitToInteger(char romanDigit) {
+        return switch (romanDigit) {
+            case 'I' ->
+                    1;
+            case 'V' ->
+                    5;
+            case 'X' ->
+                    10;
+            case 'L' ->
+                    50;
+            case 'C' ->
+                    100;
+            case 'D' ->
+                    500;
+            case 'M' ->
+                    1000;
+            default ->
+                    throw new NumberFormatException("Not a Roman digit: " + romanDigit);
+        };
     }
 
     /// Return the non-digit prefix of pages
@@ -1269,13 +1282,10 @@ public class BracketedPattern {
     /// other parts (address, ...) are ignored.
     ///
     /// @param content the institution to generate a Bibtex key for
-    /// @return - the institution key, "" in the case of a failure, - null if content is null
+    /// @return the institution key, "" in the case of a failure
     ///
     @VisibleForTesting
-    static @Nullable String generateInstitutionKey(@Nullable String content) {
-        if (content == null) {
-            return null;
-        }
+    static String generateInstitutionKey(String content) {
         if (content.isBlank()) {
             return "";
         }
