@@ -30,7 +30,7 @@ public class RTFChars implements LayoutFormatter {
     @Override
     public String format(String field) {
         StringBuilder sb = new StringBuilder();
-        StringBuilder currentCommand = null;
+        StringBuilder currentCommand = new StringBuilder();
         boolean escaped = false;
         boolean incommand = false;
         for (int i = 0; i < field.length(); i++) {
