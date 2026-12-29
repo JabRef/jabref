@@ -1,6 +1,5 @@
 package org.jabref.logic.util;
 
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -36,11 +35,11 @@ class DelayTaskThrottlerTest {
     }
 
     @Test
-    void scheduleAfterShutdownReturnsEmpty() {
+    void scheduleAfterShutdownDoesNotThrow() {
         DelayTaskThrottler throttler = new DelayTaskThrottler(200);
         throttler.shutdown();
 
-        assertEquals(Optional.empty(), throttler.schedule(() -> {
+        assertDoesNotThrow(() -> throttler.schedule(() -> {
         }));
     }
 }
