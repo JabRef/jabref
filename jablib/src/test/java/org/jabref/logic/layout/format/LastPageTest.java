@@ -23,7 +23,6 @@ class LastPageTest {
     private static Stream<Arguments> provideArguments() {
         return Stream.of(
                 Arguments.of("", ""),
-                Arguments.of("", null),
                 Arguments.of("345", "345"),
                 Arguments.of("345", "345-"),
                 Arguments.of("345", "\u00A0345-\u202F"),

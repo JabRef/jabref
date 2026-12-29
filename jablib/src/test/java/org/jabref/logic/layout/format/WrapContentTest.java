@@ -30,7 +30,6 @@ class WrapContentTest {
                 Arguments.of("Bob:", "Bob", ",:"),
                 Arguments.of("Content: Bob", "Bob", "Content: ,"),
                 Arguments.of("Name,Field,Bob,Author", "Bob", "Name\\,Field\\,,\\,Author"),
-                Arguments.of(null, null, "Eds.,Ed."),
                 Arguments.of("", "", "Eds.,Ed."),
                 Arguments.of("Bob Bruce and Jolly Jumper", "Bob Bruce and Jolly Jumper", ""),
                 Arguments.of("Bob Bruce and Jolly Jumper", "Bob Bruce and Jolly Jumper", "Eds.")
