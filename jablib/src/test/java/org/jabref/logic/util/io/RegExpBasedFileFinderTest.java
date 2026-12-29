@@ -312,6 +312,20 @@ class RegExpBasedFileFinderTest {
     }
 
     @Test
+    void dateFallbackUsesComponentsWhenDateMacroExpandsToEmpty() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("emptydate", ""));
+        BibEntry localEntry = new BibEntry()
+                .withField(StandardField.DATE, "#emptydate#")
+                .withField(StandardField.YEAR, "2024")
+                .withField(StandardField.MONTH, "#jul#");
+        Path expected = Files.createFile(directory.resolve("2024-07.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
     void dateFallbackPrefersMostSpecificMatchAcrossRoots() throws IOException {
         Path firstRoot = Files.createDirectory(directory.resolve("first"));
         Files.createFile(firstRoot.resolve("2024.pdf"));

@@ -30,9 +30,11 @@ class RegExpBasedFileFinder implements FileFinder {
 
     private static final String EXT_MARKER = "__EXTENSION__";
 
+    private static final Pattern EXT_MARKER_PATTERN = Pattern.compile(EXT_MARKER);
     private static final Pattern ESCAPE_PATTERN = Pattern.compile("([^\\\\])\\\\([^\\\\])");
 
     private static final Pattern DATE_MARKER_PATTERN = Pattern.compile("(?<!\\\\)\\[(?i:date)\\]");
+    private static final Pattern WINDOWS_DRIVE_PATTERN = Pattern.compile("^.:$");
 
     private final String regExp;
     private final Character keywordDelimiter;
@@ -48,7 +50,7 @@ class RegExpBasedFileFinder implements FileFinder {
 
     /// Creates a pattern that matches the file name with any bracketed patterns expanded.
     ///
-    /// @throws IOException throws an IOException if a PatternSyntaxException occurs
+    /// @throws IOException if the expanded filename expression is invalid
     private Pattern createFileNamePattern(String fileName, String extensionRegExp, BibEntry entry) throws IOException {
         // Protect the extension marker so that it isn't treated as a bracketed pattern
         String filePart = fileName.replace("[extension]", EXT_MARKER);
@@ -60,9 +62,9 @@ class RegExpBasedFileFinder implements FileFinder {
 
         String expandedBracketAsFileNameRegex = BracketedPattern.expandBrackets(filePart, bracketToFileNameRegex);
 
-        String fileNamePattern = expandedBracketAsFileNameRegex
-                .replaceAll(EXT_MARKER, extensionRegExp) // Replace the extension marker
-                .replaceAll("\\\\\\\\", "\\\\");
+        String fileNamePattern = EXT_MARKER_PATTERN.matcher(expandedBracketAsFileNameRegex)
+                                                   .replaceAll(extensionRegExp)
+                                                   .replace("\\\\", "\\");
         try {
             return Pattern.compile('^' + fileNamePattern + '$', Pattern.CASE_INSENSITIVE);
         } catch (PatternSyntaxException e) {
@@ -80,13 +82,14 @@ class RegExpBasedFileFinder implements FileFinder {
                "(" + Pattern.quote(expandedContent) + ")|(" + Pattern.quote(cleanedContent) + ")";
     }
 
-    /// Method for searching for files using regexp. A list of extensions and directories can be
-    /// given.
+    /// Matches filenames against the regular expression after expanding entry fields and BibTeX strings.
+    /// For `[date]`, matches at the most specific available date take priority across all search roots.
     ///
     /// @param entry       The entry to search for.
-    /// @param extensions  The extensions that are acceptable.
     /// @param directories The root directories to search.
-    /// @return A list of files paths matching the given criteria.
+    /// @param extensions  The extensions accepted by the `[extension]` marker.
+    /// @return All matching paths, or an empty list when no files match.
+    /// @throws IOException if reading a directory fails or the expanded filename expression is invalid
     @Override
     public List<Path> findAssociatedFiles(BibEntry entry, List<Path> directories, List<String> extensions) throws IOException {
         String extensionRegExp = '(' + String.join("|", extensions) + ')';
@@ -105,65 +108,53 @@ class RegExpBasedFileFinder implements FileFinder {
         return search.matches;
     }
 
-    /// Builds date candidates for `[DATE]` pattern matching, ordered from most to least specific.
-    ///
-    /// Uses the `date` field if present. Otherwise, constructs a date from the `year`, `month`, and `day` fields.
-    /// BibTeX month strings (e.g., `#jul#`) are normalized to two-digit numbers via [Month#parse(String)].
-    ///
-    /// For example, a date of `2021-07-07` produces `["2021-07-07", "2021-07", "2021"]`.
-    ///
-    /// @param entry the bibliography entry to extract date information from
-    /// @return date candidates in decreasing specificity, or an empty list if no date information is available
+    /// Uses the expanded date if it is nonempty, or builds one from resolved year, month, and day fields.
+    /// For a range, uses the start date. Returns candidates from most to least specific.
+    /// For example, `2021-07-07` produces `2021-07-07`, `2021-07`, and `2021`.
     private List<String> getDateFallbackCandidates(BibEntry entry) {
         // The date alias can synthesize a date before its month macro has been resolved.
-        Optional<String> date = entry.getField(StandardField.DATE).map(database::resolveForStrings).or(() -> {
-                                         Optional<String> year = entry.getResolvedFieldOrAlias(StandardField.YEAR, database);
-                                         if (year.isEmpty()) {
-                                             return Optional.empty();
-                                         }
-                                         Optional<String> month = entry.getResolvedFieldOrAlias(StandardField.MONTH, database)
-                                                                       .map(value -> Month.parse(value).map(Month::getTwoDigitNumber).orElse(value));
-                                         Optional<String> day = entry.getResolvedFieldOrAlias(StandardField.DAY, database);
-                                         if (month.isPresent() && day.isPresent()) {
-                                             return Optional.of(year.get() + "-" + month.get() + "-" + day.get());
-                                         }
-                                         return month.map(s -> year.get() + "-" + s).or(() -> year);
-                                     })
-                                     // Handle date ranges (e.g. "2021-01-01/2021-12-31") — use only the start date
-                                     .map(d -> d.contains("/") ? d.substring(0, d.indexOf('/')) : d);
-
-        if (date.isEmpty()) {
-            return new ArrayList<>();
+        String startDate = entry.getField(StandardField.DATE)
+                                .map(database::resolveForStrings)
+                                .filter(value -> !value.isEmpty())
+                                .or(() -> getDateFromFields(entry))
+                                .orElse("");
+        if (startDate.isEmpty()) {
+            return List.of();
         }
+
+        int rangeSeparator = startDate.indexOf('/');
+        if (rangeSeparator >= 0) {
+            startDate = startDate.substring(0, rangeSeparator);
+        }
+
+        String[] parts = startDate.split("-");
         List<String> candidates = new ArrayList<>();
-        String[] parts = date.get().split("-");
         for (int i = parts.length; i >= 1; i--) {
             candidates.add(String.join("-", Arrays.copyOfRange(parts, 0, i)));
         }
         return candidates;
     }
 
-    /// Searches the given directory and filename pattern for a file for the
-    /// BibTeX entry.
-    ///
-    /// Used to fix:
-    ///
-    /// http://sourceforge.net/tracker/index.php?func=detail&aid=1503410&group_id=92314&atid=600309
-    ///
-    /// Requirements:
-    ///
-    /// - Be able to find the associated PDF in a set of given directories.
-    /// - Be able to return a relative path or absolute path.
-    /// - Be fast.
-    /// - Allow for flexible naming schemes in the PDFs.
-    ///
-    /// Syntax scheme for file:
-    ///
-    /// - * Any subDir
-    /// - ** Any subDir (recursive)
-    /// - [key] Key from BibTeX file and database
-    /// - .* Anything else is taken to be a Regular expression.
-    ///
+    /// Assembles a partial date from resolved fields and normalizes recognized months to two digits.
+    private Optional<String> getDateFromFields(BibEntry entry) {
+        String year = entry.getResolvedFieldOrAlias(StandardField.YEAR, database).orElse("");
+        if (year.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String month = entry.getResolvedFieldOrAlias(StandardField.MONTH, database).orElse("");
+        if (month.isEmpty()) {
+            return Optional.of(year);
+        }
+
+        String normalizedMonth = Month.parse(month).map(Month::getTwoDigitNumber).orElse(month);
+        String yearAndMonth = year + "-" + normalizedMonth;
+        String day = entry.getResolvedFieldOrAlias(StandardField.DAY, database).orElse("");
+        return Optional.of(day.isEmpty() ? yearAndMonth : yearAndMonth + "-" + day);
+    }
+
+    /// Visits the directories selected by `*` (direct children) and `**` (all descendants),
+    /// and matches the final component as a filename regular expression.
     private void findFiles(Path directory, String file, FileNameSearch search) throws IOException {
         String fileName = file;
         Path currentDirectory;
@@ -191,7 +182,7 @@ class RegExpBasedFileFinder implements FileFinder {
         for (int index = 0; index < (fileParts.length - 1); index++) {
             String dirToProcess = fileParts[index];
 
-            if (dirToProcess.matches("^.:$")) { // Windows Drive Letter
+            if (WINDOWS_DRIVE_PATTERN.matcher(dirToProcess).matches()) {
                 currentDirectory = Path.of(dirToProcess + '/');
                 continue;
             }
