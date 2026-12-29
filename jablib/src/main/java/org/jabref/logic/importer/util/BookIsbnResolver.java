@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jabref.model.entry.AuthorList;
@@ -21,6 +22,7 @@ public final class BookIsbnResolver {
     public static final int MAX_CANDIDATES = 4;
     private static final Pattern SEPARATORS = Pattern.compile("[\\p{P}\\p{Z}\\s]+");
     private static final Pattern YEAR = Pattern.compile("[0-9]{4}");
+    private static final Pattern ISO_DATE = Pattern.compile("([0-9]{4})-[0-9]{2}-[0-9]{2}");
 
     private enum Assessment {
         MATCH,
@@ -117,9 +119,20 @@ public final class BookIsbnResolver {
 
     private Optional<String> normalizedField(BibEntry entry, StandardField field) {
         return entry.getField(field)
-                    .filter(value -> field != StandardField.YEAR || YEAR.matcher(value.strip()).matches())
+                    .map(String::strip)
+                    .flatMap(value -> field == StandardField.YEAR ? yearOf(value) : Optional.of(value))
                     .map(value -> normalizeField(field, value))
                     .filter(value -> !value.isBlank());
+    }
+
+    /// The four-digit year of a plain year or a full ISO date such as "2010-01-01";
+    /// uncertain values such as ranges or bracketed years yield nothing.
+    private static Optional<String> yearOf(String value) {
+        if (YEAR.matcher(value).matches()) {
+            return Optional.of(value);
+        }
+        Matcher isoDate = ISO_DATE.matcher(value);
+        return isoDate.matches() ? Optional.of(isoDate.group(1)) : Optional.empty();
     }
 
     private String normalizeField(StandardField field, String value) {

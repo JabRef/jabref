@@ -147,6 +147,21 @@ class BookIsbnResolverTest {
     }
 
     @Test
+    void acceptsFullIsoDateAsPublicationYear() {
+        BibEntry candidate = matchingBook().withField(StandardField.YEAR, "2010-01-01");
+
+        assertEquals(Optional.of(MATCHING_ISBN), resolve(candidate, differentYearBook()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2010-2012", "2010-12"})
+    void retainsAmbiguityForDashedYearRanges(String year) {
+        BibEntry alternative = differentYearBook().withField(StandardField.YEAR, year);
+
+        assertEquals(Optional.empty(), resolve(matchingBook(), alternative));
+    }
+
+    @Test
     void rejectsCandidateWhenAllComparedFieldsDiffer() {
         BibEntry unrelatedBook = new BibEntry(StandardEntryType.Book)
                 .withField(StandardField.ISBN, OTHER_ISBN.asString())
