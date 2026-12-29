@@ -20,6 +20,7 @@ import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.search.SearchType;
 import org.jabref.gui.testutils.JavaFxExtension;
+import org.jabref.gui.undo.HeadlessGuiUndoManager;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.bibtex.FieldWriter;
 import org.jabref.logic.importer.ImportFormatPreferences;
@@ -49,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -637,6 +639,146 @@ class SourceTabTest {
         verify(dialogService, times(1)).showErrorDialogAndWait(anyString(), anyString());
         verifyNoMoreInteractions(dialogService);
         assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void savingTwiceWithUnchangedInvalidSourceShowsErrorEachTime() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("originalKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("invalid bibtex");
+
+            KeyEvent saveEvent = new KeyEvent(KeyEvent.KEY_PRESSED, "s", "S", KeyCode.S, false, true, false, false);
+            Event.fireEvent(sourceArea, saveEvent);
+            Event.fireEvent(sourceArea, saveEvent);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(2)).showErrorDialogAndWait(
+                Localization.lang("Failed to parse Bib(La)TeX"),
+                Localization.lang("No entries available")
+        );
+        assertEquals(Optional.of("originalKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void switchingEntryWithInvalidSourceMentionsChangesWereDiscarded() {
+        BibEntry firstEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("first")
+                .withField(StandardField.TITLE, "First entry");
+        BibEntry secondEntry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("second")
+                .withField(StandardField.TITLE, "Second entry");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(firstEntry);
+            sourceTab.notifyAboutFocus(firstEntry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("invalid bibtex");
+
+            sourceTab.currentEntryProperty().set(secondEntry);
+            sourceTab.notifyAboutFocus(secondEntry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(
+                eq(Localization.lang("Failed to parse Bib(La)TeX")),
+                contains(Localization.lang("Your changes to the previous entry were discarded."))
+        );
+        assertEquals(Optional.of("first"), firstEntry.getCitationKey());
+        assertEquals(Optional.of("First entry"), firstEntry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void editingOtherFieldWithWhitespaceCitationKeyIsRejectedWithoutStrippingKey() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("bad key")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            String editedSource = sourceArea.getText().replace("Original title", "Edited title");
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText(editedSource);
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        verify(dialogService, times(1)).showErrorDialogAndWait(
+                eq(Localization.lang("Failed to parse Bib(La)TeX")),
+                anyString()
+        );
+        assertEquals(Optional.of("bad key"), entry.getCitationKey());
+        assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
+    }
+
+    @Test
+    void undoingSourceEditRestoresPreviousCitationKey() {
+        BibDatabaseContext database = new BibDatabaseContext();
+        HeadlessGuiUndoManager undoManager = new HeadlessGuiUndoManager();
+        when(stateManager.getActiveDatabase()).thenReturn(Optional.of(database));
+        when(stateManager.getUndoManager(database)).thenReturn(undoManager);
+        activeDatabase.set(Optional.of(database));
+
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("oldKey")
+                .withField(StandardField.TITLE, "Original title");
+
+        JavaFxExtension.invokeAndWait(() -> {
+            pane.getSelectionModel().select(sourceTab);
+            sourceTab.currentEntryProperty().set(entry);
+            sourceTab.notifyAboutFocus(entry);
+        });
+        JavaFxExtension.awaitEvents();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CodeArea sourceArea = (CodeArea) sourceTab.getContent();
+            sourceArea.requestFocus();
+            sourceArea.clear();
+            sourceArea.appendText("""
+                    @Article{newKey,
+                      title = {Updated title}
+                    }
+                    """);
+            pane.getSelectionModel().select(1);
+        });
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(Optional.of("newKey"), entry.getCitationKey());
+        assertEquals(Optional.of("Updated title"), entry.getField(StandardField.TITLE));
+
+        assertTrue(undoManager.undo().isPresent());
+
+        assertEquals(Optional.of("oldKey"), entry.getCitationKey());
         assertEquals(Optional.of("Original title"), entry.getField(StandardField.TITLE));
     }
 }
