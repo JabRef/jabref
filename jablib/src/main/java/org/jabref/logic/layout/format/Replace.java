@@ -29,8 +29,8 @@ import org.jabref.logic.layout.AbstractParamLayoutFormatter;
 ///      will output the "author" field after replacing all commas by semicolons.
 public class Replace extends AbstractParamLayoutFormatter {
 
-    private String regex;
-    private String replaceWith;
+    private String regex = "";
+    private String replaceWith = "";
 
     @Override
     public void setArgument(String arg) {
@@ -45,9 +45,7 @@ public class Replace extends AbstractParamLayoutFormatter {
 
     @Override
     public String format(String fieldText) {
-        if ((fieldText == null) || (regex == null)) {
-            return fieldText; // TODO: argument missing or invalid. Print an error message here?
-        }
+        // Without a valid argument, both parts are empty and the text stays as it is. TODO: Print an error message here?
         return fieldText.replaceAll(regex, replaceWith);
     }
 }
