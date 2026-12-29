@@ -102,7 +102,7 @@ public class WalkthroughAction extends SimpleCommand {
                 .addStep(WalkthroughStep
                         .tooltip(Localization.lang("Select the \"Entry table\" tab"))
                         .content(new TextBlock(Localization.lang("This section allows you to customize the columns displayed in the entry table when viewing your bibliography.")))
-                        .resolver(NodeResolver.selectorWithText(".list-cell", text -> Localization.lang("Entry table").equals(text)))
+                        .resolver(NodeResolver.treeCellWithText(".preferences-tab-list", text -> Localization.lang("Entry table").equals(text)))
                         .trigger(Trigger.onClick())
                         .position(TooltipPosition.AUTO)
                         .quitButtonPosition(QuitButtonPosition.BOTTOM_LEFT)
@@ -609,7 +609,7 @@ public class WalkthroughAction extends SimpleCommand {
                 .addStep(WalkthroughStep
                         .tooltip(Localization.lang("Select the \"Linked files\" tab"))
                         .content(new TextBlock(Localization.lang("This section manages how JabRef handles your PDF files and other documents.")))
-                        .resolver(NodeResolver.selectorWithText(".list-cell", text -> Localization.lang("Linked files").equals(text)))
+                        .resolver(NodeResolver.treeCellWithText(".preferences-tab-list", text -> Localization.lang("Linked files").equals(text)))
                         .trigger(Trigger.onClick())
                         .position(TooltipPosition.AUTO)
                         .quitButtonPosition(QuitButtonPosition.BOTTOM_LEFT)

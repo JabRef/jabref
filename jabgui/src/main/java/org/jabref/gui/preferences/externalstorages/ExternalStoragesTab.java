@@ -1,8 +1,12 @@
 package org.jabref.gui.preferences.externalstorages;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 import org.jspecify.annotations.NullMarked;
 
@@ -10,7 +14,11 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public class ExternalStoragesTab extends AbstractPreferenceTabView<ExternalStoragesTabViewModel> {
 
-    public ExternalStoragesTab() {
+    public ExternalStoragesTab(GuiPreferences preferences,
+                               DialogService dialogService,
+                               TaskExecutor taskExecutor,
+                               NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new ExternalStoragesTabViewModel(preferences);
         buildView();
     }

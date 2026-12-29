@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 
 import javafx.util.Pair;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,7 +69,7 @@ public class Protocol implements AutoCloseable {
         out.flush();
     }
 
-    public Pair<RemoteMessage, Object> receiveMessage() throws IOException {
+    public Pair<RemoteMessage, @Nullable Object> receiveMessage() throws IOException {
         try {
             RemoteMessage type = (RemoteMessage) in.readObject();
             Object argument = in.readObject();

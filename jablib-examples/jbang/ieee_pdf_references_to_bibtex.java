@@ -20,7 +20,7 @@ import org.tinylog.Logger;
 //DEPS com.ibm.icu:icu4j:78.1
 //DEPS com.nimbusds:oauth2-oidc-sdk:11.30.1
 //DEPS net.minidev:json-smart:2.6.0
-//DEPS org.jabref:jablib:6.0-SNAPSHOT
+//DEPS org.jabref:jablib:6.1-SNAPSHOT
 //DEPS tools.jackson.core:jackson-core:3.0.2
 //DEPS tools.jackson.core:jackson-databind:3.0.2
 //DEPS tools.jackson.dataformat:jackson-dataformat-yaml:3.0.2

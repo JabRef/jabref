@@ -461,7 +461,7 @@ class PreferencesFormBuilderTest {
     }
 
     @Test
-    void searchHighlightsTileCaptionOfCheckbox() {
+    void searchHighlightsWholeRowOfCheckbox() {
         PreferencesFormBuilder form = form();
         form.section("Section", section -> section.checkbox("Autosave", new SimpleBooleanProperty()));
         VBox root = form.build();
@@ -470,6 +470,18 @@ class PreferencesFormBuilderTest {
         SearchableElement autosave = form.getSearchableElements().get(1);
         assertEquals("Autosave", autosave.text());
         assertSame(tile.title(), autosave.node());
+        assertSame(tile.header(), autosave.highlighted());
+    }
+
+    @Test
+    void searchHighlightsSectionTitleItself() {
+        PreferencesFormBuilder form = form();
+        form.section("Section", section -> section.checkbox("Autosave", new SimpleBooleanProperty()));
+        form.build();
+
+        SearchableElement section = form.getSearchableElements().getFirst();
+        assertEquals("Section", section.text());
+        assertSame(section.node(), section.highlighted());
     }
 
     private static List<String> textsOf(PreferencesFormBuilder form) {

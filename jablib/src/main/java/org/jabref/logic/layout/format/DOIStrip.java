@@ -7,9 +7,6 @@ import org.jabref.model.entry.identifier.DOI;
 public class DOIStrip implements LayoutFormatter {
     @Override
     public String format(String fieldText) {
-        if (fieldText == null) {
-            return null;
-        }
         return DOI.parse(fieldText).map(DOI::asString).orElse(fieldText);
     }
 }
