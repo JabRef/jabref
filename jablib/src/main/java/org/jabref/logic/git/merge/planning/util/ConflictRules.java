@@ -1,5 +1,6 @@
 package org.jabref.logic.git.merge.planning.util;
 
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -61,14 +62,16 @@ public final class ConflictRules {
     }
 
     public static boolean hasConflictingFields(BibEntry base, BibEntry local, BibEntry remote) {
-        if (entryTypeChangedDifferently(base, local, remote)) {
-            return true;
-        }
+        return entryTypeChangedDifferently(base, local, remote) || !conflictingFields(base, local, remote).isEmpty();
+    }
 
+    /// @return the fields changed differently on both sides
+    public static Set<Field> conflictingFields(BibEntry base, BibEntry local, BibEntry remote) {
         Set<Field> allFields = Stream.of(base, local, remote)
                                      .flatMap(entry -> entry.getFields().stream())
                                      .collect(Collectors.toSet());
 
+        Set<Field> conflicts = new HashSet<>();
         for (Field field : allFields) {
             String baseVal = base.getField(field).orElse(null);
             String localVal = local.getField(field).orElse(null);
@@ -76,21 +79,21 @@ public final class ConflictRules {
 
             // Case 1: Both local and remote modified the same field from base, and the values differ
             if (modifiedOnBothSidesWithDisagreement(baseVal, localVal, remoteVal)) {
-                return true;
+                conflicts.add(field);
             }
 
             // Case 2: One side deleted the field, the other side modified it
             if (oneSideDeletedOneSideModified(baseVal, localVal, remoteVal)) {
-                return true;
+                conflicts.add(field);
             }
 
             // Case 3: Both sides added the field with different values
             if (addedOnBothSidesWithDisagreement(baseVal, localVal, remoteVal)) {
-                return true;
+                conflicts.add(field);
             }
         }
 
-        return false;
+        return conflicts;
     }
 
     public static boolean entryTypeChangedDifferently(BibEntry base, BibEntry local, BibEntry remote) {

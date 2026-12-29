@@ -21,7 +21,6 @@ import org.jabref.logic.journals.ltwa.LtwaRepository;
 import org.jabref.logic.util.TaskExecutor;
 
 import org.jooq.lambda.Unchecked;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -203,7 +202,7 @@ public class JournalAbbreviationLoader {
         }
 
         @Override
-        public void addCustomAbbreviation(@NonNull Abbreviation abbreviation) {
+        public void addCustomAbbreviation(Abbreviation abbreviation) {
             ensureLoadingStarted();
             synchronized (pendingCustomAbbreviations) {
                 pendingCustomAbbreviations.add(abbreviation);

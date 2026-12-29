@@ -13,10 +13,6 @@ public class HTMLParagraphs implements LayoutFormatter {
 
     @Override
     public String format(String fieldText) {
-        if (fieldText == null) {
-            return fieldText;
-        }
-
         String trimmedFieldText = fieldText.trim();
 
         if (trimmedFieldText.isEmpty()) {

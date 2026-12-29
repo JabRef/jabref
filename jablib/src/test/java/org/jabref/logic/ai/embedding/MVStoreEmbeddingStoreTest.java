@@ -19,6 +19,7 @@ import static org.jabref.logic.ai.ingestion.logic.EmbeddingsCleaner.FILE_HASH_ME
 import static org.jabref.logic.ai.ingestion.logic.ingestion.FileIngestor.PAGE_NUMBER_METADATA_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MVStoreEmbeddingStoreTest {
@@ -58,6 +59,11 @@ class MVStoreEmbeddingStoreTest {
 
         assertEquals(1, result.matches().size());
         assertEquals("hello world", result.matches().getFirst().embedded().text());
+    }
+
+    @Test
+    void addWithoutTextSegmentIsUnsupported() {
+        assertThrows(UnsupportedOperationException.class, () -> store.add(unitEmbedding(1.0f, 0.0f, 0.0f)));
     }
 
     @Test

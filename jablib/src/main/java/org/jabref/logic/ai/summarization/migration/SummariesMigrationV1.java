@@ -84,8 +84,7 @@ public final class SummariesMigrationV1 {
         Path bibDatabasePath = bibDatabaseContext.getDatabasePath().get();
 
         Path oldFilePath = Directories.getAiFilesDirectory()
-                                      .getParent()  // Go from ai/2/ to ai/
-                                      .resolve("1")  // Go to ai/1/
+                                      .resolveSibling("1")  // Go from ai/2/ to ai/1/
                                       .resolve(OLD_SUMMARIES_FILE_NAME);
 
         migrate(oldFilePath, libraryId, bibDatabasePath, repository, notificationService);
