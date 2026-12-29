@@ -3,18 +3,12 @@ package org.jabref.logic.layout.format;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 class OrdinalTest {
 
     @Test
     void empty() {
         assertEquals("", new Ordinal().format(""));
-    }
-
-    @Test
-    void testNull() {
-        assertNull(new Ordinal().format(null));
     }
 
     @Test

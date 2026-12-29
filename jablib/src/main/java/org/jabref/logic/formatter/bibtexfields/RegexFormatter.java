@@ -38,6 +38,7 @@ public class RegexFormatter extends Formatter {
     private static final String PLACEHOLDER_FOR_CLOSING_CURLY_BRACE = Character.toString('\u0A16');
     private static final String PLACEHOLDER_FOR_QUOTE_SIGN = Character.toString('\u0A17');
 
+    private final boolean validArgument;
     private final String regex;
     private final String replacement;
 
@@ -47,12 +48,13 @@ public class RegexFormatter extends Formatter {
     public RegexFormatter(@NonNull String input) {
         input = input.trim().replace("\\\"", PLACEHOLDER_FOR_QUOTE_SIGN);
         Matcher constructorArgument = CONSTRUCTOR_ARGUMENT.matcher(input);
-        if (constructorArgument.matches()) {
+        validArgument = constructorArgument.matches();
+        if (validArgument) {
             regex = constructorArgument.group(REGEX_CAPTURING_GROUP).replace(PLACEHOLDER_FOR_QUOTE_SIGN, "\"");
             replacement = constructorArgument.group(REPLACEMENT_CAPTURING_GROUP).replace(PLACEHOLDER_FOR_QUOTE_SIGN, "\"");
         } else {
-            regex = null;
-            replacement = null;
+            regex = "";
+            replacement = "";
             LOGGER.warn("RegexFormatter could not parse the input: {}", input);
         }
     }
@@ -90,7 +92,7 @@ public class RegexFormatter extends Formatter {
 
     @Override
     public String format(@NonNull final String input) {
-        if (regex == null || replacement == null) {
+        if (!validArgument) {
             return input;
         }
 
