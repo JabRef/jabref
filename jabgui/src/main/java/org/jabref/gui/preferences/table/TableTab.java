@@ -63,28 +63,17 @@ public class TableTab extends AbstractPreferenceTabView<TableTabViewModel> {
                         .checkbox(Localization.lang("Fit table horizontally on screen"), viewModel.autoResizeColumnsProperty()))
 
                 .section(Localization.lang("Format of author and editor names"), nameFormat -> nameFormat
-                        .columns(sideBySide -> sideBySide
-                                .group(order -> order
-                                        .label(Localization.lang("Order"))
-                                        .group(choices -> choices
-                                                        .radioGroup(choice -> choice
-                                                                .radio(Localization.lang("Natbib style"), viewModel.namesNatbibProperty())
-                                                                .radio(Localization.lang("Show names unchanged"), viewModel.nameAsIsProperty())
-                                                                .radio(Localization.lang("Show 'Firstname Lastname'"), viewModel.nameFirstLastProperty())
-                                                                .radio(Localization.lang("Show 'Lastname, Firstname'"), viewModel.nameLastFirstProperty())),
-                                                indent -> indent.styleClass("padding-left-12").spacing(4.0)))
-                                .group(abbreviation -> abbreviation
-                                        .label(Localization.lang("Abbreviations"))
-                                        .group(choices -> choices
-                                                        .radioGroup(choice -> choice
-                                                                .radio(Localization.lang("Do not abbreviate names"), viewModel.abbreviationDisabledProperty())
-                                                                .radio(Localization.lang("Abbreviate names"), viewModel.abbreviationEnabledProperty())
-                                                                .radio(Localization.lang("Show last names only"), viewModel.abbreviationLastNameOnlyProperty())),
-                                                indent -> indent.styleClass("padding-left-12")
-                                                                .spacing(4.0)
-                                                                // Natbib and "unchanged" render names verbatim,
-                                                                // so abbreviation does not apply.
-                                                                .disableWhen(viewModel.namesNatbibProperty().or(viewModel.nameAsIsProperty()))))))
+                        .radioGroup(Localization.lang("Order"), order -> order
+                                .radio(Localization.lang("Natbib style"), viewModel.namesNatbibProperty())
+                                .radio(Localization.lang("Show names unchanged"), viewModel.nameAsIsProperty())
+                                .radio(Localization.lang("Show 'Firstname Lastname'"), viewModel.nameFirstLastProperty())
+                                .radio(Localization.lang("Show 'Lastname, Firstname'"), viewModel.nameLastFirstProperty()))
+                        .radioGroup(Localization.lang("Abbreviations"), abbreviation -> abbreviation
+                                        .radio(Localization.lang("Do not abbreviate names"), viewModel.abbreviationDisabledProperty())
+                                        .radio(Localization.lang("Abbreviate names"), viewModel.abbreviationEnabledProperty())
+                                        .radio(Localization.lang("Show last names only"), viewModel.abbreviationLastNameOnlyProperty()),
+                                // Natbib and "unchanged" render names verbatim, so abbreviation does not apply.
+                                choice -> choice.disableWhen(viewModel.namesNatbibProperty().or(viewModel.nameAsIsProperty()))))
 
                 .build());
     }

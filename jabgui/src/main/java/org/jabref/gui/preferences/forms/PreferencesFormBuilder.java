@@ -339,6 +339,24 @@ public class PreferencesFormBuilder {
         return this;
     }
 
+    /// A choice among options: a tile captioned `caption`, with the [#radio]s added inside listed
+    /// below the caption, always in sight. The configured region is the list of options; the caption
+    /// follows its disabled state, so that disabling it disables the choice as a whole.
+    public PreferencesFormBuilder radioGroup(String caption, Consumer<PreferencesFormBuilder> content) {
+        return radioGroup(caption, content, noConfig());
+    }
+
+    public PreferencesFormBuilder radioGroup(String caption,
+                                             Consumer<PreferencesFormBuilder> content,
+                                             Consumer<FormRegion<VBox>> config) {
+        VBox options = new VBox(GAP);
+        SettingTile tile = SettingTile.options(caption, options);
+        searchable(caption, tile.title(), tile.header());
+        addTile(tile);
+        buildInto(options, _ -> radioGroup(content));
+        return configured(new FormRegion<>(options), config);
+    }
+
     public PreferencesFormBuilder radio(String text, Property<Boolean> selected) {
         return radio(text, selected, noConfig());
     }

@@ -1503,6 +1503,11 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-padding: 0;
 }
 
+/* The options of a choice, listed below its caption. */
+.preferences-dialog .setting-tile-options {
+    -fx-padding: 4 0 2 0;
+}
+
 .preferences-dialog .setting-tile-description {
     -fx-text-fill: -color-fg-muted;
     -fx-font-size: 0.9em;
