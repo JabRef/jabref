@@ -72,7 +72,7 @@ public class RTFChars implements LayoutFormatter {
                             combody = field.substring(i, i + 1);
                         }
 
-                        sb.append(RTF_CHARS.get(command + combody));
+                        RTF_CHARS.get(command + combody).ifPresent(sb::append);
 
                         incommand = false;
                         escaped = false;
@@ -95,7 +95,7 @@ public class RTFChars implements LayoutFormatter {
                     } else if ((c == '}') && (!currentCommand.isEmpty())) {
                         // Seems to be the end of a command like \{aa}. Look it up:
                         String command = currentCommand.toString();
-                        sb.append(RTF_CHARS.get(command));
+                        RTF_CHARS.get(command).ifPresent(sb::append);
                         incommand = false;
                         escaped = false;
                         continue;

@@ -10,14 +10,12 @@ import org.jabref.logic.os.OS;
 public class JabRefBaseDirectoryLocator {
 
     private static Optional<Path> getMacAppBundle(Path path) {
-        while (path != null) {
-            Path fileName = path.getFileName();
+        for (Path current = path; current != null; current = current.getParent()) {
+            Path fileName = current.getFileName();
 
             if (fileName != null && fileName.toString().endsWith(".app")) {
-                return Optional.of(path);
+                return Optional.of(current);
             }
-
-            path = path.getParent();
         }
 
         return Optional.empty();
@@ -33,7 +31,11 @@ public class JabRefBaseDirectoryLocator {
         }
 
         Path launcher = Path.of(appPath);
-        Optional<Path> application = OS.OS_X ? getMacAppBundle(launcher) : Optional.of(launcher);
-        return application.map(Path::getParent).orElse(cwdPath);
+        if (OS.OS_X) {
+            return getMacAppBundle(launcher).map(Path::getParent).orElse(cwdPath);
+        }
+
+        Path parent = launcher.getParent();
+        return parent != null ? parent : cwdPath;
     }
 }
