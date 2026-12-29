@@ -251,8 +251,8 @@ jobs:
           PENDING=$(jq -r '[.[] | select(.state == "IN_PROGRESS" or .state == "QUEUED" or .state == "PENDING") | .workflow] | unique | join(", ")' <<< "$CHECKS")
           # Only Qodo's most recently touched comment counts: a "busy" comment Qodo never completed
           # would otherwise block the labels forever, although later reviews finished.
-          if gh api repos/$REPO/issues/$PR_NUMBER/comments --paginate \
-             | jq -s '[.[][] | select(.user.login == "qodo-free-for-open-source-projects[bot]")] | max_by(.updated_at) | .body // ""' \
+          ISSUE_COMMENTS=$(gh api repos/$REPO/issues/$PR_NUMBER/comments --paginate | jq -s 'add // []')
+          if jq '[.[] | select(.user.login == "qodo-free-for-open-source-projects[bot]")] | max_by(.updated_at) | .body // ""' <<< "$ISSUE_COMMENTS" \
              | grep -q "Qodo is busy working"; then
             PENDING="${PENDING:+$PENDING, }Qodo"
           fi
@@ -262,9 +262,28 @@ jobs:
             exit 0
           fi
 
-          COMMENTS=$(gh api \
-            repos/$REPO/issues/$PR_NUMBER/comments \
-            --jq '.[] | select(.user.login=="jabref-machine")')
+          COMMENTS=$(jq '.[] | select(.user.login=="jabref-machine")' <<< "$ISSUE_COMMENTS")
+
+          # Qodo lists its findings in its "Code Review by Qodo" issue comment and usually opens no
+          # review threads for them. Resolved findings are struck through (<s>); the "Informational"
+          # section comes last and does not block. The PR author answers findings with a comment
+          # mentioning Qodo; after that, only findings Qodo marked as new in a later update count.
+          PR_AUTHOR=$(gh pr view --repo $REPO $PR_NUMBER --json author --jq '.author.login')
+          QODO_FINDINGS=$(jq --arg author "$PR_AUTHOR" '
+            . as $all
+            | [.[] | select(.user.login == "qodo-free-for-open-source-projects[bot]"
+                            and (.body | contains("Code Review by Qodo"))
+                            and (.body | contains("superseded by a new analysis") | not))]
+            | max_by(.updated_at) as $review
+            | if $review == null then 0 else
+                ([$all[] | select(.user.login == $author and .created_at > $review.created_at
+                                  and (.body | test("qodo"; "i"))) | .created_at] | max) as $answered
+                | [$review.body | split("alt=\"Informational\"")[0]
+                    | scan("<summary>\\s*[0-9]+\\.[^\n]*")
+                    | select(contains("<s>") | not)
+                    | select($answered == null or ($review.updated_at > $answered and contains("⭐ New")))]
+                | length
+              end' <<< "$ISSUE_COMMENTS")
 
           # Qodo comments in review threads (not issue comments); a thread counts as long as it is
           # active (not resolved, not outdated) and the PR author has not replied to it
@@ -321,8 +340,8 @@ jobs:
                  and ([$pr.latestOpinionatedReviews.nodes[]
                        | select(.state == "CHANGES_REQUESTED" and .commit.oid == $pr.headRefOid)] | length > 0))')
 
-          if [[ -n "$COMMENTS" || "$QODO_THREADS" -gt 0 || -n "$FAILED" || "$CHANGES_REQUESTED" == "true" ]]; then
-            echo "Bot comments, failed checks ($FAILED) or changes requested by a reviewer - adding label changes-required"
+          if [[ -n "$COMMENTS" || "$QODO_FINDINGS" -gt 0 || "$QODO_THREADS" -gt 0 || -n "$FAILED" || "$CHANGES_REQUESTED" == "true" ]]; then
+            echo "Bot comments, open Qodo findings ($QODO_FINDINGS in summary, $QODO_THREADS threads), failed checks ($FAILED) or changes requested by a reviewer - adding label changes-required"
             gh issue --repo $REPO edit $PR_NUMBER --remove-label "status: ready-for-review,status: stale" --add-label "status: changes-required"
             echo "Bot comments - added label changes-required" >> $GITHUB_STEP_SUMMARY
           else
