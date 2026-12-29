@@ -8,6 +8,7 @@ import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
@@ -74,6 +75,11 @@ public class BracketedPattern {
     private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}");
 
     private static final RemoveEnclosingBracesFormatter ENCLOSING_BRACES_FORMATTER = new RemoveEnclosingBracesFormatter();
+
+    private static final Map<Character, Integer> ROMAN_DECIMAL_MAP = Map.of(
+            'I', 1, 'V', 5, 'X', 10, 'L', 50,
+            'C', 100, 'D', 500, 'M', 1000
+    );
 
     private enum Institution {
         SCHOOL,
@@ -1116,24 +1122,8 @@ public class BracketedPattern {
     }
 
     private static int romanDigitToInteger(char romanDigit) {
-        return switch (romanDigit) {
-            case 'I' ->
-                    1;
-            case 'V' ->
-                    5;
-            case 'X' ->
-                    10;
-            case 'L' ->
-                    50;
-            case 'C' ->
-                    100;
-            case 'D' ->
-                    500;
-            case 'M' ->
-                    1000;
-            default ->
-                    throw new NumberFormatException("Not a Roman digit: " + romanDigit);
-        };
+        return Optional.ofNullable(ROMAN_DECIMAL_MAP.get(romanDigit))
+                       .orElseThrow(() -> new NumberFormatException("Not a Roman digit: " + romanDigit));
     }
 
     /// Return the non-digit prefix of pages
