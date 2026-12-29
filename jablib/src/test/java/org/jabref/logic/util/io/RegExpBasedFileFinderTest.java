@@ -141,6 +141,18 @@ class RegExpBasedFileFinderTest {
     }
 
     @Test
+    void findFilesMatchesCleanedFieldNextToOtherField() throws IOException {
+        Files.createFile(directory.resolve("ACM_IEEE.pdf"));
+        Path expected = Files.createFile(directory.resolve("2020_ACM_IEEE.pdf"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.YEAR, "2020")
+                .withField(StandardField.JOURNAL, "ACM/IEEE");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[year]_[journal]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
     void yearAuthFirstPageFindFiles() throws IOException {
         // given
         RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage].*\\\\.[extension]", ',', new BibDatabase());

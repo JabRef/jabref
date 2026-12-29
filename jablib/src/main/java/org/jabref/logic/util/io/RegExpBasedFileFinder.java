@@ -82,7 +82,7 @@ class RegExpBasedFileFinder implements FileFinder {
     private static String toFileNameRegex(String expandedContent) {
         String cleanedContent = FileNameCleaner.cleanFileName(expandedContent);
         return expandedContent.equals(cleanedContent) ? Pattern.quote(expandedContent) :
-               "(" + Pattern.quote(expandedContent) + ")|(" + Pattern.quote(cleanedContent) + ")";
+               "(" + Pattern.quote(expandedContent) + "|" + Pattern.quote(cleanedContent) + ")";
     }
 
     /// Matches filenames against the regular expression after expanding entry fields and BibTeX strings.
