@@ -56,6 +56,7 @@ import org.jabref.logic.importer.fetcher.SwhidFetcher;
 import org.jabref.logic.importer.fetcher.TitleFetcher;
 import org.jabref.logic.importer.fetcher.UnpaywallFetcher;
 import org.jabref.logic.importer.fetcher.WileyFetcher;
+import org.jabref.logic.importer.fetcher.WorldCatFetcher;
 import org.jabref.logic.importer.fetcher.ZbMATH;
 import org.jabref.logic.importer.fetcher.isbntobibtex.IsbnFetcher;
 import org.jabref.logic.importer.fileformat.pdf.PdfMergeMetadataImporter;
@@ -191,6 +192,7 @@ public class WebFetchers {
         searchBasedFetchers.add(new ScholarArchiveFetcher());
         searchBasedFetchers.add(new EuropePmcFetcher());
         searchBasedFetchers.add(new Scopus(importerPreferences));
+        searchBasedFetchers.add(new WorldCatFetcher(importerPreferences));
         // Even though Unpaywall is used differently, adding it here enables "smooth" setting of the email (as fetcher key) in the preferences UI
         searchBasedFetchers.add(new UnpaywallFetcher(importerPreferences));
 
@@ -319,7 +321,8 @@ public class WebFetchers {
                 new Scopus(importerPreferences),
                 new SpringerNatureWebFetcher(importerPreferences),
                 new UnpaywallFetcher(importerPreferences),
-                new WileyFetcher(importerPreferences)
+                new WileyFetcher(importerPreferences),
+                new WorldCatFetcher(importerPreferences)
         );
 
         return fetchers;

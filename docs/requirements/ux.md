@@ -184,7 +184,73 @@ The enclosing dialog must remain open ([#16596](https://github.com/JabRef/jabref
 When JabRef saves a library, it must keep observing filesystem changes, defer change detection until the save has finished, and then inspect the resulting file for external changes that require conflict resolution.
 Since inspecting a library file means parsing it completely, the inspection is skipped when the file's size and modification time show that it has not changed since the last state known to match the in-memory library.
 
-Needs: impl
+A comparison with the file that finishes while a save is running must not change the library; it is repeated after the save, unless the save succeeded.
+
+Needs: impl, utest
+
+## Automatically merging external changes into a library
+`req~ux.external-library-changes.automatic-merge~1`
+
+While a local library is set to automatically merge external changes (a per-library setting with a global default, off unless enabled), JabRef must merge changes made to the file outside JabRef without asking unless review is required. Unsaved in-memory changes must not be reported as external changes.
+Review is required when an external edit empties the monitored library or when an item (entry field, entry type, metadata, groups, preamble, string) was changed differently in memory and in the file, or was deleted on one side and changed on the other.
+Fields changed only in the file are taken over even when other fields of the same entry were changed in memory.
+
+Needs: impl, utest
+
+## An external edit that empties the monitored library must require review before deleting entries
+`req~ux.external-library-changes.review-empty-library~1`
+
+If the file at the library's original path contains no bibliography entries and the open library still has entries, JabRef must offer the deletions for review and keep the entries until the user accepts their deletion. This also applies when automatic merging is enabled, because an interrupted write can leave an empty file.
+
+Needs: impl, utest
+
+## External comparisons must report BibTeX entries skipped by the parser
+`req~ux.external-library-changes.skipped-entries~1`
+
+If the parser skips an entry after a parse error, JabRef reports the file as unreadable and defers merging until it can compare the complete file.
+
+Needs: impl, utest
+
+## Automatic library synchronization must merge changes to underscore-prefixed fields
+`req~ux.external-library-changes.underscore-fields~1`
+
+In a local library, automatic synchronization must take over a field addition, edit, or removal made only on disk even if the field name begins with an underscore and another field of the same entry was edited in memory.
+
+Needs: impl, utest
+
+## The external change monitor must track comparison progress in one explicit state
+`req~ux.external-library-changes.comparison-state~1`
+
+Each monitor must be in exactly one comparison state: due, recheck scheduled, running, failed, awaiting review, accounted for, or closed.
+A running comparison or pending review must identify its file snapshot and the undo history revision at which the comparison began.
+A stale result must leave the current comparison intact, and a closed monitor must stay closed.
+A failed comparison must report the problem and allow a later filesystem event to retry.
+Save suspension and the last file version eligible for autosave must be tracked independently of comparison progress.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
+
+Needs: impl, utest
+
+## External change review must apply only to the latest file version
+`req~ux.external-library-changes.current-review~1`
+
+If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
+If a save is in progress, JabRef must leave the pending review available until the save finishes.
+If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+If part of that review cannot be applied, JabRef must keep the unapplied edits available for another review using the changes it captured before the save.
+A save over an intervening external version must not make an older review actionable.
+If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
+Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
+
+Needs: impl, utest
+
+## A comparison with an unverified file snapshot must be retried
+`req~ux.external-library-changes.retry-unverified-scan~1`
+
+When JabRef cannot confirm the file snapshot before or after a comparison, it must recheck the file even if the watcher reports no further events.
+
+Needs: impl, utest
 
 ## Accepting an external entry edit must preserve links in other entries
 `req~ux.external-library-changes.preserve-entry-links~1`
@@ -194,11 +260,49 @@ When the citation key remains the same, dependent entries must resolve inherited
 
 Needs: impl, utest
 
+## Saving must not silently overwrite unreviewed external changes
+`req~ux.external-library-changes.save-with-pending-review~1`
+
+While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
+This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
+Autosave must wait until the review is completed or dismissed.
+A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review. While the comparison fails, the save prompt offers overwrite or cancel.
+
+Needs: impl, utest
+
 ## Refused external changes must be offered for review again
 `req~ux.external-library-changes.refused-changes~1`
 
 An accepted external change is refused if the library no longer holds what the change was compared with, for example because the user edited the entry meanwhile, or an edit of another client was pulled from the shared database.
 The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
+
+## Edits made after a comparison must keep the library marked as changed
+`req~ux.external-library-changes.later-edits~1`
+
+A review only shows the differences found when the library was compared with the file.
+If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
+If an in-memory edit makes a comparison outdated, automatic merging must compare again in the background using the parsed file before advancing the baseline.
+
+Needs: impl, utest
+
+## Conflicted copies left by sync clients are merged
+`req~ux.external-library-changes.conflicted-copies~2`
+
+When a file synchronization client (Dropbox, Nextcloud, ownCloud, OneDrive, Syncthing) leaves a conflicted copy next to a library that is set to automatically merge external changes and to have such copies merged (a per-library setting with a global default, off unless enabled), JabRef must merge apparent additions and offer a review before replacing or removing existing content. Entries or strings that match a recorded deletion also require review. JabRef must record known deletions when saving the library so they can be recognized after reopening.
+
+For example, if A deletes an entry and saves while B's conflicted copy still contains it, JabRef must ask whether to keep the deletion or restore B's version. It must not restore the entry automatically based on its presence in only one file. If both versions omit the entry, there is nothing to review.
+
+The merge destination is the library with its original filename. The common ancestor is the last version shared by both computers before either edited it. For example, if A creates a library and only B edits it after syncing, A's unchanged version is the ancestor and the sync client can normally propagate B's edit directly. If both edit before syncing, the file at the original name may already contain one side's changes. The copy's filename and dates help identify and check the copy, but do not identify the shared version it came from. [JabRef's Git integration](../code-howtos/git.md) can use the merge-base commit when both versions are in Git history.
+
+JabRef must offer to delete the copy after review is complete and the merged library has been saved.
+Deleting is the user's decision; JabRef must not remove the copy on its own.
+JabRef must ignore a copy with no bibliography entries, leaving both the open library and the copy intact.
+JabRef must warn only once per unreadable copy version in an application session, even if the library is reopened.
+JabRef must discover copies on opening and when a matching sibling is created or modified. Discovery and snapshot reads must run in the background, and parsing must accept only regular files without following symbolic links.
+Once a copy has been fully merged or reviewed, the next library save must record its version so the same copy is skipped on reopen.
+Undoing a copy review must also undo its recorded version. A changed copy remains eligible for review.
 
 Needs: impl, utest
 

@@ -40,7 +40,7 @@ public record DBMSConnectionUrl(DBMSType type,
 
     // [impl->req~shared-database.connection-url~1]
     public static Optional<DBMSConnectionUrl> parse(@Nullable String text) {
-        if (StringUtil.isBlank(text)) {
+        if (text == null || text.isBlank()) {
             return Optional.empty();
         }
         Matcher urlMatcher = URL_IN_TEXT.matcher(text);
