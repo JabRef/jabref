@@ -2,8 +2,10 @@ package org.jabref.gui.groups;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -83,16 +85,6 @@ public class GroupTreeViewModel extends AbstractViewModel {
     private final Comparator<GroupTreeNode> compAlphabetIgnoreCaseReverse = (GroupTreeNode v1, GroupTreeNode v2) -> v2
             .getName()
             .compareToIgnoreCase(v1.getName());
-    private final Comparator<GroupTreeNode> compEntries = (GroupTreeNode v1, GroupTreeNode v2) -> {
-        int numChildren1 = v1.getEntriesInGroup(this.currentDatabase.get().getEntries()).size();
-        int numChildren2 = v2.getEntriesInGroup(this.currentDatabase.get().getEntries()).size();
-        return Integer.compare(numChildren2, numChildren1);
-    };
-    private final Comparator<GroupTreeNode> compEntriesReverse = (GroupTreeNode v1, GroupTreeNode v2) -> {
-        int numChildren1 = v1.getEntriesInGroup(this.currentDatabase.get().getEntries()).size();
-        int numChildren2 = v2.getEntriesInGroup(this.currentDatabase.get().getEntries()).size();
-        return Integer.compare(numChildren1, numChildren2);
-    };
     private Optional<BibDatabaseContext> currentDatabase = Optional.empty();
     private boolean updatingDisplayedGroups;
 
@@ -839,10 +831,19 @@ public class GroupTreeViewModel extends AbstractViewModel {
     }
 
     public void sortEntriesRecursive(GroupTreeNode group) {
-        recordTreeChange(Localization.lang("Sort subgroups"), _ -> group.sortChildren(compEntries, true));
+        sortByEntryCount(group, Comparator.reverseOrder());
     }
 
     public void sortReverseEntriesRecursive(GroupTreeNode group) {
-        recordTreeChange(Localization.lang("Sort subgroups"), _ -> group.sortChildren(compEntriesReverse, true));
+        sortByEntryCount(group, Comparator.naturalOrder());
+    }
+
+    private void sortByEntryCount(GroupTreeNode group, Comparator<Integer> order) {
+        recordTreeChange(Localization.lang("Sort subgroups"), () -> {
+            List<BibEntry> entries = currentDatabase.orElseThrow().getDatabase().getEntriesSnapshot();
+            Map<GroupTreeNode, Integer> counts = new IdentityHashMap<>();
+            group.sortChildren(Comparator.comparing(
+                    node -> counts.computeIfAbsent(node, child -> child.getEntriesInGroup(entries).size()), order), true);
+        });
     }
 }

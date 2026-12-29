@@ -63,7 +63,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
 - We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
 - We fixed an issue where clicking "Ignore this update" in the new version dialog did not ignore the update. [#9095](https://github.com/JabRef/jabref/issues/9095)
-- We fixed stale union counts and kept the interface responsive when moving subgroups or saving search groups. [#10245](https://github.com/JabRef/jabref/issues/10245)
+- We fixed stale union counts and kept the interface responsive when moving or sorting subgroups or saving search groups. [#10245](https://github.com/JabRef/jabref/issues/10245)
 
 ### Removed
 

@@ -16,6 +16,7 @@ The dialog saves the search definition and lets the displayed group start the qu
 The JavaFX callback applies the result together with any newer per-entry updates before refreshing the group.
 Entry-level membership changes update the affected union ancestors.
 When counting a union, a refining subgroup contributes its own matches, as it does in the table filter.
+Subgroup sorting emits a permutation at each changed level, preserving existing group view models and their membership.
 
 ## Editing grouping methods
 

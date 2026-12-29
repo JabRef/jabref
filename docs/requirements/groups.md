@@ -49,6 +49,13 @@ The dialog saves the group definition, and the displayed group requests the init
 
 Needs: impl, utest
 
+## Sorting subgroups must preserve group membership
+`req~groups.sorting.preserves-membership~1`
+
+Sorting a selected union must only change subgroup order, without refreshing sidebar counts or reevaluating table membership.
+
+Needs: impl, utest
+
 ## Automatic keyword group must offer subgroup for entries without value
 `req~groups.automatic-keyword.missing-value-subgroup~1`
 
