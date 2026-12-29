@@ -42,6 +42,7 @@ import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,6 +55,16 @@ public class MedlineImporter extends Importer implements Parser {
     private static final String KEYWORD_SEPARATOR = "; ";
 
     private static final Locale ENGLISH = Locale.ENGLISH;
+
+    private final @Nullable XMLInputFactory xmlInputFactory;
+
+    public MedlineImporter() {
+        xmlInputFactory = XmlParserFactory.tryCreateInputFactory(factory -> {
+            factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+            // Required for the NBIB XML fixture.
+            factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
+        });
+    }
 
     @Override
     public String getName() {
@@ -104,12 +115,7 @@ public class MedlineImporter extends Importer implements Parser {
 
         // [impl->req~import.xml-input-resources~1]
         try {
-            XMLInputFactory xmlInputFactory = XmlParserFactory.createInputFactory(factory -> {
-                factory.setProperty(XMLInputFactory.IS_COALESCING, true);
-                // Required for the NBIB XML fixture.
-                factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
-            });
-            XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
+            XMLStreamReader reader = XmlParserFactory.createStreamReader(xmlInputFactory, input);
 
             while (reader.hasNext()) {
                 reader.next();

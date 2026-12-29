@@ -35,6 +35,7 @@ import org.jabref.model.entry.types.IEEETranEntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -92,9 +93,12 @@ public class EndnoteXmlImporter extends Importer implements Parser {
     private static final UnknownField FIELD_ALT_TITLE = new UnknownField("alt-title");
 
     private final ImportFormatPreferences preferences;
+    private final @Nullable XMLInputFactory xmlInputFactory;
 
     public EndnoteXmlImporter(ImportFormatPreferences preferences) {
         this.preferences = preferences;
+        xmlInputFactory = XmlParserFactory.tryCreateInputFactory(
+                factory -> factory.setProperty(XMLInputFactory.IS_COALESCING, true));
     }
 
     @Override
@@ -137,9 +141,7 @@ public class EndnoteXmlImporter extends Importer implements Parser {
 
         // [impl->req~import.xml-input-resources~1]
         try {
-            XMLInputFactory xmlInputFactory = XmlParserFactory.createInputFactory(
-                    factory -> factory.setProperty(XMLInputFactory.IS_COALESCING, true));
-            XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
+            XMLStreamReader reader = XmlParserFactory.createStreamReader(xmlInputFactory, input);
 
             while (reader.hasNext()) {
                 reader.next();

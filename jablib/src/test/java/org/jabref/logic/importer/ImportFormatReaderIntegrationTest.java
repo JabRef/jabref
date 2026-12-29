@@ -16,6 +16,7 @@ import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -65,10 +66,24 @@ class ImportFormatReaderIntegrationTest {
             factories.when(XMLInputFactory::newFactory).thenReturn(provider);
 
             ImportFormatReader importReader = createReader();
+            factories.clearInvocations();
+
             ParserResult rejected = importReader.importFromFile("endnote", xmlFile);
             assertTrue(rejected.isInvalid());
-            assertEquals("Could not configure XML parser Caused by: Unsupported setting", rejected.getErrorMessage());
+            assertEquals("XML parser factory could not be configured", rejected.getErrorMessage());
             assertEquals(1, importReader.importFromFile("ris", risFile).getDatabase().getEntryCount());
+            factories.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void endnoteImportsReuseTheConfiguredStaxFactory() throws ImportException, URISyntaxException {
+        Path xmlFile = Path.of(ImportFormatReaderIntegrationTest.class.getResource("fileformat/EndnoteXmlImporterTestArticle.xml").toURI());
+
+        try (var factories = mockStatic(XMLInputFactory.class)) {
+            assertEquals(1, reader.importFromFile("endnote", xmlFile).getDatabase().getEntryCount());
+            assertEquals(1, reader.importFromFile("endnote", xmlFile).getDatabase().getEntryCount());
+            factories.verifyNoInteractions();
         }
     }
 

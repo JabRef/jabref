@@ -1,5 +1,6 @@
 package org.jabref.logic.util.io;
 
+import java.io.Reader;
 import java.util.function.Consumer;
 
 import javax.xml.XMLConstants;
@@ -9,6 +10,7 @@ import javax.xml.parsers.FactoryConfigurationError;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerFactory;
 
@@ -80,6 +82,30 @@ public final class XmlParserFactory {
             return factory;
         } catch (IllegalArgumentException | UnsupportedOperationException | javax.xml.stream.FactoryConfigurationError e) {
             throw new XMLStreamException("Could not configure XML parser", e);
+        }
+    }
+
+    public static @Nullable XMLInputFactory tryCreateInputFactory() {
+        return tryCreateInputFactory(_ -> {
+        });
+    }
+
+    /// Returns `null` on setup failure so importers can still be registered.
+    public static @Nullable XMLInputFactory tryCreateInputFactory(Consumer<XMLInputFactory> configure) {
+        try {
+            return createInputFactory(configure);
+        } catch (XMLStreamException e) {
+            LOGGER.error("Could not initialize XML importer", e);
+            return null;
+        }
+    }
+
+    public static XMLStreamReader createStreamReader(@Nullable XMLInputFactory factory, Reader input) throws XMLStreamException {
+        if (factory == null) {
+            throw new XMLStreamException("XML parser factory could not be configured");
+        }
+        synchronized (factory) {
+            return factory.createXMLStreamReader(input);
         }
     }
 
