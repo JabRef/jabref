@@ -185,8 +185,7 @@ public class BibframeImporter extends Importer {
     }
 
     private static BibEntry readEntry(XmlNode instance, Optional<XmlNode> work, Map<String, XmlNode> resources) {
-        // Fill the entry with setField and setFiles, not withField and withFiles: the withers mark it as unchanged.
-        // BibEntryWriter writes the original BibTeX source of an unchanged entry, which is empty for an imported one.
+        // No withers: they mark the entry as unchanged, and BibEntryWriter would then write nothing
         BibEntry entry = new BibEntry(work.map(element -> inferEntryType(element, resources)).orElse(StandardEntryType.Misc));
 
         Optional<XmlNode> title = object(first(instance, BF, "title"), resources)
