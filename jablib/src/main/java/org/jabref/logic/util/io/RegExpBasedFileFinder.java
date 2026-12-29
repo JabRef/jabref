@@ -21,9 +21,11 @@ import org.jabref.logic.citationkeypattern.BracketedPattern;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.Date;
 import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
 
+import com.google.common.base.Strings;
 import org.jspecify.annotations.NullMarked;
 
 class RegExpBasedFileFinder implements FileFinder {
@@ -118,6 +120,7 @@ class RegExpBasedFileFinder implements FileFinder {
                                 .map(database::resolveForStrings)
                                 .filter(value -> !value.isEmpty())
                                 .or(() -> getDateFromFields(entry))
+                                .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, database))
                                 .orElse("");
         if (startDate.isEmpty()) {
             return List.of();
@@ -136,7 +139,7 @@ class RegExpBasedFileFinder implements FileFinder {
         return candidates;
     }
 
-    /// Assembles a partial date from resolved fields and normalizes recognized months to two digits.
+    /// Assembles a partial date from resolved fields and normalizes days and recognized months to two digits.
     /// [impl->req~logic.externalfiles.regex.date-month-normalization~1]
     private Optional<String> getDateFromFields(BibEntry entry) {
         String year = entry.getResolvedFieldOrAlias(StandardField.YEAR, database).orElse("");
@@ -149,10 +152,16 @@ class RegExpBasedFileFinder implements FileFinder {
             return Optional.of(year);
         }
 
-        String normalizedMonth = Month.parse(month).map(Month::getTwoDigitNumber).orElse(month);
+        // The date alias reads the stored month, so it recognizes `#jul#` even if the library redefines that string.
+        String normalizedMonth = Month.parse(month)
+                                      .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, database)
+                                                     .flatMap(Date::parse)
+                                                     .flatMap(Date::getMonth))
+                                      .map(Month::getTwoDigitNumber)
+                                      .orElse(month);
         String yearAndMonth = year + "-" + normalizedMonth;
         String day = entry.getResolvedFieldOrAlias(StandardField.DAY, database).orElse("");
-        return Optional.of(day.isEmpty() ? yearAndMonth : yearAndMonth + "-" + day);
+        return Optional.of(day.isEmpty() ? yearAndMonth : yearAndMonth + "-" + Strings.padStart(day, 2, '0'));
     }
 
     /// Visits the directories selected by `*` (direct children) and `**` (all descendants),

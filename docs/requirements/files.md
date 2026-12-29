@@ -44,7 +44,8 @@ Needs: impl, utest
 ## Regular expression file search must normalize month strings in dates built from separate fields
 `req~logic.externalfiles.regex.date-month-normalization~1`
 
-When `[date]` derives a date from separate year, month, and day fields, resolve the month string before converting a recognized month to two digits.
+When `[date]` derives a date from separate year, month, and day fields, resolve the month string before converting the day and a recognized month to two digits.
+A standard month string is recognized even if the library redefines it.
 Use the separate fields when the explicit date is absent or expands to an empty value.
 
 Needs: impl, utest

@@ -332,6 +332,42 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
     }
 
+    // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
+    @Test
+    void dateFallbackRecognizesMonthWhenLibraryRedefinesMonthString() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("jul", "juillet"));
+        BibEntry localEntry = new BibEntry()
+                .withField(StandardField.YEAR, "2024")
+                .withField(StandardField.MONTH, "#jul#");
+        Files.createFile(directory.resolve("2024.pdf"));
+        Path expected = Files.createFile(directory.resolve("2024-07.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.date-specificity~1]
+    @ParameterizedTest
+    @CsvSource({
+            "2024-07-07, 2024-07-07.pdf",
+            "#eventdate#, 2024-07.pdf"
+    })
+    void dateFallbackUsesInheritedDate(String inheritedDate, String expectedFile) throws IOException {
+        BibEntry parent = new BibEntry()
+                .withCitationKey("event")
+                .withField(StandardField.DATE, inheritedDate);
+        BibEntry child = new BibEntry(StandardEntryType.InProceedings)
+                .withField(StandardField.XDATA, "event");
+        BibDatabase database = new BibDatabase(List.of(parent, child));
+        database.addString(new BibtexString("eventdate", "2024-07-14"));
+        Files.createFile(directory.resolve("2024.pdf"));
+        Path expected = Files.createFile(directory.resolve(expectedFile));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(child, List.of(directory), PDF_EXTENSION));
+    }
+
     // [utest->req~logic.externalfiles.regex.date-specificity~1]
     @Test
     void dateFallbackPrefersMostSpecificMatchAcrossRoots() throws IOException {
