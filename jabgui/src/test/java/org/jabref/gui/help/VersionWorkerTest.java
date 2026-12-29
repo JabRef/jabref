@@ -33,18 +33,14 @@ class VersionWorkerTest extends JavaFxTest {
     private final Version installedVersion = Version.parse("5.6");
     private final Version newerVersion = Version.parse("5.7");
 
-    private DialogService dialogService = mock(DialogService.class);
-    private NativeDesktop nativeDesktop = mock(NativeDesktop.class);
-    private InternalPreferences internalPreferences = mock(InternalPreferences.class);
-    private VersionWorker versionWorker = createVersionWorker();
+    private final DialogService dialogService = mock(DialogService.class);
+    private final NativeDesktop nativeDesktop = mock(NativeDesktop.class);
+    private final InternalPreferences internalPreferences = mock(InternalPreferences.class);
+    private final VersionWorker versionWorker = createVersionWorker();
 
     @BeforeEach
     void setUp() {
         Localization.setLanguage(Language.ENGLISH);
-        dialogService = mock(DialogService.class);
-        nativeDesktop = mock(NativeDesktop.class);
-        internalPreferences = mock(InternalPreferences.class);
-        versionWorker = createVersionWorker();
     }
 
     private VersionWorker createVersionWorker() {
@@ -98,6 +94,34 @@ class VersionWorkerTest extends JavaFxTest {
         });
         assertFalse(result.get());
         verify(nativeDesktop).openBrowserShowPopup(Version.JABREF_DOWNLOAD_URL, dialogService);
+    }
+
+    @Test
+    void closingDialogWithoutClickingIgnoreReturnsFalseAndDoesNotSaveIgnoredVersion() {
+        when(internalPreferences.getIgnoredVersion()).thenReturn(Version.parse("5.5"));
+        AtomicReference<Boolean> dialogResult = new AtomicReference<>(true);
+        AtomicReference<Boolean> ignoreIsCancel = new AtomicReference<>(true);
+        AtomicReference<Boolean> remindLaterIsCancel = new AtomicReference<>(false);
+
+        interact(() -> {
+            NewVersionDialog dialog = new NewVersionDialog(installedVersion, newerVersion, dialogService, nativeDesktop);
+            ButtonType ignoreButton = findButtonType(dialog, Localization.lang("Ignore this update"));
+            ButtonType remindLaterButton = findButtonType(dialog, Localization.lang("Remind me later"));
+            ignoreIsCancel.set(ignoreButton.getButtonData().isCancelButton());
+            remindLaterIsCancel.set(remindLaterButton.getButtonData().isCancelButton());
+
+            dialog.show();
+            dialog.close();
+            dialogResult.set(Boolean.TRUE.equals(dialog.getResult()));
+        });
+
+        assertFalse(ignoreIsCancel.get());
+        assertTrue(remindLaterIsCancel.get());
+        assertFalse(dialogResult.get());
+
+        when(dialogService.<Boolean>showCustomDialogAndWait(any())).thenReturn(Optional.of(dialogResult.get()));
+        interact(() -> versionWorker.showUpdateInfo(Optional.of(newerVersion), false));
+        verify(internalPreferences, never()).setIgnoredVersion(any());
     }
 
     @Test
