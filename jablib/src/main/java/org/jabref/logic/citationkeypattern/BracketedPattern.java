@@ -137,6 +137,10 @@ public class BracketedPattern {
         return this.getClass().getName() + "[pattern=" + pattern + "]";
     }
 
+    /// Expands the pattern against the entry using an empty database.
+    /// The standard BibTeX month strings (`jan` through `dec`) still resolve.
+    /// To resolve library-defined strings and inherited fields, use [#expand(BibEntry, BibDatabase)].
+    /// A library-defined string takes precedence over a standard month string with the same name.
     public String expand(BibEntry bibentry) {
         return expand(bibentry, new BibDatabase());
     }

@@ -19,6 +19,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 class RegExpBasedFileFinderTest {
     private static final List<String> PDF_EXTENSION = List.of("pdf");
@@ -92,6 +94,32 @@ class RegExpBasedFileFinderTest {
         RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[journal]\\\\.[extension]", ',', database);
 
         assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesResolvesNestedStringsAcrossDirectoriesAndRefreshesAfterEdit() throws IOException {
+        Path firstRoot = Files.createDirectory(directory.resolve("first"));
+        Path secondRoot = Files.createDirectory(directory.resolve("second"));
+        Path firstSubdirectory = Files.createDirectory(firstRoot.resolve("journals"));
+        Path secondSubdirectory = Files.createDirectory(secondRoot.resolve("journals"));
+        Path firstMatch = Files.createFile(firstSubdirectory.resolve("Software Engineering.pdf"));
+        Path secondMatch = Files.createFile(secondSubdirectory.resolve("Software Engineering.pdf"));
+        Path renamedMatch = Files.createFile(secondSubdirectory.resolve("Software Testing.pdf"));
+
+        BibDatabase database = spy(new BibDatabase());
+        BibtexString journalName = new BibtexString("journalname", "Software Engineering");
+        database.addString(journalName);
+        database.addString(new BibtexString("tse", "#journalname#"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.JOURNAL, "#tse#");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[journal]\\\\.[extension]", ',', database);
+        List<Path> roots = List.of(firstRoot, secondRoot);
+
+        assertEquals(List.of(firstMatch, secondMatch), fileFinder.findAssociatedFiles(localEntry, roots, PDF_EXTENSION));
+        verify(database).resolveForStrings("#tse#");
+
+        journalName.setContent("Software Testing");
+
+        assertEquals(List.of(renamedMatch), fileFinder.findAssociatedFiles(localEntry, roots, PDF_EXTENSION));
     }
 
     @Test

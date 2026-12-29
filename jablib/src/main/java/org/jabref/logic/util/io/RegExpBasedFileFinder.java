@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -44,12 +46,12 @@ class RegExpBasedFileFinder implements FileFinder {
         this.database = database;
     }
 
-    /// Creates a Pattern that matches the file name corresponding to the last element of `fileParts` with any bracketed patterns expanded.
+    /// Creates a pattern that matches the file name with any bracketed patterns expanded.
     ///
     /// @throws IOException throws an IOException if a PatternSyntaxException occurs
-    private Pattern createFileNamePattern(String[] fileParts, String extensionRegExp, BibEntry entry) throws IOException {
+    private Pattern createFileNamePattern(String fileName, String extensionRegExp, BibEntry entry) throws IOException {
         // Protect the extension marker so that it isn't treated as a bracketed pattern
-        String filePart = fileParts[fileParts.length - 1].replace("[extension]", EXT_MARKER);
+        String filePart = fileName.replace("[extension]", EXT_MARKER);
 
         // We need to supply a custom function to deal with the content of a bracketed expression and expandBracketContent is the default function
         Function<String, String> expandBracket = BracketedPattern.expandBracketContent(keywordDelimiter, entry, database);
@@ -93,10 +95,7 @@ class RegExpBasedFileFinder implements FileFinder {
             List<String> candidates = getDateFallbackCandidates(entry);
             for (String candidate : candidates) {
                 BibEntry entryWithCandidate = new BibEntry(entry).withField(StandardField.DATE, candidate);
-                List<Path> results = new ArrayList<>();
-                for (Path directory : directories) {
-                    results.addAll(findFile(entryWithCandidate, directory, this.regExp, extensionRegExp));
-                }
+                List<Path> results = findFile(entryWithCandidate, directories, extensionRegExp);
                 if (!results.isEmpty()) {
                     return results;
                 }
@@ -171,16 +170,17 @@ class RegExpBasedFileFinder implements FileFinder {
     /// @return Will return the first file found to match the given criteria or
     /// null if none was found.
     private List<Path> findFile(BibEntry entry, List<Path> dirs, String extensionRegExp) throws IOException {
+        Map<String, Pattern> fileNamePatterns = new HashMap<>();
         List<Path> res = new ArrayList<>();
         for (Path directory : dirs) {
-            res.addAll(findFile(entry, directory, regExp, extensionRegExp));
+            res.addAll(findFile(entry, directory, regExp, extensionRegExp, fileNamePatterns));
         }
         return res;
     }
 
     /// The actual work-horse. Will find absolute filepaths starting from the
     /// given directory using the given regular expression string for search.
-    private List<Path> findFile(final BibEntry entry, final Path directory, final String file, final String extensionRegExp) throws IOException {
+    private List<Path> findFile(BibEntry entry, Path directory, String file, String extensionRegExp, Map<String, Pattern> fileNamePatterns) throws IOException {
         List<Path> resultFiles = new ArrayList<>();
 
         String fileName = file;
@@ -230,7 +230,7 @@ class RegExpBasedFileFinder implements FileFinder {
                                 .toList();
 
                         for (Path subDir : subDirs) {
-                            resultFiles.addAll(findFile(entry, subDir, restOfFileString, extensionRegExp));
+                            resultFiles.addAll(findFile(entry, subDir, restOfFileString, extensionRegExp, fileNamePatterns));
                         }
                     } catch (UncheckedIOException ioe) {
                         throw ioe.getCause();
@@ -246,7 +246,7 @@ class RegExpBasedFileFinder implements FileFinder {
                                 .toList();
 
                         for (Path subDir : subDirs) {
-                            resultFiles.addAll(findFile(entry, subDir, restOfFileString, extensionRegExp));
+                            resultFiles.addAll(findFile(entry, subDir, restOfFileString, extensionRegExp, fileNamePatterns));
                         }
                     } catch (UncheckedIOException ioe) {
                         throw ioe.getCause();
@@ -256,7 +256,13 @@ class RegExpBasedFileFinder implements FileFinder {
         }
 
         // Last step: check if the given file can be found in this directory
-        Pattern toMatch = createFileNamePattern(fileParts, extensionRegExp, entry);
+        String fileNameExpression = fileParts[fileParts.length - 1];
+        Pattern fileNamePattern = fileNamePatterns.get(fileNameExpression);
+        if (fileNamePattern == null) {
+            fileNamePattern = createFileNamePattern(fileNameExpression, extensionRegExp, entry);
+            fileNamePatterns.put(fileNameExpression, fileNamePattern);
+        }
+        Pattern toMatch = fileNamePattern;
         BiPredicate<Path, BasicFileAttributes> matcher = (path, _) -> toMatch.matcher(path.getFileName().toString()).matches();
         try (Stream<Path> pathStream = Files.find(currentDirectory, 1, matcher, FileVisitOption.FOLLOW_LINKS)) {
             resultFiles.addAll(pathStream.toList());
