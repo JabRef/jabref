@@ -152,8 +152,11 @@ class RegExpBasedFileFinder implements FileFinder {
             return Optional.of(year);
         }
 
-        // The date alias reads the stored month, so it recognizes `#jul#` even if the library redefines that string.
-        String normalizedMonth = Month.parse(month)
+        // Built-in month strings take precedence, because a library may redefine `#nov#` to a localized name such as
+        // "marraskuu", which would be parsed as March. Inherited months only fall back to them through the date alias.
+        String normalizedMonth = entry.getField(StandardField.MONTH)
+                                      .flatMap(value -> Month.getMonthByShortName(value.replace("#", "")))
+                                      .or(() -> Month.parse(month))
                                       .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, database)
                                                      .flatMap(Date::parse)
                                                      .flatMap(Date::getMonth))

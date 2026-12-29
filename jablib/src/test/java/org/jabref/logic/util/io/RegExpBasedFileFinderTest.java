@@ -345,15 +345,20 @@ class RegExpBasedFileFinderTest {
     }
 
     // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
-    @Test
-    void dateFallbackRecognizesMonthWhenLibraryRedefinesMonthString() throws IOException {
+    @ParameterizedTest
+    @CsvSource({
+            "jul, juillet, 2024-07.pdf",
+            "nov, marraskuu, 2024-11.pdf",
+            "marketing, July, 2024-07.pdf"
+    })
+    void dateFallbackPrefersBuiltInMonthStrings(String name, String content, String expectedFile) throws IOException {
         BibDatabase database = new BibDatabase();
-        database.addString(new BibtexString("jul", "juillet"));
+        database.addString(new BibtexString(name, content));
         BibEntry localEntry = new BibEntry()
                 .withField(StandardField.YEAR, "2024")
-                .withField(StandardField.MONTH, "#jul#");
+                .withField(StandardField.MONTH, "#" + name + "#");
         Files.createFile(directory.resolve("2024.pdf"));
-        Path expected = Files.createFile(directory.resolve("2024-07.pdf"));
+        Path expected = Files.createFile(directory.resolve(expectedFile));
         RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
 
         assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
