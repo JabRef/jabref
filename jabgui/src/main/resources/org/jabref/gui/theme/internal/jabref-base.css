@@ -1348,13 +1348,54 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-bg-sidepane;
 }
 
+/* Headings are taller than tabs, so the rows do not share the fixed height of other trees. */
 .preferences-dialog .preferences-tab-list {
     -fx-background-color: transparent;
+    -fx-fixed-cell-size: -1;
 }
 
-.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .list-cell {
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell {
     -fx-background: transparent;
     -fx-text-fill: -color-fg-default;
+}
+
+/* The side pane sets its own padding, so that its rows look alike in all themes (Primer, for one,
+   pads tree cells 0.5em above and below). */
+.preferences-tab-list .tree-cell {
+    -fx-padding: 0.333em 0.25em;
+}
+
+/* Only group headings open and close: tabs have no arrow, and take no room for one. */
+.preferences-tab-list .tree-cell > .tree-disclosure-node {
+    -fx-padding: 0;
+    visibility: hidden;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node {
+    -fx-padding: 0.333em 0.5em 0.333em 0;
+    visibility: visible;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node > .arrow {
+    -fx-background-color: -color-fg-muted;
+}
+
+/* A heading has more space above than below, to set the groups apart. That extra space acts as a
+   margin: the background (selection, hover) leaves it out, so that it sits evenly around the text. */
+.preferences-tab-list .tree-cell:group,
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected,
+.preferences-tab-list:focused > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected {
+    -fx-background-insets: 0.333em 0 0 0;
+}
+
+.preferences-tab-list .tree-cell:group {
+    -fx-font-weight: bold;
+    -fx-padding: 0.666em 0.25em 0.333em 0.25em;
+}
+
+/* The group in the heading above a tab's content, before the tab's own title. */
+.preferences-dialog .preferences-group-title {
+    -fx-text-fill: -color-fg-muted;
 }
 
 .preferences-dialog .button-bar > .container {
@@ -1521,6 +1562,11 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .preferences-dialog *:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
+/* A match in a setting marks its whole row, as the hover does. */
+.preferences-dialog .setting-tile-header:search-highlight {
     -fx-background-color: -color-danger;
 }
 

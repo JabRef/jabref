@@ -8,12 +8,16 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.TextFormatter;
 import javafx.util.converter.IntegerStringConverter;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.ThemeColorScheme;
 import org.jabref.gui.theme.ThemeGalleryView;
 import org.jabref.gui.util.URLs;
 import org.jabref.logic.l10n.Language;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 public class AppearanceTab extends AbstractPreferenceTabView<AppearanceTabViewModel> {
 
@@ -27,7 +31,11 @@ public class AppearanceTab extends AbstractPreferenceTabView<AppearanceTabViewMo
                 return change;
             });
 
-    public AppearanceTab() {
+    public AppearanceTab(GuiPreferences preferences,
+                         DialogService dialogService,
+                         TaskExecutor taskExecutor,
+                         NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new AppearanceTabViewModel(dialogService, preferences, nativeDesktop);
         buildView();
     }

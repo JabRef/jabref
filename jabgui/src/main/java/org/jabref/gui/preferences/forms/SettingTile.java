@@ -112,6 +112,11 @@ final class SettingTile extends VBox {
         return title;
     }
 
+    /// The row of the tile: caption, controls and switch, without the details below.
+    HBox header() {
+        return header;
+    }
+
     Node control() {
         return control;
     }
