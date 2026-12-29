@@ -1380,6 +1380,14 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-fg-muted;
 }
 
+/* A heading has more space above than below, to set the groups apart. That extra space acts as a
+   margin: the background (selection, hover) leaves it out, so that it sits evenly around the text. */
+.preferences-tab-list .tree-cell:group,
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected,
+.preferences-tab-list:focused > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected {
+    -fx-background-insets: 0.333em 0 0 0;
+}
+
 .preferences-tab-list .tree-cell:group {
     -fx-font-weight: bold;
     -fx-padding: 0.666em 0.25em 0.333em 0.25em;
