@@ -121,14 +121,7 @@ class GroupTreeViewModelTest {
         preferences = mock(GuiPreferences.class);
         dialogService = mock(DialogService.class, Answers.RETURNS_DEEP_STUBS);
 
-        when(preferences.getLibraryPreferences()).thenReturn(new LibraryPreferences(
-                databaseContext.getMode(),
-                false,
-                false,
-                false,
-                false,
-                "Imported entries"
-        ));
+        when(preferences.getLibraryPreferences()).thenReturn(mock(LibraryPreferences.class));
         when(preferences.getGroupsPreferences()).thenReturn(new GroupsPreferences(
                 EnumSet.noneOf(GroupViewMode.class),
                 true,
@@ -621,7 +614,7 @@ class GroupTreeViewModelTest {
 
     @Test
     void shouldNotCreateImportedEntriesGroupWhenEnabled() {
-        preferences.getLibraryPreferences().setAddImportedEntries(true);
+        when(preferences.getLibraryPreferences().shouldAddImportedEntries()).thenReturn(true);
 
         GroupTreeViewModel model = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
         List<GroupNodeViewModel> groups = model.rootGroupProperty().getValue().getChildren();
@@ -631,8 +624,8 @@ class GroupTreeViewModelTest {
 
     @Test
     void shouldNotCreateImportedEntriesGroupWhenCustomNameIsSet() {
-        preferences.getLibraryPreferences().setAddImportedEntries(true);
-        preferences.getLibraryPreferences().setAddImportedEntriesGroupName("Review list");
+        when(preferences.getLibraryPreferences().shouldAddImportedEntries()).thenReturn(true);
+        when(preferences.getLibraryPreferences().getAddImportedEntriesGroupName()).thenReturn("Review list");
 
         GroupTreeViewModel model = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
         List<GroupNodeViewModel> groups = model.rootGroupProperty().getValue().getChildren();
