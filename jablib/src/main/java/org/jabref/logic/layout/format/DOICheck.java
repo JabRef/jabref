@@ -21,9 +21,6 @@ public class DOICheck implements LayoutFormatter {
 
     @Override
     public String format(String fieldText) {
-        if (fieldText == null) {
-            return null;
-        }
         String result = fieldText;
         if (result.startsWith("/")) {
             result = result.substring(1);

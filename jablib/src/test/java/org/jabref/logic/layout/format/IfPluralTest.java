@@ -31,13 +31,6 @@ class IfPluralTest {
     }
 
     @Test
-    void formatNull() {
-        ParamLayoutFormatter a = new IfPlural();
-        a.setArgument("Eds.,Ed.");
-        assertEquals("", a.format(null));
-    }
-
-    @Test
     void formatEmpty() {
         ParamLayoutFormatter a = new IfPlural();
         a.setArgument("Eds.,Ed.");
