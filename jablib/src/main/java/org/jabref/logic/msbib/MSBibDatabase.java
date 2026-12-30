@@ -3,9 +3,9 @@ package org.jabref.logic.msbib;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.SequencedSet;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -36,7 +36,7 @@ public class MSBibDatabase {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibDatabase.class);
 
-    private final Set<MSBibEntry> entriesForExport = new HashSet<>();
+    private final SequencedSet<MSBibEntry> entriesForExport = new LinkedHashSet<>();
 
     /// Creates a [MSBibDatabase] for **import**
     public MSBibDatabase() {
