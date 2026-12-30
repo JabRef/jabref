@@ -19,12 +19,13 @@ import org.slf4j.LoggerFactory;
 public class DelayTaskThrottler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DelayTaskThrottler.class);
+    private static final Future<?> NO_SCHEDULED_TASK = CompletableFuture.completedFuture(null);
 
     private final ScheduledThreadPoolExecutor executor;
 
     private int delay;
 
-    private Future<?> scheduledTask = CompletableFuture.completedFuture(null);
+    private Future<?> scheduledTask = NO_SCHEDULED_TASK;
 
     /// @param delay delay in milliseconds
     public DelayTaskThrottler(int delay) {
@@ -34,7 +35,7 @@ public class DelayTaskThrottler {
         this.executor.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 
-    public void schedule(Runnable command) {
+    public synchronized void schedule(Runnable command) {
         cancel();
         try {
             scheduledTask = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
@@ -43,7 +44,7 @@ public class DelayTaskThrottler {
         }
     }
 
-    public <T> void scheduleTask(Callable<?> command) {
+    public synchronized <T> void scheduleTask(Callable<?> command) {
         cancel();
         try {
             scheduledTask = executor.schedule(command, delay, TimeUnit.MILLISECONDS);
@@ -53,14 +54,15 @@ public class DelayTaskThrottler {
     }
 
     /// Execute scheduled Runnable early
-    public void execute(Runnable command) {
+    public synchronized void execute(Runnable command) {
         delay = 0;
         schedule(command);
     }
 
     /// Cancel scheduled Runnable gracefully
-    public void cancel() {
+    public synchronized void cancel() {
         scheduledTask.cancel(false);
+        scheduledTask = NO_SCHEDULED_TASK;
     }
 
     /// Shuts everything down. Upon termination, this method returns.
