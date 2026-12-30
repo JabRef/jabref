@@ -83,6 +83,9 @@ class MsBibImporterTest {
             Johann  | S.   | Bach           | Bach, Johann S.
             ''      | ''   | Plato          | Plato
             Plato   | ''   | ''             | Plato
+            ''      | ''   | World Health Organization | {World Health Organization}
+            ''      | ''   | Smith, John    | Smith, John
+            ''      | ''   | Anna Smith and Paul Miller | Smith, Anna and Miller, Paul
             """)
     void importKeepsNamePartsOfAuthor(String first, String middle, String last, String expectedAuthor) throws IOException {
         String xml = """
@@ -98,6 +101,29 @@ class MsBibImporterTest {
         ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
 
         assertEquals(List.of(new BibEntry(StandardEntryType.Book).withField(StandardField.AUTHOR, expectedAuthor)),
+                result.getDatabase().getEntries());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Berlin      | ''  | ''      | Berlin
+            Stroudsburg | PA  | USA     | Stroudsburg, PA, USA
+            Berlin      | ''  | Germany | Berlin, Germany
+            ''          | PA  | USA     | PA, USA
+            ''          | ''  | USA     | USA
+            """)
+    void importJoinsAddressParts(String city, String state, String country, String expectedLocation) throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType>
+                    <b:City>%s</b:City><b:StateProvince>%s</b:StateProvince><b:CountryRegion>%s</b:CountryRegion>
+                  </b:Source>
+                </b:Sources>
+                """.formatted(city, state, country);
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Book).withField(StandardField.LOCATION, expectedLocation)),
                 result.getDatabase().getEntries());
     }
 

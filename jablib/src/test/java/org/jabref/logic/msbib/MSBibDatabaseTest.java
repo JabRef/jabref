@@ -12,6 +12,8 @@ import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,5 +35,59 @@ class MSBibDatabaseTest {
         assertEquals(titles, IntStream.range(0, exportedTitles.getLength())
                                       .mapToObj(index -> exportedTitles.item(index).getTextContent())
                                       .toList());
+    }
+
+    @Test
+    void exportWritesNamePartsInSchemaOrder() throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.Book).withField(StandardField.AUTHOR, "King, Jr., Martin Luther");
+
+        assertEquals(List.of("b:Last=King, Jr.", "b:First=Martin", "b:Middle=Luther"), getChildren(entry, "Person"));
+    }
+
+    @Test
+    void exportWritesOrganizationAsCorporateAuthor() throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.Book).withField(StandardField.AUTHOR, "{JabRef Developers}");
+
+        assertEquals(List.of("b:Corporate=JabRef Developers"), getChildren(entry, "Author", 1));
+    }
+
+    @Test
+    void exportWritesOrganizationAsPersonForEditor() throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.Book).withField(StandardField.EDITOR, "{JabRef Developers}");
+
+        assertEquals(List.of("b:NameList=JabRef Developers"), getChildren(entry, "Editor"));
+        assertEquals(List.of("b:Last=JabRef Developers"), getChildren(entry, "Person"));
+    }
+
+    @Test
+    void namesSurviveExportAndImport() throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.AUTHOR, "{JabRef Developers}")
+                .withField(StandardField.EDITOR, "{World Health Organization}")
+                .withField(StandardField.TRANSLATOR, "King, Jr., Martin Luther and García Márquez, Gabriel");
+
+        Element source = (Element) new MSBibDatabase(new BibDatabase(), List.of(entry))
+                .getDomForExport()
+                .getElementsByTagNameNS(MSBibDatabase.NAMESPACE, "Source")
+                .item(0);
+
+        assertEquals(entry, BibTeXConverter.convert(new MSBibEntry(source)));
+    }
+
+    private List<String> getChildren(BibEntry entry, String elementName) throws ParserConfigurationException {
+        return getChildren(entry, elementName, 0);
+    }
+
+    /// @param index position among all elements with that name; an `Author` element contains another one for the authors themselves
+    private List<String> getChildren(BibEntry entry, String elementName, int index) throws ParserConfigurationException {
+        NodeList children = new MSBibDatabase(new BibDatabase(), List.of(entry))
+                .getDomForExport()
+                .getElementsByTagNameNS(MSBibDatabase.NAMESPACE, elementName)
+                .item(index)
+                .getChildNodes();
+        return IntStream.range(0, children.getLength())
+                        .mapToObj(children::item)
+                        .map((Node child) -> child.getNodeName() + "=" + child.getTextContent())
+                        .toList();
     }
 }

@@ -5,8 +5,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.Author;
@@ -36,6 +39,12 @@ class MSBibEntry {
     ///
     /// tested using http://www.regexpal.com/
     private static final Pattern ADDRESS_PATTERN = Pattern.compile("\\b(\\w+)\\s?[,]?\\s?(\\w*)\\s?[,]?\\s?(\\w*)\\b");
+
+    /// A single name of several words, in contrast to a list of persons or a name already split by a comma
+    private static final Pattern MULTI_WORD_NAME = Pattern.compile("(?!.*\\sand\\s)[^,;{}]+\\s[^,;{}]+");
+
+    /// The Office schema allows `Corporate` for these roles only. All others have to be a list of persons.
+    private static final Set<String> ROLES_ALLOWING_CORPORATE = Set.of("Author", "Performer");
 
     public Map<String, String> fields = new HashMap<>();
 
@@ -116,19 +125,10 @@ class MSBibEntry {
         String state = getXmlElementTextContent("StateProvince", entry).orElse("");
         String country = getXmlElementTextContent("CountryRegion", entry).orElse("");
 
-        StringBuilder addressBuffer = new StringBuilder(city);
-        if (!state.isEmpty() && !city.isEmpty()) {
-            addressBuffer.append(",").append(' ');
-            addressBuffer.append(state);
-        }
-        if (!country.isEmpty()) {
-            addressBuffer.append(",").append(' ');
-            addressBuffer.append(country);
-        }
-        address = addressBuffer.toString().trim();
-        if (",".equals(address)) {
-            address = "";
-        }
+        address = Stream.of(city, state, country)
+                        .map(String::trim)
+                        .filter(part -> !part.isEmpty())
+                        .collect(Collectors.joining(", "));
 
         if ("Patent".equalsIgnoreCase(getType())) {
             number = getXmlElementTextContent("PatentNumber", entry).orElse("");
@@ -172,7 +172,12 @@ class MSBibEntry {
         if (nodeLst.getLength() <= 0) {
             return List.of();
         }
-        nodeLst = ((Element) nodeLst.item(0)).getElementsByTagNameNS("*", "NameList");
+        Element role = (Element) nodeLst.item(0);
+        String corporate = getXmlElementTextContent("Corporate", role).orElse("").trim();
+        if (!corporate.isEmpty()) {
+            return List.of(new MsBibAuthor(new Author(null, null, null, "{" + corporate + "}", null), true));
+        }
+        nodeLst = role.getElementsByTagNameNS("*", "NameList");
         if (nodeLst.getLength() <= 0) {
             return List.of();
         }
@@ -189,6 +194,10 @@ class MSBibEntry {
             String lastName = getXmlElementTextContent("Last", personElement).orElse("").trim();
             String givenName = (firstName + " " + middleName).trim();
 
+            // Without a given name, only braces keep the words together, for example of an organization
+            if (givenName.isEmpty() && MULTI_WORD_NAME.matcher(lastName).matches()) {
+                lastName = "{" + lastName + "}";
+            }
             // The comma keeps last names consisting of several words together
             String separator = lastName.isEmpty() || givenName.isEmpty() ? "" : ", ";
             AuthorList authorList = AuthorList.parse(lastName + separator + givenName);
@@ -280,7 +289,7 @@ class MSBibEntry {
         Optional<MsBibAuthor> personName = authorsLst.stream()
                                                      .filter(MsBibAuthor::isCorporate)
                                                      .findFirst();
-        if (personName.isPresent()) {
+        if (personName.isPresent() && ROLES_ALLOWING_CORPORATE.contains(entryName)) {
             MsBibAuthor person = personName.get();
             Element corporate = document.createElementNS(MSBibDatabase.NAMESPACE,
                     MSBibDatabase.PREFIX + "Corporate");
@@ -291,8 +300,8 @@ class MSBibEntry {
             for (MsBibAuthor name : authorsLst) {
                 Element person = document.createElementNS(MSBibDatabase.NAMESPACE, MSBibDatabase.PREFIX + "Person");
                 addField(document, person, "Last", name.getLastName());
-                addNonEmptyField(document, person, "Middle", name.getMiddleName());
                 addNonEmptyField(document, person, "First", name.getFirstName());
+                addNonEmptyField(document, person, "Middle", name.getMiddleName());
                 nameList.appendChild(person);
             }
             authorTop.appendChild(nameList);

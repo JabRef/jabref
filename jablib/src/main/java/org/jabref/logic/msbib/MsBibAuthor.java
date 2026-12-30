@@ -33,8 +33,10 @@ public class MsBibAuthor {
         return middleName;
     }
 
+    /// The Office format has no element for the name suffix. Thus, it is part of the last name, as in `King, Jr.`.
     public String getLastName() {
-        return REMOVE_BRACES_FORMATTER.format(author.getNamePrefixAndFamilyName());
+        String lastName = REMOVE_BRACES_FORMATTER.format(author.getNamePrefixAndFamilyName());
+        return author.getNameSuffix().map(suffix -> lastName + ", " + suffix).orElse(lastName);
     }
 
     public String getFirstLast() {

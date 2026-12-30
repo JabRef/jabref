@@ -49,4 +49,11 @@ class MsBibAuthorTest {
         MsBibAuthor msBibAuthor = new MsBibAuthor(author);
         assertEquals("von Neumann", msBibAuthor.getLastName());
     }
+
+    @Test
+    void getLastNameWithSuffix() {
+        Author author = new Author("Martin Luther", null, null, "King", "Jr.");
+        MsBibAuthor msBibAuthor = new MsBibAuthor(author);
+        assertEquals("King, Jr.", msBibAuthor.getLastName());
+    }
 }
