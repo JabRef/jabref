@@ -27,6 +27,7 @@ import org.jabref.gui.importer.BookCoverFetcher;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.ai.AiService;
+import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.importer.CompositeIdFetcher;
 import org.jabref.logic.importer.FetcherClientException;
 import org.jabref.logic.importer.FetcherException;
@@ -165,7 +166,7 @@ public class NewEntryViewModel {
                 ValidationMessage.error(Localization.lang("You must specify one (or more) citations.")));
         interpretParsers = new SimpleListProperty<>(FXCollections.observableArrayList());
         interpretParsers.addAll(PlainCitationParserChoice.values());
-        if (!preferences.getAiPreferences().getAiFeaturesEnabled()) {
+        if (!preferences.getAiPreferences().getAiEnabled()) {
             interpretParsers.remove(PlainCitationParserChoice.LLM);
         }
         interpretParser = new SimpleObjectProperty<>();
@@ -479,10 +480,14 @@ public class NewEntryViewModel {
 
         PlainCitationParser parser;
         if (parserChoice == PlainCitationParserChoice.LLM) {
+            ChatModel chatModel = aiService.getDefaultChatModel();
+            if (chatModel == null) {
+                throw new FetcherException(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences."));
+            }
             parser = PlainCitationParserFactory.getLlmPlainCitationParser(
                     preferences.getImportFormatPreferences(),
                     preferences.getAiPreferences(),
-                    aiService.getCurrentChatModel());
+                    chatModel);
         } else {
             parser = PlainCitationParserFactory.getPlainCitationParser(
                     parserChoice,

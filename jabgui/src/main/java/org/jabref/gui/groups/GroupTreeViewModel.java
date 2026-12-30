@@ -608,7 +608,7 @@ public class GroupTreeViewModel extends AbstractViewModel {
     }
 
     public void generateEmbeddings(GroupNodeViewModel groupNode) {
-        if (!preferences.getAiPreferences().getAiFeaturesEnabled() || !preferences.getAiPreferences().getAutoGenerateEmbeddings()) {
+        if (!preferences.getAiPreferences().getAiEnabled() || !preferences.getAiPreferences().getAutoGenerateEmbeddings()) {
             return;
         }
 
@@ -642,7 +642,11 @@ public class GroupTreeViewModel extends AbstractViewModel {
     }
 
     public void generateSummaries(GroupNodeViewModel groupNode) {
-        if (!preferences.getAiPreferences().getAiFeaturesEnabled() || !preferences.getAiPreferences().getAutoGenerateSummaries()) {
+        if (!preferences.getAiPreferences().getAiEnabled() || !preferences.getAiPreferences().getAutoGenerateSummaries()) {
+            return;
+        }
+        var chatModel = aiService.getDefaultChatModel();
+        if (chatModel == null) {
             return;
         }
 
@@ -662,7 +666,7 @@ public class GroupTreeViewModel extends AbstractViewModel {
                 aiService.getSummarizationTaskAggregator().start(
                         new GenerateSummaryTaskRequest(
                                 preferences.getFilePreferences(),
-                                aiService.getCurrentChatModel(),
+                                chatModel,
                                 aiService.getCurrentSummarizator(),
                                 new FullBibEntry(currentDatabase.get(), entry),
                                 false

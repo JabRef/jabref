@@ -63,9 +63,12 @@ public class AiSummaryShowingView extends VBox {
             return "";
         }
 
+        String providerName = summary.metadata().llmProviderType() == null
+                              ? ""
+                              : AiNamingUtils.getDisplayName(summary.metadata().llmProviderType());
         return Localization.lang("Generated at %0 by %1 (algorithm %2)")
                            .replaceAll("%0", formatTimestamp(summary.metadata().timestamp()))
-                           .replaceAll("%1", AiNamingUtils.getDisplayName(summary.metadata().aiProvider()) + " " + summary.metadata().model())
+                           .replaceAll("%1", providerName + " " + summary.metadata().model())
                            .replaceAll("%2", AiNamingUtils.getDisplayName(summary.summarizationAlgorithm()));
     }
 

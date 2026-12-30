@@ -49,7 +49,7 @@ public class AiChatJsonExporter implements AiChatExporter {
     @Override
     public String export(AiMetadata metadata, List<BibEntry> entries, BibDatabaseMode mode, List<ChatMessage> messages) {
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("latest_provider", metadata.aiProvider().toString());
+        root.put("latest_provider", metadata.llmProviderType() == null ? "" : metadata.llmProviderType().toString());
         root.put("latest_model", metadata.model());
         root.put("export_timestamp", metadata.timestamp().toString());
 

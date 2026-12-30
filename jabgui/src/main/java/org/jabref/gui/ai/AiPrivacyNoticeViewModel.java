@@ -62,12 +62,11 @@ public class AiPrivacyNoticeViewModel extends AbstractViewModel {
                                 .map(OptionalLong::getAsLong)
                                 .map(FileUtils::byteCountToDisplaySize)
                                 .orElse(""),
-                aiPreferences.embeddingModelProperty(),
-                aiPreferences.customizeExpertSettingsProperty()));
+                aiPreferences.embeddingModelProperty()));
     }
 
     public void onPrivacyAgree() {
-        aiPreferences.setAiFeaturesEnabledCurrently(true);
+        aiPreferences.setAiEnabled(true);
     }
 
     public void openBrowser(String link) {
@@ -83,7 +82,7 @@ public class AiPrivacyNoticeViewModel extends AbstractViewModel {
         entryEditorPreferences.setTabVisible(EntryEditorTabModel.BuiltIn.AI_CHAT, false);
         entryEditorPreferences.setTabVisible(EntryEditorTabModel.BuiltIn.AI_SUMMARY, false);
         groupsPreferences.setShowAiChatButton(false);
-        aiPreferences.setAiFeaturesEnabledCurrently(false);
+        aiPreferences.setAiEnabled(false);
     }
 
     public ReadOnlyStringProperty embeddingModelSizeProperty() {

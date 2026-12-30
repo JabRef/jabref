@@ -9,7 +9,6 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.VBox;
@@ -18,9 +17,9 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.gui.util.ViewModelListCellFactory;
+import org.jabref.logic.ai.AiAgent;
 import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.ingestion.tasks.generateembeddings.GenerateEmbeddingsTask;
 import org.jabref.logic.ai.rag.logic.ResponseEngine;
 import org.jabref.logic.l10n.Localization;
@@ -31,6 +30,7 @@ import org.jabref.model.entry.BibEntryTypesManager;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 /// Displays status and metadata for an AI chat session.
 ///
@@ -59,7 +59,7 @@ import jakarta.inject.Inject;
 // [impl->feat~ai.chat.ingestion-status~1]
 public class AiChatStatusView extends VBox {
     // [impl->req~ai.chat.model-visibility~1]
-    @FXML private Label chatModelLabel;
+    @FXML private ComboBox<AiAgent> agentComboBox;
 
     @FXML private TableView<FullBibEntry> entriesTable;
     @FXML private TableColumn<FullBibEntry, String> libraryColumn;
@@ -93,8 +93,7 @@ public class AiChatStatusView extends VBox {
                 preferences.getFieldPreferences(),
                 entryTypesManager,
                 dialogService,
-                aiService.getEmbeddingModelCache(),
-                aiService.getEmbeddingsStore()
+                aiService
         );
 
         setupEntriesTable();
@@ -163,7 +162,11 @@ public class AiChatStatusView extends VBox {
     }
 
     private void setupRest() {
-        chatModelLabel.textProperty().bind(viewModel.chatModelProperty().map(AiChatStatusView::formatChatModelLabel));
+        new ViewModelListCellFactory<AiAgent>()
+                .withText(AiChatStatusView::formatAgentLabel)
+                .install(agentComboBox);
+        agentComboBox.setItems(viewModel.getAvailableAgents());
+        agentComboBox.valueProperty().bindBidirectional(viewModel.selectedAgentProperty());
 
         new ViewModelListCellFactory<ResponseEngineKind>()
                 .withText(AiNamingUtils::getDisplayName)
@@ -172,11 +175,11 @@ public class AiChatStatusView extends VBox {
         responseEngineComboBox.valueProperty().bindBidirectional(viewModel.selectedResponseEngineKindProperty());
     }
 
-    private static String formatChatModelLabel(ChatModel model) {
-        if (model == null) {
+    private static String formatAgentLabel(@Nullable AiAgent agent) {
+        if (agent == null) {
             return "";
         }
-        return Localization.lang("%0 %1", AiNamingUtils.getDisplayName(model.getAiProvider()), model.getName());
+        return Localization.lang("%0 (%1 — %2)", agent.name(), agent.providerLabel(), agent.chatModel().getName());
     }
 
     public void setResponseEngine(ResponseEngine responseEngine) {
@@ -199,8 +202,8 @@ public class AiChatStatusView extends VBox {
         viewModel.clearChatHistory();
     }
 
-    public ObjectProperty<ChatModel> chatModelProperty() {
-        return viewModel.chatModelProperty();
+    public ObjectProperty<@Nullable AiAgent> selectedAgentProperty() {
+        return viewModel.selectedAgentProperty();
     }
 
     public ListProperty<ChatMessage> chatHistoryProperty() {

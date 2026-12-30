@@ -27,9 +27,12 @@
             fx:id="privacyNotice"/>
 
     <UniversalStatusPaneView
-            fx:id="restartNeededPane"
-            title="%Restart needed"
-            description="%AI features were turned on/off. Please restart JabRef to apply the changes."/>
+            fx:id="noAgentConfiguredPane"
+            title="%No AI agent configured"
+            description="%Please configure an LLM provider and an AI agent in AI preferences."
+            showButton1="true"
+            button1Text="%Open AI preferences"
+            onButton1Click="#openAiPreferences"/>
 
     <UniversalStatusPaneView
             fx:id="noFilesErrorPane"

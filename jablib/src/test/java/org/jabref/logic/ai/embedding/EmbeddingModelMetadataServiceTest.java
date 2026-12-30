@@ -21,7 +21,7 @@ class EmbeddingModelMetadataServiceTest {
     @BeforeEach
     void setUp() {
         AiPreferences preferences = AiPreferences.getDefault();
-        preferences.setAiFeaturesEnabledCurrently(true);
+        preferences.setAiEnabled(true);
         service = new EmbeddingModelMetadataService(preferences);
     }
 
@@ -55,7 +55,7 @@ class EmbeddingModelMetadataServiceTest {
     @Test
     void getMetadataReturnsEmptyWhenAiDisabled() {
         AiPreferences preferences = AiPreferences.getDefault();
-        preferences.setAiFeaturesEnabledCurrently(false);
+        preferences.setAiEnabled(false);
         EmbeddingModelMetadataService disabledService = new EmbeddingModelMetadataService(preferences);
 
         assertTrue(disabledService.getMetadata("sentence-transformers/all-MiniLM-L6-v2").isEmpty());

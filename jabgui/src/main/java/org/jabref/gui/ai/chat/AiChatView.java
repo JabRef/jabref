@@ -28,9 +28,9 @@ import org.jabref.gui.util.component.HistoryTextArea;
 import org.jabref.gui.util.component.ListScrollPane;
 import org.jabref.gui.util.component.MarkdownTextFlow;
 import org.jabref.gui.util.component.SimpleListView;
+import org.jabref.logic.ai.AiAgent;
 import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
@@ -46,7 +46,7 @@ import jakarta.inject.Inject;
 // [impl->feat~ai.chatting~1]
 public class AiChatView extends StackPane implements SearchShortcutTarget {
     @FXML private AiPrivacyNoticeView privacyNotice;
-    @FXML private UniversalStatusPaneView restartNeededPane;
+    @FXML private UniversalStatusPaneView noAgentConfiguredPane;
     @FXML private UniversalStatusPaneView noFilesErrorPane;
     @FXML private BorderPane mainContainer;
 
@@ -89,10 +89,7 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
                 preferences.getAiPreferences(),
                 preferences.getFilePreferences(),
                 dialogService,
-                aiService.getIngestionTaskAggregator(),
-                aiService.getIngestedDocumentsRepository(),
-                aiService.getEmbeddingsStore(),
-                aiService.getEmbeddingModelCache(),
+                aiService,
                 taskExecutor
         );
 
@@ -193,7 +190,7 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
 
         // [impl->req~ai.ingestion.trigger-on-demand.privacy-policy~1]
         privacyNotice.managedProperty().bind(privacyNotice.visibleProperty());
-        restartNeededPane.managedProperty().bind(restartNeededPane.visibleProperty());
+        noAgentConfiguredPane.managedProperty().bind(noAgentConfiguredPane.visibleProperty());
         noFilesErrorPane.managedProperty().bind(noFilesErrorPane.visibleProperty());
         mainContainer.managedProperty().bind(mainContainer.visibleProperty());
         loadingIndicator.managedProperty().bind(loadingIndicator.visibleProperty());
@@ -206,18 +203,18 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
         followUpQuestionsArea.managedProperty().bind(followUpQuestionsArea.visibleProperty());
 
         BooleanBinding isAiTurnedOff = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.AI_TURNED_OFF);
-        BooleanBinding isRestartNeeded = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.RESTART_NEEDED);
+        BooleanBinding isNoAgentConfigured = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.NO_AGENT_CONFIGURED);
         BooleanBinding isNoFiles = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.NO_FILES);
         BooleanBinding isWaiting = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.WAITING_FOR_MESSAGE);
         BooleanBinding isError = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.ERROR);
         BooleanBinding isIdle = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.IDLE);
 
         privacyNotice.visibleProperty().bind(isAiTurnedOff);
-        restartNeededPane.visibleProperty().bind(isRestartNeeded);
+        noAgentConfiguredPane.visibleProperty().bind(isNoAgentConfigured);
         noFilesErrorPane.visibleProperty().bind(isNoFiles);
         mainContainer.visibleProperty().bind(isAiTurnedOff.not()
                                                           .and(isNoFiles.not())
-                                                          .and(isRestartNeeded.not()));
+                                                          .and(isNoAgentConfigured.not()));
 
         loadingIndicator.visibleProperty().bind(isWaiting);
         transparentPane.visibleProperty().bind(isWaiting);
@@ -225,12 +222,15 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
         sendButton.visibleProperty().bind(isIdle);
         retryButton.visibleProperty().bind(isError);
         cancelButton.visibleProperty().bind(isWaiting.or(isError));
-        noticeText.textProperty().bind(viewModel.chatModelProperty().map(AiChatView::formatNoticeText));
+        noticeText.textProperty().bind(viewModel.selectedAgentProperty().map(AiChatView::formatNoticeText));
     }
 
-    private static String formatNoticeText(ChatModel model) {
-        String modelName = AiNamingUtils.getDisplayName(model.getAiProvider()) + " " + model.getName();
-        return Localization.lang("Current AI model: %0. The AI may generate inaccurate or inappropriate responses. Please verify any information provided.", modelName);
+    private static String formatNoticeText(AiAgent agent) {
+        if (agent == null) {
+            return "";
+        }
+        String modelName = AiNamingUtils.getDisplayName(agent.providerType()) + " " + agent.chatModel().getName();
+        return Localization.lang("Current AI agent: %0 (%1). The AI may generate inaccurate or inappropriate responses. Please verify any information provided.", agent.name(), modelName);
     }
 
     private void setupFollowUpQuestions() {
@@ -268,6 +268,11 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
         aiChatMessageView.setOnRegenerate(_ -> viewModel.regenerate(chatMessage.id()));
 
         return aiChatMessageView;
+    }
+
+    @FXML
+    private void openAiPreferences() {
+        viewModel.openAiPreferences();
     }
 
     @FXML

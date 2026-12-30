@@ -1,12 +1,12 @@
 package org.jabref.logic.ai.summarization.listeners;
 
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
 import org.jabref.logic.FilePreferences;
+import org.jabref.logic.ai.AiAgent;
 import org.jabref.logic.ai.AiDatabaseListener;
-import org.jabref.logic.ai.chatting.ChatModel;
-import org.jabref.logic.ai.chatting.util.ChatModelFactory;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.summarization.SummarizationTaskAggregator;
 import org.jabref.logic.ai.summarization.logic.summarizationalgorithms.Summarizator;
@@ -20,23 +20,26 @@ import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 
 import com.google.common.eventbus.Subscribe;
+import org.jspecify.annotations.Nullable;
 
 public class GenerateSummaryAiDatabaseListener implements AiDatabaseListener {
     private final AiPreferences aiPreferences;
     private final FilePreferences filePreferences;
     private final SummarizationTaskAggregator summarizationTaskAggregator;
+    private final ReadOnlyObjectProperty<@Nullable AiAgent> defaultAgent;
 
-    private final ObjectProperty<ChatModel> chatModel = new SimpleObjectProperty<>();
     private final ObjectProperty<Summarizator> summarizator = new SimpleObjectProperty<>();
 
     public GenerateSummaryAiDatabaseListener(
             AiPreferences aiPreferences,
             FilePreferences filePreferences,
-            SummarizationTaskAggregator summarizationTaskAggregator
+            SummarizationTaskAggregator summarizationTaskAggregator,
+            ReadOnlyObjectProperty<@Nullable AiAgent> defaultAgent
     ) {
         this.aiPreferences = aiPreferences;
         this.filePreferences = filePreferences;
         this.summarizationTaskAggregator = summarizationTaskAggregator;
+        this.defaultAgent = defaultAgent;
 
         setupBindings();
     }
@@ -45,11 +48,6 @@ public class GenerateSummaryAiDatabaseListener implements AiDatabaseListener {
         this.summarizator.bind(ObservablesHelper.createObjectBinding(
                 () -> SummarizatorFactory.create(aiPreferences),
                 aiPreferences.getSummarizatorProperties()
-        ));
-
-        this.chatModel.bind(ObservablesHelper.createObjectBinding(
-                () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties()
         ));
     }
 
@@ -60,10 +58,8 @@ public class GenerateSummaryAiDatabaseListener implements AiDatabaseListener {
     }
 
     @Override
-    public void close() throws Exception {
-        if (chatModel instanceof AutoCloseable closeable) {
-            closeable.close();
-        }
+    public void close() {
+        // Nothing to close.
     }
 
     private class EntriesChangedListener {
@@ -77,34 +73,42 @@ public class GenerateSummaryAiDatabaseListener implements AiDatabaseListener {
         public void listen(EntriesAddedEvent event) {
             event.getBibEntries().forEach(entry -> {
                 // [impl->req~ai.summarization.entries.auto.privacy-policy~1]
-                if (!aiPreferences.getAiFeaturesEnabled() || !aiPreferences.getAutoGenerateSummaries()) {
+                if (!aiPreferences.getAiEnabled() || !aiPreferences.getAutoGenerateSummaries()) {
+                    return;
+                }
+                AiAgent agent = defaultAgent.get();
+                if (agent == null) {
                     return;
                 }
 
                 summarizationTaskAggregator.start(new GenerateSummaryTaskRequest(
                         filePreferences,
-                        chatModel.get(),
+                        agent.chatModel(),
                         summarizator.get(),
                         new FullBibEntry(context, entry),
                         false
-                ), false);
+                ));
             });
         }
 
         @Subscribe
         public void listen(FieldChangedEvent event) {
             // [impl->req~ai.summarization.entries.auto.privacy-policy~1]
-            if (!aiPreferences.getAiFeaturesEnabled() || !aiPreferences.getAutoGenerateSummaries() || event.getField() != StandardField.FILE) {
+            if (!aiPreferences.getAiEnabled() || !aiPreferences.getAutoGenerateSummaries() || event.getField() != StandardField.FILE) {
+                return;
+            }
+            AiAgent agent = defaultAgent.get();
+            if (agent == null) {
                 return;
             }
 
             summarizationTaskAggregator.start(new GenerateSummaryTaskRequest(
                     filePreferences,
-                    chatModel.get(),
+                    agent.chatModel(),
                     summarizator.get(),
                     new FullBibEntry(context, event.getBibEntry()),
                     false
-            ), false);
+            ));
         }
     }
 }

@@ -8,6 +8,7 @@ import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.plaincitation.LlmPlainCitationParser;
 import org.jabref.logic.importer.util.GrobidPreferences;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.util.NotificationService;
 
@@ -48,7 +49,10 @@ public class CitationsFromPdf {
     }
 
     public static ParserResult extractCitationsUsingLLM(CliPreferences preferences, NotificationService notificationService, Path path) {
-        ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences());
+        ChatModel chatModel = ChatModelFactory.createDefault(preferences.getAiPreferences());
+        if (chatModel == null) {
+            return ParserResult.fromErrorMessage(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences."));
+        }
         LlmPlainCitationParser importer = new LlmPlainCitationParser(
                 preferences.getImportFormatPreferences(),
                 preferences.getAiPreferences().getCitationParsingSystemMessageTemplate(),

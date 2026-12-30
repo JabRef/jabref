@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
@@ -20,6 +21,7 @@ import org.jabref.logic.importer.plaincitation.PlainCitationParser;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserChoice;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserFactory;
 import org.jabref.logic.importer.util.GrobidPreferences;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.URLDownload;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -29,6 +31,7 @@ import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jooq.lambda.Unchecked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -49,7 +52,7 @@ public class CrossRefCitationFetcher implements CitationFetcher {
     private final CitationKeyPatternPreferences citationKeyPatternPreferences;
     private final GrobidPreferences grobidPreferences;
     private final AiPreferences aiPreferences;
-    private final ChatModel chatModel;
+    private final Supplier<@Nullable ChatModel> chatModelSupplier;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -62,12 +65,29 @@ public class CrossRefCitationFetcher implements CitationFetcher {
             GrobidPreferences grobidPreferences,
             AiPreferences aiPreferences,
             ChatModel chatModel) {
+        this(
+                importerPreferences,
+                importFormatPreferences,
+                citationKeyPatternPreferences,
+                grobidPreferences,
+                aiPreferences,
+                () -> chatModel
+        );
+    }
+
+    public CrossRefCitationFetcher(
+            ImporterPreferences importerPreferences,
+            ImportFormatPreferences importFormatPreferences,
+            CitationKeyPatternPreferences citationKeyPatternPreferences,
+            GrobidPreferences grobidPreferences,
+            AiPreferences aiPreferences,
+            Supplier<@Nullable ChatModel> chatModelSupplier) {
         this.importerPreferences = importerPreferences;
         this.importFormatPreferences = importFormatPreferences;
         this.citationKeyPatternPreferences = citationKeyPatternPreferences;
         this.grobidPreferences = grobidPreferences;
         this.aiPreferences = aiPreferences;
-        this.chatModel = chatModel;
+        this.chatModelSupplier = chatModelSupplier;
         this.crossRefForDoi = new CrossRef(importerPreferences);
     }
 
@@ -90,9 +110,16 @@ public class CrossRefCitationFetcher implements CitationFetcher {
         }
 
         PlainCitationParserChoice parserChoice = importerPreferences.getDefaultPlainCitationParser();
-        final PlainCitationParser parser = parserChoice == PlainCitationParserChoice.LLM
-                                           ? PlainCitationParserFactory.getLlmPlainCitationParser(importFormatPreferences, aiPreferences, chatModel)
-                                           : PlainCitationParserFactory.getPlainCitationParser(parserChoice, citationKeyPatternPreferences, grobidPreferences, importFormatPreferences);
+        final PlainCitationParser parser;
+        if (parserChoice == PlainCitationParserChoice.LLM) {
+            ChatModel resolvedModel = chatModelSupplier.get();
+            if (resolvedModel == null) {
+                throw new FetcherException(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences."));
+            }
+            parser = PlainCitationParserFactory.getLlmPlainCitationParser(importFormatPreferences, aiPreferences, resolvedModel);
+        } else {
+            parser = PlainCitationParserFactory.getPlainCitationParser(parserChoice, citationKeyPatternPreferences, grobidPreferences, importFormatPreferences);
+        }
 
         try (InputStream stream = new URLDownload(uri.get().toString()).asInputStream()) {
             JsonNode node = mapper.readTree(stream);

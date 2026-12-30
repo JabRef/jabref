@@ -2,8 +2,9 @@ package org.jabref.logic.ai;
 
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.ai.chatting.ChatMessage;
+import org.jabref.model.ai.embeddings.EmbeddingProviderType;
 import org.jabref.model.ai.embeddings.EmbeddingSimilarityMetric;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.pipeline.DocumentSplitterKind;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.ai.summarization.SummarizatorKind;
@@ -13,10 +14,10 @@ public final class AiNamingUtils {
     private AiNamingUtils() {
     }
 
-    public static String getDisplayName(AiProvider provider) {
-        return switch (provider) {
+    public static String getDisplayName(LlmProviderType providerType) {
+        return switch (providerType) {
             case OPEN_AI ->
-                    Localization.lang("OpenAI (or API compatible)");
+                    "OpenAI";
             case MISTRAL_AI ->
                     "Mistral AI";
             case GEMINI ->
@@ -25,8 +26,17 @@ public final class AiNamingUtils {
                     "Anthropic";
             case HUGGING_FACE ->
                     "Hugging Face";
+            case OPEN_AI_COMPATIBLE ->
+                    Localization.lang("OpenAI compatible");
             case DEBUG ->
                     Localization.lang("Debug");
+        };
+    }
+
+    public static String getDisplayName(EmbeddingProviderType providerType) {
+        return switch (providerType) {
+            case LOCAL ->
+                    Localization.lang("Local");
         };
     }
 
@@ -90,4 +100,3 @@ public final class AiNamingUtils {
         };
     }
 }
-

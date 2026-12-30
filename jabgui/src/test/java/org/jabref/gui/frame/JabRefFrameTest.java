@@ -245,8 +245,7 @@ class JabRefFrameTest {
 
     private static AiChatView chatView(KeyBindingRepository keyBindings) {
         AiPreferences aiPreferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledCurrentlyProperty();
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiEnabledProperty();
         GuiPreferences preferences = mock(GuiPreferences.class);
         when(preferences.getAiPreferences()).thenReturn(aiPreferences);
         when(preferences.getFilePreferences()).thenReturn(mock(FilePreferences.class));
@@ -256,6 +255,8 @@ class JabRefFrameTest {
         AiService aiService = mock(AiService.class);
         when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
         when(aiService.getEmbeddingModelMetadataService()).thenReturn(mock(EmbeddingModelMetadataService.class));
+        when(aiService.defaultAgentProperty()).thenReturn(new javafx.beans.property.SimpleObjectProperty<>());
+        when(aiService.getAgents()).thenReturn(javafx.collections.FXCollections.observableArrayList());
         Injector.setModelOrService(GuiPreferences.class, preferences);
         Injector.setModelOrService(NativeDesktop.class, mock(NativeDesktop.class));
         Injector.setModelOrService(AiService.class, aiService);

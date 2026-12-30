@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -11,7 +12,9 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.groups.GroupNodeViewModel;
 import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.logic.FilePreferences;
+import org.jabref.logic.ai.AiAgent;
 import org.jabref.logic.ai.AiService;
+import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.InMemoryChatHistoryCache;
 import org.jabref.logic.ai.embedding.AsyncEmbeddingModel;
 import org.jabref.logic.ai.embedding.EmbeddingModelCache;
@@ -21,6 +24,7 @@ import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
@@ -43,20 +47,26 @@ class AiChatViewModelTest extends JavaFxTest {
     @Test
     void addingFileToSelectedEntryUpdatesChatState() {
         AiPreferences aiPreferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledProperty();
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledCurrentlyProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiEnabledProperty();
 
         EmbeddingModelCache embeddingModelCache = mock(EmbeddingModelCache.class);
         when(embeddingModelCache.getOrCreate(aiPreferences.getEmbeddingModel())).thenReturn(mock(AsyncEmbeddingModel.class));
+
+        AiAgent agent = new AiAgent("agent-1", "Test Agent", "OpenAI", LlmProviderType.OPEN_AI, mock(ChatModel.class), "prompt", 0.7, 4096, 5, 0.5);
+        AiService aiService = mock(AiService.class);
+        when(aiService.getIngestionTaskAggregator()).thenReturn(mock(IngestionTaskAggregator.class));
+        when(aiService.getIngestedDocumentsRepository()).thenReturn(mock(IngestedDocumentsRepository.class));
+        when(aiService.getEmbeddingsStore()).thenReturn(mock(EmbeddingStore.class));
+        when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
+        when(aiService.getDefaultAgent()).thenReturn(agent);
+        when(aiService.defaultAgentProperty()).thenReturn(new SimpleObjectProperty<>(agent));
+        when(aiService.getAgents()).thenReturn(FXCollections.observableArrayList(agent));
 
         AiChatViewModel viewModel = new AiChatViewModel(
                 aiPreferences,
                 mock(FilePreferences.class),
                 mock(DialogService.class),
-                mock(IngestionTaskAggregator.class),
-                mock(IngestedDocumentsRepository.class),
-                mock(EmbeddingStore.class),
-                embeddingModelCache,
+                aiService,
                 mock(TaskExecutor.class)
         );
         BibEntry entry = new BibEntry();
@@ -76,7 +86,7 @@ class AiChatViewModelTest extends JavaFxTest {
     @Test
     void previousEntryLoadCannotReplaceTheSelectedChat() {
         AiPreferences preferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(preferences).aiFeaturesEnabledCurrentlyProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(preferences).aiEnabledProperty();
         InMemoryChatHistoryCache cache = mock(InMemoryChatHistoryCache.class);
         BibDatabaseContext context = new BibDatabaseContext();
         BibEntry first = new BibEntry().withCitationKey("First");
@@ -106,7 +116,7 @@ class AiChatViewModelTest extends JavaFxTest {
     @Test
     void disposingEntryChatIgnoresItsPendingLoad() {
         AiPreferences preferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(preferences).aiFeaturesEnabledCurrentlyProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(preferences).aiEnabledProperty();
         InMemoryChatHistoryCache cache = mock(InMemoryChatHistoryCache.class);
         BibDatabaseContext context = new BibDatabaseContext();
         BibEntry entry = new BibEntry().withCitationKey("Disposed");
@@ -130,7 +140,7 @@ class AiChatViewModelTest extends JavaFxTest {
     void disablingAiIgnoresThePendingEntryChatLoad() {
         AiPreferences preferences = spy(AiPreferences.getDefault());
         SimpleBooleanProperty enabled = new SimpleBooleanProperty(true);
-        doReturn(enabled).when(preferences).aiFeaturesEnabledCurrentlyProperty();
+        doReturn(enabled).when(preferences).aiEnabledProperty();
         InMemoryChatHistoryCache cache = mock(InMemoryChatHistoryCache.class);
         BibDatabaseContext context = new BibDatabaseContext();
         BibEntry entry = new BibEntry().withCitationKey("Disabled");
@@ -152,7 +162,7 @@ class AiChatViewModelTest extends JavaFxTest {
     @Test
     void previousLibraryLoadCannotReplaceTheSelectedGroupChat() {
         AiPreferences preferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(preferences).aiFeaturesEnabledCurrentlyProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(preferences).aiEnabledProperty();
         InMemoryChatHistoryCache cache = mock(InMemoryChatHistoryCache.class);
         AiService service = mock(AiService.class);
         when(service.getChatHistoryCache()).thenReturn(cache);

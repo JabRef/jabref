@@ -1,5 +1,7 @@
 package org.jabref.logic.ai.embedding;
 
+import javafx.beans.property.SimpleBooleanProperty;
+
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.util.NotificationService;
 import org.jabref.logic.util.TaskExecutor;
@@ -26,7 +28,8 @@ class EmbeddingModelCacheTest {
     @BeforeEach
     void setUp() {
         AiPreferences aiPreferences = mock(AiPreferences.class);
-        when(aiPreferences.getAiFeaturesEnabled()).thenReturn(true);
+        when(aiPreferences.getAiEnabled()).thenReturn(true);
+        when(aiPreferences.aiEnabledProperty()).thenReturn(new SimpleBooleanProperty(true));
         NotificationService notificationService = mock(NotificationService.class);
         taskExecutor = mock(TaskExecutor.class);
         when(taskExecutor.execute(any())).thenReturn(mock(java.util.concurrent.Future.class));

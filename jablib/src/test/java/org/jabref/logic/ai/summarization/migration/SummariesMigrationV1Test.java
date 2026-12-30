@@ -13,7 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.jabref.logic.ai.summarization.repositories.MVStoreSummariesRepository;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.summarization.AiSummary;
 import org.jabref.model.ai.summarization.AiSummaryIdentifier;
 
@@ -95,7 +95,7 @@ class SummariesMigrationV1Test {
                 JsonSummariesFile.JsonSummary expected = jsonFile.summaryFor(dbPath, entry.citationKey());
                 Objects.requireNonNull(expected, "JSON entry not found for " + entry.citationKey());
 
-                assertEquals(expected.aiProvider(), migrated.get().metadata().aiProvider(),
+                assertEquals(expected.llmProviderType(), migrated.get().metadata().llmProviderType(),
                         "Provider mismatch for " + entry.citationKey());
                 assertEquals(expected.model(), migrated.get().metadata().model(),
                         "Model mismatch for " + entry.citationKey());
@@ -190,8 +190,8 @@ class SummariesMigrationV1Test {
                     String model = summaryNode.get("model").asText();
                     String content = summaryNode.get("content").asText();
 
-                    AiProvider aiProvider = AiProvider.valueOf(aiProviderStr);
-                    byKey.put(keyEntry.getKey(), new JsonSummary(aiProvider, model, content));
+                    LlmProviderType llmProviderType = LlmProviderType.valueOf(aiProviderStr);
+                    byKey.put(keyEntry.getKey(), new JsonSummary(llmProviderType, model, content));
                 });
                 result.put(dbEntry.getKey(), byKey);
             });
@@ -206,7 +206,7 @@ class SummariesMigrationV1Test {
             return byKey.get(citationKey);
         }
 
-        record JsonSummary(AiProvider aiProvider, String model, String content) {
+        record JsonSummary(LlmProviderType llmProviderType, String model, String content) {
         }
     }
 }

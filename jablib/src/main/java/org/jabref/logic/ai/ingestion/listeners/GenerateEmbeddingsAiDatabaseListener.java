@@ -55,7 +55,6 @@ public class GenerateEmbeddingsAiDatabaseListener implements AiDatabaseListener 
     private void setupBindings() {
         this.documentSplitter.bind(Bindings.createObjectBinding(
                 () -> DocumentSplitterFactory.create(aiPreferences),
-                aiPreferences.customizeExpertSettingsProperty(),
                 aiPreferences.documentSplitterKindProperty(),
                 aiPreferences.documentSplitterChunkSizeProperty(),
                 aiPreferences.documentSplitterOverlapSizeProperty()
@@ -81,7 +80,7 @@ public class GenerateEmbeddingsAiDatabaseListener implements AiDatabaseListener 
 
         @Subscribe
         public void listen(EntriesAddedEvent e) {
-            if (!aiPreferences.getAiFeaturesEnabled() || !aiPreferences.getAutoGenerateEmbeddings()) {
+            if (!aiPreferences.getAiEnabled() || !aiPreferences.getAutoGenerateEmbeddings()) {
                 return;
             }
 
@@ -90,7 +89,7 @@ public class GenerateEmbeddingsAiDatabaseListener implements AiDatabaseListener 
 
         @Subscribe
         public void listen(FieldChangedEvent e) {
-            if (!aiPreferences.getAiFeaturesEnabled() || !aiPreferences.getAutoGenerateEmbeddings() || e.getField() != StandardField.FILE) {
+            if (!aiPreferences.getAiEnabled() || !aiPreferences.getAutoGenerateEmbeddings() || e.getField() != StandardField.FILE) {
                 return;
             }
 

@@ -6,7 +6,7 @@ import java.util.List;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.model.ai.AiMetadata;
 import org.jabref.model.ai.chatting.ChatMessage;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -24,7 +24,7 @@ class AiChatExporterTest {
     private static final String MARKDOWN_TEMPLATE = """
             # AI Chat Export
 
-            **Provider:** $metadata.aiProvider
+            **Provider:** $metadata.llmProviderType
             **Model:** $metadata.model
 
             ## Conversation
@@ -42,7 +42,7 @@ class AiChatExporterTest {
 
     @BeforeEach
     void setUp() {
-        metadata = new AiMetadata(AiProvider.OPEN_AI, "gpt-4", Instant.now());
+        metadata = new AiMetadata(LlmProviderType.OPEN_AI, "gpt-4", Instant.now());
         entries = List.of(new BibEntry(StandardEntryType.Article).withCitationKey("test2024"));
     }
 

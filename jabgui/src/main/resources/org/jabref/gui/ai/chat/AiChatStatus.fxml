@@ -35,8 +35,10 @@
 
         <HBox spacing="10"
               alignment="CENTER_LEFT">
-            <Label text="%Chat model"/>
-            <Label fx:id="chatModelLabel"/>
+            <Label text="%AI agent"/>
+            <ComboBox
+                    fx:id="agentComboBox"
+                    prefWidth="260"/>
         </HBox>
 
         <HBox spacing="10"

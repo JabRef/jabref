@@ -4,8 +4,9 @@ import java.io.UncheckedIOException;
 import java.util.List;
 
 import org.jabref.logic.ai.chatting.ChatModel;
-import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.logic.ai.preferences.StoredAiAgent;
+import org.jabref.logic.ai.preferences.StoredLlmProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
 import dev.langchain4j.data.message.AiMessage;
@@ -28,8 +29,8 @@ class ChatModelFactoryTest {
 
     /// Building a model must not fail on module-path service loading (e.g., a missing `uses` for Mistral AI's builder factory)
     @ParameterizedTest
-    @EnumSource(AiProvider.class)
-    void createDoesNotThrow(AiProvider provider) {
+    @EnumSource(LlmProviderType.class)
+    void createDoesNotThrow(LlmProviderType provider) {
         ChatModel model = ChatModelFactory.create(provider, "model", "key", 0.7, provider.getApiUrl(), 4096, TokenEstimatorKind.AVERAGE);
         assertEquals("model", model.getName());
     }
@@ -50,7 +51,7 @@ class ChatModelFactoryTest {
     void createDebugChatModel() {
         // [utest->req~ai.llms.providers.debug~1]
         ChatModel chatModel = ChatModelFactory.create(
-                AiProvider.DEBUG,
+                LlmProviderType.DEBUG,
                 "debug",
                 "",
                 0.7,
@@ -59,7 +60,7 @@ class ChatModelFactoryTest {
                 TokenEstimatorKind.WORDS
         );
         assertNotNull(chatModel);
-        assertEquals(AiProvider.DEBUG, chatModel.getAiProvider());
+        assertEquals(LlmProviderType.DEBUG, chatModel.getLlmProviderType());
         assertEquals("debug", chatModel.getName());
         assertEquals(128000, chatModel.getContextWindowSize());
 
@@ -81,28 +82,15 @@ class ChatModelFactoryTest {
     }
 
     @Test
-    void createDebugChatModelFromPreferences() {
+    void createDebugChatModelFromProviderAndAgent() {
         // [utest->req~ai.llms.providers.debug~1]
-        AiPreferences preferences = AiPreferences.getDefault();
-        preferences.setCustomizeExpertSettings(true);
-        preferences.setEnableAiDebugProvider(true);
+        StoredLlmProvider provider = new StoredLlmProvider("Debug", LlmProviderType.DEBUG, LlmProviderType.DEBUG.getApiUrl());
+        StoredAiAgent agent = new StoredAiAgent("Debug Agent", provider.id(), "debug", "", null, 4096, 5, 0.5);
 
-        ChatModel chatModel = ChatModelFactory.create(preferences);
+        ChatModel chatModel = ChatModelFactory.create(provider, agent, "", TokenEstimatorKind.AVERAGE);
         assertNotNull(chatModel);
-        assertEquals(AiProvider.DEBUG, chatModel.getAiProvider());
+        assertEquals(LlmProviderType.DEBUG, chatModel.getLlmProviderType());
         assertEquals("debug", chatModel.getName());
-    }
-
-    @Test
-    void debugProviderIgnoredWhenExpertSettingsDisabled() {
-        // [utest->req~ai.llms.providers.debug~1]
-        AiPreferences preferences = AiPreferences.getDefault();
-        preferences.setCustomizeExpertSettings(false);
-        preferences.setEnableAiDebugProvider(true);
-
-        ChatModel chatModel = ChatModelFactory.create(preferences);
-        assertNotNull(chatModel);
-        assertEquals(AiProvider.OPEN_AI, chatModel.getAiProvider());
     }
 
     // [utest->req~ai.llms.base-url-redacted~1]
@@ -110,7 +98,7 @@ class ChatModelFactoryTest {
     @Timeout(30)
     void connectionFailureNamesBaseUrlAndReasonForOpenAi() {
         String baseUrl = "http://user:secret@does-not-exist.invalid/v1/";
-        ChatModel model = ChatModelFactory.create(AiProvider.OPEN_AI, "gpt-4o", "key", 0.7, baseUrl, 4096, TokenEstimatorKind.AVERAGE);
+        ChatModel model = ChatModelFactory.create(LlmProviderType.OPEN_AI, "gpt-4o", "key", 0.7, baseUrl, 4096, TokenEstimatorKind.AVERAGE);
         UncheckedIOException exception = assertThrows(UncheckedIOException.class, () -> model.chat(List.of(UserMessage.from("hi"))));
         assertEquals("Could not connect to http://does-not-exist.invalid/v1/.\n\nUnresolvedAddressException", exception.getMessage());
     }
@@ -120,7 +108,7 @@ class ChatModelFactoryTest {
     @Timeout(30)
     void connectionFailureNamesBaseUrlAndReasonForAnthropic() {
         String baseUrl = "http://user:secret@does-not-exist.invalid/v1/";
-        ChatModel model = ChatModelFactory.create(AiProvider.ANTHROPIC, "claude-sonnet-4-6", "key", 0.7, baseUrl, 4096, TokenEstimatorKind.AVERAGE);
+        ChatModel model = ChatModelFactory.create(LlmProviderType.ANTHROPIC, "claude-sonnet-4-6", "key", 0.7, baseUrl, 4096, TokenEstimatorKind.AVERAGE);
         UncheckedIOException exception = assertThrows(UncheckedIOException.class, () -> model.chat(List.of(UserMessage.from("hi"))));
         assertEquals("Could not connect to http://does-not-exist.invalid/v1/.\n\nUnresolvedAddressException", exception.getMessage());
     }

@@ -1,6 +1,10 @@
 package org.jabref.logic.ai.models;
 
+import java.io.IOException;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -8,7 +12,10 @@ import java.util.Optional;
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.PredefinedChatModelUtil;
 import org.jabref.logic.ai.chatting.util.ChatModelFactory;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.logic.importer.FetcherException;
+import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
 import dev.langchain4j.data.message.UserMessage;
@@ -25,49 +32,88 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Service for managing AI models from different providers.
-/// Provides both static (hardcoded) and dynamic (API-fetched) model lists.
+/// Provides both static (hardcoded) and dynamic (API-fetched) model lists, plus connection testing.
 public class AiModelService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AiModelService.class);
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
 
-    /// Gets the list of available models for the given provider.
+    /// Gets the list of available models for the given provider type.
     /// First attempts to fetch models dynamically from the API.
     /// If that fails or times out, falls back to the hardcoded list.
-    ///
-    /// @param aiProvider The AI provider
-    /// @param apiBaseUrl The base URL for the API
-    /// @param apiKey     The API key for authentication (may be empty)
-    /// @return A list of available model names
-    public List<String> getAvailableModels(AiProvider aiProvider, String apiBaseUrl, String apiKey) {
-        List<String> dynamicModels = fetchModelsSynchronously(aiProvider, apiBaseUrl, apiKey);
+    public List<String> getAvailableModels(LlmProviderType providerType, String apiBaseUrl, String apiKey) {
+        List<String> dynamicModels = fetchModelsSynchronously(providerType, apiBaseUrl, apiKey);
 
         if (!dynamicModels.isEmpty()) {
-            LOGGER.debug("Using {} dynamic models for {}", dynamicModels.size(), aiProvider.name());
+            LOGGER.debug("Using {} dynamic models for {}", dynamicModels.size(), providerType.name());
             return dynamicModels;
         }
 
-        List<String> staticModels = getStaticModels(aiProvider);
-        LOGGER.debug("Using {} hardcoded models for {}", staticModels.size(), aiProvider.name());
+        List<String> staticModels = getStaticModels(providerType);
+        LOGGER.debug("Using {} hardcoded models for {}", staticModels.size(), providerType.name());
         return staticModels;
     }
 
-    /// Gets the list of available models for the given provider, using only hardcoded values.
-    ///
-    /// @param aiProvider The AI provider
-    /// @return A list of available model names
-    public List<String> getStaticModels(AiProvider aiProvider) {
-        return PredefinedChatModelUtil.getAvailableModels(aiProvider);
+    /// Gets the list of available models for the given provider type, using only hardcoded values.
+    public List<String> getStaticModels(LlmProviderType providerType) {
+        return PredefinedChatModelUtil.getAvailableModels(providerType);
     }
 
-    /// Sends a minimal chat request, which verifies provider, model name, API key, and API base URL in one call.
-    /// A chat request is used instead of listing models, because it works for every provider.
+    /// Sends a minimal chat request, verifying provider, chat model, API key, and API base URL in one call.
     ///
     /// @return the reply of the model
-    public String testConnection(AiProvider aiProvider, String modelName, String apiKey, @Nullable Double temperature, String apiBaseUrl, int contextWindowSize, TokenEstimatorKind tokenEstimatorKind) {
-        ChatModel chatModel = ChatModelFactory.create(aiProvider, modelName, apiKey, temperature, apiBaseUrl, contextWindowSize, tokenEstimatorKind);
+    public String testConnection(
+            LlmProviderType providerType,
+            String modelName,
+            String apiKey,
+            @Nullable Double temperature,
+            String apiBaseUrl,
+            int contextWindowSize,
+            TokenEstimatorKind tokenEstimatorKind
+    ) {
+        ChatModel chatModel = ChatModelFactory.create(providerType, modelName, apiKey, temperature, apiBaseUrl, contextWindowSize, tokenEstimatorKind);
         return chatModel.chat(List.of(UserMessage.from("Reply with OK."))).aiMessage().text();
+    }
+
+    /// Tests connectivity and authentication for an LLM provider without requiring a specific chat model.
+    public void testProviderConnection(LlmProviderType providerType, String apiBaseUrl, String apiKey) throws IOException, InterruptedException {
+        if (!providerType.supportsConnectionTest()) {
+            return;
+        }
+        if (providerType.requiresApiKey() && StringUtil.isBlank(apiKey)) {
+            throw new IllegalArgumentException(Localization.lang("An API key has to be provided"));
+        }
+
+        if (providerType == LlmProviderType.HUGGING_FACE) {
+            testHuggingFaceConnection(apiKey);
+            return;
+        }
+
+        Optional<ModelCatalog> catalog = createModelCatalog(providerType, apiBaseUrl, apiKey);
+        if (catalog.isPresent()) {
+            try {
+                catalog.get().listModels();
+            } catch (RuntimeException e) {
+                String redactedUrl = FetcherException.getRedactedUrl(apiBaseUrl);
+                String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                throw new IOException(Localization.lang("Could not connect to %0.\n\n%1", redactedUrl, reason), e);
+            }
+        }
+    }
+
+    private void testHuggingFaceConnection(String apiKey) throws IOException, InterruptedException {
+        try (HttpClient client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build()) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create("https://huggingface.co/api/whoami-v2"))
+                                             .timeout(READ_TIMEOUT)
+                                             .header("Authorization", "Bearer " + apiKey.trim())
+                                             .GET()
+                                             .build();
+            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IOException(Localization.lang("Connection failed with HTTP status %0", response.statusCode()));
+            }
+        }
     }
 
     /// Servers report a model they do not have with a "not found" message, e.g., Ollama: `model 'gpt-oss20b' not found`.
@@ -79,18 +125,13 @@ public class AiModelService {
 
     /// Synchronously fetches the list of available models from the API.
     /// This method will block until the fetch completes or the HTTP client times out.
-    ///
-    /// @param aiProvider The AI provider
-    /// @param apiBaseUrl The base URL for the API
-    /// @param apiKey     The API key for authentication (may be empty)
-    /// @return A list of model names, or an empty list if the fetch fails
-    public List<String> fetchModelsSynchronously(AiProvider aiProvider, String apiBaseUrl, String apiKey) {
-        if (apiKey.isBlank()) {
-            LOGGER.debug("API key is not provided for {}, skipping model fetch", aiProvider.name());
+    public List<String> fetchModelsSynchronously(LlmProviderType providerType, String apiBaseUrl, String apiKey) {
+        if (providerType.requiresApiKey() && StringUtil.isBlank(apiKey)) {
+            LOGGER.debug("API key is not provided for {}, skipping model fetch", providerType.name());
             return List.of();
         }
 
-        Optional<ModelCatalog> catalog = createModelCatalog(aiProvider, apiBaseUrl, apiKey);
+        Optional<ModelCatalog> catalog = createModelCatalog(providerType, apiBaseUrl, apiKey);
         if (catalog.isEmpty()) {
             return List.of();
         }
@@ -101,23 +142,24 @@ public class AiModelService {
                                          .stream()
                                          .map(ModelDescription::name)
                                          .toList();
-            LOGGER.debug("Successfully fetched {} models from {}", models.size(), aiProvider.name());
+            LOGGER.debug("Successfully fetched {} models from {}", models.size(), providerType.name());
             return models;
         } catch (RuntimeException e) {
             // JdkHttpClient wraps IOException in RuntimeException; LangChain4jException and IllegalArgumentException also extend RuntimeException.
-            LOGGER.warn("Could not fetch models from {}", aiProvider.name(), e);
+            LOGGER.warn("Could not fetch models from {}", providerType.name(), e);
             return List.of();
         }
     }
 
-    private Optional<ModelCatalog> createModelCatalog(AiProvider aiProvider, String apiBaseUrl, String apiKey) {
+    private Optional<ModelCatalog> createModelCatalog(LlmProviderType providerType, String apiBaseUrl, String apiKey) {
         JdkHttpClientBuilder httpClientBuilder = JdkHttpClient.builder()
                                                               .httpClientBuilder(HttpClient.newBuilder()
                                                                                            .connectTimeout(CONNECT_TIMEOUT));
-        return switch (aiProvider) {
-            case OPEN_AI ->
+        return switch (providerType) {
+            case OPEN_AI,
+                 OPEN_AI_COMPATIBLE ->
                     Optional.of(OpenAiModelCatalog.builder()
-                                                  .apiKey(apiKey)
+                                                  .apiKey(StringUtil.isBlank(apiKey) ? "not-needed" : apiKey)
                                                   .baseUrl(apiBaseUrl)
                                                   .httpClientBuilder(httpClientBuilder)
                                                   .connectTimeout(CONNECT_TIMEOUT)

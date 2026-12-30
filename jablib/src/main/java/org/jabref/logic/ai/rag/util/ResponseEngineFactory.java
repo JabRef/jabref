@@ -1,7 +1,6 @@
 package org.jabref.logic.ai.rag.util;
 
 import org.jabref.logic.FilePreferences;
-import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.rag.logic.EmbeddingsSearchResponseEngine;
 import org.jabref.logic.ai.rag.logic.FullDocumentResponseEngine;
 import org.jabref.logic.ai.rag.logic.ResponseEngine;
@@ -35,21 +34,5 @@ public final class ResponseEngineFactory {
                             ragMaxResultsCount
                     );
         };
-    }
-
-    public static ResponseEngine create(
-            AiPreferences aiPreferences,
-            FilePreferences filePreferences,
-            EmbeddingModel embeddingModel,
-            EmbeddingStore<TextSegment> embeddingStore
-    ) {
-        return create(
-                aiPreferences.getResponseEngineKind(),
-                filePreferences,
-                embeddingModel,
-                embeddingStore,
-                aiPreferences.getRagMinScore(),
-                aiPreferences.getRagMaxResultsCount()
-        );
     }
 }

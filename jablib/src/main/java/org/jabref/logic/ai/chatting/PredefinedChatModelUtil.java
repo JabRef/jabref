@@ -4,20 +4,20 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.llm.PredefinedChatModel;
 
 public class PredefinedChatModelUtil {
-    public static List<String> getAvailableModels(AiProvider aiProvider) {
+    public static List<String> getAvailableModels(LlmProviderType llmProviderType) {
         return Arrays.stream(PredefinedChatModel.values())
-                     .filter(model -> model.getAiProvider() == aiProvider)
+                     .filter(model -> model.getLlmProviderType() == llmProviderType && !model.getName().isEmpty())
                      .map(PredefinedChatModel::getName)
                      .toList();
     }
 
-    public static int getContextWindowSize(AiProvider aiProvider, String modelName) {
+    public static int getContextWindowSize(LlmProviderType llmProviderType, String modelName) {
         return Arrays.stream(PredefinedChatModel.values())
-                     .filter(model -> model.getAiProvider() == aiProvider && model.getName().equals(modelName))
+                     .filter(model -> model.getLlmProviderType() == llmProviderType && model.getName().equals(modelName))
                      .map(PredefinedChatModel::getContextWindowSize)
                      .findFirst()
                      .orElse(AiDefaultExpertSettings.CONTEXT_WINDOW_SIZE);

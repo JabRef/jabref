@@ -12,6 +12,7 @@ parent: Requirements
 - [Citation parsing](./ai/citation-parsing.md)
 - [Ingestion](./ai/ingestion.md)
 - [Expert settings](./ai/expert-settings.md)
+- [AI profiles](./ai/profiles.md)
 - [LLMs](./ai/llms.md)
 - [Future features](./ai/future.md)
 

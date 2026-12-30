@@ -17,7 +17,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.Directories;
 import org.jabref.logic.util.NotificationService;
 import org.jabref.model.ai.AiMetadata;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.summarization.AiSummary;
 import org.jabref.model.ai.summarization.AiSummaryIdentifier;
 import org.jabref.model.ai.summarization.SummarizatorKind;
@@ -55,6 +55,7 @@ public final class SummariesMigrationV1 {
     private static final String SUMMARIES_MAP_PREFIX = "summaries";
     private static final String OLD_SUMMARY_CLASS = "org.jabref.logic.ai.summarization.Summary";
     private static final String OLD_AI_PROVIDER_CLASS = "org.jabref.model.ai.AiProvider";
+    private static final String LEGACY_LLM_AI_PROVIDER_CLASS = "org.jabref.model.ai.llm.AiProvider";
 
     private SummariesMigrationV1() {
         throw new UnsupportedOperationException("cannot instantiate a utility class");
@@ -223,8 +224,8 @@ public final class SummariesMigrationV1 {
             // Remap AiProvider moved from org.jabref.model.ai to org.jabref.model.ai.llm.
             // Java reads the enum constant by name via Enum.valueOf(remappedClass, name), so as
             // long as the constant names are the same in both enums this works transparently.
-            if (OLD_AI_PROVIDER_CLASS.equals(desc.getName())) {
-                return ObjectStreamClass.lookup(AiProvider.class);
+            if (OLD_AI_PROVIDER_CLASS.equals(desc.getName()) || LEGACY_LLM_AI_PROVIDER_CLASS.equals(desc.getName())) {
+                return ObjectStreamClass.lookup(LlmProviderType.class);
             }
 
             return desc;
@@ -300,7 +301,7 @@ public final class SummariesMigrationV1 {
     /// This must match the structure of the old record.
     record OldSummary(
             LocalDateTime timestamp,
-            AiProvider aiProvider,
+            LlmProviderType aiProvider,
             String model,
             String content
     ) implements java.io.Serializable {

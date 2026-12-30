@@ -26,14 +26,15 @@ import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.FilePreferences;
-import org.jabref.logic.ai.chatting.ChatModel;
+import org.jabref.logic.ai.AiAgent;
+import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.chatting.exporters.AiChatJsonExporter;
 import org.jabref.logic.ai.chatting.exporters.AiChatMarkdownExporter;
-import org.jabref.logic.ai.chatting.util.ChatModelFactory;
 import org.jabref.logic.ai.embedding.AsyncEmbeddingModel;
 import org.jabref.logic.ai.embedding.EmbeddingModelCache;
 import org.jabref.logic.ai.embedding.EmbeddingModelFactory;
 import org.jabref.logic.ai.ingestion.tasks.generateembeddings.GenerateEmbeddingsTask;
+import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.rag.logic.ResponseEngine;
 import org.jabref.logic.ai.rag.util.ResponseEngineFactory;
@@ -54,6 +55,7 @@ import org.jabref.model.entry.LinkedFile;
 
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,7 +91,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     private final ObjectProperty<ResponseEngineKind> selectedResponseEngineKind = new SimpleObjectProperty<>();
 
     private final ObjectProperty<ResponseEngine> responseEngine = new SimpleObjectProperty<>();
-    private final ObjectProperty<ChatModel> chatModel = new SimpleObjectProperty<>();
+    private final ObjectProperty<@Nullable AiAgent> selectedAgent = new SimpleObjectProperty<>();
     private final ObjectProperty<AsyncEmbeddingModel> embeddingModel = new SimpleObjectProperty<>();
 
     private final ListProperty<ChatMessage> chatHistory = new SimpleListProperty<>(FXCollections.observableArrayList());
@@ -99,6 +101,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     private final FieldPreferences fieldPreferences;
     private final BibEntryTypesManager entryTypesManager;
     private final DialogService dialogService;
+    private final AiService aiService;
     private final EmbeddingModelCache embeddingModelCache;
     private final EmbeddingStore<TextSegment> embeddingStore;
 
@@ -108,16 +111,16 @@ public class AiChatStatusViewModel extends AbstractViewModel {
             FieldPreferences fieldPreferences,
             BibEntryTypesManager entryTypesManager,
             DialogService dialogService,
-            EmbeddingModelCache embeddingModelCache,
-            EmbeddingStore<TextSegment> embeddingStore
+            AiService aiService
     ) {
         this.aiPreferences = aiPreferences;
         this.filePreferences = filePreferences;
         this.fieldPreferences = fieldPreferences;
         this.entryTypesManager = entryTypesManager;
         this.dialogService = dialogService;
-        this.embeddingModelCache = embeddingModelCache;
-        this.embeddingStore = embeddingStore;
+        this.aiService = aiService;
+        this.embeddingModelCache = aiService.getEmbeddingModelCache();
+        this.embeddingStore = aiService.getEmbeddingsStore();
 
         setupValues();
         setupBindings();
@@ -129,28 +132,28 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     }
 
     private void setupBindings() {
-        this.chatModel.bind(ObservablesHelper.createObjectBinding(
-                () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties()
-        ));
-
         this.embeddingModel.bind(ObservablesHelper.createObjectBinding(
                 () -> EmbeddingModelFactory.create(aiPreferences, embeddingModelCache),
                 aiPreferences.getEmbeddingsProperties()
         ));
 
         this.responseEngine.bind(ObservablesHelper.createObjectBinding(
-                () -> ResponseEngineFactory.create(
-                        selectedResponseEngineKind.get(),
-                        filePreferences,
-                        embeddingModel.get(),
-                        embeddingStore,
-                        aiPreferences.getRagMinScore(),
-                        aiPreferences.getRagMaxResultsCount()
-                ),
+                () -> {
+                    AiAgent agent = selectedAgent.get();
+                    double minScore = agent != null ? agent.ragMinScore() : AiDefaultExpertSettings.RAG_MIN_SCORE;
+                    int maxResults = agent != null ? agent.ragMaxResultsCount() : AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT;
+                    return ResponseEngineFactory.create(
+                            selectedResponseEngineKind.get(),
+                            filePreferences,
+                            embeddingModel.get(),
+                            embeddingStore,
+                            minScore,
+                            maxResults
+                    );
+                },
                 Stream.concat(
                         aiPreferences.getResponseEngineProperties().stream(),
-                        Stream.of(selectedResponseEngineKind)
+                        Stream.of(selectedResponseEngineKind, selectedAgent)
                 ).toList()
         ));
     }
@@ -291,12 +294,12 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     }
 
     private AiMetadata buildMetadata() {
-        ChatModel model = chatModel.get();
-        if (model == null) {
+        AiAgent agent = selectedAgent.get();
+        if (agent == null) {
             return new AiMetadata(null, "", Instant.now());
         }
 
-        return new AiMetadata(model.getAiProvider(), model.getName(), Instant.now());
+        return new AiMetadata(agent.providerType(), agent.chatModel().getName(), Instant.now());
     }
 
     private List<BibEntry> getBibEntriesFromFullEntries() {
@@ -335,8 +338,12 @@ public class AiChatStatusViewModel extends AbstractViewModel {
         return selectedResponseEngineKind;
     }
 
-    public ObjectProperty<ChatModel> chatModelProperty() {
-        return chatModel;
+    public ObservableList<AiAgent> getAvailableAgents() {
+        return aiService.getAgents();
+    }
+
+    public ObjectProperty<@Nullable AiAgent> selectedAgentProperty() {
+        return selectedAgent;
     }
 
     public ListProperty<ChatMessage> chatHistoryProperty() {
