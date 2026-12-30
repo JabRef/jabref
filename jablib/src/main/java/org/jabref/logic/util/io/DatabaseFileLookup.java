@@ -11,8 +11,6 @@ import org.jabref.logic.FilePreferences;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NonNull;
-
 /// Search class for files.
 ///
 /// This class provides some functionality to search in a [org.jabref.model.database.BibDatabase] for files.
@@ -25,7 +23,7 @@ public class DatabaseFileLookup {
     private final Path pathOfDatabase;
 
     /// Creates an instance by passing a [org.jabref.model.database.BibDatabase] which will be used for the searches.
-    public DatabaseFileLookup(@NonNull BibDatabaseContext databaseContext, FilePreferences filePreferences) {
+    public DatabaseFileLookup(BibDatabaseContext databaseContext, FilePreferences filePreferences) {
         possibleFilePaths = databaseContext.getFileDirectories(filePreferences);
 
         for (BibEntry entry : databaseContext.getDatabase().getEntries()) {
@@ -48,7 +46,7 @@ public class DatabaseFileLookup {
         return fileCache.contains(pathname);
     }
 
-    private List<Path> parseFileField(@NonNull BibEntry entry) {
+    private List<Path> parseFileField(BibEntry entry) {
         return entry.getFiles().stream()
                     .filter(file -> !file.isOnlineLink()) // Do not query external file links (huge performance leak)
                     .map(file -> file.findIn(possibleFilePaths))
