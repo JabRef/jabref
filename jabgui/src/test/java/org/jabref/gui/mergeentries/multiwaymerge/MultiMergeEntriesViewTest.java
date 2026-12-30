@@ -7,6 +7,7 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
@@ -15,8 +16,10 @@ import javafx.scene.control.ToolBar;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
+import org.jabref.gui.mergeentries.DiffMode;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.logic.l10n.Language;
@@ -26,6 +29,8 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -154,7 +159,10 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
             dialog.getDialogPane().applyCss();
             dialog.getDialogPane().layout();
 
-            Node btnText = (Node) selectionButton.getUserData();
+            DiffHighlightingEllipsingTextFlow btnText = (DiffHighlightingEllipsingTextFlow) selectionButton.getUserData();
+            assertTrue(btnText.getLayoutBounds().getHeight() > 0, "Source text must have positive height");
+            assertTrue(btnText.getLayoutBounds().getWidth() > 0, "Source text must have positive width");
+            assertFalse(btnText.getChildrenUnmodifiable().isEmpty(), "Source text must render text nodes");
             double expectedCenterY = (textWrapper.getHeight() - btnText.getLayoutBounds().getHeight()) / 2.0;
             assertEquals(expectedCenterY, btnText.getLayoutY(), 1.0);
 
@@ -166,6 +174,46 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
             dialog.getDialogPane().layout();
             assertEquals(unfocusedHeaderHeight, hdr.getHeight(), 0.01);
             assertEquals(unfocusedTopHeight, topScrollPane.getHeight(), 0.01);
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DiffMode.class, names = {"PLAIN", "WORD", "CHARACTER"})
+    @SuppressWarnings("unchecked")
+    void sourceValuesAreVisibleOnOpenInAllDiffModes(DiffMode mode) {
+        interact(() -> {
+            ComboBox<DiffMode> diffModeCombo = (ComboBox<DiffMode>) dialog.getDialogPane().lookup("#diffMode");
+            diffModeCombo.setValue(mode);
+            dialog.addSource("A", new BibEntry().withField(StandardField.TITLE, "Title A"));
+            dialog.addSource("B", new BibEntry().withField(StandardField.TITLE, "Title B"));
+        });
+
+        // Wait for Cell's runInJavaFXThread initialization before laying out
+        interact(() -> {
+        });
+
+        interact(() -> {
+            dialog.getDialogPane().applyCss();
+            dialog.getDialogPane().layout();
+
+            SplitPane splitPane = (SplitPane) dialog.getDialogPane().lookup(".split-pane");
+            VBox centerColumn = (VBox) splitPane.getItems().get(1);
+            GridPane optionsGrid = (GridPane) ((ScrollPane) centerColumn.getChildren().get(1)).getContent();
+            List<ToggleButton> buttons = optionsGrid.getChildren().stream()
+                                                    .filter(HBox.class::isInstance)
+                                                    .map(cell -> (ToggleButton) ((HBox) cell).getChildren().getFirst())
+                                                    .toList();
+            assertEquals(2, buttons.size());
+            for (ToggleButton button : buttons) {
+                DiffHighlightingEllipsingTextFlow flow = assertInstanceOf(DiffHighlightingEllipsingTextFlow.class, button.getUserData());
+                assertTrue(flow.getLayoutBounds().getHeight() > 0, "Expected visible text height for mode " + mode);
+                assertTrue(flow.getLayoutBounds().getWidth() > 0, "Expected visible text width for mode " + mode);
+                String rendered = flow.getChildrenUnmodifiable().stream()
+                                      .filter(Text.class::isInstance)
+                                      .map(node -> ((Text) node).getText())
+                                      .reduce("", String::concat);
+                assertFalse(rendered.isEmpty(), "Expected rendered text content for mode " + mode);
+            }
         });
     }
 }
