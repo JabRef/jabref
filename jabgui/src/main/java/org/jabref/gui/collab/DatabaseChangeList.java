@@ -19,6 +19,7 @@ import org.jabref.logic.bibtex.comparator.BibDatabaseDiff;
 import org.jabref.logic.bibtex.comparator.BibEntryDiff;
 import org.jabref.logic.bibtex.comparator.BibStringDiff;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 public final class DatabaseChangeList {
@@ -51,8 +52,7 @@ public final class DatabaseChangeList {
                         .ifPresent(changes::add));
 
         differences.getEntryDifferences().forEach(diff ->
-                createBibEntryDiff(originalDatabase, databaseChangeResolverFactory, diff)
-                        .ifPresent(changes::add));
+                changes.add(createBibEntryDiff(originalDatabase, databaseChangeResolverFactory, diff)));
 
         return Collections.unmodifiableList(changes);
     }
@@ -77,19 +77,14 @@ public final class DatabaseChangeList {
         return Optional.of(new BibTexStringRename(diff.getOriginalString().get(), diff.getNewString().get(), originalDatabase, databaseChangeResolverFactory));
     }
 
-    private static Optional<DatabaseChange> createBibEntryDiff(BibDatabaseContext originalDatabase, DatabaseChangeResolverFactory databaseChangeResolverFactory, BibEntryDiff diff) {
-        if (diff.originalEntry() == null && diff.newEntry() == null) {
-            return Optional.empty();
-        }
-
-        if (diff.originalEntry() == null) {
-            return Optional.of(new EntryAdd(diff.newEntry(), originalDatabase, databaseChangeResolverFactory));
-        }
-
-        if (diff.newEntry() == null) {
-            return Optional.of(new EntryDelete(diff.originalEntry(), originalDatabase, databaseChangeResolverFactory));
-        }
-
-        return Optional.of(new EntryChange(diff.originalEntry(), diff.newEntry(), originalDatabase, databaseChangeResolverFactory));
+    private static DatabaseChange createBibEntryDiff(BibDatabaseContext originalDatabase, DatabaseChangeResolverFactory databaseChangeResolverFactory, BibEntryDiff diff) {
+        return switch (diff) {
+            case BibEntryDiff.Added(BibEntry newEntry) ->
+                    new EntryAdd(newEntry, originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Deleted(BibEntry originalEntry) ->
+                    new EntryDelete(originalEntry, originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Modified(BibEntry originalEntry, BibEntry newEntry) ->
+                    new EntryChange(originalEntry, newEntry, originalDatabase, databaseChangeResolverFactory);
+        };
     }
 }

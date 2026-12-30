@@ -21,14 +21,15 @@ import org.jabref.model.entry.types.EntryType;
 /// The symbols from [BibliographyConsistencyCheckResultWriter] are used.
 public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyConsistencyCheckResultWriter {
 
-    private List<Integer> columnWidths;
+    private final List<Integer> columnWidths;
 
     public BibliographyConsistencyCheckResultTxtWriter(BibliographyConsistencyCheck.Result result, Writer writer, boolean isPorcelain) {
-        super(result, writer, isPorcelain);
+        this(result, writer, isPorcelain, new BibEntryTypesManager(), BibDatabaseMode.BIBTEX);
     }
 
     public BibliographyConsistencyCheckResultTxtWriter(BibliographyConsistencyCheck.Result result, Writer writer, boolean isPorcelain, BibEntryTypesManager entryTypesManager, BibDatabaseMode bibDatabaseMode) {
         super(result, writer, isPorcelain, entryTypesManager, bibDatabaseMode);
+        columnWidths = getColumnWidths();
     }
 
     public void writeFindings() throws IOException {
@@ -43,8 +44,6 @@ public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyCon
             }
             return;
         }
-
-        initializeColumnWidths();
 
         outputRow(columnNames);
 
@@ -72,9 +71,7 @@ public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyCon
         }
     }
 
-    private void initializeColumnWidths() {
-        columnWidths = new ArrayList<>(columnNames.size());
-
+    private List<Integer> getColumnWidths() {
         int entryTypeWidth = "entry type".length();
         int citationKeyWidth = "citation key".length();
 
@@ -85,9 +82,11 @@ public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyCon
             }
         }
 
-        columnWidths.add(entryTypeWidth);
-        columnWidths.add(citationKeyWidth);
-        columnWidths.addAll(columnNames.stream().skip(2).map(String::length).toList());
+        List<Integer> widths = new ArrayList<>(columnNames.size());
+        widths.add(entryTypeWidth);
+        widths.add(citationKeyWidth);
+        widths.addAll(columnNames.stream().skip(2).map(String::length).toList());
+        return widths;
     }
 
     @Override
