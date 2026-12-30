@@ -72,8 +72,8 @@ public final class GitCommitMessageGenerator {
     /// For example: Modify author of Smith2024
     private static Optional<String> singleFieldMessage(BibEntryDiff diff) {
         return switch (diff) {
-            case BibEntryDiff.Modified(BibEntry original, BibEntry changed) ->
-                    singleFieldMessage(original, changed);
+            case BibEntryDiff.Modified modified ->
+                    singleFieldMessage(modified.originalEntry(), modified.newEntry());
             case BibEntryDiff.Added _,
                  BibEntryDiff.Deleted _ ->
                     Optional.empty();

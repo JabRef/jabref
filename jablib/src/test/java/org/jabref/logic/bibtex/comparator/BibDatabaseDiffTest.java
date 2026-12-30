@@ -287,8 +287,8 @@ class BibDatabaseDiffTest {
 
         List<BibEntryDiff> expected = IntStream.range(0, Math.abs(originalCount - changedCount))
                                                .<BibEntryDiff>mapToObj(_ -> originalCount < changedCount
-                                                              ? new BibEntryDiff.Added(changedEntries.getLast())
-                                                              : new BibEntryDiff.Deleted(originalEntries.getLast()))
+                                                                            ? new BibEntryDiff.Added(changedEntries.getLast())
+                                                                            : new BibEntryDiff.Deleted(originalEntries.getLast()))
                                                .toList();
         assertEquals(expected, differences);
     }

@@ -19,7 +19,6 @@ import org.jabref.logic.bibtex.comparator.BibDatabaseDiff;
 import org.jabref.logic.bibtex.comparator.BibEntryDiff;
 import org.jabref.logic.bibtex.comparator.BibStringDiff;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 public final class DatabaseChangeList {
@@ -79,12 +78,12 @@ public final class DatabaseChangeList {
 
     private static DatabaseChange createBibEntryDiff(BibDatabaseContext originalDatabase, DatabaseChangeResolverFactory databaseChangeResolverFactory, BibEntryDiff diff) {
         return switch (diff) {
-            case BibEntryDiff.Added(BibEntry newEntry) ->
-                    new EntryAdd(newEntry, originalDatabase, databaseChangeResolverFactory);
-            case BibEntryDiff.Deleted(BibEntry originalEntry) ->
-                    new EntryDelete(originalEntry, originalDatabase, databaseChangeResolverFactory);
-            case BibEntryDiff.Modified(BibEntry originalEntry, BibEntry newEntry) ->
-                    new EntryChange(originalEntry, newEntry, originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Added added ->
+                    new EntryAdd(added.newEntry(), originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Deleted deleted ->
+                    new EntryDelete(deleted.originalEntry(), originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Modified modified ->
+                    new EntryChange(modified.originalEntry(), modified.newEntry(), originalDatabase, databaseChangeResolverFactory);
         };
     }
 }
