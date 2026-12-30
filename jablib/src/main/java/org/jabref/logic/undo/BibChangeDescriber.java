@@ -6,6 +6,7 @@ import org.jabref.model.undo.BibChange;
 import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.UndoableChangeType;
 import org.jabref.model.undo.UndoableCommentsChange;
+import org.jabref.model.undo.UndoableConflictedCopyReceipt;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableGroupTreeChange;
 import org.jabref.model.undo.UndoableInsertEntries;
@@ -55,7 +56,8 @@ public class BibChangeDescriber {
                     Localization.lang("Replace entry");
             case UndoableGroupTreeChange _ ->
                     Localization.lang("Edit groups");
-            case UndoableMetaDataChange _ ->
+            case UndoableMetaDataChange _,
+                 UndoableConflictedCopyReceipt _ ->
                     Localization.lang("Change library settings");
             case UndoablePreambleChange _ ->
                     Localization.lang("Change preamble");

@@ -4,9 +4,14 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.jabref.logic.bibtex.BibEntryWriter;
+import org.jabref.logic.bibtex.FieldPreferences;
+import org.jabref.logic.bibtex.FieldWriter;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
@@ -134,6 +139,27 @@ class BibframeImporterTest {
                 .withFiles(List.of(new LinkedFile("Full text", "https://example.org/book.pdf", StandardFileType.PDF)));
 
         assertEquals(List.of(expected), importer.importDatabase(xml).getDatabase().getEntries());
+    }
+
+    @Test
+    void importedEntryIsWrittenAsBibtex() throws IOException {
+        String xml = """
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                         xmlns:bf="http://id.loc.gov/ontologies/bibframe/">
+                  <bf:Instance rdf:about="https://example.org/instance">
+                    <bf:title><bf:Title><bf:mainTitle>Library book</bf:mainTitle></bf:Title></bf:title>
+                  </bf:Instance>
+                </rdf:RDF>
+                """;
+        List<BibEntry> entries = importer.importDatabase(xml).getDatabase().getEntries();
+
+        BibEntryWriter writer = new BibEntryWriter(new FieldWriter(FieldPreferences.getDefault()), new BibEntryTypesManager());
+
+        assertEquals("""
+                @Misc{,
+                  title = {Library book},
+                }
+                """, writer.write(entries, BibDatabaseMode.BIBTEX).replace("\r\n", "\n"));
     }
 
     @Test
