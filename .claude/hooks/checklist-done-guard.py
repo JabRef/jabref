@@ -109,7 +109,7 @@ def main():
     except ValueError:
         sys.exit(0)
 
-    if targets_other_repository(tokens):
+    if targets_other_repository(cmd):
         sys.exit(0)
 
     body = extract_body(tokens)
