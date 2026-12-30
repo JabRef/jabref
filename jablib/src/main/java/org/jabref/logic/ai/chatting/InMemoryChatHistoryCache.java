@@ -72,6 +72,8 @@ public class InMemoryChatHistoryCache {
         private final AtomicBoolean persistable = new AtomicBoolean();
         // The serial storage worker owns the mirror and its durable identifier.
         private final List<ChatMessage> writerHistory = new ArrayList<>();
+        // Older versions saved system prompts. Keep them out of the conversation and its edit indices.
+        private final List<ChatMessage> legacySystemMessages = new ArrayList<>();
         private @Nullable ChatIdentifier persistedAt;
         private Optional<ChatIdentifier> currentIdentifier = Optional.empty();
         private Optional<String> currentLibraryId = Optional.empty();
@@ -248,11 +250,15 @@ public class InMemoryChatHistoryCache {
     }
 
     private void load(CachedChat cached, Optional<ChatIdentifier> identifier) {
-        List<ChatMessage> messages;
         try {
             synchronized (repository) {
-                messages = identifier.map(repository::getAllMessages).orElseGet(List::of);
-                cached.writerHistory.addAll(messages);
+                for (ChatMessage message : identifier.map(repository::getAllMessages).orElseGet(List::of)) {
+                    if (message.role() == ChatMessage.Role.SYSTEM) {
+                        cached.legacySystemMessages.add(message);
+                    } else {
+                        cached.writerHistory.add(message);
+                    }
+                }
             }
         } catch (RuntimeException e) {
             LOGGER.error("Unable to load chat history", e);
@@ -262,12 +268,12 @@ public class InMemoryChatHistoryCache {
             cached.loaded.completeExceptionally(e);
             return;
         }
-        cached.history.setAll(messages);
+        cached.history.setAll(cached.writerHistory);
         cached.persistedAt = identifier.orElse(null);
         synchronized (this) {
             if (!closed && !cached.removed) {
                 cached.history.addListener(cached.writeThrough);
-                cached.weight = Math.max(1, messages.size());
+                cached.weight = Math.max(1, cached.history.size());
                 retainChat(cached);
             }
         }
@@ -471,6 +477,17 @@ public class InMemoryChatHistoryCache {
             return;
         }
 
+        synchronized (this) {
+            boolean edited = unsavedChats.contains(cached);
+            if (!edited && snapshot.identifier().equals(cached.persistedAt)) {
+                return;
+            }
+            // Regenerating the first reply temporarily empties the history before the question is re-added.
+            if (edited && cached.writerHistory.isEmpty() && cached.revision == snapshot.revision()) {
+                cached.legacySystemMessages.clear();
+            }
+        }
+
         synchronized (repository) {
             if (!cached.persistable.get()) {
                 return;
@@ -480,6 +497,7 @@ public class InMemoryChatHistoryCache {
                     repository.clear(cached.persistedAt);
                 }
                 repository.clear(snapshot.identifier());
+                cached.legacySystemMessages.forEach(message -> repository.addMessage(snapshot.identifier(), message));
                 cached.writerHistory.forEach(message -> repository.addMessage(snapshot.identifier(), message));
                 repository.commit();
             } catch (RuntimeException e) {

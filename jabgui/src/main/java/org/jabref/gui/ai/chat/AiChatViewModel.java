@@ -14,8 +14,6 @@ import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
-import javafx.beans.property.SimpleStringProperty;
-import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -51,7 +49,6 @@ import org.jabref.model.ai.identifiers.FullBibEntry;
 import org.jabref.model.entry.LinkedFile;
 
 import com.google.common.collect.Comparators;
-import com.tobiasdiez.easybind.EasyBind;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import org.slf4j.Logger;
@@ -107,8 +104,6 @@ public class AiChatViewModel extends AbstractViewModel {
     private final TaskExecutor taskExecutor;
 
     private final ListProperty<ChatMessage> chatHistory = new SimpleListProperty<>(FXCollections.observableArrayList());
-    private final StringProperty systemMessageTemplate = new SimpleStringProperty();
-    private final StringProperty userMessageTemplate = new SimpleStringProperty();
 
     private List<FullBibEntry> currentEntriesSnapshot = new ArrayList<>();
 
@@ -137,9 +132,6 @@ public class AiChatViewModel extends AbstractViewModel {
     }
 
     private void setupBindings() {
-        systemMessageTemplate.bind(aiPreferences.chattingSystemMessageTemplateProperty());
-        userMessageTemplate.bind(aiPreferences.chattingUserMessageTemplateProperty());
-
         this.embeddingModel.bind(ObservablesHelper.createObjectBinding(
                 () -> EmbeddingModelFactory.create(aiPreferences, embeddingModelCache),
                 aiPreferences.getEmbeddingsProperties()
@@ -198,11 +190,6 @@ public class AiChatViewModel extends AbstractViewModel {
         BindingsHelper.listenToListChange(
                 entries,
                 this::changeEmbeddingTasks
-        );
-
-        EasyBind.subscribe(
-                systemMessageTemplate,
-                _ -> ChatHistoryUtils.updateSystemMessage(chatHistory, systemMessageTemplate.get())
         );
     }
 
@@ -306,8 +293,8 @@ public class AiChatViewModel extends AbstractViewModel {
                 responseEngine.get(),
                 chatHistory,
                 entries.get(),
-                systemMessageTemplate.get(),
-                userMessageTemplate.get()
+                aiPreferences.getChattingSystemMessageTemplate(),
+                aiPreferences.getChattingUserMessageTemplate()
         );
 
         List<FullBibEntry> taskEntries = entries.get();

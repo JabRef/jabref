@@ -91,47 +91,6 @@ class ChatHistoryUtilsTest {
     }
 
     @Test
-    void updateSystemMessageReplacesExistingSystemMessage() {
-        ChatMessage existing = ChatMessage.systemMessage("old system");
-        List<ChatMessage> history = new ArrayList<>(List.of(
-                existing,
-                ChatMessage.userMessage("hello")
-        ));
-
-        ChatHistoryUtils.updateSystemMessage(history, "new system");
-
-        long systemCount = history.stream().filter(m -> m.role() == ChatMessage.Role.SYSTEM).count();
-        assertEquals(1, systemCount);
-        assertEquals("new system", history.getFirst().content());
-    }
-
-    @Test
-    void updateSystemMessageInsertsAtBeginningWhenNonePresent() {
-        List<ChatMessage> history = new ArrayList<>(List.of(
-                ChatMessage.userMessage("hello")
-        ));
-
-        ChatHistoryUtils.updateSystemMessage(history, "system prompt");
-
-        assertEquals(ChatMessage.Role.SYSTEM, history.getFirst().role());
-        assertEquals("system prompt", history.getFirst().content());
-        assertEquals(2, history.size());
-    }
-
-    @Test
-    void updateSystemMessageDoesNotAddWhenNewMessageIsEmpty() {
-        List<ChatMessage> history = new ArrayList<>(List.of(
-                ChatMessage.systemMessage("old system"),
-                ChatMessage.userMessage("hello")
-        ));
-
-        ChatHistoryUtils.updateSystemMessage(history, "");
-
-        long systemCount = history.stream().filter(m -> m.role() == ChatMessage.Role.SYSTEM).count();
-        assertEquals(0, systemCount);
-    }
-
-    @Test
     void getLastUserMessageReturnsLastUser() {
         ChatMessage user1 = ChatMessage.userMessage("first question");
         ChatMessage ai = ChatMessage.aiMessage("answer", List.of());
