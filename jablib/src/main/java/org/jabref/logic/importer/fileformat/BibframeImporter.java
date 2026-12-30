@@ -185,6 +185,7 @@ public class BibframeImporter extends Importer {
     }
 
     private static BibEntry readEntry(XmlNode instance, Optional<XmlNode> work, Map<String, XmlNode> resources) {
+        // No withers: they mark the entry as unchanged, and BibEntryWriter would then write nothing
         BibEntry entry = new BibEntry(work.map(element -> inferEntryType(element, resources)).orElse(StandardEntryType.Misc));
 
         Optional<XmlNode> title = object(first(instance, BF, "title"), resources)
@@ -328,7 +329,7 @@ public class BibframeImporter extends Importer {
                                                                   .flatMap(Optional::stream)
                                                                   .toList();
         if (!files.isEmpty()) {
-            entry.withFiles(files);
+            entry.setFiles(files);
         }
     }
 
@@ -354,7 +355,7 @@ public class BibframeImporter extends Importer {
                 field.ifPresent(selectedField -> name.ifPresent(text -> names.computeIfAbsent(selectedField, _ -> new ArrayList<>()).add(text)));
             });
         }
-        names.forEach((field, values) -> entry.withField(field, values.stream().collect(Collectors.joining(" and "))));
+        names.forEach((field, values) -> entry.setField(field, values.stream().collect(Collectors.joining(" and "))));
     }
 
     private static void readIdentifiers(BibEntry entry, XmlNode resource, Map<String, XmlNode> resources) {
@@ -399,7 +400,7 @@ public class BibframeImporter extends Importer {
     }
 
     private static void put(BibEntry entry, StandardField field, Optional<String> value) {
-        value.map(String::trim).filter(text -> !text.isBlank()).ifPresent(text -> entry.withField(field, text));
+        value.map(String::trim).filter(text -> !text.isBlank()).ifPresent(text -> entry.setField(field, text));
     }
 
     private static void putIfAbsent(BibEntry entry, StandardField field, Optional<String> value) {
