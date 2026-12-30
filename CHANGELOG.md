@@ -22,6 +22,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Changed
 
+- We changed the multi-entry merge dialog styling to match the three-way merge dialog. [#18254](https://github.com/JabRef/jabref/pull/18254)
 - We changed the preferences dialog to show each setting as a tile, with switches instead of checkboxes. [#17952](https://github.com/JabRef/jabref/pull/17952)
 - We changed the theme selection in the preferences to a gallery of screenshots. [#16029](https://github.com/JabRef/jabref/issues/16029)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
@@ -36,7 +37,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
 - We fixed an issue where autosave could overwrite external edits before JabRef reviewed them. [#18210](https://github.com/JabRef/jabref/pull/18210)
 - We fixed an issue where accepting external changes marked a library as saved despite later unsaved edits. [#18210](https://github.com/JabRef/jabref/pull/18210)
-- We fixed looked-up DOIs, citation counts, and ICORE ranks not marking the library as changed and not being undoable. [#18187](https://github.com/JabRef/jabref/pull/18187)
+- We fixed an issue where closing a library could leave the next library inactive and show an empty entry editor. [#18295](https://github.com/JabRef/jabref/pull/18295)
 - We fixed a crash when creating a blank entry with the `[authorsAlpha]` citation key pattern. [#11877](https://github.com/JabRef/jabref/issues/11877)
 - We fixed crashes when citation key patterns used out-of-range numbers. [#18183](https://github.com/JabRef/jabref/pull/18183)
 - We fixed an issue where renaming or deleting an entry did not update the links in all identical entries. [#18199](https://github.com/JabRef/jabref/issues/18199)
@@ -75,6 +76,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the hint in the "Jump to field" dialog being covered, misleading, and pushing the buttons out of view. [#17060](https://github.com/JabRef/jabref/issues/17060)
 - We fixed the regular expression file search ignoring BibTeX strings, such as months, and inherited fields. [#18267](https://github.com/JabRef/jabref/issues/18267)
 - We fixed the regular expression file search missing files when a field contains characters not allowed in file names. [#18269](https://github.com/JabRef/jabref/pull/18269)
+- We fixed looked-up DOIs, citation counts, and ICORE ranks not marking the library as changed and not being undoable. [#18187](https://github.com/JabRef/jabref/pull/18187)
 
 ### Removed
 

@@ -6,50 +6,52 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.ToolBar?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 <DialogPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             fx:controller="org.jabref.gui.mergeentries.multiwaymerge.MultiMergeEntriesView"
-            prefHeight="500.0" prefWidth="800.0"
+            prefHeight="600.0" prefWidth="960.0"
             id="multi-merge-entries" styleClass="multi-merge-entries">
 
     <content>
-        <VBox spacing="12">
-            <SplitPane dividerPositions="0.1, 0.6, 0.3" VBox.vgrow="ALWAYS">
+        <VBox spacing="0">
+            <ToolBar styleClass="merge-toolbox">
+                <Label text="%Show diff"/>
+                <ComboBox fx:id="diffMode"/>
+            </ToolBar>
+            <Label fx:id="failedSuppliers" styleClass="padding-8"/>
+            <SplitPane dividerPositions="0.14, 0.70" VBox.vgrow="ALWAYS">
                 <VBox>
-                    <Region prefHeight="${topScrollPane.height}" VBox.vgrow="NEVER">
+                    <Region prefHeight="${topScrollPane.height}" styleClass="merge-header-cell" VBox.vgrow="NEVER">
                         <minHeight><Control fx:constant="USE_PREF_SIZE" /></minHeight>
                         <maxHeight><Control fx:constant="USE_PREF_SIZE" /></maxHeight>
-                   </Region>
-                    <ScrollPane fx:id="leftScrollPane" hbarPolicy="NEVER" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
-                        <VBox fx:id="fieldHeader" spacing="12"/>
+                    </Region>
+                    <ScrollPane fx:id="leftScrollPane" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
+                        <VBox fx:id="fieldHeader" spacing="0"/>
                     </ScrollPane>
                 </VBox>
                 <VBox>
-                    <ScrollPane fx:id="topScrollPane" hbarPolicy="NEVER" vbarPolicy="NEVER" VBox.vgrow="NEVER">
-                        <HBox fx:id="supplierHeader" spacing="12"/>
+                    <ScrollPane fx:id="topScrollPane" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="NEVER" styleClass="merge-header" VBox.vgrow="NEVER">
+                        <HBox fx:id="supplierHeader" spacing="0"/>
                     </ScrollPane>
                     <ScrollPane fx:id="centerScrollPane" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
-                        <GridPane fx:id="optionsGrid" styleClass="gap-12"/>
+                        <GridPane fx:id="optionsGrid"/>
                     </ScrollPane>
                 </VBox>
-               <VBox alignment="TOP_CENTER">
-                    <Label text="%Merged entry" prefHeight="${topScrollPane.height}" alignment="TOP_CENTER" VBox.vgrow="NEVER">
+                <VBox>
+                    <HBox alignment="CENTER_LEFT" prefHeight="${topScrollPane.height}" styleClass="merge-header-cell, padding-8" VBox.vgrow="NEVER">
                         <minHeight><Control fx:constant="USE_PREF_SIZE" /></minHeight>
                         <maxHeight><Control fx:constant="USE_PREF_SIZE" /></maxHeight>
-                   </Label>
-                    <ScrollPane fx:id="rightScrollPane" hbarPolicy="NEVER" VBox.vgrow="ALWAYS" fitToWidth="true">
-                        <VBox fx:id="fieldEditor" spacing="12"/>
+                        <Label text="%Merged entry"/>
+                    </HBox>
+                    <ScrollPane fx:id="rightScrollPane" fitToWidth="true" hbarPolicy="NEVER" VBox.vgrow="ALWAYS">
+                        <VBox fx:id="fieldEditor" spacing="0"/>
                     </ScrollPane>
                 </VBox>
             </SplitPane>
-            <Label fx:id="failedSuppliers"/>
-            <HBox spacing="12">
-                <Label text="%Show diff" prefHeight="${diffMode.height}"/>
-                <ComboBox fx:id="diffMode"/>
-            </HBox>
         </VBox>
     </content>
 </DialogPane>
