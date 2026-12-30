@@ -6,11 +6,15 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.scene.control.ButtonType;
 
 import org.jabref.gui.DialogService;
@@ -31,6 +35,7 @@ import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.search.NoOpSearchBackend;
 import org.jabref.logic.search.SearchContext;
+import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
@@ -75,14 +80,18 @@ import org.mockito.MockedConstruction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -276,6 +285,25 @@ class GroupTreeViewModelTest {
     }
 
     @Test
+    void editingSearchGroupTransfersMatchedEntriesToNewGroup() {
+        BibEntry matchingEntry = new BibEntry().withCitationKey("matching");
+        BibEntry nonMatchingEntry = new BibEntry().withCitationKey("nonMatching");
+        databaseContext.getDatabase().insertEntries(List.of(matchingEntry, nonMatchingEntry));
+
+        SearchContext searchContext = mock(SearchContext.class);
+        SearchResults searchResults = mock(SearchResults.class);
+        when(searchResults.getMatchedEntries()).thenReturn(Set.of(matchingEntry.getId()));
+        when(searchContext.search(any())).thenReturn(searchResults);
+        when(stateManager.getSearchContext(databaseContext)).thenReturn(searchContext);
+
+        SearchGroup original = new SearchGroup("1", GroupHierarchyType.INDEPENDENT, "title = any", EnumSet.noneOf(SearchFlags.class));
+        editGroup(original, new ExplicitGroup("2", GroupHierarchyType.INDEPENDENT, ','), ButtonType.YES);
+
+        assertEquals(Optional.of("2"), matchingEntry.getField(StandardField.GROUPS));
+        assertEquals(Optional.empty(), nonMatchingEntry.getField(StandardField.GROUPS));
+    }
+
+    @Test
     void cancellingGroupingMethodChangePreservesExplicitAssignment() {
         BibEntry entry = new BibEntry().withField(StandardField.GROUPS, "1");
         databaseContext.getDatabase().insertEntry(entry);
@@ -405,6 +433,51 @@ class GroupTreeViewModelTest {
         assertTrue(journal.canUndo(), "what the failed operation changed was not recorded");
         journal.undo();
         assertEquals(List.of(), childNames());
+    }
+
+    // [utest->req~groups.sorting.preserves-membership~1]
+    @Test
+    void sortingSelectedUnionPreservesCountsAndTableSelection() {
+        taskExecutor = spy(new CurrentThreadTaskExecutor());
+        databaseContext.getDatabase().insertEntries(
+                new BibEntry().withField(StandardField.GROUPS, "A"),
+                new BibEntry().withField(StandardField.GROUPS, "B"),
+                new BibEntry().withField(StandardField.GROUPS, "B"));
+        GroupTreeNode root = new GroupTreeNode(new AllEntriesGroup("All entries"));
+        GroupTreeNode union = root.addSubgroup(new ExplicitGroup("Union", GroupHierarchyType.INCLUDING, ','));
+        GroupTreeNode second = union.addSubgroup(new ExplicitGroup("B", GroupHierarchyType.INDEPENDENT, ','));
+        GroupTreeNode first = union.addSubgroup(new ExplicitGroup("A", GroupHierarchyType.INDEPENDENT, ','));
+        ObservableList<GroupTreeNode> selection = FXCollections.observableArrayList(union);
+        when(stateManager.getSelectedGroups(databaseContext)).thenReturn(selection);
+        databaseContext.getMetaData().setGroups(root);
+        groupTree = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences,
+                dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
+
+        GroupNodeViewModel unionView = groupTree.rootGroupProperty().get().findGroupNodeViewModel(union).orElseThrow();
+        GroupNodeViewModel firstView = unionView.getChildren().getLast();
+        JavaFxExtension.invokeAndWait(unionView::ensureMatchedEntriesLoaded);
+        List<List<GroupTreeNode>> selectionChanges = new ArrayList<>();
+        selection.addListener((ListChangeListener<GroupTreeNode>) change -> selectionChanges.add(List.copyOf(change.getList())));
+        clearInvocations(taskExecutor, stateManager);
+
+        JavaFxExtension.invokeAndWait(() -> {
+            groupTree.sortAlphabeticallyRecursive(union);
+            assertEquals(List.of(first, second), union.getChildren());
+            groupTree.sortEntriesRecursive(union);
+            assertEquals(List.of(second, first), union.getChildren());
+            groupTree.sortReverseEntriesRecursive(union);
+            assertEquals(List.of(first, second), union.getChildren());
+            groupTree.sortReverseAlphabeticallyRecursive(union);
+            assertEquals(List.of(second, first), union.getChildren());
+        });
+        JavaFxExtension.awaitEvents();
+
+        assertSame(firstView, unionView.getChildren().getLast());
+        assertEquals(3, unionView.getHits().get());
+        assertEquals(List.of(union), selection);
+        assertEquals(List.of(), selectionChanges);
+        verify(stateManager, never()).setSelectedGroups(any(), any());
+        verify(taskExecutor, never()).schedule(any(BackgroundTask.class), anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     /// Sorting a group that is already sorted changes nothing, and an undo step that does nothing
