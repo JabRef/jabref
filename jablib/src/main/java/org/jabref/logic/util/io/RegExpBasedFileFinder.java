@@ -2,7 +2,6 @@ package org.jabref.logic.util.io;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.FileVisitOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -259,10 +258,8 @@ class RegExpBasedFileFinder implements FileFinder {
             }
 
             List<Pattern> patterns = patternsByExpression.get(fileNameExpression);
-            try (Stream<Path> paths = Files.walk(directory, 1, FileVisitOption.FOLLOW_LINKS)) {
-                // The walk starts with the directory itself, and a root directory has no file name
-                paths.filter(path -> !path.equals(directory))
-                     .forEach(path -> matchFile(path, patterns));
+            try (Stream<Path> paths = Files.list(directory)) {
+                paths.forEach(path -> matchFile(path, patterns));
             } catch (UncheckedIOException exception) {
                 throw exception.getCause();
             }
