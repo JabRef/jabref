@@ -59,7 +59,7 @@ public class ICORERankingEditorViewModel extends AbstractEditorViewModel {
 
         Optional<ConferenceEntry> conference = repo.getConferenceFromBookTitle(bookTitle.get());
         if (conference.isPresent()) {
-            entry.setField(field, conference.get().rank());
+            setFieldRecorded(entry, conference.get().rank());
             matchedConference = conference.get();
         } else {
             dialogService.notify(Localization.lang("not found"));

@@ -46,9 +46,12 @@ import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileNameUniqueness;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.undo.UndoableInsertEntries;
+import org.jabref.model.undo.UndoableRemoveEntries;
 import org.jabref.model.util.OptionalUtil;
 
 import de.saxsys.mvvmfx.utils.validation.FunctionBasedValidator;
@@ -563,12 +566,17 @@ public class LinkedFileViewModel extends AbstractViewModel {
         return fileExistsValidator.getValidationStatus();
     }
 
-    public void parsePdfMetadataAndShowMergeDialog() {
+    public void parsePdfMetadataAndShowMergeDialog(UndoManager undoManager) {
         linkedFile.findIn(databaseContext, preferences.getFilePreferences()).ifPresent(filePath -> {
             MultiMergeEntriesView dialog = PdfMergeDialog.createMergeDialog(entry, filePath, preferences, taskExecutor);
             dialogService.showCustomDialogAndWait(dialog).ifPresent(newEntry -> {
-                databaseContext.getDatabase().removeEntry(entry);
-                databaseContext.getDatabase().insertEntry(newEntry);
+                BibDatabase database = databaseContext.getDatabase();
+                undoManager.addEdit(Localization.lang("Merge PDF metadata"), edit -> {
+                    database.removeEntry(entry);
+                    edit.addEdit(new UndoableRemoveEntries(database, List.of(entry)));
+                    database.insertEntry(newEntry);
+                    edit.addEdit(new UndoableInsertEntries(database, newEntry));
+                });
             });
         });
     }

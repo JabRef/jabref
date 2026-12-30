@@ -19,6 +19,7 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.undo.UndoableFieldChange;
 
 import com.google.common.html.HtmlEscapers;
 import com.google.gson.Gson;
@@ -203,7 +204,8 @@ public class EntryResource {
         }
 
         // 6. Add to entry
-        entry.addFile(linkedFile);
+        entry.addFile(linkedFile)
+             .ifPresent(change -> srvStateManager.getUndoManager(databaseContext).addEdit(new UndoableFieldChange(change)));
 
         if (renameSuccessful) {
             return Response.noContent().build();

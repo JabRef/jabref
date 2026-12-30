@@ -326,7 +326,7 @@ public class LinkedFilesEditor extends VBox implements FieldEditorFX {
         parsePdfMetadata.visibleProperty().bind(linkedFile.isOfflinePdfProperty());
         parsePdfMetadata.setOnAction(_ -> {
             GrobidUseDialogHelper.showAndWaitIfUserIsUndecided(dialogService, preferences.getGrobidPreferences());
-            linkedFile.parsePdfMetadataAndShowMergeDialog();
+            linkedFile.parsePdfMetadataAndShowMergeDialog(undoManager);
         });
         parsePdfMetadata.getStyleClass().setAll("icon-button");
 

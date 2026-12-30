@@ -49,7 +49,7 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
                       .onRunning(() -> EntryLookupsInProgress.DOI.started(lookedUpEntry))
                       .onFinished(() -> EntryLookupsInProgress.DOI.finished(lookedUpEntry))
                       .onSuccess(identifier -> identifier.ifPresentOrElse(
-                              doi -> lookedUpEntry.setField(field, doi.asString()),
+                              doi -> setFieldRecorded(lookedUpEntry, doi.asString()),
                               () -> dialogService.notify(Localization.lang("No %0 found", FieldTextMapper.getDisplayName(field))))).onFailure(e -> handleIdentifierFetchingError(e, doiFetcher)).executeWith(taskExecutor);
     }
 
@@ -78,7 +78,7 @@ public class DoiIdentifierEditorViewModel extends BaseIdentifierEditorViewModel<
     public void shortenID() {
         entry.getField(field).ifPresent(doi -> {
             String shortenedDOI = shortenDOIFormatter.format(doi);
-            entry.setField(field, shortenedDOI);
+            setFieldRecorded(entry, shortenedDOI);
             if (shortenedDOI.equals(doi)) {
                 LOGGER.info("DOI is already shortened");
                 dialogService.notify(Localization.lang("DOI is already shortened"));

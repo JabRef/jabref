@@ -82,6 +82,25 @@ class AbstractEditorViewModelTest {
         verify(journal).endStep();
     }
 
+    /// A lookup writes to the entry directly; unrecorded, the library would look saved and the next save would skip it.
+    @Test
+    void lookedUpValueIsRecorded() {
+        BibEntry entry = new BibEntry();
+        HeadlessGuiUndoManager journal = new HeadlessGuiUndoManager();
+        AbstractEditorViewModel editor = new AbstractEditorViewModel(
+                StandardField.DOI, mock(SuggestionProvider.class), mock(FieldCheckers.class), journal);
+        editor.bindToEntry(entry);
+
+        editor.setFieldRecorded(entry, "10.1000/182");
+
+        assertEquals(Optional.of("10.1000/182"), entry.getField(StandardField.DOI));
+        assertTrue(journal.hasChanged(), "the library still looks saved");
+
+        journal.undo();
+
+        assertEquals(Optional.empty(), entry.getField(StandardField.DOI));
+    }
+
     @Test
     void absentFieldIsValidatedAsEmptyText() {
         List<String> checkedValues = new ArrayList<>();

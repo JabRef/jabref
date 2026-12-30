@@ -83,6 +83,7 @@ import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
+import org.jabref.model.undo.UndoableInsertEntries;
 
 import com.google.common.eventbus.Subscribe;
 import com.tobiasdiez.easybind.Subscription;
@@ -687,6 +688,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 .withChanged(true);
 
         database.getDatabase().insertEntry(exampleEntry);
+        libraryTab.getUndoManager().addEdit(new UndoableInsertEntries(database.getDatabase(), exampleEntry));
         return exampleEntry;
     }
 
