@@ -11,6 +11,14 @@ For user documentation, see <https://docs.jabref.org/collaborative-work/sqldatab
 
 * `org.jabref.logic.shared.notifications.NotificationListener`: handles and routes notifications from the PostgreSQL database to the `DBMSSynchronizer`.
 
+## Life cycle
+
+A `DBMSSynchronizer` is created with an established connection, so it never exists without one.
+Afterwards, listeners are registered, and only then `openSharedDatabase()` loads the data: replaying the changes of an earlier session may already ask the user to merge.
+
+Until the connection is established, the library tab holds an empty local library as placeholder and only displays the name of the database.
+A library with the location `SHARED` is therefore always backed by a synchronizer.
+
 ## Flow of calls
 
 The idea is to "publish" the change event with data both locally and remotely.

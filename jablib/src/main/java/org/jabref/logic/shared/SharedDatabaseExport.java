@@ -18,14 +18,12 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Read-only export of a shared SQL library into a plain `.bib` file, without a [DBMSSynchronizer]
 /// and without a notification listener. This is what gives command line tools access to a shared
 /// database: they read the exported file like any other library.
-@NullMarked
 public class SharedDatabaseExport {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SharedDatabaseExport.class);
