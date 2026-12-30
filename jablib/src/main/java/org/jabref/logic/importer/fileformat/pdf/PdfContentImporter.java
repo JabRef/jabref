@@ -227,8 +227,9 @@ public class PdfContentImporter extends PdfImporter {
             result.addWarning(Localization.lang("More than one ISBN found: Found %0. Not adding.", isbns.stream().map(ISBN::asString).collect(Collectors.joining(", "))));
             return result;
         }
-        BibEntry bookEntry = new BibEntry(StandardEntryType.Book)
-                .withField(StandardField.ISBN, isbns.getFirst().asString());
+        // No withers: they mark the entry as unchanged, and BibEntryWriter would then write nothing
+        BibEntry bookEntry = new BibEntry(StandardEntryType.Book);
+        bookEntry.setField(StandardField.ISBN, isbns.getFirst().asString());
         return new ParserResult(List.of(bookEntry));
     }
 
