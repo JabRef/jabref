@@ -143,8 +143,8 @@ class MainTableEntryDeletionTest {
             JavaFxExtension.invokeAndWait(() -> {
                 assertEquals(0, siblingInvalidations.get());
                 assertEquals(List.of(parent, inheriting), model.getEntriesFilteredAndSorted().stream()
-                                                              .map(BibEntryTableViewModel::getEntry)
-                                                              .toList());
+                                                               .map(BibEntryTableViewModel::getEntry)
+                                                               .toList());
                 assertSame(row, findRow(model, inheriting));
                 assertEquals("", row.getFields(new OrFields(StandardField.YEAR)).getValue());
             });
