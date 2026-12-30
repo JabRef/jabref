@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -436,5 +437,31 @@ class RegExpBasedFileFinderTest {
 
         // then - existing behavior unchanged
         assertEquals(List.of(directory.resolve("2021.pdf")), result);
+    }
+
+    @Test
+    void findFilesInParentDirectory() throws IOException {
+        BibEntry localEntry = new BibEntry().withCitationKey("pdfInDatabase");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("../[citationkey]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(directory.resolve("pdfInDatabase.pdf")),
+                fileFinder.findAssociatedFiles(localEntry, List.of(directory.resolve("directory")), PDF_EXTENSION));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "."})
+    void findFilesInParentOfRelativeDirectory(String relativeDirectory) throws IOException {
+        BibEntry localEntry = new BibEntry().withCitationKey("keyWithoutFile");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("../[citationkey]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(), fileFinder.findAssociatedFiles(localEntry, List.of(Path.of(relativeDirectory)), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesInRootDirectory() throws IOException {
+        BibEntry localEntry = new BibEntry().withCitationKey("keyWithoutFile");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[citationkey]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(), fileFinder.findAssociatedFiles(localEntry, List.of(directory.getRoot()), PDF_EXTENSION));
     }
 }

@@ -1195,6 +1195,21 @@ class BibDatabaseWriterTest {
                 stringWriter.toString());
     }
 
+    @Test
+    void trimFieldContentsOfUnchangedEntryWithoutSource() throws IOException {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.NOTE, "        some note    \t");
+        database.insertEntry(entry);
+
+        databaseWriter.writeDatabase(bibtexContext);
+
+        assertEquals("""
+                @Article{,
+                  note = {some note},
+                }
+                """.replace("\n", OS.NEWLINE), stringWriter.toString());
+    }
+
     /// For a library that asks for rules, they are the only thing that changes an entry, so its Save
     /// Actions run as rules -- reported, and repairing exactly what they reported. They are rule
     /// settings of the library, so they run beside a configuration that does not name them.
