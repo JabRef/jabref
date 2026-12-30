@@ -1,6 +1,7 @@
 package org.jabref.gui.exporter;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +20,8 @@ import org.jabref.gui.LibraryTab;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.maintable.MainTable;
+import org.jabref.gui.maintable.MainTableColumnModel;
+import org.jabref.gui.maintable.columns.MainTableColumn;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.gui.undo.GuiUndoManager;
@@ -34,6 +37,7 @@ import org.jabref.logic.exporter.BibDatabaseWriter;
 import org.jabref.logic.exporter.ExportPreferences;
 import org.jabref.logic.exporter.SaveConfiguration;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
+import org.jabref.logic.git.GitHandler;
 import org.jabref.logic.git.preferences.GitPreferences;
 import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.importer.ImportFormatPreferences;
@@ -58,6 +62,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.SaveOrder;
 
+import org.eclipse.jgit.api.Git;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,6 +84,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SaveDatabaseActionTest {
@@ -91,6 +97,8 @@ class SaveDatabaseActionTest {
     private final FilePreferences filePreferences = mock(FilePreferences.class);
     private final GuiPreferences preferences = mock(GuiPreferences.class);
     private final StateManager stateManager = mock(StateManager.class);
+    private final GuiUndoManager undoManager = mock(GuiUndoManager.class);
+    private final GitHandlerRegistry gitHandlerRegistry = mock(GitHandlerRegistry.class);
     private LibraryTab libraryTab = mock(LibraryTab.class);
     private BibDatabaseContext dbContext = spy(BibDatabaseContext.class);
     private SaveDatabaseAction saveDatabaseAction;
@@ -99,6 +107,7 @@ class SaveDatabaseActionTest {
     @BeforeEach
     void setUp() {
         when(libraryTab.getBibDatabaseContext()).thenReturn(dbContext);
+        when(stateManager.getUndoManager(dbContext)).thenReturn(undoManager);
         when(filePreferences.getWorkingDirectory()).thenReturn(Path.of(TEST_BIBTEX_LIBRARY_LOCATION));
         when(preferences.getFilePreferences()).thenReturn(filePreferences);
         when(preferences.getExportPreferences()).thenReturn(mock(ExportPreferences.class));
@@ -145,7 +154,7 @@ class SaveDatabaseActionTest {
     @Test
     void saveReportsRunningSaveInsteadOfSuccess() {
         when(dbContext.getDatabasePath()).thenReturn(Optional.of(file));
-        when(libraryTab.isModified()).thenReturn(true);
+        when(undoManager.hasChanged()).thenReturn(true);
         when(libraryTab.isSaving()).thenReturn(true);
 
         assertEquals(SaveDatabaseAction.SaveResult.ALREADY_SAVING, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
@@ -157,7 +166,7 @@ class SaveDatabaseActionTest {
         Path unchangedFile = tempDir.resolve("unchanged.bib");
         Files.writeString(unchangedFile, "untouched");
         when(dbContext.getDatabasePath()).thenReturn(Optional.of(unchangedFile));
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
 
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
 
@@ -173,7 +182,7 @@ class SaveDatabaseActionTest {
         Path unchangedFile = tempDir.resolve("unchanged.bib");
         Files.writeString(unchangedFile, "untouched");
         when(dbContext.getDatabasePath()).thenReturn(Optional.of(unchangedFile));
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
         when(libraryTab.isSaving()).thenReturn(true);
 
         assertEquals(SaveDatabaseAction.SaveResult.ALREADY_SAVING, saveDatabaseAction.save());
@@ -188,12 +197,109 @@ class SaveDatabaseActionTest {
         Path unchangedFile = tempDir.resolve("unchanged.bib");
         Files.writeString(unchangedFile, "untouched");
         when(dbContext.getDatabasePath()).thenReturn(Optional.of(unchangedFile));
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
 
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
 
         assertEquals("untouched", Files.readString(unchangedFile));
         verify(dialogService, never()).notify(any(String.class));
+    }
+
+    // [utest->req~ux.external-library-changes.save-with-pending-review~1]
+    @Test
+    void cleanLibraryWithPendingReviewCannotAutoCommitIfUserCancels() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(undoManager.hasChanged()).thenReturn(false);
+        when(metaData.isGitAutoCommit()).thenReturn(true);
+        when(metaData.isGitAutoPush()).thenReturn(true);
+        choosePendingReviewButton(2);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+        assertEquals("external content", Files.readString(file));
+        verifyNoInteractions(gitHandlerRegistry);
+    }
+
+    // [utest->req~jabgui.save.skip-unchanged-library~1]
+    @Test
+    void cleanSaveDoesNotAutoCommitAnExternalEditBeforeItsReviewIsDetected() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(new BibDatabase());
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        when(undoManager.hasChanged()).thenReturn(false);
+        when(metaData.isGitAutoCommit()).thenReturn(true);
+        Files.writeString(file, "external content");
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+        assertEquals("external content", Files.readString(file));
+        verifyNoInteractions(gitHandlerRegistry);
+    }
+
+    @Test
+    void gitRetryChecksTheFileAgainWhenTheCommitRuns() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(new BibDatabase());
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        when(undoManager.hasChanged()).thenReturn(false);
+        when(metaData.isGitAutoCommit()).thenReturn(true);
+        GitHandler gitHandler = mock(GitHandler.class);
+        when(gitHandlerRegistry.fromAnyPath(file)).thenAnswer(_ -> {
+            Files.writeString(file, "external content");
+            return Optional.of(gitHandler);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+        verify(gitHandlerRegistry).fromAnyPath(file);
+        verifyNoInteractions(gitHandler);
+    }
+
+    @Test
+    void cleanSaveCanCommitTheAcceptedFileWithoutRewritingIt() throws Exception {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(new BibDatabase());
+        String content = "@article{Key, title = {Saved by autosave}}";
+        Files.writeString(file, content);
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        when(undoManager.hasChanged()).thenReturn(false);
+        when(metaData.isGitAutoCommit()).thenReturn(true);
+        when(gitHandlerRegistry.fromAnyPath(file)).thenReturn(Optional.of(new GitHandler(tempDir, mock(GitPreferences.class))));
+
+        try (Git git = Git.init().setInitialBranch("main").setDirectory(tempDir.toFile()).call()) {
+            assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+            assertEquals("Update references", git.log().call().iterator().next().getFullMessage());
+        }
+        assertEquals(content, Files.readString(file));
+        verify(libraryTab, never()).suspendChangeMonitor();
+    }
+
+    // [utest->req~jabgui.save.skip-unchanged-library~1]
+    @Test
+    @ExtendWith(JavaFxExtension.class)
+    void cleanLibraryIsRewrittenWhenTableSortOrderChanges() throws IOException {
+        ImportFormatPreferences importFormatPreferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);
+        String content = """
+                @article{First,
+                  author = {Alpha},
+                }
+
+                @article{Second,
+                  author = {Zulu},
+                }
+                """;
+        BibDatabase database = new BibtexParser(importFormatPreferences).parse(new StringReader(content)).getDatabase();
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(database);
+        Files.writeString(file, content);
+        when(undoManager.hasChanged()).thenReturn(false);
+        when(metaData.getSaveOrder()).thenReturn(Optional.of(new SaveOrder(SaveOrder.OrderType.TABLE, List.of())));
+        MainTable table = mock(MainTable.class);
+        MainTableColumn<?> authorColumn = mock();
+        MainTableColumnModel authorColumnModel = mock(MainTableColumnModel.class);
+        when(libraryTab.getMainTable()).thenReturn(table);
+        when(table.getSortOrder()).thenReturn(FXCollections.observableArrayList(authorColumn));
+        when(authorColumn.getModel()).thenReturn(authorColumnModel);
+
+        SaveOrder.SortCriterion descending = new SaveOrder.SortCriterion(StandardField.AUTHOR, true);
+        when(authorColumnModel.getSortCriteria()).thenReturn(List.of(descending));
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+        BibDatabase saved = new BibtexParser(importFormatPreferences).parse(new StringReader(Files.readString(file))).getDatabase();
+        assertEquals(List.of(Optional.of("Second"), Optional.of("First")),
+                saved.getEntries().stream().map(BibEntry::getCitationKey).toList());
     }
 
     @Test
@@ -203,7 +309,7 @@ class SaveDatabaseActionTest {
         BibDatabase database = new BibDatabase(List.of(entry));
         saveDatabaseAction = createSaveDatabaseActionForBibDatabase(database);
         Files.delete(file);
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
 
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
 
@@ -218,7 +324,7 @@ class SaveDatabaseActionTest {
         BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "first").withChanged(true);
         BibDatabase database = new BibDatabase(List.of(entry));
         saveDatabaseAction = createSaveDatabaseActionForBibDatabase(database);
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
         LastFilesOpenedPreferences lastFilesOpenedPreferences = mock(LastFilesOpenedPreferences.class);
         when(lastFilesOpenedPreferences.getFileHistory()).thenReturn(mock(FileHistory.class));
         when(preferences.getLastFilesOpenedPreferences()).thenReturn(lastFilesOpenedPreferences);
@@ -235,7 +341,7 @@ class SaveDatabaseActionTest {
     void saveOfUnchangedLibraryWritesWhenAlwaysReformattingOnSave() throws IOException {
         // [utest->req~jabgui.save.skip-unchanged-library~1]
         saveDatabaseAction = createSaveDatabaseActionForBibDatabase(new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first"))));
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
         when(preferences.getLibraryPreferences().shouldAlwaysReformatOnSave()).thenReturn(true);
 
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
@@ -248,7 +354,7 @@ class SaveDatabaseActionTest {
     void saveOfUnchangedLibraryWritesWhenSavingInTableOrder() throws IOException {
         // [utest->req~jabgui.save.skip-unchanged-library~1]
         saveDatabaseAction = createSaveDatabaseActionForBibDatabase(new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first"))));
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
         when(metaData.getSaveOrder()).thenReturn(Optional.of(new SaveOrder(SaveOrder.OrderType.TABLE, List.of())));
         MainTable mainTable = mock(MainTable.class);
         when(mainTable.getSortOrder()).thenReturn(FXCollections.observableArrayList());
@@ -263,7 +369,7 @@ class SaveDatabaseActionTest {
     void saveOfUnchangedLibraryWithPendingReviewAsksTheUser() throws IOException {
         // [utest->req~jabgui.save.skip-unchanged-library~1]
         saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
-        when(libraryTab.isModified()).thenReturn(false);
+        when(undoManager.hasChanged()).thenReturn(false);
         choosePendingReviewButton(2);
 
         assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
@@ -321,9 +427,8 @@ class SaveDatabaseActionTest {
         when(preferences.getFieldPreferences().getNonWrappableFields()).thenReturn(FXCollections.emptyObservableList());
         when(preferences.getLibraryPreferences()).thenReturn(mock(LibraryPreferences.class));
         when(libraryTab.getBibDatabaseContext()).thenReturn(dbContext);
-        when(libraryTab.isModified()).thenReturn(true);
-        when(stateManager.getUndoManager(dbContext)).thenReturn(mock(GuiUndoManager.class));
-        when(libraryTab.getBibDatabaseContext()).thenReturn(dbContext);
+        when(stateManager.getUndoManager(dbContext)).thenReturn(undoManager);
+        when(undoManager.hasChanged()).thenReturn(true);
         saveDatabaseAction = newSaveDatabaseAction(libraryTab, mock(BibEntryTypesManager.class));
         return saveDatabaseAction;
     }
@@ -336,7 +441,7 @@ class SaveDatabaseActionTest {
                 entryTypesManager,
                 stateManager,
                 mock(JournalAbbreviationRepository.class),
-                new GitHandlerRegistry(mock(GitPreferences.class)),
+                gitHandlerRegistry,
                 new CurrentThreadTaskExecutor(),
                 mock(NativeDesktop.class));
     }

@@ -23,11 +23,13 @@ import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,18 +70,22 @@ public class GitAutoSync {
     /// Commits the library if it is inside a Git repository.
     /// does nothing if the library file is unchanged
     public void commit(Path bibFilePath, BibDatabaseContext databaseContext) {
-        commit(bibFilePath, databaseContext, false);
+        commit(bibFilePath, databaseContext, null);
+    }
+
+    public void commit(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState) {
+        commit(bibFilePath, databaseContext, expectedState, false);
     }
 
     /// Commits the library if it is inside a Git repository, and pushes afterwards.
     /// does nothing if the library file is unchanged
-    public void commitAndPush(Path bibFilePath, BibDatabaseContext databaseContext) {
-        commit(bibFilePath, databaseContext, true);
+    public void commitAndPush(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState) {
+        commit(bibFilePath, databaseContext, expectedState, true);
     }
 
-    private void commit(Path bibFilePath, BibDatabaseContext databaseContext, boolean pushAfterCommit) {
+    private void commit(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState, boolean pushAfterCommit) {
         gitHandlerRegistry.fromAnyPath(bibFilePath).ifPresent(gitHandler ->
-                BackgroundTask.wrap(() -> doCommit(gitHandler, bibFilePath))
+                BackgroundTask.wrap(() -> (expectedState == null || expectedState.matches(bibFilePath)) && doCommit(gitHandler, bibFilePath))
                               .onSuccess(committed -> {
                                   if (committed && pushAfterCommit) {
                                       pullThenPush(bibFilePath, databaseContext);

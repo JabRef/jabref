@@ -39,6 +39,9 @@ public interface GuiUndoManager extends UndoManager {
 
     boolean canRedo();
 
+    /// Reads the current journal state, including changes whose JavaFX notification is still queued.
+    boolean hasChanged();
+
     /// Marks the current position as saved.
     void markUnchanged();
 

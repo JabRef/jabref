@@ -436,6 +436,37 @@ class LibraryTabRetentionTest {
         assertFalse(hasUndoManager);
     }
 
+    // [utest->req~jabgui.save.skip-unchanged-library~1]
+    @Test
+    void autosaveWritesAnEditBeforeTheFxDirtyFlagUpdates(@TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        AutosaveUiManager autosave = createAutosave(tab);
+        GuiUndoManager journal = stateManager.getUndoManager(tab.getBibDatabaseContext());
+        JavaFxExtension.awaitEvents();
+        AtomicReference<CompletableFuture<Boolean>> runningAutosave = new AtomicReference<>();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CompletableFuture.runAsync(journal::markChanged).orTimeout(10, TimeUnit.SECONDS).join();
+            assertTrue(journal.hasChanged());
+            assertFalse(tab.isModified());
+
+            CompletableFuture<Boolean> save = CompletableFuture.supplyAsync(autosave::save);
+            runningAutosave.set(save);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            // The save action must enter the write path while the FX refresh is still queued.
+            while (!tab.isSaving() && !save.isDone() && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertTrue(tab.isSaving());
+            assertFalse(tab.isModified());
+        });
+
+        assertFalse(runningAutosave.get().get(10, TimeUnit.SECONDS));
+        assertTrue(Files.readString(file).contains("{uppercase title}"));
+    }
+
     /// The autosave was due, but had not started yet when the tab was closed.
     // [utest->req~jabgui.autosaveandbackup.autosave-shutdown~1]
     @Test

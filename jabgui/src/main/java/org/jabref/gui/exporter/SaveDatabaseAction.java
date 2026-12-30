@@ -280,20 +280,24 @@ public class SaveDatabaseAction {
 
         Path targetPath = databasePath.get();
         // [impl->req~jabgui.save.skip-unchanged-library~1]
-        boolean skipSave;
-        // The monitor save(Path, ...) claims the save slot under, so no save starts between the two reads.
+        boolean unchanged;
         synchronized (libraryTab) {
-            // A save that is still running owns the file: skipping here must not hide it.
             if (libraryTab.isSaving()) {
                 return SaveResult.ALREADY_SAVING;
             }
-            skipSave = !libraryTab.isModified() && !writesUnmodifiedLibraryDifferently(bibDatabaseContext, targetPath);
+            if (mode == SaveDatabaseMode.SILENT && libraryTab.isClosingOrClosed()) {
+                return SaveResult.FAILURE;
+            }
+            unchanged = !stateManager.getUndoManager(bibDatabaseContext).hasChanged();
         }
-        if (skipSave) {
-            // An earlier save may have written the file but failed to commit it; isModified() is false then,
-            // so this is the only place left to retry the commit.
+        if (unchanged && !writesUnmodifiedLibraryDifferently(bibDatabaseContext, targetPath)) {
+            // A previous save may have written the file without committing it. Retry only for the disk version
+            // the change monitor has accepted, including when a file watcher event has not arrived yet.
             if (mayAutoCommit) {
-                commitToGit(targetPath);
+                libraryTab.getAutosaveFileState()
+                          .filter(FileSnapshot::exists)
+                          .filter(state -> state.matches(targetPath))
+                          .ifPresent(state -> commitToGit(targetPath, state));
             }
             if (mode == SaveDatabaseMode.NORMAL) {
                 dialogService.notify(Localization.lang("No changes to save"));
@@ -407,7 +411,7 @@ public class SaveDatabaseAction {
             libraryTab.resetChangedProperties(committedState);
             libraryTab.offerDeletionOfSavedConflictedCopies(targetPath);
             if (mayAutoCommit) {
-                commitToGit(targetPath);
+                commitToGit(targetPath, committedState);
             }
             dialogService.notify(Localization.lang("Library saved"));
             return SaveResult.SUCCESS;
@@ -434,7 +438,7 @@ public class SaveDatabaseAction {
         }
     }
 
-    private void commitToGit(Path targetPath) {
+    private void commitToGit(Path targetPath, @Nullable FileSnapshot committedState) {
         BibDatabaseContext databaseContext = libraryTab.getBibDatabaseContext();
         if (!databaseContext.getMetaData().isGitAutoCommit()) {
             return;
@@ -446,9 +450,9 @@ public class SaveDatabaseAction {
                 stateManager,
                 nativeDesktop);
         if (databaseContext.getMetaData().isGitAutoPush()) {
-            gitAutoSync.commitAndPush(targetPath, databaseContext);
+            gitAutoSync.commitAndPush(targetPath, databaseContext, committedState);
         } else {
-            gitAutoSync.commit(targetPath, databaseContext);
+            gitAutoSync.commit(targetPath, databaseContext, committedState);
         }
     }
 
