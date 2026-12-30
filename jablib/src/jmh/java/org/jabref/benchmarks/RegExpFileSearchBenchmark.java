@@ -58,9 +58,9 @@ public class RegExpFileSearchBenchmark {
         Path root = Files.createTempDirectory("jabref-benchmark-file-search");
         rootDirectory = root;
         directories = List.of(root);
-        BibDatabase database = new BibDatabase();
+        BibDatabase library = new BibDatabase();
         for (int i = 0; i < stringCount - ENTRY_COUNT * stringDepth; i++) {
-            database.addString(new BibtexString("unused" + i, "Filler " + i));
+            library.addString(new BibtexString("unused" + i, "Filler " + i));
         }
 
         List<BibEntry> searchEntries = new ArrayList<>(ENTRY_COUNT);
@@ -69,16 +69,16 @@ public class RegExpFileSearchBenchmark {
             for (int j = 0; j < 8; j++) {
                 Files.createFile(subdirectory.resolve("unrelated" + j + ".pdf"));
             }
-            searchEntries.add(createEntry(i, subdirectory, database));
-            searchEntries.add(createEntry(i + 1, subdirectory, database));
+            searchEntries.add(createEntry(i, subdirectory, library));
+            searchEntries.add(createEntry(i + 1, subdirectory, library));
         }
         entries = searchEntries;
         AutoLinkPreferences preferences = new AutoLinkPreferences(
                 AutoLinkPreferences.CitationKeyDependency.REGEX, "**/[journal]\\\\.[extension]", true, ',');
-        fileFinder = FileFinders.constructFromConfiguration(preferences, database);
+        fileFinder = FileFinders.constructFromConfiguration(preferences, library);
         AutoLinkPreferences datePreferences = new AutoLinkPreferences(
                 AutoLinkPreferences.CitationKeyDependency.REGEX, "**/[journal]_[date]\\\\.[extension]", true, ',');
-        dateFileFinder = FileFinders.constructFromConfiguration(datePreferences, database);
+        dateFileFinder = FileFinders.constructFromConfiguration(datePreferences, library);
         for (BibEntry entry : entries) {
             if (fileFinder.findAssociatedFiles(entry, directories, EXTENSIONS).size() != 1) {
                 throw new IOException("Expected one matching PDF for " + entry);
@@ -89,13 +89,13 @@ public class RegExpFileSearchBenchmark {
         }
     }
 
-    private BibEntry createEntry(int index, Path directory, BibDatabase database) throws IOException {
+    private BibEntry createEntry(int index, Path directory, BibDatabase library) throws IOException {
         String venue = "Venue " + index;
         Files.createFile(directory.resolve(venue + ".pdf"));
         String journal = venue;
         for (int level = stringDepth - 1; level >= 0; level--) {
             String label = "venue" + index + "level" + level;
-            database.addString(new BibtexString(label, journal));
+            library.addString(new BibtexString(label, journal));
             journal = "#" + label + "#";
         }
         return new BibEntry()

@@ -40,14 +40,14 @@ class RegExpBasedFileFinder implements FileFinder {
 
     private final String regExp;
     private final Character keywordDelimiter;
-    private final BibDatabase database;
+    private final BibDatabase library;
 
     /// @param regExp   The expression deciding which names are acceptable.
-    /// @param database The database for resolving strings and inherited fields.
-    RegExpBasedFileFinder(String regExp, Character keywordDelimiter, BibDatabase database) {
+    /// @param library  The library for resolving strings and inherited fields.
+    RegExpBasedFileFinder(String regExp, Character keywordDelimiter, BibDatabase library) {
         this.regExp = regExp;
         this.keywordDelimiter = keywordDelimiter;
-        this.database = database;
+        this.library = library;
     }
 
     /// Creates a pattern that matches the file name with any bracketed patterns expanded.
@@ -59,7 +59,7 @@ class RegExpBasedFileFinder implements FileFinder {
         String filePart = fileName.replace("[extension]", EXT_MARKER);
 
         // We need to supply a custom function to deal with the content of a bracketed expression and expandBracketContent is the default function
-        Function<String, String> expandBracket = BracketedPattern.expandBracketContent(keywordDelimiter, entry, database);
+        Function<String, String> expandBracket = BracketedPattern.expandBracketContent(keywordDelimiter, entry, library);
         // but, we want to post-process the expanded content so that it can be used as a regex for finding a file name
         Function<String, String> bracketToFileNameRegex = expandBracket.andThen(RegExpBasedFileFinder::toFileNameRegex);
 
@@ -81,8 +81,15 @@ class RegExpBasedFileFinder implements FileFinder {
     /// @return a String representation of a regex matching the expanded content and the expanded content cleaned for file name use
     private static String toFileNameRegex(String expandedContent) {
         String cleanedContent = FileNameCleaner.cleanFileName(expandedContent);
-        return expandedContent.equals(cleanedContent) ? Pattern.quote(expandedContent) :
-               "(" + Pattern.quote(expandedContent) + "|" + Pattern.quote(cleanedContent) + ")";
+        // One capturing group per alternative keeps the group numbers for backreferences in user-defined expressions.
+        return expandedContent.equals(cleanedContent) ? quote(expandedContent) :
+               "(?:(" + quote(expandedContent) + ")|(" + quote(cleanedContent) + "))";
+    }
+
+    /// Quotes the content without producing consecutive backslashes, which [#createFileNamePattern] collapses.
+    /// [Pattern#quote] produces them if the content contains `\E`.
+    private static String quote(String content) {
+        return "\\Q" + content.replace("\\", "\\E\\x5C\\Q") + "\\E";
     }
 
     /// Matches filenames against the regular expression after expanding entry fields and BibTeX strings.
@@ -117,10 +124,10 @@ class RegExpBasedFileFinder implements FileFinder {
     private List<String> getDateFallbackCandidates(BibEntry entry) {
         // The date alias can synthesize a date before its month macro has been resolved.
         String startDate = entry.getField(StandardField.DATE)
-                                .map(database::resolveForStrings)
+                                .map(library::resolveForStrings)
                                 .filter(value -> !value.isEmpty())
                                 .or(() -> getDateFromFields(entry))
-                                .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, database))
+                                .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, library))
                                 .orElse("");
         if (startDate.isEmpty()) {
             return List.of();
@@ -142,12 +149,12 @@ class RegExpBasedFileFinder implements FileFinder {
     /// Assembles a partial date from resolved fields and normalizes days and recognized months to two digits.
     /// [impl->req~logic.externalfiles.regex.date-month-normalization~1]
     private Optional<String> getDateFromFields(BibEntry entry) {
-        String year = entry.getResolvedFieldOrAlias(StandardField.YEAR, database).orElse("");
+        String year = entry.getResolvedFieldOrAlias(StandardField.YEAR, library).orElse("");
         if (year.isEmpty()) {
             return Optional.empty();
         }
 
-        String month = entry.getResolvedFieldOrAlias(StandardField.MONTH, database).orElse("");
+        String month = entry.getResolvedFieldOrAlias(StandardField.MONTH, library).orElse("");
         if (month.isEmpty()) {
             return Optional.of(year);
         }
@@ -157,13 +164,13 @@ class RegExpBasedFileFinder implements FileFinder {
         String normalizedMonth = entry.getField(StandardField.MONTH)
                                       .flatMap(value -> Month.getMonthByShortName(value.replace("#", "")))
                                       .or(() -> Month.parse(month))
-                                      .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, database)
+                                      .or(() -> entry.getResolvedFieldOrAlias(StandardField.DATE, library)
                                                      .flatMap(Date::parse)
                                                      .flatMap(Date::getMonth))
                                       .map(Month::getTwoDigitNumber)
                                       .orElse(month);
         String yearAndMonth = year + "-" + normalizedMonth;
-        String day = entry.getResolvedFieldOrAlias(StandardField.DAY, database).orElse("");
+        String day = entry.getResolvedFieldOrAlias(StandardField.DAY, library).orElse("");
         return Optional.of(day.isEmpty() ? yearAndMonth : yearAndMonth + "-" + Strings.padStart(day, 2, '0'));
     }
 
@@ -244,18 +251,17 @@ class RegExpBasedFileFinder implements FileFinder {
         }
 
         private void matchFiles(Path directory, String fileNameExpression) throws IOException {
-            List<Pattern> patterns = patternsByExpression.get(fileNameExpression);
-            if (patterns == null) {
-                patterns = new ArrayList<>(bestCandidate + 1);
+            if (!patternsByExpression.containsKey(fileNameExpression)) {
+                List<Pattern> newPatterns = new ArrayList<>(bestCandidate + 1);
                 for (int i = 0; i <= bestCandidate; i++) {
-                    patterns.add(createFileNamePattern(fileNameExpression, extensionRegExp, candidates.get(i)));
+                    newPatterns.add(createFileNamePattern(fileNameExpression, extensionRegExp, candidates.get(i)));
                 }
-                patternsByExpression.put(fileNameExpression, patterns);
+                patternsByExpression.put(fileNameExpression, newPatterns);
             }
 
-            List<Pattern> candidatePatterns = patterns;
+            List<Pattern> patterns = patternsByExpression.get(fileNameExpression);
             try (Stream<Path> paths = Files.walk(directory, 1, FileVisitOption.FOLLOW_LINKS)) {
-                paths.forEach(path -> matchFile(path, candidatePatterns));
+                paths.forEach(path -> matchFile(path, patterns));
             } catch (UncheckedIOException exception) {
                 throw exception.getCause();
             }

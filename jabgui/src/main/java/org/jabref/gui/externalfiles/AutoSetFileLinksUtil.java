@@ -71,11 +71,11 @@ public class AutoSetFileLinksUtil {
         this(databaseContext.getFileDirectories(filePreferences), databaseContext.getDatabase(), externalApplicationsPreferences, autoLinkPreferences);
     }
 
-    private AutoSetFileLinksUtil(List<Path> directories, BibDatabase database, ExternalApplicationsPreferences externalApplicationsPreferences, AutoLinkPreferences autoLinkPreferences) {
+    private AutoSetFileLinksUtil(List<Path> directories, BibDatabase library, ExternalApplicationsPreferences externalApplicationsPreferences, AutoLinkPreferences autoLinkPreferences) {
         this.directories = directories;
         this.autoLinkPreferences = autoLinkPreferences;
         this.externalApplicationsPreferences = externalApplicationsPreferences;
-        this.preConfiguredFileFinder = FileFinders.constructFromConfiguration(autoLinkPreferences, database);
+        this.preConfiguredFileFinder = FileFinders.constructFromConfiguration(autoLinkPreferences, library);
         this.brokenLinkedFileNameBasedFileFinder = FileFinders.constructBrokenLinkedFileNameBasedFileFinder();
     }
 

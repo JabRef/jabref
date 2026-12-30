@@ -153,6 +153,28 @@ class RegExpBasedFileFinderTest {
     }
 
     @Test
+    void findFilesSupportsBackreferenceToCleanedField() throws IOException {
+        Path expected = Files.createFile(directory.resolve("ACM_IEEE-ACM_IEEE.pdf"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.JOURNAL, "ACM/IEEE");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[journal]-\\\\2\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesMatchesStringContainingEndOfQuoteMarker() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("publisher", "ACM\\Europe"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.JOURNAL, "#publisher#");
+        Path expected = Files.createFile(directory.resolve("ACM_Europe.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[journal]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
     void yearAuthFirstPageFindFiles() throws IOException {
         // given
         RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage].*\\\\.[extension]", ',', new BibDatabase());
