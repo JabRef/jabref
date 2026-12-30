@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -35,6 +36,7 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.EntryType;
 
 import mslinks.ShellLink;
 import mslinks.ShellLinkException;
@@ -764,5 +766,9 @@ public class FileUtil {
         String driveLetter = path.substring(letterIndex, letterIndex + 1).toUpperCase();
         String windowsPath = path.substring(letterIndex + 1).replace("/", "\\\\");
         return Path.of(driveLetter + ":" + windowsPath);
+    }
+
+    public static String getPatternFor(EntryType type, Map<EntryType, String> typePatterns, String defaultPattern) {
+        return typePatterns.getOrDefault(type, defaultPattern);
     }
 }

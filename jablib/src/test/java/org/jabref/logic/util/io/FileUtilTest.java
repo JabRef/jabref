@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -20,6 +21,8 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.EntryType;
+import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -33,6 +36,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.jabref.logic.util.io.FileUtil.getPatternFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -767,5 +771,21 @@ class FileUtilTest {
         BibEntry entry = new BibEntry();
         entry.setField(StandardField.AUTHOR, "../../../../Desktop");
         assertEquals("Desktop", FileUtil.createDirNameFromPattern(new BibDatabase(), entry, "[author]"));
+    }
+
+    @Test
+    void returnsPatternOfType() {
+        Map<EntryType, String> patterns = Map.of(StandardEntryType.Book, "[year] - [title]");
+
+        assertEquals("[year] - [title]",
+                getPatternFor(StandardEntryType.Book, patterns, "[citationkey]"));
+    }
+
+    @Test
+    void returnsDefaultPatternForOtherTypes() {
+        Map<EntryType, String> patterns = Map.of(StandardEntryType.Article, "[year] - [title]");
+
+        assertEquals("[citationkey]",
+                getPatternFor(StandardEntryType.Book, patterns, "[citationkey]"));
     }
 }
