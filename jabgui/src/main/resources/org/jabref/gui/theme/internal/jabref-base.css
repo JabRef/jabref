@@ -1351,9 +1351,6 @@ We want to have a look that matches our icons in the tool-bar */
 /* Headings are taller than tabs, so the rows do not share the fixed height of other trees. */
 .preferences-dialog .preferences-tab-list {
     -fx-background-color: transparent;
-    /* Themes that paint tree cells in a colour of their own (Primer) would set the rows off the
-       side pane. */
-    -color-cell-bg: transparent;
     -fx-fixed-cell-size: -1;
 }
 
@@ -1362,10 +1359,12 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-fg-default;
 }
 
-/* The side pane sets its own padding, so that its rows look alike in all themes (Primer, for one,
-   pads tree cells 0.5em above and below). */
+/* The side pane sets its own padding and background, so that its rows look alike in all themes
+   (Primer, for one, pads tree cells 0.5em above and below and paints them in a colour of its own,
+   which would set the rows off the side pane). Selection and hover keep the theme's colours. */
 .preferences-tab-list .tree-cell {
     -fx-padding: 0.333em 0.25em;
+    -fx-background-color: transparent;
 }
 
 /* Only group headings open and close: tabs have no arrow, and take no room for one. */

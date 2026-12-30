@@ -415,6 +415,23 @@ class PreferencesFormBuilderTest {
     }
 
     @Test
+    void hidingRadioGroupWithCaptionHidesItsWholeTile() {
+        SimpleBooleanProperty shown = new SimpleBooleanProperty(false);
+        VBox root = form()
+                .section("Section", section -> section
+                        .radioGroup("Order", order -> order
+                                        .radio("Ascending", new SimpleBooleanProperty(true)),
+                                order -> order.visibleWhen(shown)))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        assertFalse(tile.isVisible());
+        assertFalse(tile.isManaged());
+        shown.set(true);
+        assertTrue(tile.isVisible());
+    }
+
+    @Test
     void disablingRadioGroupWithCaptionDisablesItsCaption() {
         SimpleBooleanProperty disabled = new SimpleBooleanProperty(true);
         VBox root = form()

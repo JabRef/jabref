@@ -65,12 +65,6 @@ final class SettingTile extends VBox {
     /// How deep the tile sits in the details of other tiles; see [#setLevel].
     private int level;
 
-    /// A tile whose control is `options`, listed below the caption so that every option can be read
-    /// at a glance: a choice among a few options, such as a radio group.
-    static SettingTile options(String titleText, VBox options) {
-        return new SettingTile(titleText, options, true);
-    }
-
     SettingTile(String titleText, Node control) {
         this(titleText, control, false);
     }
@@ -120,6 +114,12 @@ final class SettingTile extends VBox {
             controls.getChildren().add(control);
         }
         fitCaption();
+    }
+
+    /// A tile whose control is `options`, listed below the caption so that every option can be read
+    /// at a glance: a choice among a few options, such as a radio group.
+    static SettingTile options(String titleText, VBox options) {
+        return new SettingTile(titleText, options, true);
     }
 
     Label title() {

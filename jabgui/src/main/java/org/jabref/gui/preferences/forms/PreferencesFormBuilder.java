@@ -354,6 +354,10 @@ public class PreferencesFormBuilder {
         searchable(caption, tile.title(), tile.header());
         addTile(tile);
         buildInto(options, _ -> radioGroup(content));
+        // The configured region is the list of options, but hiding it hides the choice as a whole:
+        // a caption without its options would be left behind otherwise.
+        tile.visibleProperty().bind(options.visibleProperty());
+        tile.managedProperty().bind(options.managedProperty());
         return configured(new FormRegion<>(options), config);
     }
 
