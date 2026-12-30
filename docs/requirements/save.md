@@ -226,6 +226,8 @@ A save that is already running takes precedence, so the caller still learns that
 "Saving as" to a new path and saving selected entries always write, even without unsaved changes.
 When the library file no longer exists on disk, the save writes it again so the file is recreated.
 A save that writes nothing also runs no save actions and does not reformat the library.
+The save writes nevertheless when writing could change the file: "Always reformat library on save and export" is enabled, or the library is saved in the order of the main table.
+When external changes of the file are not reviewed yet, the save asks how to proceed instead of reporting that there is nothing to save.
 
 See [JabRef/jabref#8316](https://github.com/JabRef/jabref/issues/8316).
 

@@ -280,16 +280,14 @@ public class SaveDatabaseAction {
 
         Path targetPath = databasePath.get();
         // [impl->req~jabgui.save.skip-unchanged-library~1]
-        // A library whose file vanished from disk is written regardless, so saving recreates it.
-        boolean skipSave = false;
+        boolean skipSave;
+        // The monitor save(Path, ...) claims the save slot under, so no save starts between the two reads.
         synchronized (libraryTab) {
             // A save that is still running owns the file: skipping here must not hide it.
             if (libraryTab.isSaving()) {
                 return SaveResult.ALREADY_SAVING;
             }
-            if (!libraryTab.isModified() && Files.exists(targetPath)) {
-                skipSave = true;
-            }
+            skipSave = !libraryTab.isModified() && !writesUnmodifiedLibraryDifferently(bibDatabaseContext, targetPath);
         }
         if (skipSave) {
             // An earlier save may have written the file but failed to commit it; isModified() is false then,
@@ -304,6 +302,26 @@ public class SaveDatabaseAction {
         }
 
         return save(targetPath, mode, mayAutoCommit);
+    }
+
+    /// Whether writing a library without unsaved changes would still change the file, or has to ask the user first.
+    private boolean writesUnmodifiedLibraryDifferently(BibDatabaseContext bibDatabaseContext, Path targetPath) {
+        // The file vanished from disk: saving recreates it.
+        if (Files.notExists(targetPath)) {
+            return true;
+        }
+        // The user has to decide between the external changes and this library; "nothing to save" would hide that.
+        if (libraryTab.isReviewPending()) {
+            return true;
+        }
+        // The file may have been written by another program, or before the preference was switched on.
+        if (preferences.getLibraryPreferences().shouldAlwaysReformatOnSave()) {
+            return true;
+        }
+        // The order follows the main table, and sorting it differently is not a change of the library.
+        return bibDatabaseContext.getMetaData().getSaveOrder()
+                                 .filter(saveOrder -> saveOrder.getOrderType() == SaveOrder.OrderType.TABLE)
+                                 .isPresent();
     }
 
     /// Saving over external changes the user has not reviewed yet would lose them, so the user decides first.

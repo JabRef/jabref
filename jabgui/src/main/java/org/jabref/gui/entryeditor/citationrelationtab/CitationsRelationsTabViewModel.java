@@ -395,7 +395,9 @@ public class CitationsRelationsTabViewModel {
                                           }
                                           identifier.ifPresentOrElse(
                                                   doi -> {
-                                                      entry.setField(StandardField.DOI, doi.asString());
+                                                      entry.setField(StandardField.DOI, doi.asString())
+                                                           .ifPresent(change -> stateManager.getActiveDatabase()
+                                                                                            .ifPresent(databaseContext -> recordLinkChange(change, databaseContext)));
                                                       onDoiFound.run();
                                                   },
                                                   () -> {
