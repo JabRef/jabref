@@ -131,6 +131,10 @@ class MainMenuNavigationTest {
     void tabAndShiftTabTraverseMenuBarAndToolbarInOrder() {
         List<String> forwardOrder = new ArrayList<>();
         List<String> reverseOrder = new ArrayList<>();
+        List<Boolean> traversableStates = new ArrayList<>();
+        MenuBar[] menuBarHolder = new MenuBar[1];
+        Scene[] sceneHolder = new Scene[1];
+        Stage[] stageHolder = new Stage[1];
 
         invokeAndWait(() -> {
             MenuBar menuBar = new MenuBar(
@@ -151,11 +155,21 @@ class MainMenuNavigationTest {
             Stage stage = new Stage();
             stage.setScene(scene);
             stage.show();
+            root.applyCss();
+            root.layout();
 
+            menuBarHolder[0] = menuBar;
+            sceneHolder[0] = scene;
+            stageHolder[0] = stage;
+        });
+
+        invokeAndWait(() -> {
+            MenuBar menuBar = menuBarHolder[0];
+            Scene scene = sceneHolder[0];
+            Stage stage = stageHolder[0];
             try {
-                root.applyCss();
-                root.layout();
-                menuBar.lookupAll(".container > .menu").forEach(node -> node.setFocusTraversable(true));
+                menuBar.lookupAll(".container > .menu")
+                       .forEach(node -> traversableStates.add(node.isFocusTraversable()));
 
                 Node firstMenu = menuBar.lookupAll(".container > .menu").iterator().next();
                 firstMenu.requestFocus();
@@ -175,6 +189,7 @@ class MainMenuNavigationTest {
             }
         });
 
+        assertEquals(List.of(true, true, true), traversableStates);
         assertEquals(List.of("File", "Edit", "Library", "New", "Open", "Save", "TextField"), forwardOrder);
         assertEquals(List.of("TextField", "Save", "Open", "New", "Library", "Edit", "File"), reverseOrder);
     }

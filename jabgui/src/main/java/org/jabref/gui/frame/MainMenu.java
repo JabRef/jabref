@@ -548,9 +548,6 @@ public class MainMenu extends MenuBar {
                                 other.pseudoClassStateChanged(HOVER_PSEUDO_CLASS, false);
                             }
                         });
-                        if (menuBar.getScene() != null && menuBar.getMenus().stream().noneMatch(Menu::isShowing)) {
-                            clearMenuSelection(menuBar.getScene());
-                        }
                     }
                 });
             }
