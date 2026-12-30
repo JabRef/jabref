@@ -4,4 +4,7 @@
 /// Format-specific import logic belongs in [org.jabref.logic.importer.fileformat].
 ///
 /// @see <a href="https://devdocs.jabref.org/code-howtos/requirements.html">Requirements and traceability</a>
+@NullMarked
 package org.jabref.logic.util.io;
+
+import org.jspecify.annotations.NullMarked;

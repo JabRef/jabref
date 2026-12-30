@@ -26,7 +26,6 @@ import org.jabref.model.entry.Month;
 import org.jabref.model.entry.field.StandardField;
 
 import com.google.common.base.Strings;
-import org.jspecify.annotations.NullMarked;
 
 class RegExpBasedFileFinder implements FileFinder {
 
@@ -212,7 +211,7 @@ class RegExpBasedFileFinder implements FileFinder {
                     // Stay in current directory
                 }
                 case ".." -> {
-                    currentDirectory = currentDirectory.getParent();
+                    currentDirectory = currentDirectory.resolve("..").normalize();
                 }
                 case "*",
                      "**" -> {
@@ -236,7 +235,6 @@ class RegExpBasedFileFinder implements FileFinder {
         search.matchFiles(currentDirectory, fileParts[fileParts.length - 1]);
     }
 
-    @NullMarked
     private final class FileNameSearch {
         private final List<BibEntry> candidates;
         private final String extensionRegExp;
@@ -261,7 +259,9 @@ class RegExpBasedFileFinder implements FileFinder {
 
             List<Pattern> patterns = patternsByExpression.get(fileNameExpression);
             try (Stream<Path> paths = Files.walk(directory, 1, FileVisitOption.FOLLOW_LINKS)) {
-                paths.forEach(path -> matchFile(path, patterns));
+                // The walk starts with the directory itself, and a root directory has no file name
+                paths.filter(path -> !path.equals(directory))
+                     .forEach(path -> matchFile(path, patterns));
             } catch (UncheckedIOException exception) {
                 throw exception.getCause();
             }
