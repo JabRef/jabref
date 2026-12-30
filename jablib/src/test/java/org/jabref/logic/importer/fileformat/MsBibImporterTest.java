@@ -11,8 +11,12 @@ import java.util.List;
 import org.jabref.logic.importer.Importer;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,6 +43,88 @@ class MsBibImporterTest {
         assertTrue(result.isInvalid());
         assertTrue(result.hasWarnings());
         assertEquals(List.of(), result.getDatabase().getEntries());
+    }
+
+    @Test
+    void importSourceWithoutSourceType() throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:Title>Example</b:Title></b:Source>
+                </b:Sources>
+                """;
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Misc).withField(StandardField.TITLE, "Example")),
+                result.getDatabase().getEntries());
+    }
+
+    @Test
+    void importSourceWithLanguageTagAsLcid() throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType><b:Title>Example</b:Title><b:LCID>de-DE</b:LCID></b:Source>
+                </b:Sources>
+                """;
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Book)
+                        .withField(StandardField.TITLE, "Example")
+                        .withField(StandardField.LANGUAGE, "german")),
+                result.getDatabase().getEntries());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Gabriel | José | García Márquez | García Márquez, Gabriel José
+            Jan     | ''   | van der Berg   | van der Berg, Jan
+            Martin  | ''   | King, Jr.      | King, Jr., Martin
+            Johann  | S.   | Bach           | Bach, Johann S.
+            ''      | ''   | Plato          | Plato
+            Plato   | ''   | ''             | Plato
+            ''      | ''   | World Health Organization | {World Health Organization}
+            ''      | ''   | Smith, John    | Smith, John
+            ''      | ''   | Anna Smith and Paul Miller | Smith, Anna and Miller, Paul
+            """)
+    void importKeepsNamePartsOfAuthor(String first, String middle, String last, String expectedAuthor) throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType>
+                    <b:Author><b:Author><b:NameList><b:Person>
+                      <b:Last>%s</b:Last><b:First>%s</b:First><b:Middle>%s</b:Middle>
+                    </b:Person></b:NameList></b:Author></b:Author>
+                  </b:Source>
+                </b:Sources>
+                """.formatted(last, first, middle);
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Book).withField(StandardField.AUTHOR, expectedAuthor)),
+                result.getDatabase().getEntries());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Berlin      | ''  | ''      | Berlin
+            Stroudsburg | PA  | USA     | Stroudsburg, PA, USA
+            Berlin      | ''  | Germany | Berlin, Germany
+            ''          | PA  | USA     | PA, USA
+            ''          | ''  | USA     | USA
+            """)
+    void importJoinsAddressParts(String city, String state, String country, String expectedLocation) throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType>
+                    <b:City>%s</b:City><b:StateProvince>%s</b:StateProvince><b:CountryRegion>%s</b:CountryRegion>
+                  </b:Source>
+                </b:Sources>
+                """.formatted(city, state, country);
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Book).withField(StandardField.LOCATION, expectedLocation)),
+                result.getDatabase().getEntries());
     }
 
     @Test

@@ -1,7 +1,6 @@
 package org.jabref.logic.ai.preferences;
 
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import javafx.beans.binding.BooleanBinding;
@@ -46,15 +45,6 @@ public class AiPreferences {
     private static final String KEYRING_AI_SERVICE_ACCOUNT = "apiKey";
 
     private static final AiProvider DEFAULT_AI_PROVIDER = AiProvider.OPEN_AI;
-
-    private static final Map<AiProvider, PredefinedChatModel> DEFAULT_CHAT_MODEL = Map.of(
-            AiProvider.OPEN_AI, PredefinedChatModel.GPT_6_2_SOL,
-            AiProvider.MISTRAL_AI, PredefinedChatModel.MISTRAL_MEDIUM_LATEST,
-            AiProvider.GEMINI, PredefinedChatModel.GEMINI_3_5_FLASH,
-            AiProvider.ANTHROPIC, PredefinedChatModel.CLAUDE_SONNET_5_6,
-            AiProvider.HUGGING_FACE, PredefinedChatModel.BLANK_HUGGING_FACE,
-            AiProvider.DEBUG, PredefinedChatModel.DEBUG
-    );
 
     /// Controls whether the AI features should start/work in a JabRef session.
     /// This property is set when JabRef has started, and is not persisted.
@@ -116,11 +106,11 @@ public class AiPreferences {
                 false,                                                                       // Auto-generate summaries
                 DEFAULT_AI_PROVIDER,                                                         // AI provider
 
-                DEFAULT_CHAT_MODEL.get(AiProvider.OPEN_AI).getName(),                        // OpenAI chat model
-                DEFAULT_CHAT_MODEL.get(AiProvider.MISTRAL_AI).getName(),                     // Mistral AI chat model
-                DEFAULT_CHAT_MODEL.get(AiProvider.GEMINI).getName(),                         // Gemini chat model
-                DEFAULT_CHAT_MODEL.get(AiProvider.ANTHROPIC).getName(),                      // Anthropic chat model
-                DEFAULT_CHAT_MODEL.get(AiProvider.HUGGING_FACE).getName(),                   // HuggingFace chat model
+                getDefaultChatModel(AiProvider.OPEN_AI).getName(),                           // OpenAI chat model
+                getDefaultChatModel(AiProvider.MISTRAL_AI).getName(),                        // Mistral AI chat model
+                getDefaultChatModel(AiProvider.GEMINI).getName(),                            // Gemini chat model
+                getDefaultChatModel(AiProvider.ANTHROPIC).getName(),                         // Anthropic chat model
+                getDefaultChatModel(AiProvider.HUGGING_FACE).getName(),                      // HuggingFace chat model
 
                 false,                                                                       // Customize expert settings
 
@@ -138,7 +128,7 @@ public class AiPreferences {
                 (double) AiDefaultExpertSettings.TEMPERATURE,                                // Temperature
                 PredefinedChatModelUtil.getContextWindowSize(
                         DEFAULT_AI_PROVIDER,
-                        DEFAULT_CHAT_MODEL.get(DEFAULT_AI_PROVIDER).getName()),              // Context window size
+                        getDefaultChatModel(DEFAULT_AI_PROVIDER).getName()),                 // Context window size
                 AiDefaultExpertSettings.DOCUMENT_SPLITTER_KIND,                              // Document splitter kind
                 AiDefaultExpertSettings.DOCUMENT_SPLITTER_CHUNK_SIZE,                        // Document splitter chunk size
                 AiDefaultExpertSettings.DOCUMENT_SPLITTER_OVERLAP_SIZE,                      // Document splitter overlap size
@@ -263,6 +253,23 @@ public class AiPreferences {
                 this.aiFeaturesEnabledInitially.set(false);
             }
         });
+    }
+
+    private static PredefinedChatModel getDefaultChatModel(AiProvider aiProvider) {
+        return switch (aiProvider) {
+            case OPEN_AI ->
+                    PredefinedChatModel.GPT_6_2_SOL;
+            case MISTRAL_AI ->
+                    PredefinedChatModel.MISTRAL_MEDIUM_LATEST;
+            case GEMINI ->
+                    PredefinedChatModel.GEMINI_3_5_FLASH;
+            case ANTHROPIC ->
+                    PredefinedChatModel.CLAUDE_SONNET_5_6;
+            case HUGGING_FACE ->
+                    PredefinedChatModel.BLANK_HUGGING_FACE;
+            case DEBUG ->
+                    PredefinedChatModel.DEBUG;
+        };
     }
 
     public static AiPreferences getDefault() {

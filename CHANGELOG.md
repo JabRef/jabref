@@ -75,6 +75,17 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the hint in the "Jump to field" dialog being covered, misleading, and pushing the buttons out of view. [#17060](https://github.com/JabRef/jabref/issues/17060)
 - We fixed the regular expression file search ignoring BibTeX strings, such as months, and inherited fields. [#18267](https://github.com/JabRef/jabref/issues/18267)
 - We fixed the regular expression file search missing files when a field contains characters not allowed in file names. [#18269](https://github.com/JabRef/jabref/pull/18269)
+- We fixed the MS Office 2007 export writing the editors of an entry as its translators. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed a crash when importing an MS Office 2007 bibliography with a source that has no type. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed a crash when importing an MS Office 2007 bibliography with a language tag such as `de-DE`. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 import splitting last names that consist of several words. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export splitting names in curly braces if there are several authors. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export writing the entries in random order. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 import ignoring organizations as authors. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 import adding a leading comma to locations without a city. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export dropping name suffixes such as "Jr.". [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export writing organizations as editors or translators in an invalid format. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed a crash when the experimental Postgres search is enabled but Postgres cannot start. [#18294](https://github.com/JabRef/jabref/pull/18294)
 
 ### Removed
 

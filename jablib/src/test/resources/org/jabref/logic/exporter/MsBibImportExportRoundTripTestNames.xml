@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography" xmlns="http://schemas.openxmlformats.org/officeDocument/2006/bibliography" SelectedStyle="">
+    <b:Source>
+        <b:Year>2012</b:Year>
+        <b:BIBTEX_Entry>book</b:BIBTEX_Entry>
+        <b:SourceType>Book</b:SourceType>
+        <b:Title>Names</b:Title>
+        <b:Tag>Names</b:Tag>
+        <b:Author>
+            <b:Author>
+                <b:Corporate>JabRef Developers</b:Corporate>
+            </b:Author>
+            <b:Editor>
+                <b:NameList>
+                    <b:Person>
+                        <b:Last>World Health Organization</b:Last>
+                    </b:Person>
+                </b:NameList>
+            </b:Editor>
+            <b:Translator>
+                <b:NameList>
+                    <b:Person>
+                        <b:Last>King, Jr.</b:Last>
+                        <b:First>Martin</b:First>
+                        <b:Middle>Luther</b:Middle>
+                    </b:Person>
+                    <b:Person>
+                        <b:Last>García Márquez</b:Last>
+                        <b:First>Gabriel</b:First>
+                    </b:Person>
+                    <b:Person>
+                        <b:Last>van der Berg</b:Last>
+                        <b:First>Jan</b:First>
+                    </b:Person>
+                </b:NameList>
+            </b:Translator>
+        </b:Author>
+    </b:Source>
+</b:Sources>
