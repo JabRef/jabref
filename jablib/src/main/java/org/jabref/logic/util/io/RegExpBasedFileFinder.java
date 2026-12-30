@@ -42,8 +42,8 @@ class RegExpBasedFileFinder implements FileFinder {
     private final Character keywordDelimiter;
     private final BibDatabase library;
 
-    /// @param regExp   The expression deciding which names are acceptable.
-    /// @param library  The library for resolving strings and inherited fields.
+    /// @param regExp  The expression deciding which names are acceptable.
+    /// @param library The library for resolving strings and inherited fields.
     RegExpBasedFileFinder(String regExp, Character keywordDelimiter, BibDatabase library) {
         this.regExp = regExp;
         this.keywordDelimiter = keywordDelimiter;
