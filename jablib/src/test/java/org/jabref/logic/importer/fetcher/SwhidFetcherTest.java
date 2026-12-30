@@ -57,6 +57,8 @@ class SwhidFetcherTest {
         assertEquals(Optional.of(PARMAP_SWHID), fetchedEntry.flatMap(entry -> entry.getField(BiblatexSoftwareField.SWHID)));
         assertEquals(Optional.empty(), fetchedEntry.flatMap(entry -> entry.getField(new UnknownField("swhid"))));
         assertEquals(1, fetchedEntry.get().getFields().stream().filter(_ -> "swhid".equalsIgnoreCase("swhid")).count());
+        // Otherwise, the BibTeX source without the added SWHID is written back
+        assertEquals(Optional.of(true), fetchedEntry.map(BibEntry::hasChanged));
     }
 
     @Test
