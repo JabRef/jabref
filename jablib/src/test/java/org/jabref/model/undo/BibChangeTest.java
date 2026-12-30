@@ -475,6 +475,19 @@ class BibChangeTest {
         assertNotEquals(onFirst, onSecond);
     }
 
+    @Test
+    void undoingACommentsChangePutsTheCommentsBack() {
+        BibEntry entry = entry().withUserComments("% before");
+        BibDatabase database = new BibDatabase(List.of(entry));
+        UndoableCommentsChange change = new UndoableCommentsChange(database, entry, "% before", "% after");
+
+        change.apply();
+        assertEquals("% after", entry.getUserComments());
+
+        change.inverted().apply();
+        assertEquals("% before", entry.getUserComments());
+    }
+
     /// The autosave only runs when the library reports a change
     @Test
     void undoingACommentsChangeIsReportedByTheLibrary() {
