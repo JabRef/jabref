@@ -1,7 +1,7 @@
 package org.jabref.gui.exporter;
 
 import java.io.IOException;
-import java.io.StringReader;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -285,7 +285,7 @@ class SaveDatabaseActionTest {
                   author = {Zulu},
                 }
                 """;
-        BibDatabase database = new BibtexParser(importFormatPreferences).parse(new StringReader(content)).getDatabase();
+        BibDatabase database = new BibtexParser(importFormatPreferences).parse(Reader.of(content)).getDatabase();
         saveDatabaseAction = createSaveDatabaseActionForBibDatabase(database);
         Files.writeString(file, content);
         when(undoManager.hasChanged()).thenReturn(false);
@@ -300,7 +300,7 @@ class SaveDatabaseActionTest {
         SaveOrder.SortCriterion descending = new SaveOrder.SortCriterion(StandardField.AUTHOR, true);
         when(authorColumnModel.getSortCriteria()).thenReturn(List.of(descending));
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
-        BibDatabase saved = new BibtexParser(importFormatPreferences).parse(new StringReader(Files.readString(file))).getDatabase();
+        BibDatabase saved = new BibtexParser(importFormatPreferences).parse(Reader.of(Files.readString(file))).getDatabase();
         assertEquals(List.of(Optional.of("Second"), Optional.of("First")),
                 saved.getEntries().stream().map(BibEntry::getCitationKey).toList());
     }
