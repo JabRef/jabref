@@ -38,7 +38,12 @@ class BstCaseChangersTest {
                 Arguments.of("Hallo world", "HAllo World"),
                 Arguments.of("Hallo world. how", "HAllo WORLD. HOW"),
                 Arguments.of("Hallo {WORLD}. how", "HAllo {WORLD}. HOW"),
-                Arguments.of("Hallo {\\world}. how", "HAllo {\\WORLD}. HOW"),
+                Arguments.of("Hallo {\\WORLD}. how", "HAllo {\\WORLD}. HOW"),
+
+                // Preserve LaTeX control sequences (BibTeX 0.99d behavior)
+                Arguments.of("Paul erd{\\H{o}}s", "Paul Erd{\\H{o}}s"),
+                Arguments.of("The {\\TeX} book", "The {\\TeX} Book"),
+                Arguments.of("A {\\LaTeX} primer", "A {\\LaTeX} Primer"),
 
                 // testSpecialCharacters
                 Arguments.of("Hallo world: How", "HAllo WORLD: HOW"),
@@ -80,7 +85,9 @@ class BstCaseChangersTest {
                 Arguments.of("hallo world", "HAllo World"),
                 Arguments.of("hallo world. how", "HAllo WORLD. HOW"),
                 Arguments.of("hallo {worLD}. how", "HAllo {worLD}. HOW"),
-                Arguments.of("hallo {\\world}. how", "HAllo {\\WORLD}. HOW"),
+                Arguments.of("hallo {\\WORLD}. how", "HAllo {\\WORLD}. HOW"),
+                Arguments.of("paul erd{\\H{o}}s", "Paul Erd{\\H{o}}s"),
+                Arguments.of("{\\Large text}", "{\\Large Text}"),
 
                 // testSpecialBracketPlacement
                 Arguments.of("an {$O(n \\log n)$} sorting algorithm", "An {$O(n \\log n)$} Sorting Algorithm")
@@ -111,7 +118,10 @@ class BstCaseChangersTest {
                 Arguments.of("HALLO WORLD", "HAllo World"),
                 Arguments.of("HALLO WORLD. HOW", "HAllo World. How"),
                 Arguments.of("HALLO {worLD}. HOW", "HAllo {worLD}. how"),
-                Arguments.of("HALLO {\\WORLD}. HOW", "HAllo {\\woRld}. hoW"),
+                Arguments.of("HALLO {\\woRld}. HOW", "HAllo {\\woRld}. hoW"),
+                Arguments.of("ON THE {\\it ORIGIN}", "On the {\\it Origin}"),
+                Arguments.of("{\\v{S}}KODA", "{\\v{S}}koda"),
+                Arguments.of("{\\Large TEXT}", "{\\Large Text}"),
 
                 // testSpecialBracketPlacement
                 Arguments.of("AN {$O(n \\log n)$} SORTING ALGORITHM", "An {$O(n \\log n)$} Sorting Algorithm")

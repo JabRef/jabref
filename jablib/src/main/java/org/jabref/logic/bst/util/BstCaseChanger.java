@@ -152,6 +152,12 @@ public final class BstCaseChanger {
             Optional<String> s = BstCaseChanger.findSpecialChar(c, i);
             if (s.isPresent()) {
                 i = convertAccented(c, i, s.get(), sb, format);
+            } else {
+                // Preserve LaTeX control sequence name unchanged (BibTeX 0.99d behavior)
+                while ((i < c.length) && Character.isLetter(c[i])) {
+                    sb.append(c[i]);
+                    i++;
+                }
             }
 
             while ((i < c.length) && (braceLevel > 0) && (c[i] != '\\')) {
@@ -258,30 +264,34 @@ public final class BstCaseChanger {
     /// @param pos the position
     /// @return the special LaTeX character or null
     public static Optional<String> findSpecialChar(char[] c, int pos) {
+        if (pos >= c.length) {
+            return Optional.empty();
+        }
         if ((pos + 1) < c.length) {
+            boolean followedByLetter = ((pos + 2) < c.length) && Character.isLetter(c[pos + 2]);
             if ((c[pos] == 'o') && (c[pos + 1] == 'e')) {
-                return Optional.of("oe");
+                return followedByLetter ? Optional.empty() : Optional.of("oe");
             }
             if ((c[pos] == 'O') && (c[pos + 1] == 'E')) {
-                return Optional.of("OE");
+                return followedByLetter ? Optional.empty() : Optional.of("OE");
             }
             if ((c[pos] == 'a') && (c[pos + 1] == 'e')) {
-                return Optional.of("ae");
+                return followedByLetter ? Optional.empty() : Optional.of("ae");
             }
             if ((c[pos] == 'A') && (c[pos + 1] == 'E')) {
-                return Optional.of("AE");
+                return followedByLetter ? Optional.empty() : Optional.of("AE");
             }
             if ((c[pos] == 's') && (c[pos + 1] == 's')) {
-                return Optional.of("ss");
+                return followedByLetter ? Optional.empty() : Optional.of("ss");
             }
             if ((c[pos] == 'A') && (c[pos + 1] == 'A')) {
-                return Optional.of("AA");
+                return followedByLetter ? Optional.empty() : Optional.of("AA");
             }
             if ((c[pos] == 'a') && (c[pos + 1] == 'a')) {
-                return Optional.of("aa");
+                return followedByLetter ? Optional.empty() : Optional.of("aa");
             }
         }
-        if ("ijoOlL".indexOf(c[pos]) >= 0) {
+        if (("ijoOlL".indexOf(c[pos]) >= 0) && (((pos + 1) >= c.length) || !Character.isLetter(c[pos + 1]))) {
             return Optional.of(String.valueOf(c[pos]));
         }
         return Optional.empty();
