@@ -11,6 +11,8 @@ import org.jabref.model.ai.llm.AiProvider;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,12 +39,13 @@ class AiModelServiceTest {
         assertFalse(AiModelService.isModelNotFound(new RuntimeException()));
     }
 
-    @Test
-    void fetchModelsSynchronouslyReturnsEmptyListForBlankApiKey() {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void fetchModelsSynchronouslyReturnsEmptyListForBlankApiKey(String apiKey) {
         List<String> models = aiModelService.fetchModelsSynchronously(
                 AiProvider.OPEN_AI,
                 "https://api.openai.com",
-                "   "
+                apiKey
         );
         assertEquals(List.of(), models);
     }
