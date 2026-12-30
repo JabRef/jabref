@@ -73,6 +73,7 @@ public final class EntryChange extends DatabaseChange {
     /// Apply the change in place when possible so that the table selection and editor keep the same entry.
     /// Reuse the parsed BibTeX text only after a complete edit whose result matches that text's entry. Saving can
     /// then preserve the file's formatting while still writing out any content produced by a field-level merge.
+    // [impl->req~ux.external-library-changes.entry-in-place~1]
     // [impl->req~ux.external-library-changes.preserve-entry-links~1]
     @Override
     public void applyChange(CompoundEdit undoEdit) {
