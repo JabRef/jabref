@@ -27,7 +27,7 @@ public class GroupsTab extends AbstractPreferenceTabView<GroupsTabViewModel> {
         setContent(form()
 
                 .section(Localization.lang("View"), view -> view
-                        .radioGroup(viewMode -> viewMode
+                        .radioGroup(Localization.lang("When several groups are selected"), viewMode -> viewMode
                                 .radio(Localization.lang("Display only entries belonging to all selected groups"), viewModel.groupViewModeIntersectionProperty())
                                 .radio(Localization.lang("Display all entries belonging to one or more of the selected groups"), viewModel.groupViewModeUnionProperty()))
                         .checkbox(Localization.lang("Automatically assign new entry to selected groups"), viewModel.autoAssignGroupProperty())
