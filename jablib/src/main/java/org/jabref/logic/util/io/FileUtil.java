@@ -460,11 +460,12 @@ public class FileUtil {
                 realAncestor = ancestor.toRealPath();
             } catch (NoSuchFileException exception) {
                 // A dangling link is an existing entry with an unresolved destination.
-                if (ancestor.getNameCount() == 0 || !Files.notExists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+                Path parent = ancestor.getParent();
+                if (parent == null || !Files.notExists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
                     throw exception;
                 }
                 LOGGER.trace("Checking the parent of missing destination {}", ancestor, exception);
-                ancestor = ancestor.getParent();
+                ancestor = parent;
                 continue;
             }
             return realAncestor.resolve(ancestor.relativize(path)).normalize();
@@ -668,8 +669,8 @@ public class FileUtil {
     /// @param fileName  the given file name to be shortened
     /// @param maxLength the maximum number of characters in the string after shortening (including the extension)
     /// @return the original fileName if fileName.length() <= maxLength. Otherwise, a shortened fileName
-    public static String shortenFileName(String fileName, Integer maxLength) {
-        if (fileName == null || maxLength == null || maxLength < ELLIPSIS_LENGTH) {
+    public static String shortenFileName(String fileName, int maxLength) {
+        if (maxLength < ELLIPSIS_LENGTH) {
             return "";
         }
 
@@ -732,10 +733,6 @@ public class FileUtil {
     /// @param filePath the input file path
     /// @return the converted path if running on Windows and path is in Cygwin format; otherwise, returns the original path
     public static Path convertCygwinPathToWindows(String filePath) {
-        if (filePath == null) {
-            return null;
-        }
-
         if (!OS.WINDOWS) {
             return Path.of(filePath);
         }

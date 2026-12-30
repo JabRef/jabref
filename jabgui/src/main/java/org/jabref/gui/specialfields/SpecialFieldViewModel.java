@@ -49,7 +49,7 @@ public class SpecialFieldViewModel {
         return new SpecialFieldAction(
                 tabSupplier,
                 field,
-                value.getFieldValue().orElse(null),
+                value.getFieldValue().orElse(""),
                 // if field contains only one value, it has to be nulled, as another setting does not empty the field
                 field.getValues().size() == 1,
                 getAction(field).getText(),
@@ -98,7 +98,7 @@ public class SpecialFieldViewModel {
     }
 
     public void setSpecialFieldValue(BibEntry bibEntry, SpecialFieldValue value) {
-        Optional<FieldChange> change = UpdateField.updateField(bibEntry, getField(), value.getFieldValue().orElse(null), getField().isSingleValueField());
+        Optional<FieldChange> change = UpdateField.updateField(bibEntry, getField(), value.getFieldValue().orElse(""), getField().isSingleValueField());
 
         change.ifPresent(fieldChange -> undoManager.addEdit(new UndoableFieldChange(fieldChange)));
     }
