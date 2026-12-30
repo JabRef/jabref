@@ -1,6 +1,8 @@
 package org.jabref.gui.openoffice;
 
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
@@ -11,32 +13,37 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DialogEvent;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
-import org.jabref.gui.theme.ThemeManager;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.gui.util.ViewModelTableRowFactory;
 import org.jabref.logic.citationstyle.CSLStyleLoader;
-import org.jabref.logic.citationstyle.CitationStyle;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.openoffice.style.JStyle;
-import org.jabref.logic.openoffice.style.JStyleLoader;
+import org.jabref.logic.openoffice.OpenOfficePreferences;
+import org.jabref.logic.openoffice.bst.BstCitationFormat;
+import org.jabref.logic.openoffice.bst.BstStyleLoader;
+import org.jabref.logic.openoffice.jstyle.JStyleLoader;
 import org.jabref.logic.openoffice.style.OOStyle;
+import org.jabref.logic.preview.BstPreviewLayout;
 import org.jabref.logic.preview.CitationStylePreviewLayout;
 import org.jabref.logic.preview.TextBasedPreviewLayout;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.TestEntry;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -46,18 +53,25 @@ import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
 import jakarta.inject.Inject;
 import org.controlsfx.control.textfield.CustomTextField;
+import org.jspecify.annotations.NullMarked;
 
 public class StyleSelectDialogView extends BaseDialog<OOStyle> {
+
+    /// Turns [#bstPandocWarning] into a warning; without it the label reads as a plain hint.
+    private static final String WARNING_STYLE_CLASS = "text-warning";
 
     private final MenuItem edit = new MenuItem(Localization.lang("Edit"));
     private final MenuItem reload = new MenuItem(Localization.lang("Reload"));
 
     private final CSLStyleLoader cslStyleLoader;
     private final JStyleLoader jStyleLoader;
+    private final BstStyleLoader bstStyleLoader;
     private final JournalAbbreviationRepository journalAbbreviationRepository;
+    private final PreviewViewerFactory previewViewerFactory;
 
     @FXML private Tab cslStyleTab;
     @FXML private Tab jStyleTab;
+    @FXML private Tab bstStyleTab;
 
     // CSL Styles TableView
     @FXML private TableView<CSLStyleSelectViewModel> cslStylesTable;
@@ -72,8 +86,20 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
     @FXML private TableColumn<JStyleSelectViewModel, String> jStyleFileColumn;
     @FXML private TableColumn<JStyleSelectViewModel, Boolean> jStyleDeleteColumn;
 
+    // BST Styles TableView
+    @FXML private TableView<BstStyleSelectViewModel> bstStylesTable;
+    @FXML private TableColumn<BstStyleSelectViewModel, String> bstNameColumn;
+    @FXML private TableColumn<BstStyleSelectViewModel, String> bstFileColumn;
+    @FXML private TableColumn<BstStyleSelectViewModel, Boolean> bstDeleteColumn;
+    @FXML private Label bstPandocWarning;
+
     @FXML private Button addCslButton;
     @FXML private Button addJStyleButton;
+    @FXML private Button addBstStyleButton;
+    @FXML private RadioButton numericFormatButton;
+    @FXML private RadioButton authorYearFormatButton;
+    @FXML private RadioButton styleDefinedFormatButton;
+    @FXML private VBox bstPreviewBox;
 
     @FXML private VBox cslPreviewBox;
     @FXML private VBox jStylePreviewBox;
@@ -85,19 +111,32 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
 
     @Inject private GuiPreferences preferences;
     @Inject private DialogService dialogService;
-    @Inject private ThemeManager themeManager;
     @Inject private TaskExecutor taskExecutor;
     @Inject private BibEntryTypesManager bibEntryTypesManager;
+    @Inject private NativeDesktop nativeDesktop;
 
     private StyleSelectDialogViewModel viewModel;
-    private PreviewViewer previewArticle;
-    private PreviewViewer previewBook;
+    private PreviewViewer bstPreviewViewer;
+    private PreviewViewer cslPreviewViewer;
+    private PreviewViewer jStyleArticlePreviewViewer;
+    private PreviewViewer jStyleBookPreviewViewer;
 
-    /// ViewModel for the CitationStyle entries in the TableView
+    public StyleSelectDialogView(CSLStyleLoader cslStyleLoader,
+                                 JStyleLoader jStyleLoader,
+                                 BstStyleLoader bstStyleLoader,
+                                 JournalAbbreviationRepository journalAbbreviationRepository) {
+        this(cslStyleLoader, jStyleLoader, bstStyleLoader, journalAbbreviationRepository, PreviewViewer::new);
+    }
 
-    public StyleSelectDialogView(CSLStyleLoader cslStyleLoader, JStyleLoader jStyleLoader, JournalAbbreviationRepository journalAbbreviationRepository) {
+    StyleSelectDialogView(CSLStyleLoader cslStyleLoader,
+                          JStyleLoader jStyleLoader,
+                          BstStyleLoader bstStyleLoader,
+                          JournalAbbreviationRepository journalAbbreviationRepository,
+                          PreviewViewerFactory previewViewerFactory) {
+        this.previewViewerFactory = previewViewerFactory;
         this.cslStyleLoader = cslStyleLoader;
         this.jStyleLoader = jStyleLoader;
+        this.bstStyleLoader = bstStyleLoader;
         this.journalAbbreviationRepository = journalAbbreviationRepository;
 
         ViewLoader.view(this)
@@ -116,20 +155,27 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
 
     @FXML
     private void initialize() {
-        viewModel = new StyleSelectDialogViewModel(dialogService, cslStyleLoader, jStyleLoader, preferences, journalAbbreviationRepository, taskExecutor, bibEntryTypesManager);
+        viewModel = new StyleSelectDialogViewModel(dialogService, cslStyleLoader, jStyleLoader, bstStyleLoader, preferences, journalAbbreviationRepository, taskExecutor, bibEntryTypesManager, nativeDesktop);
 
         setupCslStylesTab();
         setupJStylesTab();
+        setupBstStylesTab();
 
         OOStyle currentStyle = preferences.getOpenOfficePreferences(journalAbbreviationRepository).getCurrentStyle();
-        if (currentStyle instanceof CitationStyle) {
+        if (CSLStyleLoader.getStyles().stream().anyMatch(style -> style.equals(currentStyle))) {
             tabPane.getSelectionModel().select(cslStyleTab);
+        } else if (bstStyleLoader.getStyles().stream().anyMatch(style -> style.equals(currentStyle))) {
+            tabPane.getSelectionModel().select(bstStyleTab);
         } else {
             tabPane.getSelectionModel().select(jStyleTab);
         }
 
         viewModel.setSelectedTab(tabPane.getSelectionModel().getSelectedItem());
         tabPane.getSelectionModel().selectedItemProperty().addListener((_, _, newValue) -> viewModel.setSelectedTab(newValue));
+
+        EasyBind.subscribe(viewModel.selectedCslLayoutProperty(), _ -> updateCslPreview());
+        EasyBind.subscribe(viewModel.selectedJStyleProperty(), _ -> updateJStylePreview());
+        EasyBind.subscribe(viewModel.selectedBstStyleProperty(), _ -> updateBstPreview());
 
         updateCurrentStyleLabel();
         addCslButton.setGraphic(IconTheme.JabRefIcons.ADD.getGraphicNode());
@@ -143,22 +189,7 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
         cslPathColumn.setCellValueFactory(cellData -> cellData.getValue().pathProperty());
         cslDeleteColumn.setCellValueFactory(cellData -> cellData.getValue().internalStyleProperty());
 
-        new ValueTableCellFactory<CSLStyleSelectViewModel, Boolean>()
-                .withGraphic((_, internalStyle) -> internalStyle ? null : IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
-                .withOnMouseClickedEvent((style, internalStyle) -> event -> {
-                    if (internalStyle) {
-                        return;
-                    }
-
-                    event.consume();
-
-                    if (event.getButton() != MouseButton.PRIMARY) {
-                        return;
-                    }
-
-                    viewModel.deleteCslStyle(style.getLayout().citationStyle());
-                })
-                .withTooltip((_, internalStyle) -> internalStyle ? null : Localization.lang("Remove style"))
+        createDeleteCellFactory((CSLStyleSelectViewModel style) -> viewModel.deleteCslStyle(style.getLayout().citationStyle()))
                 .install(cslDeleteColumn);
 
         new ViewModelTableRowFactory<CSLStyleSelectViewModel>()
@@ -183,10 +214,6 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
             updateCslStylesTable();
         });
 
-        PreviewViewer cslPreviewViewer = initializePreviewViewer(TestEntry.getTestEntry());
-        EasyBind.subscribe(viewModel.selectedCslLayoutProperty(), cslPreviewViewer::setLayout);
-        cslPreviewBox.getChildren().add(cslPreviewViewer);
-
         viewModel.getAvailableCslLayouts().addListener((ListChangeListener<CitationStylePreviewLayout>) c -> {
             updateCslStylesTable();
             if (c.next() && c.wasAdded() && !initialScrollPerformed.get()) {
@@ -204,10 +231,7 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
         jStyleFileColumn.setCellValueFactory(cellData -> cellData.getValue().fileProperty());
         jStyleDeleteColumn.setCellValueFactory(cellData -> cellData.getValue().internalStyleProperty());
 
-        new ValueTableCellFactory<JStyleSelectViewModel, Boolean>()
-                .withGraphic(internalStyle -> internalStyle ? null : IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
-                .withOnMouseClickedEvent(_ -> _ -> viewModel.deleteJStyle())
-                .withTooltip(_ -> Localization.lang("Remove style"))
+        createDeleteCellFactory((JStyleSelectViewModel style) -> viewModel.deleteJStyle(style.getJStyle()))
                 .install(jStyleDeleteColumn);
 
         edit.setOnAction(_ -> viewModel.editJStyle());
@@ -224,36 +248,68 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
                 .withContextMenu(_ -> createContextMenu())
                 .install(jStylesTable);
 
-        jStylesTable.getSelectionModel().selectedItemProperty().addListener((_, oldValue, newValue) -> {
-            if (newValue == null) {
-                viewModel.selectedJStyleProperty().setValue(oldValue);
-            } else {
-                viewModel.selectedJStyleProperty().setValue(newValue);
-            }
-        });
+        jStylesTable.getSelectionModel().selectedItemProperty().addListener((_, _, newValue) ->
+                Optional.ofNullable(newValue).ifPresent(viewModel.selectedJStyleProperty()::setValue));
 
         jStylesTable.setItems(viewModel.jStylesProperty());
 
         addJStyleButton.setGraphic(IconTheme.JabRefIcons.ADD.getGraphicNode());
 
-        // JStyle previews
-        previewArticle = initializePreviewViewer(TestEntry.getTestEntry());
-        jStylePreviewBox.getChildren().add(previewArticle);
+        EasyBind.subscribe(viewModel.selectedJStyleProperty(), style -> Optional.ofNullable(style).ifPresentOrElse(
+                selected -> jStylesTable.getSelectionModel().select(selected),
+                () -> jStylesTable.getSelectionModel().clearSelection()));
+    }
 
-        previewBook = initializePreviewViewer(TestEntry.getTestEntryBook());
-        jStylePreviewBox.getChildren().add(previewBook);
+    private <T> ValueTableCellFactory<T, Boolean> createDeleteCellFactory(Consumer<T> deleteStyle) {
+        return new ValueTableCellFactory<T, Boolean>()
+                .withGraphic((_, internalStyle) -> internalStyle ? null : IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
+                .withOnMouseClickedEvent((style, internalStyle) -> event -> {
+                    if (internalStyle) {
+                        return;
+                    }
+                    event.consume();
+                    if (event.getButton() == MouseButton.PRIMARY) {
+                        deleteStyle.accept(style);
+                        updateCurrentStyleLabel();
+                    }
+                })
+                .withTooltip((_, internalStyle) -> internalStyle ? null : Localization.lang("Remove style"));
+    }
 
-        EasyBind.subscribe(viewModel.selectedJStyleProperty(), style -> {
-            if (viewModel.getSelectedStyle() instanceof JStyle) {
-                jStylesTable.getSelectionModel().select(style);
-                previewArticle.setLayout(new TextBasedPreviewLayout(style.getJStyle().getReferenceFormat(StandardEntryType.Article)));
-                previewBook.setLayout(new TextBasedPreviewLayout(style.getJStyle().getReferenceFormat(StandardEntryType.Book)));
+    private void updateCslPreview() {
+        Optional.ofNullable(viewModel.selectedCslLayoutProperty().get()).ifPresent(layout -> {
+            if (cslPreviewBox.getChildren().isEmpty()) {
+                cslPreviewViewer = initializePreviewViewer(TestEntry.getTestEntry());
+                cslPreviewBox.getChildren().add(cslPreviewViewer);
             }
+            cslPreviewViewer.setLayout(layout);
+        });
+    }
+
+    private void updateJStylePreview() {
+        Optional.ofNullable(viewModel.selectedJStyleProperty().get()).ifPresent(selected -> {
+            if (jStylePreviewBox.getChildren().isEmpty()) {
+                jStyleArticlePreviewViewer = initializePreviewViewer(TestEntry.getTestEntry());
+                jStyleBookPreviewViewer = initializePreviewViewer(TestEntry.getTestEntryBook());
+                jStylePreviewBox.getChildren().addAll(jStyleArticlePreviewViewer, jStyleBookPreviewViewer);
+            }
+            jStyleArticlePreviewViewer.setLayout(TextBasedPreviewLayout.fromLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Article)));
+            jStyleBookPreviewViewer.setLayout(TextBasedPreviewLayout.fromLayout(selected.getJStyle().getReferenceFormat(StandardEntryType.Book)));
+        });
+    }
+
+    private void updateBstPreview() {
+        Optional.ofNullable(viewModel.selectedBstStyleProperty().get()).ifPresent(selected -> {
+            if (bstPreviewBox.getChildren().isEmpty()) {
+                bstPreviewViewer = initializePreviewViewer(TestEntry.getTestEntry());
+                bstPreviewBox.getChildren().add(bstPreviewViewer);
+            }
+            bstPreviewViewer.setLayout(BstPreviewLayout.of(selected.getBstStyle()));
         });
     }
 
     private PreviewViewer initializePreviewViewer(BibEntry entry) {
-        PreviewViewer viewer = new PreviewViewer(dialogService, preferences, themeManager, taskExecutor);
+        PreviewViewer viewer = previewViewerFactory.create(dialogService, preferences, taskExecutor, nativeDesktop);
         viewer.setDatabaseContext(new BibDatabaseContext());
         viewer.setEntry(entry);
         return viewer;
@@ -288,18 +344,116 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
 
     @FXML
     private void addCslStyleFile() {
-        viewModel.addCslStyleFile();
+        viewModel.addCslStyleFile(getDialogPane().getScene().getWindow());
     }
 
     @FXML
     private void addJStyleFile() {
-        viewModel.addJStyleFile();
+        viewModel.addJStyleFile(getDialogPane().getScene().getWindow());
+    }
+
+    @FXML
+    private void openJStylesWebsite() {
+        viewModel.openJStylesWebsite();
+    }
+
+    private void setupBstStylesTab() {
+        OpenOfficePreferences openOfficePreferences =
+                preferences.getOpenOfficePreferences(journalAbbreviationRepository);
+
+        String pandocPath = openOfficePreferences.getPandocPath();
+
+        if (StringUtil.isBlank(pandocPath)) {
+            bstPandocWarning.setText(
+                    Localization.lang("Pandoc path is required to be set. Please set it in your preferences."));
+            if (!bstPandocWarning.getStyleClass().contains(WARNING_STYLE_CLASS)) {
+                bstPandocWarning.getStyleClass().add(WARNING_STYLE_CLASS);
+            }
+        } else {
+            bstPandocWarning.setText(
+                    Localization.lang("Pandoc path: %0", pandocPath));
+            bstPandocWarning.getStyleClass().remove(WARNING_STYLE_CLASS);
+        }
+
+        bstNameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
+        bstFileColumn.setCellValueFactory(cellData -> cellData.getValue().fileProperty());
+        bstDeleteColumn.setCellValueFactory(cellData -> cellData.getValue().internalStyleProperty());
+
+        createDeleteCellFactory((BstStyleSelectViewModel style) -> viewModel.deleteBstStyle(style.getBstStyle()))
+                .install(bstDeleteColumn);
+
+        new ViewModelTableRowFactory<BstStyleSelectViewModel>()
+                .withOnMouseClickedEvent((item, event) -> {
+                    if (event.getClickCount() == 2) {
+                        viewModel.selectedBstStyleProperty().setValue(item);
+                        viewModel.storeStylePreferences();
+                        this.setResult(viewModel.getSelectedStyle());
+                        this.close();
+                    }
+                })
+                .install(bstStylesTable);
+
+        bstStylesTable.getSelectionModel().selectedItemProperty().addListener((_, _, newValue) -> {
+            if (newValue != null) {
+                viewModel.selectedBstStyleProperty().setValue(newValue);
+            }
+        });
+
+        bstStylesTable.setItems(viewModel.bstStylesProperty());
+        addBstStyleButton.setGraphic(IconTheme.JabRefIcons.ADD.getGraphicNode());
+
+        EasyBind.subscribe(viewModel.selectedBstStyleProperty(), style -> Optional.ofNullable(style).ifPresentOrElse(
+                selected -> bstStylesTable.getSelectionModel().select(selected),
+                () -> bstStylesTable.getSelectionModel().clearSelection()));
+
+        // Select the first style if nothing is selected yet
+        if (viewModel.selectedBstStyleProperty().get() == null && !bstStylesTable.getItems().isEmpty()) {
+            bstStylesTable.getSelectionModel().selectFirst();
+        }
+
+        // Citation format radio buttons
+        ToggleGroup formatGroup = new ToggleGroup();
+        numericFormatButton.setToggleGroup(formatGroup);
+        authorYearFormatButton.setToggleGroup(formatGroup);
+        styleDefinedFormatButton.setToggleGroup(formatGroup);
+
+        BstCitationFormat currentFormat = viewModel.bstCitationFormatProperty().get();
+        numericFormatButton.setSelected(currentFormat == BstCitationFormat.NUMERIC);
+        authorYearFormatButton.setSelected(currentFormat == BstCitationFormat.AUTHOR_YEAR);
+        styleDefinedFormatButton.setSelected(currentFormat == BstCitationFormat.STYLE_DEFINED);
+
+        numericFormatButton.selectedProperty().addListener((_, _, selected) -> {
+            if (selected) {
+                viewModel.bstCitationFormatProperty().set(BstCitationFormat.NUMERIC);
+            }
+        });
+        authorYearFormatButton.selectedProperty().addListener((_, _, selected) -> {
+            if (selected) {
+                viewModel.bstCitationFormatProperty().set(BstCitationFormat.AUTHOR_YEAR);
+            }
+        });
+        styleDefinedFormatButton.selectedProperty().addListener((_, _, selected) -> {
+            if (selected) {
+                viewModel.bstCitationFormatProperty().set(BstCitationFormat.STYLE_DEFINED);
+            }
+        });
+    }
+
+    @FXML
+    private void addBstStyleFile() {
+        viewModel.addBstStyleFile(getDialogPane().getScene().getWindow());
+    }
+
+    @NullMarked
+    @FunctionalInterface
+    interface PreviewViewerFactory {
+        PreviewViewer create(DialogService dialogService, GuiPreferences preferences, TaskExecutor taskExecutor, NativeDesktop nativeDesktop);
     }
 
     /// When Select Style dialog is first opened, there is a slight delay in population of CSL styles table.
     /// This function scrolls to the last selected style, while taking care of the delay.
     private void onDialogShown(DialogEvent event) {
-        if (!cslStylesTable.getItems().isEmpty()) {
+        if (!cslStylesTable.getItems().isEmpty() || !bstStylesTable.getItems().isEmpty()) {
             Platform.runLater(this::scrollToCurrentStyle);
         }
     }
@@ -310,14 +464,20 @@ public class StyleSelectDialogView extends BaseDialog<OOStyle> {
         }
 
         OOStyle currentStyle = preferences.getOpenOfficePreferences(journalAbbreviationRepository).getCurrentStyle();
-        if (currentStyle instanceof CitationStyle currentCitationStyle) {
-            for (int i = 0; i < cslStylesTable.getItems().size(); i++) {
-                CSLStyleSelectViewModel item = cslStylesTable.getItems().get(i);
-                if (item.getLayout().getFilePath().equals(currentCitationStyle.getFilePath())) {
-                    cslStylesTable.scrollTo(i);
-                    cslStylesTable.getSelectionModel().select(i);
-                    break;
-                }
+        for (int i = 0; i < cslStylesTable.getItems().size(); i++) {
+            CSLStyleSelectViewModel item = cslStylesTable.getItems().get(i);
+            if (item.getLayout().citationStyle().equals(currentStyle)) {
+                cslStylesTable.scrollTo(i);
+                cslStylesTable.getSelectionModel().select(i);
+                return;
+            }
+        }
+        for (int i = 0; i < bstStylesTable.getItems().size(); i++) {
+            BstStyleSelectViewModel item = bstStylesTable.getItems().get(i);
+            if (item.getBstStyle().equals(currentStyle)) {
+                bstStylesTable.scrollTo(i);
+                bstStylesTable.getSelectionModel().select(i);
+                return;
             }
         }
     }

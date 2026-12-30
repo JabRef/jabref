@@ -23,18 +23,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.KeyManagementException;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
-
-import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLContext;
 
 import org.jabref.logic.importer.FetcherClientException;
 import org.jabref.logic.importer.FetcherException;
@@ -49,7 +43,6 @@ import org.jabref.model.http.SimpleHttpResponse;
 import kong.unirest.core.HttpResponse;
 import kong.unirest.core.Unirest;
 import kong.unirest.core.UnirestException;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,10 +57,13 @@ import org.slf4j.LoggerFactory;
 /// ``
 ///
 /// Almost every call to a public method creates a new HTTP connection
-/// (except for {@link #asString(Charset, URLConnection) asString},
+/// (except for [asString][#asString(Charset, URLConnection)],
 /// which uses an already opened connection).
 ///
 /// Nothing is cached.
+///
+/// Implementation note: This relies on <https://kong.github.io/unirest-java/configuration/> setting `followRedirects` to `true`
+/// and enabling cookie management.
 public class URLDownload {
 
     public static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0";
@@ -83,14 +79,7 @@ public class URLDownload {
 
     private String postData = "";
     private Duration connectTimeout = DEFAULT_CONNECT_TIMEOUT;
-    private SSLContext sslContext;
-
-    static {
-        Unirest.config()
-               .followRedirects(true)
-               .enableCookieManagement(true)
-               .setDefaultHeader("User-Agent", USER_AGENT);
-    }
+    private boolean logResponseBody = true;
 
     /// @param source the URL to download from
     /// @throws MalformedURLException if no protocol is specified in the source, or an unknown protocol is found
@@ -102,18 +91,9 @@ public class URLDownload {
     public URLDownload(URL source) {
         this.source = source;
         this.addHeader("User-Agent", URLDownload.USER_AGENT);
-
-        try {
-            sslContext = SSLContext.getInstance("TLSv1.2");
-            sslContext.init(null, null, new SecureRandom());
-            // Note: SSL certificates are installed at {@link TrustStoreManager#configureTrustStore(Path)}
-        } catch (NoSuchAlgorithmException | KeyManagementException e) {
-            LOGGER.error("Could not initialize SSL context", e);
-            sslContext = null;
-        }
     }
 
-    public URLDownload(@NonNull ImporterPreferences importerPreferences, @NonNull URL citationsUrl) {
+    public URLDownload(ImporterPreferences importerPreferences, URL citationsUrl) {
         this(citationsUrl);
         this.importerPreferences = importerPreferences;
     }
@@ -180,8 +160,7 @@ public class URLDownload {
     ///
     /// @return the status code of the response
     public boolean canBeReached() throws UnirestException {
-
-        int statusCode = Unirest.head(source.toString()).asString().getStatus();
+        int statusCode = Unirest.head(source.toString()).headers(parameters).asString().getStatus();
         return (statusCode >= 200) && (statusCode < 300);
     }
 
@@ -195,6 +174,12 @@ public class URLDownload {
 
     public void addHeader(String key, String value) {
         this.parameters.put(key, value);
+    }
+
+    /// Keeps the bodies of error responses out of the log, for services which repeat the submitted credentials in them.
+    /// The body stays available to the caller through the thrown [FetcherException].
+    public void omitResponseBodyFromLog() {
+        logResponseBody = false;
     }
 
     public void setPostData(String postData) {
@@ -279,7 +264,7 @@ public class URLDownload {
         LOGGER.debug("Response code: {}", responseCode); // We could check for != 200, != 204
         if (responseCode >= 300) {
             SimpleHttpResponse simpleHttpResponse = new SimpleHttpResponse(urlConnection);
-            LOGGER.error("Failed to read from url: {}", simpleHttpResponse);
+            LOGGER.error("Failed to read from url: {}", toLoggableResponse(simpleHttpResponse));
             throw FetcherException.of(this.source, simpleHttpResponse);
         }
         long fileSize = urlConnection.getContentLengthLong();
@@ -360,7 +345,8 @@ public class URLDownload {
                     || (status == HttpURLConnection.HTTP_MOVED_PERM)
                     || (status == HttpURLConnection.HTTP_SEE_OTHER)) {
                 // get redirect url from "location" header field
-                String newUrl = connection.getHeaderField("location");
+                String newUrl = Optional.ofNullable(connection.getHeaderField("location"))
+                                        .orElseThrow(() -> new FetcherException("Redirect without target location"));
 
                 if (newUrl.startsWith("https://api.unpaywall.org/")) {
                     if (importerPreferences == null) {
@@ -386,7 +372,7 @@ public class URLDownload {
             } else if (status >= 400) {
                 // in case of an error, propagate the error message
                 SimpleHttpResponse httpResponse = new SimpleHttpResponse(httpURLConnection);
-                LOGGER.info("{}: {}", FetcherException.getRedactedUrl(this.source.toString()), httpResponse);
+                LOGGER.info("{}: {}", FetcherException.getRedactedUrl(this.source.toString()), toLoggableResponse(httpResponse));
                 if (status < 500) {
                     throw new FetcherClientException(this.source, httpResponse);
                 } else {
@@ -397,15 +383,15 @@ public class URLDownload {
         return connection;
     }
 
+    private SimpleHttpResponse toLoggableResponse(SimpleHttpResponse response) {
+        return logResponseBody ? response : new SimpleHttpResponse(response.statusCode(), response.responseMessage(), "");
+    }
+
     private URLConnection getUrlConnection() throws IOException {
         URLConnection connection = this.source.openConnection();
 
         if (connection instanceof HttpURLConnection httpConnection) {
             httpConnection.setInstanceFollowRedirects(true);
-        }
-
-        if ((sslContext != null) && (connection instanceof HttpsURLConnection httpsConnection)) {
-            httpsConnection.setSSLSocketFactory(sslContext.getSocketFactory());
         }
 
         connection.setConnectTimeout((int) connectTimeout.toMillis());
@@ -422,9 +408,7 @@ public class URLDownload {
     }
 
     public void setConnectTimeout(Duration connectTimeout) {
-        if (connectTimeout != null) {
-            this.connectTimeout = connectTimeout;
-        }
+        this.connectTimeout = connectTimeout;
     }
 
     public Duration getConnectTimeout() {

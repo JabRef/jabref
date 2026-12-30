@@ -22,20 +22,20 @@ import javafx.collections.FXCollections;
 import javafx.event.Event;
 import javafx.scene.control.ButtonType;
 import javafx.scene.paint.Color;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.icon.IconTheme;
-import org.jabref.gui.importer.actions.SearchGroupsMigrationAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.logic.auxparser.DefaultAuxParser;
 import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.migrations.ConvertSearchGroupSyntax;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.Keyword;
@@ -86,6 +86,11 @@ public class GroupDialogViewModel {
     private final BooleanProperty typeTexProperty = new SimpleBooleanProperty();
     private final BooleanProperty typeEntryTypeProperty = new SimpleBooleanProperty();
 
+    // Explicit Groups
+    private final BooleanProperty explicitIncludeSelectedProperty = new SimpleBooleanProperty(false);
+    private final BooleanProperty editingGroupProperty = new SimpleBooleanProperty(false);
+    private final BooleanProperty selectedEntriesAvailableProperty = new SimpleBooleanProperty(false);
+
     // Option Groups
     private final StringProperty keywordGroupSearchTermProperty = new SimpleStringProperty("");
     private final StringProperty keywordGroupSearchFieldProperty = new SimpleStringProperty("");
@@ -106,8 +111,8 @@ public class GroupDialogViewModel {
 
     // Date Group Properties
     private final BooleanProperty dateRadioButtonSelectedProperty = new SimpleBooleanProperty();
-    private final ObjectProperty<Field> dateGroupFieldProperty = new SimpleObjectProperty<>();
-    private final ObjectProperty<DateGranularity> dateGroupOptionProperty = new SimpleObjectProperty<>();
+    private final ObjectProperty<Field> dateGroupFieldProperty = new SimpleObjectProperty<>(StandardField.DATE);
+    private final ObjectProperty<DateGranularity> dateGroupOptionProperty = new SimpleObjectProperty<>(DateGranularity.YEAR);
     private final BooleanProperty dateGroupIncludeEmptyProperty = new SimpleBooleanProperty();
 
     private Validator nameValidator;
@@ -157,11 +162,11 @@ public class GroupDialogViewModel {
 
         nameContainsDelimiterValidator = new FunctionBasedValidator<>(
                 nameProperty,
-                name -> !name.contains(Character.toString(preferences.getBibEntryPreferences().getKeywordSeparator())),
+                name -> !name.contains(Character.toString(currentDatabase.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator()))),
                 ValidationMessage.warning(
                         Localization.lang(
                                 "The group name contains the keyword separator \"%0\" and thus probably does not work as expected.",
-                                Character.toString(preferences.getBibEntryPreferences().getKeywordSeparator())
+                                Character.toString(currentDatabase.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator()))
                         )));
 
         sameNameValidator = new FunctionBasedValidator<>(
@@ -306,10 +311,15 @@ public class GroupDialogViewModel {
         try {
             String groupName = nameProperty.getValue().trim();
             if (Boolean.TRUE.equals(typeExplicitProperty.getValue())) {
-                resultingGroup = new ExplicitGroup(
+                // [impl->req~ux.groups.create-explicit-from-selection~1]
+                ExplicitGroup explicitGroup = new ExplicitGroup(
                         groupName,
                         groupHierarchySelectedProperty.getValue(),
-                        preferences.getBibEntryPreferences().getKeywordSeparator());
+                        currentDatabase.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator()));
+                if (Boolean.TRUE.equals(explicitIncludeSelectedProperty.getValue())) {
+                    explicitGroup.add(stateManager.getSelectedEntries());
+                }
+                resultingGroup = explicitGroup;
             } else if (Boolean.TRUE.equals(typeKeywordsProperty.getValue())) {
                 if (Boolean.TRUE.equals(keywordGroupRegexProperty.getValue())) {
                     resultingGroup = new RegexKeywordGroup(
@@ -325,10 +335,11 @@ public class GroupDialogViewModel {
                             FieldFactory.parseField(keywordGroupSearchFieldProperty.getValue().trim()),
                             keywordGroupSearchTermProperty.getValue().trim(),
                             keywordGroupCaseSensitiveProperty.getValue(),
-                            preferences.getBibEntryPreferences().getKeywordSeparator(),
+                            currentDatabase.getKeywordSeparator(preferences.getBibEntryPreferences().getKeywordSeparator()),
                             false);
                 }
             } else if (Boolean.TRUE.equals(typeSearchProperty.getValue())) {
+                // [impl->req~groups.search-save.single-query~1]
                 resultingGroup = new SearchGroup(
                         groupName,
                         groupHierarchySelectedProperty.getValue(),
@@ -342,13 +353,9 @@ public class GroupDialogViewModel {
                     // Otherwise, it means that the user did not accept the migration to the new version.
                     Optional<GroupTreeNode> groups = currentDatabase.getMetaData().getGroups();
                     if (groups.filter(this::groupOrSubgroupIsSearchGroup).isEmpty()) {
-                        currentDatabase.getMetaData().setGroupSearchSyntaxVersion(SearchGroupsMigrationAction.VERSION_6_0_ALPHA_1);
+                        currentDatabase.getMetaData().setGroupSearchSyntaxVersion(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1);
                     }
                 }
-
-                SearchContext searchContext = stateManager.getSearchContext(currentDatabase);
-                SearchGroup searchGroup = (SearchGroup) resultingGroup;
-                searchGroup.setMatchedEntries(searchContext.search(searchGroup.getSearchQuery()).getMatchedEntries());
             } else if (Boolean.TRUE.equals(typeAutoProperty.getValue())) {
                 if (Boolean.TRUE.equals(autoGroupKeywordsOptionProperty.getValue())) {
                     // Set default value for delimiters: ',' for base and '>' for hierarchical
@@ -398,7 +405,11 @@ public class GroupDialogViewModel {
             if (resultingGroup != null) {
                 preferences.getGroupsPreferences().setDefaultHierarchicalContext(groupHierarchySelectedProperty.getValue());
 
-                resultingGroup.setColor(Boolean.TRUE.equals(colorUseProperty.getValue()) ? colorProperty.getValue().toString() : null);
+                if (colorUseProperty.get()) {
+                    resultingGroup.setColor(colorProperty.getValue().toString());
+                } else {
+                    resultingGroup.clearColor();
+                }
                 resultingGroup.setDescription(descriptionProperty.getValue());
                 resultingGroup.setIconName(iconProperty.getValue());
                 return resultingGroup;
@@ -413,6 +424,7 @@ public class GroupDialogViewModel {
 
     public void setValues() {
         groupHierarchyListProperty.setValue(FXCollections.observableArrayList(GroupHierarchyType.values()));
+        selectedEntriesAvailableProperty.set(!stateManager.getSelectedEntries().isEmpty());
 
         if (editedGroup == null) {
             // creating new group -> defaults!
@@ -425,17 +437,16 @@ public class GroupDialogViewModel {
                           .getIconName()
                           .filter(iconName -> !GroupsFactory.ALL_ENTRIES_GROUP_DEFAULT_ICON.equals(iconName))
                           .ifPresent(iconProperty::setValue);
-                parentNode.getGroup().getColor().ifPresent(color -> colorUseProperty.setValue(true));
+                parentNode.getGroup().getColor().ifPresent(_ -> colorUseProperty.setValue(true));
             }
             typeExplicitProperty.setValue(true);
+            explicitIncludeSelectedProperty.setValue(selectedEntriesAvailableProperty.get() && preferences.getGroupsPreferences().shouldAutoIncludeSelectedEntries());
             groupHierarchySelectedProperty.setValue(preferences.getGroupsPreferences().getDefaultHierarchicalContext());
             autoGroupKeywordsOptionProperty.setValue(Boolean.TRUE);
 
-            // Initialize Date Group defaults
-            dateGroupFieldProperty.setValue(StandardField.DATE);
-            dateGroupOptionProperty.setValue(DateGranularity.YEAR);
             dateGroupIncludeEmptyProperty.setValue(false);
         } else {
+            editingGroupProperty.set(true);
             nameProperty.setValue(editedGroup.getName());
             colorUseProperty.setValue(editedGroup.getColor().isPresent());
             colorProperty.setValue(editedGroup.getColor().map(Color::valueOf).orElse(IconTheme.DEFAULT_GROUP_COLOR));
@@ -515,7 +526,7 @@ public class GroupDialogViewModel {
         return color;
     }
 
-    public void texGroupBrowse() {
+    public void texGroupBrowse(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.AUX)
                 .withDefaultExtension(StandardFileType.AUX)
@@ -523,7 +534,7 @@ public class GroupDialogViewModel {
                                       currentDatabase.getMetaData()
                                                      .getLatexFileDirectory(preferences.getFilePreferences().getUserAndHost())
                                                      .orElse(FileUtil.getInitialDirectory(currentDatabase, preferences.getFilePreferences().getWorkingDirectory())).toString() : texGroupFilePathProperty.get()).build();
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> texGroupFilePathProperty.setValue(
                              FileUtil.relativize(file.toAbsolutePath(), getFileDirectoriesAsPaths()).toString()
                      ));
@@ -569,7 +580,7 @@ public class GroupDialogViewModel {
         return keywordSearchTermEmptyValidator.getValidationStatus();
     }
 
-    public ValidationStatus texGroupFilePathValidatonStatus() {
+    public ValidationStatus texGroupFilePathValidationStatus() {
         return texGroupFilePathValidator.getValidationStatus();
     }
 
@@ -623,6 +634,18 @@ public class GroupDialogViewModel {
 
     public BooleanProperty typeEntryTypeProperty() {
         return typeEntryTypeProperty;
+    }
+
+    public BooleanProperty explicitIncludeSelectedProperty() {
+        return explicitIncludeSelectedProperty;
+    }
+
+    public BooleanProperty editingGroupProperty() {
+        return editingGroupProperty;
+    }
+
+    public BooleanProperty selectedEntriesAvailableProperty() {
+        return selectedEntriesAvailableProperty;
     }
 
     public StringProperty keywordGroupSearchTermProperty() {

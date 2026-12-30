@@ -18,6 +18,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.EntryType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 public class BibEntryType implements Comparable<BibEntryType> {
 
@@ -27,7 +28,7 @@ public class BibEntryType implements Comparable<BibEntryType> {
 
     /// Provides an enriched EntryType with information about defined standards as mandatory fields etc.
     ///
-    /// A builder is available at {@link BibEntryTypeBuilder}
+    /// A builder is available at [BibEntryTypeBuilder]
     ///
     /// @param type           The EntryType this BibEntryType is wrapped around.
     /// @param allFields      A BibFields list of all fields, including the required fields
@@ -121,7 +122,7 @@ public class BibEntryType implements Comparable<BibEntryType> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

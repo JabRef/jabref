@@ -19,7 +19,6 @@ import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.maintable.columns.MainTableColumn;
 import org.jabref.gui.preferences.ShowPreferencesAction;
 import org.jabref.gui.preferences.table.TableTab;
-import org.jabref.logic.l10n.Localization;
 
 public class MainTableHeaderContextMenu extends ContextMenu {
 
@@ -48,6 +47,7 @@ public class MainTableHeaderContextMenu extends ContextMenu {
         mainTable.setOnContextMenuRequested(event -> {
             // Display the menu if header is clicked, otherwise, remove from display.
             if (show && isColumnHeaderTarget(event.getTarget())) {
+                constructItems();
                 this.show(mainTable, event.getScreenX(), event.getScreenY());
             } else if (this.isShowing()) {
                 this.hide();
@@ -98,7 +98,7 @@ public class MainTableHeaderContextMenu extends ContextMenu {
         this.getItems().add(new SeparatorMenuItem());
         ActionFactory actionfactory = new ActionFactory();
         MenuItem showMoreItem = actionfactory.createMenuItem(
-                StandardActions.SHOW_PREFS.withText(Localization.lang("More options...")),
+                StandardActions.PREFERENCES_CONTEXT,
                 new ShowPreferencesAction(tabContainer, TableTab.class, dialogService));
         this.getItems().add(showMoreItem);
     }
@@ -204,7 +204,7 @@ public class MainTableHeaderContextMenu extends ContextMenu {
             setIndex(OUT_OF_BOUNDS);
 
             // Set action to toggle visibility from main table when item is clicked
-            this.setOnAction(event -> {
+            this.setOnAction(_ -> {
                 if (isVisibleInTable()) {
                     setIndex(obtainIndexOfColumn(column));
                     removeColumn(column);

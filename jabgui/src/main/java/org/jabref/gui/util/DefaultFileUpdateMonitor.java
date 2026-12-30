@@ -8,9 +8,11 @@ import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.jabref.logic.JabRefException;
 import org.jabref.logic.WatchServiceUnavailableException;
@@ -22,8 +24,7 @@ import com.google.common.collect.Multimap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/// This class monitors a set of files for changes. Upon detecting a change it notifies the registered {@link
-/// FileUpdateListener}s.
+/// This class monitors a set of files for changes. Upon detecting a change it notifies the registered [FileUpdateListener]s.
 ///
 /// Implementation based on <a href="https://stackoverflow.com/questions/16251273/can-i-watch-for-single-file-change-with-watchservice-not-the-whole-directory">https://stackoverflow.com/questions/16251273/can-i-watch-for-single-file-change-with-watchservice-not-the-whole-directory</a>.
 public class DefaultFileUpdateMonitor implements Runnable, FileUpdateMonitor {
@@ -31,6 +32,7 @@ public class DefaultFileUpdateMonitor implements Runnable, FileUpdateMonitor {
     private static final Logger LOGGER = LoggerFactory.getLogger(DefaultFileUpdateMonitor.class);
 
     private final Multimap<Path, FileUpdateListener> listeners = ArrayListMultimap.create(20, 4);
+    private final Multimap<Path, Consumer<Path>> directoryListeners = ArrayListMultimap.create();
     private volatile WatchService watcher;
     private final AtomicBoolean notShutdown = new AtomicBoolean(true);
     private final AtomicReference<Optional<JabRefException>> filesystemMonitorFailure = new AtomicReference<>(Optional.empty());
@@ -45,7 +47,7 @@ public class DefaultFileUpdateMonitor implements Runnable, FileUpdateMonitor {
                 WatchKey key;
                 try {
                     key = watcher.take();
-                } catch (InterruptedException | ClosedWatchServiceException e) {
+                } catch (InterruptedException | ClosedWatchServiceException _) {
                     return;
                 }
 
@@ -80,7 +82,14 @@ public class DefaultFileUpdateMonitor implements Runnable, FileUpdateMonitor {
     }
 
     private void notifyAboutChange(Path path) {
-        listeners.get(path).forEach(FileUpdateListener::fileUpdated);
+        List<FileUpdateListener> listenersForPath;
+        List<Consumer<Path>> listenersForDirectory;
+        synchronized (listeners) {
+            listenersForPath = List.copyOf(listeners.get(path));
+            listenersForDirectory = List.copyOf(directoryListeners.get(path.getParent()));
+        }
+        listenersForPath.forEach(FileUpdateListener::fileUpdated);
+        listenersForDirectory.forEach(listener -> listener.accept(path));
     }
 
     @Override
@@ -89,15 +98,37 @@ public class DefaultFileUpdateMonitor implements Runnable, FileUpdateMonitor {
             // We can't watch files directly, so monitor their parent directory for updates
             Path directory = file.toAbsolutePath().getParent();
             directory.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
-            listeners.put(file, listener);
+            synchronized (listeners) {
+                listeners.put(file, listener);
+            }
         } else {
             LOGGER.warn("Not adding listener {} to file {} because the file update monitor isn't active", listener, file);
         }
     }
 
     @Override
+    public void addListenerForDirectory(Path directory, Consumer<Path> listener) throws IOException {
+        if (isActive()) {
+            Path absoluteDirectory = directory.toAbsolutePath();
+            synchronized (listeners) {
+                absoluteDirectory.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
+                directoryListeners.put(absoluteDirectory, listener);
+            }
+        }
+    }
+
+    @Override
+    public void removeDirectoryListener(Path directory, Consumer<Path> listener) {
+        synchronized (listeners) {
+            directoryListeners.remove(directory.toAbsolutePath(), listener);
+        }
+    }
+
+    @Override
     public void removeListener(Path path, FileUpdateListener listener) {
-        listeners.remove(path, listener);
+        synchronized (listeners) {
+            listeners.remove(path, listener);
+        }
     }
 
     @Override

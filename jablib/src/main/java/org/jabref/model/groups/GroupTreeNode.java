@@ -8,9 +8,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleObjectProperty;
-
 import org.jabref.model.FieldChange;
 import org.jabref.model.TreeNode;
 import org.jabref.model.database.BibDatabase;
@@ -19,7 +16,6 @@ import org.jabref.model.search.SearchMatcher;
 import org.jabref.model.search.matchers.MatcherSet;
 import org.jabref.model.search.matchers.MatcherSets;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,14 +26,14 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     public static final String PATH_DELIMITER = " > ";
     private static final Logger LOGGER = LoggerFactory.getLogger(GroupTreeNode.class);
 
-    private final ObjectProperty<AbstractGroup> groupProperty = new SimpleObjectProperty<>();
+    private AbstractGroup group;
 
     /// Creates this node and associates the specified group with it.
     ///
     /// @param group the group underlying this node
     public GroupTreeNode(AbstractGroup group) {
         super(GroupTreeNode.class);
-        setGroup(group, false, false, List.of());
+        this.group = group;
     }
 
     public static GroupTreeNode fromGroup(AbstractGroup group) {
@@ -48,36 +44,42 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     ///
     /// @return the group associated with this node
     public AbstractGroup getGroup() {
-        return groupProperty.get();
-    }
-
-    public ObjectProperty<AbstractGroup> getGroupProperty() {
-        return groupProperty;
+        return group;
     }
 
     /// Associates the specified group with this node.
     ///
     /// @param newGroup the new group (has to be non-null)
-    public void setGroup(@NonNull AbstractGroup newGroup) {
-        this.groupProperty.set(newGroup);
+    public void setGroup(AbstractGroup newGroup) {
+        this.group = newGroup;
+        notifyAboutDescendantChange(this);
     }
 
     /// Associates the specified group with this node while also providing the possibility to modify previous matched entries so that they are now matched by the new group.
+    /// The group editor publishes the update when it writes the edited tree back to the library metadata.
     ///
     /// @param newGroup                        the new group (has to be non-null)
     /// @param shouldKeepPreviousAssignments   specifies whether previous matched entries should be added to the new group
     /// @param shouldRemovePreviousAssignments specifies whether previous matched entries should be removed from the old group
     /// @param entriesInDatabase               list of entries in the database
-    public List<FieldChange> setGroup(@NonNull AbstractGroup newGroup,
+    public List<FieldChange> setGroup(AbstractGroup newGroup,
                                       boolean shouldKeepPreviousAssignments,
                                       boolean shouldRemovePreviousAssignments,
                                       List<BibEntry> entriesInDatabase) {
         AbstractGroup oldGroup = getGroup();
-        groupProperty.set(newGroup);
+        this.group = newGroup;
 
-        List<FieldChange> changes = new ArrayList<>();
         boolean shouldRemoveFromOldGroup = shouldRemovePreviousAssignments && (oldGroup instanceof GroupEntryChanger);
         boolean shouldAddToNewGroup = shouldKeepPreviousAssignments && (newGroup instanceof GroupEntryChanger);
+        // [impl->req~groups.edit.preserve-unchanged-assignments~1]
+        if (shouldRemoveFromOldGroup && shouldAddToNewGroup
+                && oldGroup instanceof WordKeywordGroup previous && newGroup instanceof WordKeywordGroup replacement
+                && previous.getClass() == replacement.getClass()
+                && previous.hasSameAssignmentRule(replacement)) {
+            return List.of();
+        }
+
+        List<FieldChange> changes = new ArrayList<>();
         if (shouldAddToNewGroup || shouldRemoveFromOldGroup) {
             List<BibEntry> entriesMatchedByOldGroup = entriesInDatabase.stream().filter(oldGroup::isMatch)
                                                                        .collect(Collectors.toList());
@@ -94,7 +96,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
         return changes;
     }
 
-    /// Creates a {@link SearchMatcher} that matches entries of this group and that takes the hierarchical information into account. I.e., it finds elements contained in this nodes group, or the union of those elements in its own group and its children's groups (recursively), or the intersection of the elements in its own group and its parent's group (depending on the hierarchical settings stored in the involved groups)
+    /// Creates a [SearchMatcher] that matches entries of this group and that takes the hierarchical information into account. I.e., it finds elements contained in this nodes group, or the union of those elements in its own group and its children's groups (recursively), or the intersection of the elements in its own group and its parent's group (depending on the hierarchical settings stored in the involved groups)
     public SearchMatcher getSearchMatcher() {
         return getSearchMatcher(getGroup().getHierarchicalContext());
     }
@@ -120,7 +122,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -139,9 +141,9 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
 
     /// Get only groups containing all the entries or just groups containing any of the
     ///
-    /// @param entries    List of {@link BibEntry} to search for
+    /// @param entries    List of [BibEntry] to search for
     /// @param requireAll Whether to return only groups that must contain all entries
-    /// @return List of {@link GroupTreeNode} containing the matches. {@link AllEntriesGroup} is always contained}
+    /// @return List of [GroupTreeNode] containing the matches. [AllEntriesGroup] is always contained
     public List<GroupTreeNode> getContainingGroups(List<BibEntry> entries, boolean requireAll) {
         List<GroupTreeNode> groups = new ArrayList<>();
 
@@ -215,13 +217,13 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
     }
 
     /// Returns the existing group with the given name from the subtree starting at this node,
-    /// or creates it as a top-level {@link ExplicitGroup} (direct subgroup of this node) using
+    /// or creates it as a top-level [ExplicitGroup] (direct subgroup of this node) using
     /// the given keyword separator if no such group exists.
     ///
     /// Note: the created group is attached to the tree immediately. Callers that need to assign
-    /// entries to a freshly created group should instead use {@link #findGroupByName} and create
+    /// entries to a freshly created group should instead use [#findGroupByName] and create
     /// the node themselves, so that the entries can be assigned BEFORE the node is attached - see
-    /// {@link org.jabref.logic.groups.GroupsHelper#assignEntriesToGroup}.
+    /// [org.jabref.logic.groups.GroupsHelper#assignEntriesToGroup].
     public GroupTreeNode findOrCreateExplicitGroup(String name, Character keywordSeparator) {
         return findGroupByName(name)
                 .orElseGet(() -> addSubgroup(new ExplicitGroup(name, GroupHierarchyType.INDEPENDENT, keywordSeparator)));
@@ -251,7 +253,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
         return findMatches(database.getEntries());
     }
 
-    /// Returns whether this group matches the specified {@link BibEntry} while taking the hierarchical information into account.
+    /// Returns whether this group matches the specified [BibEntry] while taking the hierarchical information into account.
     public boolean matches(BibEntry entry) {
         GroupHierarchyType context = getGroup().getHierarchicalContext();
         if (context == GroupHierarchyType.INDEPENDENT) {
@@ -263,13 +265,10 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
 
     private boolean matches(BibEntry entry,
                             GroupHierarchyType originalContext,
-                            @Nullable IdentityHashMap<GroupTreeNode, MatchCache> cache) {
-        MatchCache cachedByContext = null;
-        if (cache != null) {
-            cachedByContext = cache.computeIfAbsent(this, _ -> new MatchCache());
-            if (cachedByContext.hasValue(originalContext)) {
-                return cachedByContext.get(originalContext);
-            }
+                            IdentityHashMap<GroupTreeNode, MatchCache> cache) {
+        MatchCache cachedByContext = cache.computeIfAbsent(this, _ -> new MatchCache());
+        if (cachedByContext.hasValue(originalContext)) {
+            return cachedByContext.get(originalContext);
         }
 
         GroupHierarchyType context = getGroup().getHierarchicalContext();
@@ -287,9 +286,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
             matches = getParent().get().matches(entry, originalContext, cache);
         }
 
-        if (cachedByContext != null) {
-            cachedByContext.put(originalContext, matches);
-        }
+        cachedByContext.put(originalContext, matches);
         return matches;
     }
 
@@ -298,12 +295,11 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
                                        IdentityHashMap<BibEntry, IdentityHashMap<GroupTreeNode, MatchCache>> matchCaches) {
         GroupHierarchyType context = getGroup().getHierarchicalContext();
         for (BibEntry entry : entries) {
-            @Nullable IdentityHashMap<GroupTreeNode, MatchCache> cacheForEntry = null;
-            if (context != GroupHierarchyType.INDEPENDENT) {
-                // Reuse all match decisions already computed for this exact entry while visiting sibling groups.
-                cacheForEntry = matchCaches.computeIfAbsent(entry, _ -> new IdentityHashMap<>());
-            }
-            if (matches(entry, context, cacheForEntry)) {
+            // Reuse all match decisions already computed for this exact entry while visiting sibling groups.
+            boolean matches = context == GroupHierarchyType.INDEPENDENT
+                              ? getGroup().contains(entry)
+                              : matches(entry, context, matchCaches.computeIfAbsent(entry, _ -> new IdentityHashMap<>()));
+            if (matches) {
                 groups.add(this);
                 break;
             }
@@ -344,7 +340,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
         }
     }
 
-    /// Get the path from the root of the tree as a string (every group name is separated by {@link #PATH_DELIMITER}.
+    /// Get the path from the root of the tree as a string (every group name is separated by [#PATH_DELIMITER]).
     ///
     /// The name of the root is not included.
     public String getPath() {
@@ -361,9 +357,9 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
                 '}';
     }
 
-    /// Finds a children using the given path. Each group name should be separated by {@link #PATH_DELIMITER}.
+    /// Finds a children using the given path. Each group name should be separated by [#PATH_DELIMITER].
     ///
-    /// The path should be generated using {@link #getPath()}.
+    /// The path should be generated using [#getPath()].
     public Optional<GroupTreeNode> getChildByPath(String pathToSource) {
         GroupTreeNode present = this;
         for (String groupName : pathToSource.split(PATH_DELIMITER)) {
@@ -382,7 +378,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
         return Optional.of(present);
     }
 
-    /// Adds the specified entries to this group. If the group does not support explicit adding of entries (i.e., does not implement {@link GroupEntryChanger}), then no action is performed.
+    /// Adds the specified entries to this group. If the group does not support explicit adding of entries (i.e., does not implement [GroupEntryChanger]), then no action is performed.
     public List<FieldChange> addEntriesToGroup(Collection<BibEntry> entries) {
         if (getGroup() instanceof GroupEntryChanger) {
             return ((GroupEntryChanger) getGroup()).add(entries);
@@ -391,7 +387,7 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
         }
     }
 
-    /// Removes the given entries from this group. If the group does not support the explicit removal of entries (i.e., does not implement {@link GroupEntryChanger}), then no action is performed.
+    /// Removes the given entries from this group. If the group does not support the explicit removal of entries (i.e., does not implement [GroupEntryChanger]), then no action is performed.
     public List<FieldChange> removeEntriesFromGroup(List<BibEntry> entries) {
         if (getGroup() instanceof GroupEntryChanger entryChanger) {
             return entryChanger.remove(entries);
@@ -399,11 +395,6 @@ public class GroupTreeNode extends TreeNode<GroupTreeNode> {
             LOGGER.warn("Tried to remove entries from a group that does not support entry changing: {}", getGroup().getName());
             return List.of();
         }
-    }
-
-    /// Returns true if the underlying groups of both {@link GroupTreeNode}s is the same.
-    public boolean isSameGroupAs(GroupTreeNode other) {
-        return Objects.equals(getGroup(), other.getGroup());
     }
 
     public boolean containsGroup(AbstractGroup other) {

@@ -3,8 +3,6 @@ package org.jabref.logic.formatter.minifier;
 import org.jabref.logic.formatter.Formatter;
 import org.jabref.logic.l10n.Localization;
 
-import org.jspecify.annotations.NonNull;
-
 /// Replaces three or more authors with and others
 public class MinifyNameListFormatter extends Formatter {
     @Override
@@ -20,13 +18,13 @@ public class MinifyNameListFormatter extends Formatter {
     /// Replaces three or more authors with and others.
     ///
     /// <h4>Example</h4>
-    /// <pre>{@code
+    /// ```text
     /// Stefan Kolb -> Stefan Kolb
     /// Stefan Kolb and Simon Harrer -> Stefan Kolb and Simon Harrer
     /// Stefan Kolb and Simon Harrer and Jörg Lenhard -> Stefan Kolb and others
-    /// }</pre>
+    /// ```
     @Override
-    public String format(@NonNull String value) {
+    public String format(String value) {
         if (value.isEmpty()) {
             // nothing to do
             return value;

@@ -3,8 +3,6 @@ package org.jabref.gui.fieldeditors.identifier;
 import java.io.IOException;
 import java.util.Optional;
 
-import javax.swing.undo.UndoManager;
-
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -23,6 +21,7 @@ import org.jabref.logic.importer.IdFetcher;
 import org.jabref.logic.importer.util.IdentifierParser;
 import org.jabref.logic.integrity.FieldCheckers;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -40,12 +39,14 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
     protected final BooleanProperty identifierLookupInProgress = new SimpleBooleanProperty(false);
     protected final BooleanProperty canLookupIdentifier = new SimpleBooleanProperty(true);
     protected final BooleanProperty canFetchBibliographyInformationById = new SimpleBooleanProperty(false);
+    protected final BooleanProperty canSyncWithBrowser = new SimpleBooleanProperty(false);
     protected IdentifierParser identifierParser;
     protected final ObjectProperty<Optional<T>> identifier = new SimpleObjectProperty<>(Optional.empty());
     protected DialogService dialogService;
     protected TaskExecutor taskExecutor;
     protected GuiPreferences preferences;
     protected final StateManager stateManager;
+    protected final NativeDesktop nativeDesktop;
 
     public BaseIdentifierEditorViewModel(Field field,
                                          SuggestionProvider<?> suggestionProvider,
@@ -54,12 +55,14 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
                                          TaskExecutor taskExecutor,
                                          GuiPreferences preferences,
                                          UndoManager undoManager,
-                                         StateManager stateManager) {
+                                         StateManager stateManager,
+                                         NativeDesktop nativeDesktop) {
         super(field, suggestionProvider, fieldCheckers, undoManager);
         this.dialogService = dialogService;
         this.taskExecutor = taskExecutor;
         this.preferences = preferences;
         this.stateManager = stateManager;
+        this.nativeDesktop = nativeDesktop;
     }
 
     /// Since it's not possible to perform the same actions on all identifiers, specific implementations can call the `configure`
@@ -68,9 +71,16 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
     ///
     /// **NOTE: This method MUST be called by all the implementation view models in their principal constructor**
     protected final void configure(boolean canFetchBibliographyInformationById, boolean canLookupIdentifier, boolean canShortenIdentifier) {
+        configure(canFetchBibliographyInformationById, canLookupIdentifier, canShortenIdentifier, false);
+    }
+
+    /// Overload adding `canSyncWithBrowser`, currently only used by the MathSciNet editor. Kept separate from the
+    /// 3-arg overload so the far more common call sites don't all need a trailing `false`.
+    protected final void configure(boolean canFetchBibliographyInformationById, boolean canLookupIdentifier, boolean canShortenIdentifier, boolean canSyncWithBrowser) {
         this.canFetchBibliographyInformationById.set(canFetchBibliographyInformationById);
         this.canLookupIdentifier.set(canLookupIdentifier);
         this.canShortenIdentifier.set(canShortenIdentifier);
+        this.canSyncWithBrowser.set(canSyncWithBrowser);
     }
 
     protected Optional<T> updateIdentifier() {
@@ -88,10 +98,10 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
             dialogService.showInformationDialogAndWait(Localization.lang("Look up %0", fetcher.getName()), Localization.lang("No data was found for the identifier"));
         } else if (exception instanceof FetcherServerException) {
             dialogService.showInformationDialogAndWait(Localization.lang("Look up %0", fetcher.getName()), Localization.lang("Server not available"));
-        } else if (exception.getCause() != null) {
-            dialogService.showWarningDialogAndWait(Localization.lang("Look up %0", fetcher.getName()), Localization.lang("Error occurred %0", exception.getCause().getMessage()));
         } else {
-            dialogService.showWarningDialogAndWait(Localization.lang("Look up %0", fetcher.getName()), Localization.lang("Error occurred %0", exception.getCause().getMessage()));
+            Throwable reason = Optional.ofNullable(exception.getCause()).orElse(exception);
+            String message = Optional.ofNullable(reason.getMessage()).orElseGet(reason::toString);
+            dialogService.showWarningDialogAndWait(Localization.lang("Look up %0", fetcher.getName()), Localization.lang("Error occurred %0", message));
         }
     }
 
@@ -109,6 +119,24 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
 
     public boolean getCanFetchBibliographyInformationById() {
         return canFetchBibliographyInformationById.get();
+    }
+
+    public BooleanProperty canSyncWithBrowserProperty() {
+        return canSyncWithBrowser;
+    }
+
+    public boolean getCanSyncWithBrowser() {
+        return canSyncWithBrowser.get();
+    }
+
+    /// Whether this identifier should currently be synced to the browser extension. Only meaningful when
+    /// [#getCanSyncWithBrowser()] is true; overridden by the (currently only) editor that supports it.
+    public boolean getSyncWithBrowser() {
+        return false;
+    }
+
+    public void setSyncWithBrowser(boolean syncWithBrowser) {
+        // No-op: only the MathSciNet editor currently supports browser sync.
     }
 
     public BooleanProperty canLookupIdentifierProperty() {
@@ -141,7 +169,7 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
 
     public void fetchBibliographyInformation(BibEntry bibEntry) {
         stateManager.getActiveDatabase().ifPresentOrElse(
-                databaseContext -> new FetchAndMergeEntry(databaseContext, taskExecutor, preferences, dialogService, undoManager, stateManager)
+                databaseContext -> new FetchAndMergeEntry(databaseContext, taskExecutor, preferences, dialogService, undoManager, stateManager, nativeDesktop)
                         .fetchAndMerge(entry, field),
                 () -> dialogService.notify(Localization.lang("No library selected"))
         );
@@ -154,7 +182,7 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
     public void openExternalLink() {
         identifier.get().flatMap(Identifier::getExternalURI).ifPresent(url -> {
                     try {
-                        NativeDesktop.openBrowser(url, preferences.getExternalApplicationsPreferences());
+                        nativeDesktop.openBrowser(url);
                     } catch (IOException ex) {
                         dialogService.showErrorDialogAndWait(Localization.lang("Unable to open link."), ex);
                     }
@@ -170,7 +198,7 @@ public abstract class BaseIdentifierEditorViewModel<T extends Identifier> extend
     public void bindToEntry(BibEntry entry) {
         super.bindToEntry(entry);
         identifierParser = new IdentifierParser(entry);
-        EasyBind.subscribe(textProperty(), ignored -> updateIdentifier());
+        EasyBind.subscribe(textProperty(), _ -> updateIdentifier());
         EasyBind.subscribe(identifier, newIdentifier -> isInvalidIdentifier.set(newIdentifier.isEmpty()));
     }
 }

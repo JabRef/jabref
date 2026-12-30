@@ -12,7 +12,7 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.search.SearchMatcher;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Base class for all groups.
 @AllowedToUseLogic("Uses StringUtil temporarily")
@@ -22,13 +22,13 @@ public abstract class AbstractGroup implements SearchMatcher {
     protected final StringProperty name = new SimpleStringProperty();
     /// The hierarchical context of the group.
     protected final GroupHierarchyType context;
-    // group color stored as a String (e.g., hex like "#RRGGBB" or any CSS-compatible representation)
-    protected Optional<String> color = Optional.empty();
+    // group color stored as a String (e.g., hex like "#RRGGBB" or any CSS-compatible representation), empty if the group has no color
+    protected String color = "";
     protected boolean isExpanded = true;
     protected Optional<String> description = Optional.empty();
     protected Optional<String> iconName = Optional.empty();
 
-    protected AbstractGroup(String name, @NonNull GroupHierarchyType context) {
+    protected AbstractGroup(String name, GroupHierarchyType context) {
         this.name.setValue(name);
         this.context = context;
     }
@@ -46,7 +46,7 @@ public abstract class AbstractGroup implements SearchMatcher {
     }
 
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;
         }
@@ -64,16 +64,20 @@ public abstract class AbstractGroup implements SearchMatcher {
     }
 
     public Optional<String> getColor() {
-        return color;
+        return Optional.of(color).filter(value -> !value.isEmpty());
     }
 
-    /// Sets the group's color string. Pass null or blank to clear.
+    /// Sets the group's color string. A blank string, as stored for groups without a color, clears it.
     public void setColor(String colorString) {
         if (StringUtil.isBlank(colorString)) {
-            this.color = Optional.empty();
+            clearColor();
         } else {
-            this.color = Optional.of(colorString);
+            this.color = colorString;
         }
+    }
+
+    public void clearColor() {
+        this.color = "";
     }
 
     public boolean isExpanded() {

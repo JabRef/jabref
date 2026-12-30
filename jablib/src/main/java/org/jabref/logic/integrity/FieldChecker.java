@@ -7,15 +7,13 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.util.OptionalUtil;
 
-import org.jspecify.annotations.NonNull;
-
-/// This is a "proxy" to use a {@link ValueChecker} as {@link EntryChecker}.
+/// This is a "proxy" to use a [ValueChecker] as [EntryChecker].
 /// The "proxy" is configured using the field to handle and the value checker to apply.
 public class FieldChecker implements EntryChecker {
     protected final Field field;
     private final ValueChecker checker;
 
-    public FieldChecker(Field field, @NonNull ValueChecker checker) {
+    public FieldChecker(Field field, ValueChecker checker) {
         this.field = field;
         this.checker = checker;
     }

@@ -27,7 +27,7 @@ import org.slf4j.LoggerFactory;
 
 /// Utility class for trying to resolve URLs to full-text PDF for articles.
 ///
-/// Combines multiple {@link FulltextFetcher}s together. Each fetcher is invoked, the "best" result (sorted by the fetcher trust level) is returned.
+/// Combines multiple [FulltextFetcher]s together. Each fetcher is invoked, the "best" result (sorted by the fetcher trust level) is returned.
 public class FulltextFetchers {
     private static final Logger LOGGER = LoggerFactory.getLogger(FulltextFetchers.class);
 
@@ -39,50 +39,57 @@ public class FulltextFetchers {
     private static final int FETCHER_TIMEOUT = 120;
 
     private final Set<FulltextFetcher> fetchers;
+    private final ImporterPreferences importerPreferences;
 
     private final BiPredicate<String, Map<String, String>> isPDF = (url, headers) -> {
         try {
             URLDownload download = new URLDownload(url);
             headers.forEach(download::addHeader);
             return download.isPdf();
-        } catch (MalformedURLException e) {
+        } catch (MalformedURLException _) {
             LOGGER.warn("URL returned by fulltext fetcher is invalid");
         }
         return false;
     };
 
     public FulltextFetchers(ImportFormatPreferences importFormatPreferences, ImporterPreferences importerPreferences) {
-        this(WebFetchers.getFullTextFetchers(importFormatPreferences, importerPreferences));
+        this(WebFetchers.getFullTextFetchers(importFormatPreferences, importerPreferences), importerPreferences);
     }
 
     @VisibleForTesting
     FulltextFetchers(Set<FulltextFetcher> fetchers) {
+        this(fetchers, ImporterPreferences.getDefault());
+    }
+
+    private FulltextFetchers(Set<FulltextFetcher> fetchers, ImporterPreferences importerPreferences) {
         this.fetchers = new HashSet<>(fetchers);
+        this.importerPreferences = importerPreferences;
     }
 
     public Optional<FetcherResult> findFullTextPDF(BibEntry entry) {
-        // for accuracy, fetch DOI first but do not modify entry
-        BibEntry clonedEntry = new BibEntry(entry);
-        Optional<DOI> doi = clonedEntry.getField(StandardField.DOI).flatMap(DOI::parse);
+        return findFullTextPDFAndUpdateDoi(new BibEntry(entry));
+    }
 
-        if (doi.isEmpty()) {
-            findDoiForEntry(clonedEntry);
+    /// Finds full text and writes a discovered DOI to the supplied entry.
+    /// Callers performing background lookups should supply an entry snapshot.
+    public Optional<FetcherResult> findFullTextPDFAndUpdateDoi(BibEntry entry) {
+        if (entry.getField(StandardField.DOI).flatMap(DOI::parse).isEmpty()) {
+            findDoiForEntry(entry);
         }
 
-        List<Future<Optional<FetcherResult>>> result = HeadlessExecutorService.INSTANCE.executeAll(getCallables(clonedEntry, fetchers), FETCHER_TIMEOUT, TimeUnit.SECONDS);
+        List<Future<Optional<FetcherResult>>> result = HeadlessExecutorService.INSTANCE.executeAll(getCallables(entry, fetchers), FETCHER_TIMEOUT, TimeUnit.SECONDS);
 
         return result.stream()
                      .map(FulltextFetchers::getResults)
                      .filter(Optional::isPresent)
                      .map(Optional::get)
                      .filter(res -> (res.source()) != null)
-                     .sorted(Comparator.comparingInt((FetcherResult res) -> res.trust().getTrustScore()).reversed())
-                     .findFirst();
+                     .max(Comparator.comparingInt((FetcherResult res) -> res.trust().getTrustScore()));
     }
 
     private void findDoiForEntry(BibEntry clonedEntry) {
         try {
-            WebFetchers.getIdFetcherForIdentifier(DOI.class)
+            WebFetchers.getIdFetcherForIdentifier(DOI.class, importerPreferences)
                        .findIdentifier(clonedEntry)
                        .ifPresent(e -> clonedEntry.setField(StandardField.DOI, e.asString()));
         } catch (FetcherException e) {
@@ -93,9 +100,9 @@ public class FulltextFetchers {
     private static Optional<FetcherResult> getResults(Future<Optional<FetcherResult>> future) {
         try {
             return future.get();
-        } catch (InterruptedException ignore) {
+        } catch (InterruptedException _) {
             // ignore thread interruptions
-        } catch (ExecutionException | CancellationException e) {
+        } catch (ExecutionException | CancellationException _) {
             LOGGER.debug("Fetcher execution failed or was cancelled");
         }
         return Optional.empty();

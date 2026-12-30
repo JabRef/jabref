@@ -7,8 +7,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jabref.model.ChainNode;
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Represents a keyword in a chain of keywords.
 /// For example, "JabRef" in "Bibliographic manager > Awesome ones > JabRef"
@@ -17,6 +19,10 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     public static Character DEFAULT_HIERARCHICAL_DELIMITER = '>';
     public static final Character DEFAULT_ESCAPE_SYMBOL = '\\';
     private final String keyword;
+    private volatile @Nullable LatexFreeKeyword latexFreeKeyword;
+
+    private record LatexFreeKeyword(String source, String decoded) {
+    }
 
     public Keyword(@NonNull String keyword) {
         super(Keyword.class);
@@ -45,7 +51,7 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -68,6 +74,19 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
         return getSubchainAsString(DEFAULT_HIERARCHICAL_DELIMITER);
     }
 
+    public String toLatexFreeString() {
+        String rendered = toString();
+        if (latexFreeKeyword instanceof LatexFreeKeyword(
+                String source,
+                String decodedValue
+        ) && source.equals(rendered)) {
+            return decodedValue;
+        }
+        String decoded = LatexToUnicodeAdapter.format(rendered);
+        latexFreeKeyword = new LatexFreeKeyword(rendered, decoded);
+        return decoded;
+    }
+
     @Override
     public int compareTo(Keyword o) {
         return keyword.compareTo(o.keyword);
@@ -80,7 +99,7 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     }
 
     /// Returns a text representation of the subchain starting at this item.
-    /// E.g., calling {@link #getSubchainAsString(Character)} on the node "B" in "A > B > C" returns "B > C".
+    /// E.g., calling [#getSubchainAsString(Character)] on the node "B" in "A > B > C" returns "B > C".
     private String getSubchainAsString(Character hierarchicalDelimiter) {
         return keyword +
                 getChild().map(child -> " " + hierarchicalDelimiter + " " + child.getSubchainAsString(hierarchicalDelimiter))
@@ -93,7 +112,7 @@ public class Keyword extends ChainNode<Keyword> implements Comparable<Keyword> {
     }
 
     /// Returns a text representation of the path from the root to this item.
-    /// E.g., calling {@link #getPathFromRootAsString(Character)} on the node "B" in "A > B > C" returns "A > B".
+    /// E.g., calling [#getPathFromRootAsString(Character)] on the node "B" in "A > B > C" returns "A > B".
     public String getPathFromRootAsString(Character hierarchicalDelimiter) {
         return getParent()
                 .map(parent -> parent.getPathFromRootAsString(hierarchicalDelimiter) + " " + hierarchicalDelimiter + " ")

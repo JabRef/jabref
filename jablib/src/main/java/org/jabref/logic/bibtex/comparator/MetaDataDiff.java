@@ -19,6 +19,7 @@ public class MetaDataDiff {
         CONTENT_SELECTOR,
         DEFAULT_KEY_PATTERN,
         ENCODING,
+        FORMATTING,
         LIBRARY_SPECIFIC_FILE_DIRECTORY,
         GROUPS,
         KEY_PATTERNS,
@@ -44,10 +45,11 @@ public class MetaDataDiff {
     }
 
     public static Optional<MetaDataDiff> compare(MetaData originalMetaData, MetaData newMetaData) {
-        if (originalMetaData.equals(newMetaData)) {
+        MetaDataDiff diff = new MetaDataDiff(originalMetaData, newMetaData);
+        // Equality of the metadata leaves out some details of the groups, see GroupDiff
+        if (originalMetaData.equals(newMetaData) && diff.groupDiff.isEmpty()) {
             return Optional.empty();
         } else {
-            MetaDataDiff diff = new MetaDataDiff(originalMetaData, newMetaData);
             List<Difference> differences = diff.getDifferences(new GlobalCitationKeyPatterns(CitationKeyPattern.NULL_CITATION_KEY_PATTERN));
             if (differences.isEmpty()) {
                 return Optional.empty();
@@ -73,12 +75,6 @@ public class MetaDataDiff {
                 if (isDefaultContentSelectors(originalContentSelectors) && isDefaultContentSelectors(newContentSelectors)) {
                     return;
                 }
-            } else if (differenceType == DifferenceType.GROUPS) {
-                Optional<GroupTreeNode> originalGroups = (Optional<GroupTreeNode>) originalObject;
-                Optional<GroupTreeNode> newGroups = (Optional<GroupTreeNode>) newObject;
-                if (isDefaultGroup(originalGroups) && isDefaultGroup(newGroups)) {
-                    return;
-                }
             }
             changes.add(new Difference(differenceType, originalObject, newObject));
         }
@@ -95,11 +91,12 @@ public class MetaDataDiff {
         return groupRoot.getGroup().equals(GroupsFactory.createAllEntriesGroup());
     }
 
-    /// Should be kept in sync with {@link MetaData#equals(Object)}
+    /// Should be kept in sync with [MetaData#equals(Object)]
     public List<Difference> getDifferences(GlobalCitationKeyPatterns globalCitationKeyPatterns) {
         List<Difference> changes = new ArrayList<>();
         addToListIfDiff(changes, DifferenceType.PROTECTED, originalMetaData.isProtected(), newMetaData.isProtected());
-        addToListIfDiff(changes, DifferenceType.GROUPS, originalMetaData.getGroups(), newMetaData.getGroups());
+        groupDiff.filter(diff -> !isDefaultGroup(diff.originalGroupRoot()) || !isDefaultGroup(diff.newGroupRoot()))
+                 .ifPresent(diff -> changes.add(new Difference(DifferenceType.GROUPS, diff.originalGroupRoot(), diff.newGroupRoot())));
         addToListIfDiff(changes, DifferenceType.ENCODING, originalMetaData.getEncoding(), newMetaData.getEncoding());
         addToListIfDiff(changes, DifferenceType.SAVE_SORT_ORDER, originalMetaData.getSaveOrder(), newMetaData.getSaveOrder());
         addToListIfDiff(changes, DifferenceType.KEY_PATTERNS,
@@ -112,6 +109,7 @@ public class MetaDataDiff {
         addToListIfDiff(changes, DifferenceType.MODE, originalMetaData.getMode(), newMetaData.getMode());
         addToListIfDiff(changes, DifferenceType.LIBRARY_SPECIFIC_FILE_DIRECTORY, originalMetaData.getLibrarySpecificFileDirectory(), newMetaData.getLibrarySpecificFileDirectory());
         addToListIfDiff(changes, DifferenceType.CONTENT_SELECTOR, originalMetaData.getContentSelectors(), newMetaData.getContentSelectors());
+        addToListIfDiff(changes, DifferenceType.FORMATTING, originalMetaData.getFormatting(), newMetaData.getFormatting());
         return changes;
     }
 
@@ -123,7 +121,7 @@ public class MetaDataDiff {
         return originalMetaData;
     }
 
-    /// Currently, the groups diff is contained here - and as entry in {@link #getDifferences(GlobalCitationKeyPatterns)}
+    /// Currently, the groups diff is contained here - and as entry in [#getDifferences(GlobalCitationKeyPatterns)]
     public Optional<GroupDiff> getGroupDifferences() {
         return groupDiff;
     }

@@ -5,68 +5,42 @@ import java.util.Collections;
 import java.util.List;
 
 import javafx.css.CssMetaData;
-import javafx.css.SimpleStyleableObjectProperty;
+import javafx.css.StyleOrigin;
 import javafx.css.Styleable;
-import javafx.css.StyleableObjectProperty;
 import javafx.css.StyleableProperty;
 import javafx.css.converter.PaintConverter;
 import javafx.css.converter.SizeConverter;
-import javafx.scene.Parent;
+import javafx.geometry.Bounds;
 import javafx.scene.paint.Paint;
+import javafx.scene.shape.SVGPath;
 
 import tools.maran.svgnode.SvgNode;
 
 /// Renders an SVG path as an icon that follows the same theme CSS as Ikonli font icons, so SVG icons need no
 /// special styling.
 ///
-/// Bridges three CSS properties (which font icons already honor) onto this node:
-/// - `-fx-icon-color` → [#setSvgColor(Paint)]
-/// - `-glyph-size` (Ikonli alias used in existing theme CSS) → [#setSize(double)]
-/// - `-fx-icon-size` (absolute, e.g. `.action-icon`) → [#setSize(double)]
-/// - `-fx-font-size` (em, e.g. `.mainToolbar` at `1.7em`) → [#setSize(double)], resolved
-///   against the ambient context font so it matches neighboring font icons
+/// Bridges two CSS properties (which font icons already honor) onto this node:
 ///
-/// Tagged with the `glyph-icon` and `ikonli-font-icon` style classes so existing selectors match it.
-/// Works whether used bare (via [JabRefIcon#getGraphicNode()], as in the toolbar/menus) or inside a
-/// [JabRefIconView]. `-fx-icon-size`, when present, takes precedence over `-fx-font-size`.
+/// - `-fx-icon-color` -> [#setColor(Paint)]
+/// - `-fx-font-size` -> [#setSize(double)], resolved against the root font-size (inherited)
 public class JabRefSvgIcon extends SvgNode {
+
+    private static final double MATERIAL_DESIGN_VIEWPORT_SIZE = 24;
 
     private static final CssMetaData<JabRefSvgIcon, Paint> ICON_COLOR =
             new CssMetaData<>("-fx-icon-color", PaintConverter.getInstance()) {
+                /// A color set from code -- [SvgIcon#withColor], or an `-fx-icon-color` forwarded by
+                /// [JabRefIconView] -- has to outlive the next CSS pass. JavaFX lets an author stylesheet win
+                /// over a programmatic value, so the theme's `.ikonli-font-icon { -fx-icon-color }` rule would
+                /// otherwise repaint the icon; withholding the property is the way to keep it.
                 @Override
                 public boolean isSettable(JabRefSvgIcon node) {
-                    return !node.iconColor.isBound();
+                    return node.colorProperty().getStyleOrigin() != StyleOrigin.USER && !node.colorProperty().isBound();
                 }
 
                 @Override
                 public StyleableProperty<Paint> getStyleableProperty(JabRefSvgIcon node) {
-                    return node.iconColor;
-                }
-            };
-
-    private static final CssMetaData<JabRefSvgIcon, Number> ICON_SIZE =
-            new CssMetaData<>("-fx-icon-size", SizeConverter.getInstance()) {
-                @Override
-                public boolean isSettable(JabRefSvgIcon node) {
-                    return !node.iconSize.isBound();
-                }
-
-                @Override
-                public StyleableProperty<Number> getStyleableProperty(JabRefSvgIcon node) {
-                    return node.iconSize;
-                }
-            };
-
-    private static final CssMetaData<JabRefSvgIcon, Number> GLYPH_SIZE =
-            new CssMetaData<>("-glyph-size", SizeConverter.getInstance()) {
-                @Override
-                public boolean isSettable(JabRefSvgIcon node) {
-                    return !node.glyphSize.isBound();
-                }
-
-                @Override
-                public StyleableProperty<Number> getStyleableProperty(JabRefSvgIcon node) {
-                    return node.glyphSize;
+                    return node.colorProperty();
                 }
             };
 
@@ -74,87 +48,37 @@ public class JabRefSvgIcon extends SvgNode {
             new CssMetaData<>("-fx-font-size", SizeConverter.getInstance()) {
                 @Override
                 public boolean isSettable(JabRefSvgIcon node) {
-                    return !node.fontSize.isBound();
+                    return !node.sizeProperty().isBound();
                 }
 
                 @Override
                 public StyleableProperty<Number> getStyleableProperty(JabRefSvgIcon node) {
-                    return node.fontSize;
+                    return node.sizeProperty();
                 }
             };
 
     private static final List<CssMetaData<? extends Styleable, ?>> CSS_META_DATA;
 
     static {
-        List<CssMetaData<? extends Styleable, ?>> metaData = new ArrayList<>(Parent.getClassCssMetaData());
+        List<CssMetaData<? extends Styleable, ?>> metaData = new ArrayList<>(SvgNode.getClassCssMetaData());
         metaData.add(ICON_COLOR);
-        metaData.add(GLYPH_SIZE);
-        metaData.add(ICON_SIZE);
         metaData.add(FONT_SIZE);
         CSS_META_DATA = Collections.unmodifiableList(metaData);
     }
 
-    private final StyleableObjectProperty<Paint> iconColor =
-            new SimpleStyleableObjectProperty<>(ICON_COLOR, this, "iconColor") {
-                @Override
-                protected void invalidated() {
-                    Paint color = get();
-                    if (color != null) {
-                        setSvgColor(color);
-                    }
-                }
-            };
-
-    private final StyleableObjectProperty<Number> iconSize =
-            new SimpleStyleableObjectProperty<>(ICON_SIZE, this, "iconSize") {
-                @Override
-                protected void invalidated() {
-                    updateSize();
-                }
-            };
-
-    private final StyleableObjectProperty<Number> glyphSize =
-            new SimpleStyleableObjectProperty<>(GLYPH_SIZE, this, "glyphSize") {
-                @Override
-                protected void invalidated() {
-                    updateSize();
-                }
-            };
-
-    private final StyleableObjectProperty<Number> fontSize =
-            new SimpleStyleableObjectProperty<>(FONT_SIZE, this, "fontSize") {
-                @Override
-                protected void invalidated() {
-                    updateSize();
-                }
-            };
-
     public JabRefSvgIcon(String path, double size) {
         super(path, size);
-        getStyleClass().addAll("glyph-icon", "ikonli-font-icon");
-    }
+        getStyleClass().addAll("glyph-icon");
 
-    /// Applies the CSS-resolved size, preferring an explicit {@code -fx-icon-size} over an em {@code -fx-font-size}.
-    /// When neither is set by CSS, the constructor/programmatic size is left untouched.
-    private void updateSize() {
-        Number size = iconSize.get() != null ? iconSize.get() : glyphSize.get() != null ? glyphSize.get() : fontSize.get();
-        if (size != null) {
-            setSize(size.doubleValue());
-        }
-    }
-
-    /// Sets the icon color directly (user origin). Overrides any color coming from a stylesheet, so it is the
-    /// right entry point for an explicit, programmatic color (e.g. {@link SvgIcon#withColor}).
-    public void setIconColor(Paint color) {
-        iconColor.set(color);
-    }
-
-    public Paint getIconColor() {
-        return iconColor.get();
-    }
-
-    public StyleableObjectProperty<Paint> iconColorProperty() {
-        return iconColor;
+        // SvgNode fits the path bounds to the requested size, which drops the padding from the
+        // 24×24 Material Design viewport. Restore those proportions so the drawing fits the
+        // same CSS-sized box as a font icon. See https://github.com/Maran-Tools/svgnode/issues/8
+        SVGPath outline = new SVGPath();
+        outline.setContent(path);
+        Bounds bounds = outline.getLayoutBounds();
+        double scale = Math.max(bounds.getWidth(), bounds.getHeight()) / MATERIAL_DESIGN_VIEWPORT_SIZE;
+        setScaleX(scale);
+        setScaleY(scale);
     }
 
     public static List<CssMetaData<? extends Styleable, ?>> getClassCssMetaData() {

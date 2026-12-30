@@ -13,6 +13,7 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
+import org.jabref.logic.importer.fileformat.BibframeImporter;
 import org.jabref.logic.importer.fileformat.BiblioscapeImporter;
 import org.jabref.logic.importer.fileformat.BibtexImporter;
 import org.jabref.logic.importer.fileformat.CffImporter;
@@ -20,8 +21,10 @@ import org.jabref.logic.importer.fileformat.CitaviXmlImporter;
 import org.jabref.logic.importer.fileformat.CopacImporter;
 import org.jabref.logic.importer.fileformat.EndnoteImporter;
 import org.jabref.logic.importer.fileformat.EndnoteXmlImporter;
+import org.jabref.logic.importer.fileformat.HayagrivaImporter;
 import org.jabref.logic.importer.fileformat.InspecImporter;
 import org.jabref.logic.importer.fileformat.IsiImporter;
+import org.jabref.logic.importer.fileformat.MarcXmlImporter;
 import org.jabref.logic.importer.fileformat.MedlineImporter;
 import org.jabref.logic.importer.fileformat.MedlinePlainImporter;
 import org.jabref.logic.importer.fileformat.ModsImporter;
@@ -42,7 +45,6 @@ import org.jabref.model.database.BibDatabases;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.util.FileUpdateMonitor;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,14 +56,14 @@ public class ImportFormatReader {
     private static final Logger LOGGER = LoggerFactory.getLogger(ImportFormatReader.class);
 
     /// All import formats.
-    /// Sorted accordingly to {@link Importer#compareTo}, which defaults to alphabetically by the name
+    /// Sorted accordingly to [Importer#compareTo], which defaults to alphabetically by the name
     private final List<Importer> importers = new ArrayList<>(30);
 
     private final ImporterPreferences importerPreferences;
     private final ImportFormatPreferences importFormatPreferences;
     private final FileUpdateMonitor fileUpdateMonitor;
     private final CitationKeyPatternPreferences citationKeyPatternPreferences;
-    private BibtexImporter bibtexImporter;
+    private final BibtexImporter bibtexImporter;
 
     public ImportFormatReader(ImporterPreferences importerPreferences,
                               ImportFormatPreferences importFormatPreferences,
@@ -71,15 +73,18 @@ public class ImportFormatReader {
         this.importFormatPreferences = importFormatPreferences;
         this.fileUpdateMonitor = fileUpdateMonitor;
         this.citationKeyPatternPreferences = citationKeyPatternPreferences;
+        this.bibtexImporter = new BibtexImporter(importFormatPreferences, fileUpdateMonitor);
         reset();
     }
 
     public void reset() {
+        importers.add(new BibframeImporter());
         importers.add(new CopacImporter());
         importers.add(new EndnoteImporter(citationKeyPatternPreferences));
         importers.add(new EndnoteXmlImporter(importFormatPreferences));
         importers.add(new InspecImporter());
         importers.add(new IsiImporter());
+        importers.add(new MarcXmlImporter());
         importers.add(new MedlineImporter());
         importers.add(new MedlinePlainImporter(importFormatPreferences));
         importers.add(new ModsImporter(importFormatPreferences));
@@ -99,12 +104,12 @@ public class ImportFormatReader {
         importers.add(new CffImporter(citationKeyPatternPreferences));
         importers.add(new BiblioscapeImporter());
         importers.add(new CitaviXmlImporter());
+        importers.add(new HayagrivaImporter());
 
         // Get user-selected imports
         importers.addAll(importerPreferences.getCustomImporters());
 
         // BibTeX as last
-        bibtexImporter = new BibtexImporter(importFormatPreferences, fileUpdateMonitor);
         importers.add(bibtexImporter);
     }
 
@@ -192,7 +197,7 @@ public class ImportFormatReader {
 
         ImportResult importResult = importWithAutoDetection(tempFile);
         // There is no explicit path at this point - but the called method to Path import set one --> reset
-        importResult.parserResult().setPath(null);
+        importResult.parserResult().getDatabaseContext().clearDatabasePath();
         return importResult;
     }
 
@@ -202,7 +207,7 @@ public class ImportFormatReader {
     /// @param data the string to import
     /// @return an UnknownFormatImport with the imported entries and metadata
     /// @throws ImportException if the import fails (for example, if no suitable importer is found)
-    public ImportResult importWithAutoDetection(@NonNull String data) throws ImportException {
+    public ImportResult importWithAutoDetection(String data) throws ImportException {
         return importWithAutoDetection(
                 importer -> importer.importDatabase(data),
                 importer -> importer.isRecognizedFormat(data),
@@ -239,7 +244,8 @@ public class ImportFormatReader {
             }
             try {
                 if (!isRecognizedFormat.apply(importer) || importer instanceof ReferImporter) {
-                    // Refer/BibIX should be explicitly chosen by user // TODO: Why - introduced at PR #13118
+                    // Refer/BibIX is recognized by a `%0 ` line, which real EndNote files carry as well, so auto detection
+                    // would route them here instead of to the EndNote importer. Refer/BibIX therefore has to be picked by the user.
                     continue;
                 }
                 ParserResult parserResult = importDatabase.apply(importer);
@@ -263,7 +269,7 @@ public class ImportFormatReader {
             }
         }
 
-        if (bestResult != null) {
+        if (bestResult != null && bestFormatName != null) {
             // we found something
             ParserResult parserResult = new ParserResult(bestResult);
             return new ImportResult(bestFormatName, parserResult);
@@ -277,7 +283,7 @@ public class ImportFormatReader {
             } else {
                 throw new ImportException(parserResult.getErrorMessage());
             }
-        } catch (IOException ignore) {
+        } catch (IOException _) {
             throw new ImportException(Localization.lang("Could not find a suitable import format."));
         }
     }

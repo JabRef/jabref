@@ -28,12 +28,11 @@ import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.OrFields;
 import org.jabref.model.util.Range;
 
-import io.github.adr.linked.ADR;
 import org.jooq.lambda.Unchecked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/// Parsing is done at {@link org.jabref.logic.importer.fileformat.BibtexParser}
+/// Parsing is done at [org.jabref.logic.importer.fileformat.BibtexParser]
 public class BibEntryWriter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibEntryWriter.class);
@@ -41,10 +40,17 @@ public class BibEntryWriter {
     private final Map<Field, Range> fieldPositions = new HashMap<>();
     private final BibEntryTypesManager entryTypesManager;
     private final FieldWriter fieldWriter;
+    private final EntryBracket bracket;
 
     public BibEntryWriter(FieldWriter fieldWriter, BibEntryTypesManager entryTypesManager) {
+        this(fieldWriter, entryTypesManager, EntryBracket.BRACES);
+    }
+
+    /// @param bracket what encloses an entry written anew; one written back as it was read keeps its own
+    public BibEntryWriter(FieldWriter fieldWriter, BibEntryTypesManager entryTypesManager, EntryBracket bracket) {
         this.fieldWriter = fieldWriter;
         this.entryTypesManager = entryTypesManager;
+        this.bracket = bracket;
     }
 
     public String write(List<BibEntry> entries, BibDatabaseMode databaseMode) throws IOException {
@@ -137,7 +143,7 @@ public class BibEntryWriter {
         }
 
         // Finally, end the entry.
-        out.writeLine("}");
+        out.writeLine(bracket.getClosing());
     }
 
     private void writeEntryType(BibEntry entry, BibWriter out, BibDatabaseMode bibDatabaseMode) throws IOException {
@@ -145,7 +151,7 @@ public class BibEntryWriter {
         out.write('@' + entry.getType().getDisplayName());
         int end = out.getCurrentPosition();
         fieldPositions.put(InternalField.TYPE_HEADER, new Range(start, end));
-        out.write("{");
+        out.write(bracket.getOpening());
     }
 
     private void writeKeyField(BibEntry entry, BibWriter out) throws IOException {
@@ -163,6 +169,7 @@ public class BibEntryWriter {
     /// @param out   the target of the write
     /// @param field the field
     /// @throws IOException In case of an IO error
+    // [impl->req~save.names.preserve-extended-parts~1]
     private void writeField(BibEntry entry, BibWriter out, Field field, int indent) throws IOException {
         try {
             entry.getField(field)
@@ -199,7 +206,7 @@ public class BibEntryWriter {
     ///
     /// @param field The name of the field.
     /// @return The display version of the field name.
-    @ADR(49)
+    // [impl->adr~hardcode-fieldnames~1]
     static String getFormattedFieldName(Field field, int indent) {
         String fieldName = field.getName();
         return fieldName + " ".repeat(Math.max(0, indent - fieldName.length())) + " = ";

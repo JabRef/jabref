@@ -78,6 +78,6 @@ public class PushApplicationDialog extends FXDialog {
 
     @FXML
     private void browseApplication() {
-        viewModel.browseForApplication();
+        viewModel.browseForApplication(getDialogPane().getScene().getWindow());
     }
 }

@@ -3,8 +3,11 @@ package org.jabref.gui.util;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 import javafx.beans.InvalidationListener;
@@ -102,7 +105,7 @@ public final class BindingsHelper {
         };
 
         ObservableList<U> list = FXCollections.observableArrayList();
-        binding.addListener((observable, oldValue, newValue) -> list.setAll(newValue));
+        binding.addListener((_, _, newValue) -> list.setAll(newValue));
         return list;
     }
 
@@ -205,8 +208,37 @@ public final class BindingsHelper {
     }
 
     /// Returns a wrapper around the given list that posts changes on the JavaFX thread.
+    ///
+    /// Adding elements to a synchronized list, such as the entries of a library, from another thread deadlocks. See
+    /// [UiThreadList] for the reason.
     public static <T> ObservableList<T> forUI(ObservableList<T> list) {
         return new UiThreadList<>(list);
+    }
+
+    /// Observes the current list size on the FX thread, coalescing pending background notifications.
+    /// Unsubscribing removes the source listener and cancels pending delivery.
+    public static Subscription subscribeSizeForUI(ObservableList<?> list, IntConsumer subscriber) {
+        AtomicBoolean active = new AtomicBoolean(true);
+        AtomicBoolean pending = new AtomicBoolean();
+        AtomicInteger latestSize = new AtomicInteger();
+        Runnable update = () -> {
+            latestSize.set(list.size());
+            if (pending.compareAndSet(false, true)) {
+                UiTaskExecutor.runNowOrInJavaFXThread(() -> {
+                    pending.set(false);
+                    if (active.get()) {
+                        subscriber.accept(latestSize.get());
+                    }
+                });
+            }
+        };
+        InvalidationListener listener = _ -> update.run();
+        list.addListener(listener);
+        update.run();
+        return () -> {
+            active.set(false);
+            list.removeListener(listener);
+        };
     }
 
     public static <T> ObservableValue<T> ifThenElse(ObservableValue<Boolean> condition, T value, T other) {
@@ -224,9 +256,9 @@ public final class BindingsHelper {
     /// @param observable observable value to subscribe to
     /// @param subscriber action to invoke for values of `observable`.
     /// @return a subscription that can be used to stop invoking subscriber for any further `observable` changes.
-    /// @apiNote {@link EasyBind#subscribe(ObservableValue, Consumer)} is similar but also invokes the `subscriber` for the current value
+    /// @apiNote [EasyBind#subscribe(ObservableValue, Consumer)] is similar but also invokes the `subscriber` for the current value
     public static <T> Subscription subscribeFuture(ObservableValue<T> observable, Consumer<? super T> subscriber) {
-        ChangeListener<? super T> listener = (obs, oldValue, newValue) -> subscriber.accept(newValue);
+        ChangeListener<? super T> listener = (_, _, newValue) -> subscriber.accept(newValue);
         observable.addListener(listener);
         return () -> observable.removeListener(listener);
     }

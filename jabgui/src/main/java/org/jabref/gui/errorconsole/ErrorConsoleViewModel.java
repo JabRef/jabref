@@ -34,6 +34,7 @@ public class ErrorConsoleViewModel extends AbstractViewModel {
 
     private final DialogService dialogService;
     private final GuiPreferences preferences;
+    private final NativeDesktop nativeDesktop;
     private final ClipBoardManager clipBoardManager;
     private final BuildInfo buildInfo;
     private final ListProperty<LogEventViewModel> allMessagesData;
@@ -41,9 +42,11 @@ public class ErrorConsoleViewModel extends AbstractViewModel {
     public ErrorConsoleViewModel(@NonNull DialogService dialogService,
                                  @NonNull GuiPreferences preferences,
                                  @NonNull ClipBoardManager clipBoardManager,
-                                 @NonNull BuildInfo buildInfo) {
+                                 @NonNull BuildInfo buildInfo,
+                                 @NonNull NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.nativeDesktop = nativeDesktop;
         this.clipBoardManager = clipBoardManager;
         this.buildInfo = buildInfo;
         ObservableList<LogEventViewModel> eventViewModels = EasyBind.map(
@@ -56,7 +59,7 @@ public class ErrorConsoleViewModel extends AbstractViewModel {
         return this.allMessagesData;
     }
 
-    /// Concatenates the formatted message of the given {@link LogEventViewModel}s by using a new line separator.
+    /// Concatenates the formatted message of the given [LogEventViewModel]s by using a new line separator.
     ///
     /// @return all messages as String
     private String getLogMessagesAsString(List<LogEventViewModel> messages) {
@@ -70,7 +73,7 @@ public class ErrorConsoleViewModel extends AbstractViewModel {
         copyLog(allMessagesData);
     }
 
-    /// Copies the given list of {@link LogEventViewModel}s to the clipboard.
+    /// Copies the given list of [LogEventViewModel]s to the clipboard.
     public void copyLog(List<LogEventViewModel> messages) {
         if (messages.isEmpty()) {
             return;
@@ -79,7 +82,7 @@ public class ErrorConsoleViewModel extends AbstractViewModel {
         dialogService.notify(Localization.lang("Log copied to clipboard."));
     }
 
-    /// Copies the detailed text of the given {@link LogEventViewModel} to the clipboard.
+    /// Copies the detailed text of the given [LogEventViewModel] to the clipboard.
     public void copyLogEntry(LogEventViewModel logEvent) {
         clipBoardManager.setContent(logEvent.getDetailedText());
     }
@@ -116,7 +119,7 @@ public class ErrorConsoleViewModel extends AbstractViewModel {
                     .setScheme("https").setHost("github.com")
                     .setPath("/JabRef/jabref/issues/new")
                     .setParameter("body", issueBody);
-            NativeDesktop.openBrowser(uriBuilder.build().toString(), preferences.getExternalApplicationsPreferences());
+            nativeDesktop.openBrowser(uriBuilder.build().toString());
         } catch (IOException | URISyntaxException e) {
             LOGGER.error("Problem opening url", e);
         }

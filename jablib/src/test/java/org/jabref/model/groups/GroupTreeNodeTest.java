@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jabref.model.FieldChange;
 import org.jabref.model.entry.BibEntry;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 public class GroupTreeNodeTest {
 
@@ -59,17 +62,17 @@ public class GroupTreeNodeTest {
                 .addSubgroup(new ExplicitGroup("ExplicitGrandParent", GroupHierarchyType.INDEPENDENT, ','));
         root.addSubgroup(getKeywordGroup("KeywordA"));
 
-        grandParent.addSubgroup(getExplict("ExplicitB"));
+        grandParent.addSubgroup(getExplicit("ExplicitB"));
         GroupTreeNode parent = grandParent.addSubgroup(getKeywordGroup("KeywordParent"));
         grandParent.addSubgroup(getSearchGroup("SearchB"));
         grandParent.addSubgroup(getKeywordGroup("KeywordB"));
 
         GroupTreeNode node = parent.addSubgroup(getKeywordGroup("KeywordNode"));
         parent.addSubgroup(getSearchGroup("SearchC"));
-        parent.addSubgroup(getExplict("ExplicitC"));
+        parent.addSubgroup(getExplicit("ExplicitC"));
         parent.addSubgroup(getKeywordGroup("KeywordC"));
 
-        node.addSubgroup(getExplict("ExplicitChild"));
+        node.addSubgroup(getExplicit("ExplicitChild"));
         return node;
     }
 
@@ -81,7 +84,7 @@ public class GroupTreeNodeTest {
         return new SearchGroup(name, GroupHierarchyType.INCLUDING, "searchExpression", EnumSet.of(SearchFlags.CASE_SENSITIVE));
     }
 
-    private static AbstractGroup getExplict(String name) {
+    private static AbstractGroup getExplicit(String name) {
         return new ExplicitGroup(name, GroupHierarchyType.REFINING, ',');
     }
 
@@ -205,6 +208,38 @@ public class GroupTreeNodeTest {
         node.setGroup(newGroup, true, true, entries);
 
         assertEquals(newGroup, node.getGroup());
+    }
+
+    @Test
+    void setGroupNotifiesParentAboutDescendantChange() {
+        GroupTreeNode root = GroupTreeNode.fromGroup(
+                new ExplicitGroup("Root", GroupHierarchyType.INDEPENDENT, ','));
+        GroupTreeNode child = root.addSubgroup(
+                new ExplicitGroup("OldGroup", GroupHierarchyType.INDEPENDENT, ','));
+
+        AtomicInteger descendantChanges = new AtomicInteger();
+        root.subscribeToDescendantChanged(_ -> descendantChanges.incrementAndGet());
+
+        child.setGroup(
+                new ExplicitGroup("NewGroup", GroupHierarchyType.INDEPENDENT, ','));
+        assertEquals(1, descendantChanges.get());
+    }
+
+    @Test
+        // [utest->req~groups.edit.preserve-unchanged-assignments~1]
+    void setGroupChangesColorAndIconWithoutScanningEntries() {
+        ExplicitGroup original = new ExplicitGroup("Books", GroupHierarchyType.INDEPENDENT, ',');
+        GroupTreeNode node = GroupTreeNode.fromGroup(original);
+        AbstractGroup replacement = original.deepCopy();
+        replacement.setColor("#445566");
+        replacement.setIconName("book");
+        BibEntry member = new BibEntry().withField(StandardField.GROUPS, "Books, Other");
+        List<BibEntry> libraryEntries = spy(new ArrayList<>(List.of(member)));
+
+        assertEquals(List.of(), node.setGroup(replacement, true, true, libraryEntries));
+        assertEquals(replacement, node.getGroup());
+        assertEquals(Optional.of("Books, Other"), member.getField(StandardField.GROUPS));
+        verifyNoInteractions(libraryEntries);
     }
 
     @Test

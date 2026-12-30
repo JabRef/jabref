@@ -1,29 +1,38 @@
 package org.jabref.gui.keyboard;
 
+import java.util.Optional;
+
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.os.OS;
 
 /// @implNote Cannot be sorted alphabetically, as [KeyBindingRepository#getKeyCombination(KeyBinding)] iterates over the enum in order and returns the first match.
 /// Use `shortcut` for OS independent mapping of `ctrl` on Windows and `cmd`(meta)` on macOS
 /// See also the description at [javafx.scene.input.KeyCombination]
+// [impl->req~macos.text-editing-shortcuts~1]
 public enum KeyBinding {
-    EDITOR_DELETE("Delete", Localization.lang("Delete text"), "", KeyBindingCategory.EDITOR),
+    EDITOR_DELETE("Delete", Localization.lang("Delete text"), "", "ctrl+D", KeyBindingCategory.EDITOR),
     // DELETE BACKWARDS = Rubout
-    EDITOR_BACKWARD("Move caret left", Localization.lang("Move caret left"), "", KeyBindingCategory.EDITOR),
-    EDITOR_FORWARD("Move caret right", Localization.lang("Move caret right"), "", KeyBindingCategory.EDITOR),
+    EDITOR_BACKWARD("Move caret left", Localization.lang("Move caret left"), "", "ctrl+B", KeyBindingCategory.EDITOR),
+    EDITOR_FORWARD("Move caret right", Localization.lang("Move caret right"), "", "ctrl+F", KeyBindingCategory.EDITOR),
+    // Word/document navigation and backward word deletion use native control shortcuts; Option+letter
+    // bindings are left empty because those keys can insert characters on macOS keyboard layouts.
     EDITOR_WORD_BACKWARD("Move caret to previous word", Localization.lang("Move caret to previous word"), "", KeyBindingCategory.EDITOR),
     EDITOR_WORD_FORWARD("Move caret to next word", Localization.lang("Move caret to next word"), "", KeyBindingCategory.EDITOR),
-    EDITOR_BEGINNING("Move caret to beginning of line", Localization.lang("Move caret to beginning of line"), "", KeyBindingCategory.EDITOR),
-    EDITOR_END("Move caret to  of line", Localization.lang("Move caret to end of line"), "", KeyBindingCategory.EDITOR),
+    EDITOR_BEGINNING("Move caret to beginning of line", Localization.lang("Move caret to beginning of line"), "", "ctrl+A", KeyBindingCategory.EDITOR),
+    EDITOR_END("Move caret to  of line", Localization.lang("Move caret to end of line"), "", "ctrl+E", KeyBindingCategory.EDITOR),
     EDITOR_BEGINNING_DOC("Move caret to beginning of text", Localization.lang("Move the caret to the beginning of text"), "", KeyBindingCategory.EDITOR),
     EDITOR_END_DOC("Move caret to end of text", Localization.lang("Move the caret to the end of text"), "", KeyBindingCategory.EDITOR),
-    EDITOR_UP("Move caret up", Localization.lang("Move the caret up"), "", KeyBindingCategory.EDITOR),
-    EDITOR_DOWN("Move caret down", Localization.lang("Move the caret down"), "", KeyBindingCategory.EDITOR),
+    EDITOR_UP("Move caret up", Localization.lang("Move the caret up"), "", "ctrl+P", KeyBindingCategory.EDITOR),
+    EDITOR_DOWN("Move caret down", Localization.lang("Move the caret down"), "", "ctrl+N", KeyBindingCategory.EDITOR),
     EDITOR_CAPITALIZE("Capitalize word", Localization.lang("Capitalize current word"), "", KeyBindingCategory.EDITOR),
     EDITOR_LOWERCASE("Lowercase word", Localization.lang("Make current word lowercase"), "", KeyBindingCategory.EDITOR),
     EDITOR_UPPERCASE("Uppercase word", Localization.lang("Make current word uppercase"), "", KeyBindingCategory.EDITOR),
-    EDITOR_KILL_LINE("Remove all characters caret to end of line", Localization.lang("Remove line after caret"), "", KeyBindingCategory.EDITOR),
+    EDITOR_KILL_LINE("Remove all characters caret to end of line", Localization.lang("Remove line after caret"), "", "ctrl+K", KeyBindingCategory.EDITOR),
     EDITOR_KILL_WORD("Remove characters until next word", Localization.lang("Remove characters until next word"), "", KeyBindingCategory.EDITOR),
     EDITOR_KILL_WORD_BACKWARD("Characters until previous word", Localization.lang("Remove the current word backwards"), "", KeyBindingCategory.EDITOR),
+    EDITOR_CENTER_CARET("Center caret in visible area", Localization.lang("Center caret in visible area"), "", "ctrl+L", KeyBindingCategory.EDITOR),
+    EDITOR_INSERT_LINE_AFTER("Insert line after caret", Localization.lang("Insert line after caret"), "", "ctrl+O", KeyBindingCategory.EDITOR),
+    EDITOR_TRANSPOSE_CHARACTERS("Transpose characters", Localization.lang("Transpose characters"), "", "ctrl+T", KeyBindingCategory.EDITOR),
 
     AUTOGENERATE_CITATION_KEYS("Autogenerate citation keys", Localization.lang("Autogenerate citation keys"), "shortcut+G", KeyBindingCategory.QUALITY),
     ACCEPT("Accept", Localization.lang("Accept"), "shortcut+ENTER", KeyBindingCategory.EDIT),
@@ -48,7 +57,7 @@ public enum KeyBinding {
     // We have to put Entry Editor Previous before, because otherwise the decrease font size is found first
     ENTRY_EDITOR_PREVIOUS_PANEL_2("Entry editor, previous panel 2", Localization.lang("Entry editor, previous panel 2"), "shortcut+MINUS", KeyBindingCategory.VIEW),
     DELETE_ENTRY("Delete entry", Localization.lang("Delete entry"), "DELETE", KeyBindingCategory.BIBTEX),
-    PERFORM_OCR("Perform OCR", Localization.lang("Perform OCR"), "", KeyBindingCategory.FILE),
+    PERFORM_OCR("Perform OCR", Localization.lang("Perform OCR"), "shortcut+alt+r", KeyBindingCategory.FILE),
     DEFAULT_DIALOG_ACTION("Execute default action in dialog", Localization.lang("Execute default action in dialog"), "shortcut+ENTER", KeyBindingCategory.VIEW),
     DOWNLOAD_FULL_TEXT("Download full text documents", Localization.lang("Download full text documents"), "alt+F7", KeyBindingCategory.QUALITY),
     OPEN_CLOSE_ENTRY_EDITOR("Open / close entry editor", Localization.lang("Open / close entry editor"), "shortcut+E", KeyBindingCategory.VIEW),
@@ -64,7 +73,7 @@ public enum KeyBinding {
     FILE_LIST_EDITOR_MOVE_ENTRY_UP("File list editor, move entry up", Localization.lang("File list editor, move entry up"), "shortcut+UP", KeyBindingCategory.VIEW),
     FIND_UNLINKED_FILES("Search for unlinked local files", Localization.lang("Search for unlinked local files"), "shift+F7", KeyBindingCategory.QUALITY),
     FOCUS_ENTRY_TABLE("Focus entry table", Localization.lang("Focus entry table"), "alt+1", KeyBindingCategory.VIEW),
-    FOCUS_GROUP_LIST("Focus group list", Localization.lang("Focus group list"), "alt+s", KeyBindingCategory.VIEW),
+    FOCUS_GROUP_LIST("Focus group list", Localization.lang("Focus group list"), "alt+s", "shortcut+alt+G", KeyBindingCategory.VIEW),
     HELP("Help", Localization.lang("Help"), "F1", KeyBindingCategory.FILE),
     IMPORT_INTO_CURRENT_LIBRARY("Import into current library...", Localization.lang("Import into current library..."), "shortcut+I", KeyBindingCategory.FILE),
     IMPORT_INTO_NEW_LIBRARY("Import into new library...", Localization.lang("Import into new library..."), "shortcut+alt+I", KeyBindingCategory.FILE),
@@ -96,7 +105,6 @@ public enum KeyBinding {
     SHOW_PREFS("Preferences", Localization.lang("Preferences"), "shortcut+,", KeyBindingCategory.FILE),
     OPEN_URL_OR_DOI("Open URL or DOI", Localization.lang("Open URL or DOI"), "F3", KeyBindingCategory.TOOLS),
     PASTE("Paste", Localization.lang("Paste"), "shortcut+V", KeyBindingCategory.EDIT),
-    PULL_CHANGES_FROM_SHARED_DATABASE("Pull changes from shared database", Localization.lang("Pull changes from shared database"), "shortcut+shift+R", KeyBindingCategory.FILE),
     PREVIOUS_PREVIEW_LAYOUT("Previous preview layout", Localization.lang("Previous preview layout"), "shift+F9", KeyBindingCategory.VIEW),
     PREVIOUS_LIBRARY("Previous library", Localization.lang("Previous library"), "shortcut+PAGE_UP", KeyBindingCategory.VIEW),
     SCROLL_TO_NEXT_MATCH_CATEGORY("Scroll to next match category", Localization.lang("Scroll to next match category"), "right", KeyBindingCategory.VIEW),
@@ -123,23 +131,32 @@ public enum KeyBinding {
     WEB_SEARCH("Web search", Localization.lang("Web search"), "alt+4", KeyBindingCategory.SEARCH),
     WRITE_METADATA_TO_PDF("Write metadata to PDF file(s)", Localization.lang("Write metadata to PDF file(s)"), "F6", KeyBindingCategory.TOOLS),
     CLEAR_SEARCH("Clear search", Localization.lang("Clear search"), "Esc", KeyBindingCategory.SEARCH),
-    CLEAR_READ_STATUS("Clear read status", Localization.lang("Clear read status"), "", KeyBindingCategory.EDIT),
-    READ("Set read status to read", Localization.lang("Set read status to read"), "", KeyBindingCategory.EDIT),
-    SKIMMED("Set read status to skimmed", Localization.lang("Set read status to skimmed"), "", KeyBindingCategory.EDIT),
+    CLEAR_READ_STATUS("Clear read status", Localization.lang("Mark as unread"), "", KeyBindingCategory.EDIT),
+    READ("Set read status to read", Localization.lang("Mark as read"), "", KeyBindingCategory.EDIT),
+    SKIMMED("Set read status to skimmed", Localization.lang("Mark as skimmed"), "", KeyBindingCategory.EDIT),
     GROUP_RENAME("Rename group", Localization.lang("Rename group"), "F2", KeyBindingCategory.EDIT),
     MERGE_WITH_FETCHED_ENTRY("Get bibliographic data from %0, \"DOI/ISBN/...\"", Localization.lang("Get bibliographic data from %0", "DOI/ISBN/..."), "F5", KeyBindingCategory.EDIT),
-    LOOKUP_DOC_IDENTIFIER("Search document identifier online", Localization.lang("Search document identifier online"), "alt+F", KeyBindingCategory.EDIT),
+    LOOKUP_DOC_IDENTIFIER("Search document identifier online", Localization.lang("Search document identifier online"), "alt+F", "shortcut+alt+F", KeyBindingCategory.EDIT),
     RENAME_FILE_TO_NAME("Rename file(s) to configured filename format pattern", Localization.lang("Rename file(s) to configured filename format pattern"), "shortcut+P", KeyBindingCategory.EDIT);
 
     private final String constant;
     private final String localization;
     private final String defaultBinding;
+    private final String defaultMacBinding;
     private final KeyBindingCategory category;
 
     KeyBinding(String constantName, String localization, String defaultKeyBinding, KeyBindingCategory category) {
+        this(constantName, localization, defaultKeyBinding, defaultKeyBinding, category);
+    }
+
+    /// On macOS, `alt` (option) plus a letter inserts a special character (e.g. `⌥F` inserts `ƒ`),
+    /// so such a combination triggers the action _and_ inserts text into a focused text field.
+    /// Bindings affected by this use a `shortcut`-based macOS default instead.
+    KeyBinding(String constantName, String localization, String defaultKeyBinding, String defaultMacKeyBinding, KeyBindingCategory category) {
         this.constant = constantName;
         this.localization = localization;
         this.defaultBinding = defaultKeyBinding;
+        this.defaultMacBinding = defaultMacKeyBinding;
         this.category = category;
     }
 
@@ -154,8 +171,29 @@ public enum KeyBinding {
 
     /// This method returns the default key binding, the key(s) which are assigned
     ///
-    /// @return The default key binding
+    /// @return The default key binding for the current platform
     public String getDefaultKeyBinding() {
+        if (OS.OS_X) {
+            return defaultMacBinding;
+        }
+        return defaultBinding;
+    }
+
+    /// Returns the macOS default when `binding` is the former cross-platform default.
+    public Optional<String> getMacDefaultReplacement(String binding) {
+        if (defaultBinding.equals(binding) && !defaultMacBinding.equals(binding)) {
+            return Optional.of(defaultMacBinding);
+        }
+        return Optional.empty();
+    }
+
+    /// @return The default key binding on macOS, or an empty string if unassigned
+    public String getDefaultMacKeyBinding() {
+        return defaultMacBinding;
+    }
+
+    /// @return The default key binding on all platforms except macOS
+    String getDefaultNonMacKeyBinding() {
         return defaultBinding;
     }
 

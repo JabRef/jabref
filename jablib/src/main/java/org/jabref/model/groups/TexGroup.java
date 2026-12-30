@@ -16,17 +16,14 @@ import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateListener;
 import org.jabref.model.util.FileUpdateMonitor;
 
-import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 
 @AllowedToUseLogic("because it needs access to aux parser")
 public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(TexGroup.class);
-
     private final Path filePath;
-    private Set<String> keysUsedInAux;
+    // Lazily computed value, therefore, nullable.
+    private @Nullable Set<String> keysUsedInAux;
     private final FileUpdateMonitor fileMonitor;
     private final AuxParser auxParser;
     private final MetaData metaData;
@@ -34,7 +31,7 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     TexGroup(String name,
              GroupHierarchyType context,
-             @NonNull Path filePath,
+             Path filePath,
              AuxParser auxParser,
              FileUpdateMonitor fileMonitor,
              MetaData metaData,
@@ -75,12 +72,21 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     @Override
     public boolean contains(BibEntry entry) {
+        return entry.getCitationKey().map(getKeysUsedInAux()::contains).orElse(false);
+    }
+
+    /// Shares its lock with [#resetKeysUsedInAux()], because the file monitor thread can report an update during parsing.
+    /// Without the lock, the outdated result would be stored after the reset.
+    private synchronized Set<String> getKeysUsedInAux() {
         if (keysUsedInAux == null) {
             AuxParserResult auxResult = auxParser.parse(filePath);
             keysUsedInAux = auxResult.getUniqueKeys();
         }
+        return keysUsedInAux;
+    }
 
-        return entry.getCitationKey().map(keysUsedInAux::contains).orElse(false);
+    private synchronized void resetKeysUsedInAux() {
+        keysUsedInAux = null;
     }
 
     @Override
@@ -94,7 +100,7 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -129,8 +135,7 @@ public class TexGroup extends AbstractGroup implements FileUpdateListener {
 
     @Override
     public void fileUpdated() {
-        // Reset previous parse result
-        keysUsedInAux = null;
+        resetKeysUsedInAux();
         metaData.groupsBinding().invalidate();
     }
 

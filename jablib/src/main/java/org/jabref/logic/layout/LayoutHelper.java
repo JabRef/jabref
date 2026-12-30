@@ -14,12 +14,10 @@ import org.jspecify.annotations.NonNull;
 
 /// Helper class to get a Layout object.
 ///
-/// <pre>
-/// <code>
+/// ```java
 /// LayoutHelper helper = new LayoutHelper(...a reader...);
 /// Layout layout = helper.getLayoutFromText();
-/// </code>
-/// </pre>
+/// ```
 public class LayoutHelper {
 
     public static final int IS_LAYOUT_TEXT = 1;
@@ -33,7 +31,7 @@ public class LayoutHelper {
     public static final int IS_FILENAME = 9;
     public static final int IS_FILEPATH = 10;
 
-    private static String currentGroup;
+    private static String currentGroup = "";
 
     private final PushbackReader in;
     private final List<StringInt> parsedEntries = new ArrayList<>();
@@ -191,7 +189,7 @@ public class LayoutHelper {
 
                 if (start) {
                     // changed section begin - arudert
-                    // keep the backslash so we know wether this is a fieldname or an ordinary parameter
+                    // keep the backslash so we know whether this is a fieldname or an ordinary parameter
                     // if (c != '\\') {
                     buffer.append((char) c);
                     // }

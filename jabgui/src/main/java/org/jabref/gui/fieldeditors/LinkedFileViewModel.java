@@ -41,6 +41,7 @@ import org.jabref.gui.util.ControlHelper;
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.externalfiles.LinkedFileHandler;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileNameUniqueness;
 import org.jabref.logic.util.io.FileUtil;
@@ -71,6 +72,7 @@ public class LinkedFileViewModel extends AbstractViewModel {
     private final BibEntry entry;
     private final TaskExecutor taskExecutor;
     private final GuiPreferences preferences;
+    private final NativeDesktop nativeDesktop;
     private final LinkedFileHandler linkedFileHandler;
 
     private ObjectBinding<Node> linkedFileIconBinding;
@@ -82,9 +84,11 @@ public class LinkedFileViewModel extends AbstractViewModel {
                                BibDatabaseContext databaseContext,
                                TaskExecutor taskExecutor,
                                DialogService dialogService,
-                               GuiPreferences preferences) {
+                               GuiPreferences preferences,
+                               NativeDesktop nativeDesktop) {
         this.linkedFile = linkedFile;
         this.preferences = preferences;
+        this.nativeDesktop = nativeDesktop;
         this.linkedFileHandler = new LinkedFileHandler(linkedFile, entry, databaseContext, preferences.getFilePreferences());
         this.databaseContext = databaseContext;
         this.entry = entry;
@@ -113,14 +117,16 @@ public class LinkedFileViewModel extends AbstractViewModel {
             BibDatabaseContext databaseContext,
             TaskExecutor taskExecutor,
             DialogService dialogService,
-            GuiPreferences preferences) {
+            GuiPreferences preferences,
+            NativeDesktop nativeDesktop) {
         return new LinkedFileViewModel(
                 linkedFile,
                 entry,
                 databaseContext,
                 taskExecutor,
                 dialogService,
-                preferences);
+                preferences,
+                nativeDesktop);
     }
 
     public BooleanProperty isOfflinePdfProperty() {
@@ -210,7 +216,7 @@ public class LinkedFileViewModel extends AbstractViewModel {
     public void open() {
         try {
             Optional<ExternalFileType> type = ExternalFileTypes.getExternalFileTypeByLinkedFile(linkedFile, true, preferences.getExternalApplicationsPreferences());
-            boolean successful = NativeDesktop.openExternalFileAnyFormat(databaseContext, preferences.getExternalApplicationsPreferences(), preferences.getFilePreferences(), linkedFile.getLink(), type);
+            boolean successful = nativeDesktop.openExternalFileAnyFormat(databaseContext, linkedFile.getLink(), type);
             if (!successful) {
                 dialogService.showErrorDialogAndWait(Localization.lang("File not found"), Localization.lang("Could not find file '%0'.", linkedFile.getLink()));
             }
@@ -227,7 +233,7 @@ public class LinkedFileViewModel extends AbstractViewModel {
                         linkedFile.getLink(),
                         preferences.getFilePreferences());
                 if (resolvedPath.isPresent()) {
-                    NativeDesktop.openFolderAndSelectFile(resolvedPath.get(), preferences.getExternalApplicationsPreferences(), dialogService);
+                    nativeDesktop.openFolderAndSelectFile(resolvedPath.get(), dialogService);
                 } else {
                     dialogService.showErrorDialogAndWait(Localization.lang("File not found"));
                 }
@@ -246,9 +252,12 @@ public class LinkedFileViewModel extends AbstractViewModel {
     public void askForNameAndRename() {
         String oldFile = this.linkedFile.getLink();
         Path oldFilePath = Path.of(oldFile);
+        // The rename happens on disk; only the link is journalled. Undoing afterwards restores the
+        // old link, which then points at a name no file has any more.
         Optional<String> askedFileName = dialogService.showInputDialogWithDefaultAndWait(
                 Localization.lang("Rename file"),
-                Localization.lang("New Filename"),
+                Localization.lang("New Filename")
+                        + "\n" + Localization.lang("Undo restores the link, not the file name."),
                 oldFilePath.getFileName().toString());
         askedFileName.ifPresent(this::renameFileToName);
     }
@@ -315,7 +324,7 @@ public class LinkedFileViewModel extends AbstractViewModel {
         try {
             // Attempt the rename operation
             linkedFileHandler.renameToName(targetFileName, overwriteFile);
-        } catch (IOException e) {
+        } catch (IOException _) {
             // Display an error dialog if file is locked or inaccessible
             dialogService.showErrorDialogAndWait(
                     Localization.lang("Rename failed"),
@@ -324,8 +333,12 @@ public class LinkedFileViewModel extends AbstractViewModel {
     }
 
     public void moveToDirectory(Path destinationDirectory) {
+        moveToDirectoryIfPossible(destinationDirectory, false);
+    }
+
+    private boolean moveToDirectoryIfPossible(Path destinationDirectory, boolean allowAlreadyInDirectory) {
         if (linkedFile.isOnlineLink()) {
-            return;
+            return false;
         }
 
         Optional<Path> currentFile = linkedFile.findIn(databaseContext, preferences.getFilePreferences());
@@ -334,26 +347,30 @@ public class LinkedFileViewModel extends AbstractViewModel {
                     Localization.lang("File not found"),
                     Localization.lang("Could not find file '%0'.", linkedFile.getLink())
             );
-            return;
+            return false;
         }
 
         Path destDirectoryWithPattern = getFullDestinationDirectory(destinationDirectory);
 
         try {
-            linkedFileHandler.moveToExactDirectory(destDirectoryWithPattern);
+            if (allowAlreadyInDirectory && isInCurrentDirectory(destinationDirectory)) {
+                FileUtil.ensurePathWithinDirectory(destinationDirectory, destDirectoryWithPattern.resolve(currentFile.orElseThrow().getFileName()));
+                return true;
+            }
+            return linkedFileHandler.moveToExactDirectory(destinationDirectory, destDirectoryWithPattern);
         } catch (IOException exception) {
+            LOGGER.debug("Could not move linked file to {}", destDirectoryWithPattern, exception);
             dialogService.showErrorDialogAndWait(
-                    Localization.lang("Move file"),
-                    Localization.lang("Could not move file '%0'.", currentFile.get().toString()),
+                    Localization.lang("Could not move file '%0'.", currentFile.orElseThrow()),
                     exception);
+            return false;
         }
     }
 
     public void moveToDirectoryAndRename(Path destinationDirectory) {
-        if (!isInCurrentDirectory(destinationDirectory)) {
-            moveToDirectory(destinationDirectory);
+        if (moveToDirectoryIfPossible(destinationDirectory, true)) {
+            renameToSuggestion();
         }
-        renameToSuggestion();
     }
 
     /// Checks if the current linked file is already located in the target directory (considering also the directory pattern if exists).
@@ -435,7 +452,7 @@ public class LinkedFileViewModel extends AbstractViewModel {
         BiPredicate<Path, Path> equality = (fileA, fileB) -> {
             try {
                 return Files.isSameFile(fileA, fileB);
-            } catch (IOException e) {
+            } catch (IOException _) {
                 return false;
             }
         };
@@ -448,7 +465,7 @@ public class LinkedFileViewModel extends AbstractViewModel {
     /// @return true if the linked file has been removed afterward from the entry (i.e., because it was deleted
     /// successfully, does not exist in the first place, or the user choose to remove it)
     public boolean delete() {
-        DeleteFileAction deleteFileAction = new DeleteFileAction(dialogService, preferences.getFilePreferences(), databaseContext, null, List.of(this));
+        DeleteFileAction deleteFileAction = new DeleteFileAction(dialogService, preferences.getFilePreferences(), databaseContext, null, List.of(this), nativeDesktop);
         deleteFileAction.execute();
         return deleteFileAction.isSuccess();
     }
@@ -463,19 +480,19 @@ public class LinkedFileViewModel extends AbstractViewModel {
         });
     }
 
-    /// @implNote Similar method {@link org.jabref.gui.linkedfile.RedownloadMissingFilesAction#redownloadMissing}
-    public void redownload() {
+    /// @implNote Similar method [org.jabref.gui.linkedfile.RedownloadMissingFilesAction#redownloadMissing]
+    public void redownload(UndoManager undoManager) {
         LOGGER.info("Redownloading file from {}", linkedFile.getSourceUrl());
         if (linkedFile.getSourceUrl().isEmpty() || !LinkedFile.isOnlineLink(linkedFile.getSourceUrl())) {
             throw new UnsupportedOperationException("In order to download the file, the source url has to be an online link");
         }
 
-        DownloadLinkedFileAction downloadLinkedFileAction = getDownloadLinkedFileAction();
+        DownloadLinkedFileAction downloadLinkedFileAction = getDownloadLinkedFileAction(undoManager);
         downloadProgress.bind(downloadLinkedFileAction.downloadProgress());
         downloadLinkedFileAction.execute();
     }
 
-    private DownloadLinkedFileAction getDownloadLinkedFileAction() {
+    private DownloadLinkedFileAction getDownloadLinkedFileAction(UndoManager undoManager) {
         String fileName = Path.of(linkedFile.getLink()).getFileName().toString();
 
         return new DownloadLinkedFileAction(
@@ -488,14 +505,23 @@ public class LinkedFileViewModel extends AbstractViewModel {
                 preferences.getFilePreferences(),
                 taskExecutor,
                 fileName,
-                true);
+                true,
+                undoManager);
     }
 
-    public void download(boolean keepHtmlLink) {
-        download(keepHtmlLink, Map.of());
+    public void download(boolean keepHtmlLink, UndoManager undoManager) {
+        download(keepHtmlLink, Map.of(), undoManager);
     }
 
-    public void download(boolean keepHtmlLink, Map<String, String> headers) {
+    public void download(boolean keepHtmlLink, Map<String, String> headers, UndoManager undoManager) {
+        download(keepHtmlLink, headers, undoManager, linkedFile.getLink());
+    }
+
+    public void downloadReplacing(String linkToReplace, Map<String, String> headers, UndoManager undoManager) {
+        download(false, headers, undoManager, linkToReplace);
+    }
+
+    private void download(boolean keepHtmlLink, Map<String, String> headers, UndoManager undoManager, String linkToReplace) {
         LOGGER.info("Downloading file from {}", linkedFile.getSourceUrl());
         if (!linkedFile.isOnlineLink()) {
             throw new UnsupportedOperationException("In order to download the file it has to be an online link");
@@ -511,7 +537,9 @@ public class LinkedFileViewModel extends AbstractViewModel {
                 preferences.getFilePreferences(),
                 taskExecutor,
                 "",
-                keepHtmlLink);
+                keepHtmlLink,
+                undoManager,
+                linkToReplace);
         downloadLinkedFileAction.setDownloadHeaders(headers);
         downloadProgress.bind(downloadLinkedFileAction.downloadProgress());
         downloadLinkedFileAction.execute();

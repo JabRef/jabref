@@ -8,15 +8,11 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.jabref.architecture.AllowedToUseStandardStreams;
-
-import org.jspecify.annotations.NonNull;
 import org.slf4j.LoggerFactory;
 
 /// Provides handling for messages and menu entries in the preferred language of the user.
@@ -30,13 +26,13 @@ import org.slf4j.LoggerFactory;
 /// them in unescaped form inside a [LocalizationBundle] which provides fast access because it caches the key-value
 /// pairs.
 ///
-/// The access to this is given by the functions [#lang(String,String...)] and
+/// The access to this is given by the functions [#lang(String, Object...)] and
 /// that developers should use whenever they use strings for the e.g. GUI that need to be translatable.
-@AllowedToUseStandardStreams("Needs to have acess to System.err because it's called very early before our loggers")
 public class Localization {
     static final String RESOURCE_PREFIX = "l10n/JabRef";
-    private static Locale locale;
-    private static LocalizationBundle localizedMessages;
+    /// The keys are the English messages. Thus, an empty bundle provides English until [#setLanguage(Language)] is called.
+    private static LocalizationBundle localizedMessages = new LocalizationBundle(Map.of());
+    private static Locale locale = Locale.ENGLISH;
 
     private Localization() {
     }
@@ -47,10 +43,6 @@ public class Localization {
     /// @param params Replacement strings for parameters %0, %1, etc.
     /// @return The message with replaced parameters
     public static String lang(String key, Object... params) {
-        if (localizedMessages == null) {
-            System.err.println("Messages are not initialized before accessing key: " + key);
-            setLanguage(Language.ENGLISH);
-        }
         String[] stringParams = Arrays.stream(params).map(Object::toString).toArray(String[]::new);
         return lookup(localizedMessages, key, stringParams);
     }
@@ -69,7 +61,7 @@ public class Localization {
         }
         // avoid reinitialization of the language bundles
         final Locale langLocale = knownLanguage.get();
-        if ((locale != null) && locale.equals(langLocale) && locale.equals(defaultLocale)) {
+        if (locale.equals(langLocale) && locale.equals(defaultLocale)) {
             return;
         }
         locale = langLocale;
@@ -88,21 +80,16 @@ public class Localization {
     ///
     /// @return The internally cashed bundle.
     public static LocalizationBundle getMessages() {
-        // avoid situations where this function is called before any language was set
-        if (locale == null) {
-            setLanguage(Language.ENGLISH);
-        }
         return localizedMessages;
     }
 
     /// Creates and caches the language bundles used in JabRef for a particular language. This function first loads
-    /// correct version of the "escaped" bundles that are given in {@link l10n}. After that, it stores the unescaped
-    /// version in a cached {@link LocalizationBundle} for fast access.
+    /// correct version of the "escaped" bundles that are given in [l10n]. After that, it stores the unescaped
+    /// version in a cached [LocalizationBundle] for fast access.
     ///
     /// @param locale Localization to use.
     private static void createResourceBundles(Locale locale) {
         ResourceBundle messages = ResourceBundle.getBundle(RESOURCE_PREFIX, locale);
-        Objects.requireNonNull(messages, "Could not load " + RESOURCE_PREFIX + " resource.");
         localizedMessages = new LocalizationBundle(createLookupMap(messages));
     }
 
@@ -123,11 +110,11 @@ public class Localization {
     /// This looks up a key in the bundle and replaces parameters %0, ..., %9 with the respective params given. Note that
     /// the keys are the "unescaped" strings from the bundle property files.
     ///
-    /// @param bundle The {@link LocalizationBundle} which is usually {@link Localization#localizedMessages}.
+    /// @param bundle The [LocalizationBundle] which is usually [Localization#localizedMessages].
     /// @param key    The lookup key.
     /// @param params The parameters that should be inserted into the message
     /// @return The final message with replaced parameters.
-    private static String lookup(@NonNull LocalizationBundle bundle, @NonNull String key, String... params) {
+    private static String lookup(LocalizationBundle bundle, String key, String... params) {
         String translation = bundle.containsKey(key) ? bundle.getString(key) : "";
         if (translation.isEmpty()) {
             LoggerFactory.getLogger(Localization.class).warn("Warning: could not get translation for \"{}\" for locale {}", key, Locale.getDefault());
@@ -146,9 +133,8 @@ public class Localization {
         }
 
         @Override
-        public final Object handleGetObject(@NonNull String key) {
-            return Optional.ofNullable(lookup.get(key))
-                           .orElse(key);
+        public final Object handleGetObject(String key) {
+            return lookup.getOrDefault(key, key);
         }
 
         @Override
@@ -168,4 +154,3 @@ public class Localization {
         }
     }
 }
-

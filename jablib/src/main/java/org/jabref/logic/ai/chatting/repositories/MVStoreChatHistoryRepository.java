@@ -11,14 +11,13 @@ import org.jabref.logic.util.NotificationService;
 import org.jabref.model.ai.chatting.ChatIdentifier;
 import org.jabref.model.ai.chatting.ChatMessage;
 
-import org.jspecify.annotations.NonNull;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 public class MVStoreChatHistoryRepository extends MVStoreBase implements ChatHistoryRepository {
     private static final JsonMapper JSON_MAPPER = new JsonMapper();
 
-    public MVStoreChatHistoryRepository(@NonNull Path path, NotificationService dialogService) {
+    public MVStoreChatHistoryRepository(Path path, NotificationService dialogService) {
         super(path, dialogService);
     }
 

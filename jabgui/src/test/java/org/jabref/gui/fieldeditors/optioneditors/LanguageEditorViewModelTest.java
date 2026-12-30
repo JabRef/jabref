@@ -4,13 +4,12 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 
-import javax.swing.undo.UndoManager;
-
 import org.jabref.gui.autocompleter.SuggestionProvider;
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.integrity.FieldCheckers;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
+import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.Langid;
@@ -23,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 
-public class LanguageEditorViewModelTest {
+class LanguageEditorViewModelTest {
 
     private LanguageEditorViewModel languageEditorViewModel;
 
@@ -40,7 +39,7 @@ public class LanguageEditorViewModelTest {
                 suggestionProvider,
                 BibDatabaseMode.BIBLATEX,
                 fieldCheckers,
-                new UndoManager()
+                new JabRefUndoManager()
         );
     }
 

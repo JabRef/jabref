@@ -1,5 +1,21 @@
+/// Core library of JabRef: the data model (`org.jabref.model`), the business logic
+/// (`org.jabref.logic`) including importers, exporters, fetchers and search, and the
+/// preferences. Has no JavaFX UI; all other modules build on it.
+///
+/// Entry points: [org.jabref.model.database.BibDatabaseContext] (an open library),
+/// [org.jabref.model.entry.BibEntry], [org.jabref.logic.importer.ImportFormatReader],
+/// [org.jabref.logic.exporter.ExporterFactory], and
+/// [org.jabref.logic.openoffice.engine.CitationEngine] (Writer citation actions).
+/// Start library validation with [org.jabref.logic.integrity.IntegrityCheck].
+/// Bibliography text scanning, including inline URL diagnostics for BibLaTeX, is provided by
+/// [org.jabref.logic.util.strings.LatexSpecialCharacters].
+/// Writer style contracts live in [org.jabref.logic.openoffice.style]; family-specific helpers
+/// live in [org.jabref.logic.openoffice.bst], [org.jabref.logic.openoffice.csl], and [org.jabref.logic.openoffice.jstyle].
+///
+/// @see <a href="https://devdocs.jabref.org/architecture-and-components.html">Architecture and components</a>
 open module org.jabref.jablib {
     exports org.jabref.model;
+    exports org.jabref.model.undo;
     exports org.jabref.logic;
 
     exports org.jabref.search;
@@ -16,6 +32,7 @@ open module org.jabref.jablib {
     exports org.jabref.logic.preferences;
     exports org.jabref.logic.importer;
     exports org.jabref.logic.bibtex;
+    exports org.jabref.logic.browserext;
     exports org.jabref.logic.citationkeypattern;
     exports org.jabref.logic.exporter;
     exports org.jabref.logic.importer.fileformat;
@@ -25,8 +42,10 @@ open module org.jabref.jablib {
     exports org.jabref.logic.os;
     exports org.jabref.logic.quality.consistency;
     exports org.jabref.logic.shared.prefs;
+    exports org.jabref.logic.shared.notifications;
     exports org.jabref.logic.util;
     exports org.jabref.logic.util.io;
+    exports org.jabref.logic.sync;
     exports org.jabref.logic.xmp;
     exports org.jabref.model.database;
     exports org.jabref.model.entry;
@@ -44,6 +63,7 @@ open module org.jabref.jablib {
     exports org.jabref.model.groups.event;
     exports org.jabref.logic.preview;
     exports org.jabref.logic.pdf;
+    exports org.jabref.logic.pdf.reader;
     exports org.jabref.model.database.event;
     exports org.jabref.model.entry.event;
     exports org.jabref.logic.push;
@@ -86,12 +106,16 @@ open module org.jabref.jablib {
     exports org.jabref.logic.util.strings;
     exports org.jabref.model.openoffice;
     exports org.jabref.logic.openoffice;
-    exports org.jabref.logic.openoffice.action;
+    exports org.jabref.logic.openoffice.bst;
+    exports org.jabref.logic.openoffice.csl;
+    exports org.jabref.logic.openoffice.jstyle;
+
     exports org.jabref.logic.openoffice.frontend;
-    exports org.jabref.logic.openoffice.oocsltext;
-    exports org.jabref.model.openoffice.rangesort;
+    exports org.jabref.logic.openoffice.engine;
+    exports org.jabref.logic.openoffice.engine.storage;
+    exports org.jabref.logic.openoffice.rangesort;
     exports org.jabref.model.openoffice.style;
-    exports org.jabref.model.openoffice.uno;
+    exports org.jabref.logic.openoffice.uno;
     exports org.jabref.model.openoffice.util;
     exports org.jabref.logic.importer.plaincitation;
     exports org.jabref.logic.bst;
@@ -113,11 +137,16 @@ open module org.jabref.jablib {
     exports org.jabref.logic.git.preferences;
     exports org.jabref.logic.icore;
     exports org.jabref.model.icore;
+    exports org.jabref.logic.git.merge;
     exports org.jabref.logic.git.merge.planning;
     exports org.jabref.logic.git.merge.execution;
     exports org.jabref.model.sciteTallies;
     exports org.jabref.logic.bibtex.comparator.plausibility;
+    exports org.jabref.logic.citedrive;
     exports org.jabref.logic.ocr;
+    exports org.jabref.logic.lint;
+    exports org.jabref.logic.lint.rule;
+    exports org.jabref.logic.lint.rules;
 
     // region: AI
     exports org.jabref.logic.ai;
@@ -154,6 +183,11 @@ open module org.jabref.jablib {
     exports org.jabref.logic.ai.summarization.exporters;
     exports org.jabref.logic.ai.summarization.util;
     exports org.jabref.logic.msc;
+    exports org.jabref.logic.ai.models;
+    exports org.jabref.logic.git.diff;
+    exports org.jabref.logic.ocr.docling;
+    exports org.jabref.model.ocr.docling;
+    exports org.jabref.logic.undo;
     // endregion
 
     requires java.base;
@@ -192,6 +226,9 @@ open module org.jabref.jablib {
     requires transitive jakarta.inject;
     // endregion
 
+    // Test-only: BrowserExtensionBridgeClientTest fakes the bridge with a real loopback HttpServer.
+    requires static jdk.httpserver;
+
     // region: data mapping
     requires jdk.xml.dom;
     requires com.google.gson;
@@ -210,11 +247,13 @@ open module org.jabref.jablib {
     requires /*runtime*/ unirest.modules.gson;
     // endregion
 
+    // region nimbusds / OAuth2
+    requires json.smart;
+    requires transitive oauth2.oidc.sdk;
+    // endregion
+
     // region: SQL databases
     requires embedded.postgres;
-    // For arm, we explicitly need to add these as well
-    requires /*runtime*/ embedded.postgres.binaries.darwin.arm64v8;
-    requires /*runtime*/ embedded.postgres.binaries.linux.arm64v8;
 
     requires /*runtime*/ org.tukaani.xz;
     requires org.postgresql.jdbc;
@@ -233,10 +272,7 @@ open module org.jabref.jablib {
     requires com.github.benmanes.caffeine;
     // endregion
 
-    // region: latex2unicode
-    requires com.github.tomtung.latex2unicode;
-    requires fastparse;
-    // endregion
+    requires org.jabref.latexconv;
 
     requires jbibtex;
     requires transitive citeproc.java;
@@ -259,7 +295,6 @@ open module org.jabref.jablib {
     requires transitive ai.djl.api;
     requires /*runtime*/ ai.djl.pytorch_model_zoo;
     requires ai.djl.tokenizers;
-    requires jvm.openai;
     requires langchain4j;
     requires transitive langchain4j.core;
     uses ai.djl.engine.EngineProvider;
@@ -276,7 +311,7 @@ open module org.jabref.jablib {
     uses org.apache.lucene.codecs.lucene104.Lucene104Codec;
     requires org.apache.lucene.analysis.common;
     requires transitive org.apache.lucene.core;
-    requires transitive org.apache.lucene.highlighter;
+    requires org.apache.lucene.highlighter;
     requires org.apache.lucene.queryparser;
     // endregion
 
@@ -285,7 +320,11 @@ open module org.jabref.jablib {
     // endregion
 
     // region: jgit
+    requires /*runtime*/ org.bouncycastle.provider;
     requires transitive org.eclipse.jgit;
+    requires transitive org.eclipse.jgit.ssh.apache;
+    // ssh-agent / Pageant / Windows OpenSSH agent support, discovered by ssh.apache as a service
+    requires /*runtime*/ org.eclipse.jgit.ssh.apache.agent;
     uses org.eclipse.jgit.transport.SshSessionFactory;
     uses org.eclipse.jgit.lib.Signer;
     // endregion
@@ -294,7 +333,6 @@ open module org.jabref.jablib {
     requires cuid;
     requires com.dd.plist;
     requires io.github.darvil.terminal.textformatter;
-    requires static io.github.eadr;
     requires mslinks;
     requires transitive org.antlr.antlr4.runtime;
     requires org.jooq.jool;

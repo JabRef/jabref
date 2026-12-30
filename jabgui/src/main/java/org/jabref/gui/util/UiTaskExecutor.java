@@ -1,5 +1,7 @@
 package org.jabref.gui.util;
 
+import java.util.Collections;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -25,17 +27,17 @@ import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/// A very simple implementation of the {@link TaskExecutor} interface.
+/// A very simple implementation of the [TaskExecutor] interface.
 /// Every submitted task is invoked in a separate thread.
 ///
-/// In case something does not interact well with JavaFX, you can use the {@link org.jabref.logic.util.HeadlessExecutorService}
+/// In case something does not interact well with JavaFX, you can use the [org.jabref.logic.util.HeadlessExecutorService]
 public class UiTaskExecutor implements TaskExecutor {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(UiTaskExecutor.class);
 
     private final ExecutorService executor = Executors.newFixedThreadPool(5);
     private final ScheduledExecutorService scheduledExecutor = Executors.newScheduledThreadPool(2);
-    private final WeakHashMap<DelayTaskThrottler, Void> throttlers = new WeakHashMap<>();
+    private final Set<DelayTaskThrottler> throttlers = Collections.newSetFromMap(new WeakHashMap<>());
 
     public static <V> V runInJavaFXThread(Callable<V> callable) {
         if (Platform.isFxApplicationThread()) {
@@ -59,9 +61,37 @@ public class UiTaskExecutor implements TaskExecutor {
         }
     }
 
-    /// Runs the specified {@link Runnable} on the JavaFX application thread and waits for completion.
+    /// Runs a callable on the JavaFX application thread and returns its result.
+    /// Runs it immediately if the caller is already on that thread.
     ///
-    /// @param action the {@link Runnable} to run
+    /// [#runAndWaitInJavaFXThread(Runnable)] is for actions with no return value.
+    /// [#runInJavaFXThread(Callable)] logs failures and interruptions and returns `null` in either case.
+    /// This method propagates both exceptions to the caller.
+    ///
+    /// @param callable the operation to run
+    /// @param <V>      the type of the result
+    /// @return the result of the callable
+    /// @throws ExecutionException   if the callable fails
+    /// @throws InterruptedException if the caller is interrupted while waiting. A queued callable is
+    /// canceled before it starts. A callable already running on the JavaFX thread can finish.
+    public static <V> V callAndWaitInJavaFXThread(Callable<V> callable) throws ExecutionException, InterruptedException {
+        FutureTask<V> task = new FutureTask<>(callable);
+        if (Platform.isFxApplicationThread()) {
+            task.run();
+        } else {
+            Platform.runLater(task);
+        }
+        try {
+            return task.get();
+        } catch (InterruptedException e) {
+            task.cancel(false);
+            throw e;
+        }
+    }
+
+    /// Runs the specified [Runnable] on the JavaFX application thread and waits for completion.
+    ///
+    /// @param action the [Runnable] to run
     /// @throws NullPointerException if `action` is `null`
     public static void runAndWaitInJavaFXThread(@NonNull Runnable action) {
         // Run synchronously on JavaFX thread
@@ -87,6 +117,42 @@ public class UiTaskExecutor implements TaskExecutor {
         }
     }
 
+    /// Runs the specified [Runnable] on the JavaFX application thread and waits for completion.
+    ///
+    /// Unlike [#runAndWaitInJavaFXThread(Runnable)], this method propagates an exception raised
+    /// by the action to the waiting thread.
+    ///
+    /// @param action the [Runnable] to run
+    /// @throws ExecutionException if the action fails
+    public static void runAndWaitInJavaFXThreadWithFailurePropagation(@NonNull Runnable action) throws ExecutionException {
+        FutureTask<Void> task = new FutureTask<>(action, null);
+        if (Platform.isFxApplicationThread()) {
+            task.run();
+        } else {
+            try {
+                Platform.runLater(task);
+            } catch (RuntimeException exception) {
+                throw new ExecutionException(exception);
+            }
+        }
+
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    task.get();
+                    return;
+                } catch (InterruptedException _) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     /// Runs the runnable later. This will guarantee that it runs on the FX UI Thread.
     ///
     /// @param runnable runnable BackgroundTask to run
@@ -105,7 +171,7 @@ public class UiTaskExecutor implements TaskExecutor {
         Platform.runLater(runnable);
     }
 
-    /// This will convert the given {@link BackgroundTask} to a JavaFX {@link Task}
+    /// This will convert the given [BackgroundTask] to a JavaFX [Task]
     /// The JavaFX task executes the call method a background thread and the onFailed onSucceed on the FX UI thread
     ///
     /// @param task the BackgroundTask to run
@@ -128,8 +194,7 @@ public class UiTaskExecutor implements TaskExecutor {
         return execute(javafxTask);
     }
 
-    /// Runs the given task and returns a Future representing that task. Usually, you want to use the other method {@link
-    /// #execute(BackgroundTask)}.
+    /// Runs the given task and returns a Future representing that task. Usually, you want to use the other method [#execute(BackgroundTask)].
     ///
     /// @param <V>  type of return value of the task
     /// @param task the task to run
@@ -152,17 +217,17 @@ public class UiTaskExecutor implements TaskExecutor {
         }
         executor.shutdownNow();
         scheduledExecutor.shutdownNow();
-        throttlers.forEach((throttler, _) -> throttler.shutdown());
+        throttlers.forEach(DelayTaskThrottler::shutdown);
     }
 
     @Override
     public DelayTaskThrottler createThrottler(int delay) {
         DelayTaskThrottler throttler = new DelayTaskThrottler(delay);
-        throttlers.put(throttler, null);
+        throttlers.add(throttler);
         return throttler;
     }
 
-    /// Generates a wrapper with a JavaFX {@link Task} for our BackgroundTask monitoring the progress based on the data given from the task.
+    /// Generates a wrapper with a JavaFX [Task] for our BackgroundTask monitoring the progress based on the data given from the task.
     /// `call` is routed to the given task object.
     ///
     /// @param task the BackgroundTask to wrap
@@ -190,28 +255,32 @@ public class UiTaskExecutor implements TaskExecutor {
             }
         };
         Runnable onRunning = task.getOnRunning();
-        if (onRunning != null) {
-            javaTask.setOnRunning(_ -> onRunning.run());
-        }
+        javaTask.setOnRunning(_ -> onRunning.run());
         Consumer<V> onSuccess = task.getOnSuccess();
         javaTask.setOnSucceeded(_ -> {
             // Set to 100% completed on completion
             task.updateProgress(1, 1);
 
-            if (onSuccess != null && !javaTask.isCancelled()) {
+            if (!javaTask.isCancelled()) {
                 onSuccess.accept(javaTask.getValue());
             }
         });
         Consumer<Exception> onException = task.getOnException();
-        if (onException != null) {
-            javaTask.setOnFailed(_ -> onException.accept(convertToException(javaTask.getException())));
-        }
+        boolean hasCustomFailureHandler = task.hasCustomFailureHandler();
+        javaTask.setOnFailed(_ -> {
+            // [impl->req~ux.background-tasks.default-failure-logging~1]
+            // [impl->req~ux.background-tasks.custom-failure-logging~1]
+            Throwable failure = javaTask.getException();
+            if (hasCustomFailureHandler) {
+                // A custom handler may only report the error in the UI.
+                LOGGER.warn("Background task failed", failure);
+            }
+            onException.accept(convertToException(failure));
+        });
         return javaTask;
     }
 
     private static Exception convertToException(Throwable throwable) {
-        // LOGGER.warn here, because the exception silently disappears otherwise
-        LOGGER.warn("Converting throwable to Exception", throwable);
         if (throwable instanceof Exception exception) {
             return exception;
         } else {

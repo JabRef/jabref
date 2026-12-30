@@ -13,7 +13,6 @@ import java.util.regex.Pattern;
 
 import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONObject;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,20 +36,20 @@ public class Version {
     private int developmentNum = -1;
     private boolean isDevelopmentVersion;
 
-    /// Dummy constructor to create a local object (and  {@link Version#UNKNOWN_VERSION})
+    /// Dummy constructor to create a local object (and  [Version#UNKNOWN_VERSION])
     private Version() {
     }
 
-    /// Tinylog does not allow for altering existing loging configuraitons after the logger was initialized .
-    /// Lazy initialization to enable tinylog writing to a file (and also still enabling loggin in this class)
+    /// Tinylog does not allow for altering existing logging configurations after the logger was initialized .
+    /// Lazy initialization to enable tinylog writing to a file (and also still enabling logging in this class)
     private static Logger getLogger() {
         return LoggerFactory.getLogger(Version.class);
     }
 
     /// @param version must be in form of following pattern: `(\d+)(\.(\d+))?(\.(\d+))?(-alpha|-beta)?(-?dev)?` (e.g., 3.3; 3.4-dev)
-    /// @return the parsed version or {@link Version#UNKNOWN_VERSION} if an error occurred
+    /// @return the parsed version or [Version#UNKNOWN_VERSION] if an error occurred
     public static Version parse(String version) {
-        if ((version == null) || version.isEmpty() || BuildInfo.UNKNOWN_VERSION.equals(version)
+        if (version.isEmpty() || BuildInfo.UNKNOWN_VERSION.equals(version)
                 || "${version}".equals(version)) {
             return UNKNOWN_VERSION;
         }
@@ -112,7 +111,7 @@ public class Version {
     }
 
     /// @return true if this version is newer than the passed one
-    public boolean isNewerThan(@NonNull Version otherVersion) {
+    public boolean isNewerThan(Version otherVersion) {
         if (Objects.equals(this, otherVersion)) {
             return false;
         } else if (BuildInfo.UNKNOWN_VERSION.equals(this.getFullVersion())) {
@@ -273,10 +272,7 @@ public class Version {
         }
 
         public static DevelopmentStage parse(String stage) {
-            if (stage == null) {
-                getLogger().warn("The stage cannot be null");
-                return UNKNOWN;
-            } else if (stage.equals(STABLE.stage)) {
+            if (stage.equals(STABLE.stage)) {
                 return STABLE;
             } else if (stage.equals(ALPHA.stage)) {
                 return ALPHA;

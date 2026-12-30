@@ -1,11 +1,11 @@
 package org.jabref.logic.citationkeypattern;
 
 import java.math.BigInteger;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,7 +13,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.StringJoiner;
-import java.util.StringTokenizer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -22,6 +21,7 @@ import java.util.stream.Collectors;
 
 import org.jabref.logic.formatter.Formatter;
 import org.jabref.logic.formatter.Formatters;
+import org.jabref.logic.formatter.bibtexfields.NormalizeNamesFormatter;
 import org.jabref.logic.formatter.bibtexfields.RemoveEnclosingBracesFormatter;
 import org.jabref.logic.formatter.casechanger.Word;
 import org.jabref.logic.integrity.PagesChecker;
@@ -33,21 +33,20 @@ import org.jabref.model.entry.AuthorList;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Keyword;
 import org.jabref.model.entry.KeywordList;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import com.google.common.annotations.VisibleForTesting;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// This class provides methods to expand bracketed expressions, such as
 /// `[year]_[author]_[firstpage]`, using information from a provided BibEntry. The above-mentioned expression would yield
-/// `2017_Kitsune_123` when expanded using the BibTeX entry <code>@Article{ authors = {O. Kitsune}, year = {2017},
-/// pages={123-6}}</code>.
+/// `2017_Kitsune_123` when expanded using the BibTeX entry `@Article{ authors = {O. Kitsune}, year = {2017},
+/// pages={123-6}}`.
 ///
 /// The embedding in JabRef is explained at <a href="https://docs.jabref.org/setup/citationkeypatterns">Customize the citation key generator</a>.
 ///
@@ -57,8 +56,7 @@ public class BracketedPattern {
     /// The maximum number of characters in the first author's last name.
     private static final int CHARS_OF_FIRST = 5;
 
-    /// The maximum number of name abbreviations that can be used. If there are more authors, {@code MAX_ALPHA_AUTHORS -
-    /// 1} name abbreviations will be displayed, and a + sign will be appended at the end.
+    /// The maximum number of name abbreviations that can be used. If there are more authors, `MAX_ALPHA_AUTHORS - 1` name abbreviations will be displayed, and a + sign will be appended at the end.
     private static final int MAX_ALPHA_AUTHORS = 4;
 
     private static final Pattern DIGITS_PATTERN = Pattern.compile("\\d+");
@@ -128,7 +126,7 @@ public class BracketedPattern {
     private final String pattern;
 
     public BracketedPattern() {
-        this.pattern = null;
+        this.pattern = "";
     }
 
     public BracketedPattern(String pattern) {
@@ -140,16 +138,20 @@ public class BracketedPattern {
         return this.getClass().getName() + "[pattern=" + pattern + "]";
     }
 
+    /// Expands the pattern against the entry using an empty database.
+    /// The standard BibTeX month strings (`jan` through `dec`) still resolve.
+    /// To resolve library-defined strings and inherited fields, use [#expand(BibEntry, BibDatabase)].
+    /// A library-defined string takes precedence over a standard month string with the same name.
     public String expand(BibEntry bibentry) {
-        return expand(bibentry, null);
+        return expand(bibentry, new BibDatabase());
     }
 
     /// Expands the current pattern using the given bibentry and database. ";" is used as keyword delimiter.
     ///
     /// @param bibentry The bibentry to expand.
-    /// @param database The database to use for string-lookups and cross-refs. May be null.
+    /// @param database The database to use for string-lookups and cross-refs.
     /// @return The expanded pattern. The empty string is returned, if it could not be expanded.
-    public String expand(@NonNull BibEntry bibentry, BibDatabase database) {
+    public String expand(BibEntry bibentry, BibDatabase database) {
         Character keywordDelimiter = ';';
         return expand(bibentry, keywordDelimiter, database);
     }
@@ -158,9 +160,9 @@ public class BracketedPattern {
     ///
     /// @param bibentry         The bibentry to expand.
     /// @param keywordDelimiter The keyword delimiter to use.
-    /// @param database         The database to use for string-lookups and cross-refs. May be null.
+    /// @param database         The database to use for string-lookups and cross-refs.
     /// @return The expanded pattern. The empty string is returned, if it could not be expanded.
-    public String expand(@NonNull BibEntry bibentry, Character keywordDelimiter, BibDatabase database) {
+    public String expand(BibEntry bibentry, Character keywordDelimiter, BibDatabase database) {
         return expandBrackets(this.pattern, keywordDelimiter, bibentry, database);
     }
 
@@ -169,9 +171,9 @@ public class BracketedPattern {
     /// @param pattern          The pattern to expand
     /// @param keywordDelimiter The keyword delimiter to use
     /// @param entry            The bibEntry to use for expansion
-    /// @param database         The database for field resolving. May be null.
+    /// @param database         The database for field resolving.
     /// @return The expanded pattern. Not null.
-    public static String expandBrackets(@NonNull String pattern, Character keywordDelimiter, @NonNull BibEntry entry, BibDatabase database) {
+    public static String expandBrackets(String pattern, Character keywordDelimiter, BibEntry entry, BibDatabase database) {
         return expandBrackets(pattern, expandBracketContent(keywordDelimiter, entry, database));
     }
 
@@ -179,8 +181,8 @@ public class BracketedPattern {
     /// expanding it.
     ///
     /// @param keywordDelimiter The keyword delimiter to use
-    /// @param entry            The {@link BibEntry} to use for expansion
-    /// @param database         The {@link BibDatabase} for field resolving. May be null.
+    /// @param entry            The [BibEntry] to use for expansion
+    /// @param database         The [BibDatabase] for field resolving.
     /// @return a function accepting a bracketed expression and returning the result of expanding it
     public static Function<String, String> expandBracketContent(Character keywordDelimiter, BibEntry entry, BibDatabase database) {
         return (String bracket) -> {
@@ -201,13 +203,14 @@ public class BracketedPattern {
     /// @param pattern               The pattern to expand
     /// @param bracketContentHandler A function taking the string representation of the content of a bracketed pattern and expanding it
     /// @return The expanded pattern. Not null.
-    public static String expandBrackets(@NonNull String pattern, Function<String, String> bracketContentHandler) {
+    public static String expandBrackets(String pattern, Function<String, String> bracketContentHandler) {
         StringBuilder expandedPattern = new StringBuilder();
         pattern = pattern.replace("\\\"", "\u0A17");
-        StringTokenizer parsedPattern = new StringTokenizer(pattern, "\\[]\"", true);
+        // The parser dispatches on single characters only, so each character forms a token of its own.
+        Iterator<String> parsedPattern = Arrays.asList(pattern.split("")).iterator();
 
-        while (parsedPattern.hasMoreTokens()) {
-            String token = parsedPattern.nextToken();
+        while (parsedPattern.hasNext()) {
+            String token = parsedPattern.next();
             switch (token) {
                 case "\"" ->
                         appendQuote(expandedPattern, parsedPattern);
@@ -216,8 +219,8 @@ public class BracketedPattern {
                     expandedPattern.append(bracketContentHandler.apply(fieldMarker));
                 }
                 case "\\" -> {
-                    if (parsedPattern.hasMoreTokens()) {
-                        expandedPattern.append(parsedPattern.nextToken());
+                    if (parsedPattern.hasNext()) {
+                        expandedPattern.append(parsedPattern.next());
                     } else {
                         LOGGER.warn("Found a \"\\\" that is not part of an escape sequence");
                     }
@@ -232,19 +235,19 @@ public class BracketedPattern {
 
     /// Returns the content enclosed between brackets, including enclosed quotes, and excluding the paired enclosing brackets.
     /// There may be brackets in it.
-    /// Intended to be used by {@link BracketedPattern#expandBrackets(String, Character, BibEntry, BibDatabase)} when a [
-    /// is encountered, and has been consumed, by the `StringTokenizer`.
+    /// Intended to be used by [BracketedPattern#expandBrackets(String, Character, BibEntry, BibDatabase)] when a [
+    /// is encountered, and has been consumed, by the tokenizer.
     ///
     /// @param pattern   pattern used by `expandBrackets`, used for logging
     /// @param tokenizer the tokenizer producing the tokens
     /// @return the content enclosed by brackets
-    private static String contentBetweenBrackets(StringTokenizer tokenizer, final String pattern) {
+    private static String contentBetweenBrackets(Iterator<String> tokenizer, final String pattern) {
         StringBuilder bracketContent = new StringBuilder();
         boolean foundClosingBracket = false;
         int subBrackets = 0;
         // make sure to read until the paired ']'
-        while (tokenizer.hasMoreTokens() && !foundClosingBracket) {
-            String token = tokenizer.nextToken();
+        while (tokenizer.hasNext() && !foundClosingBracket) {
+            String token = tokenizer.next();
             // If the beginning of a quote is found, append the content
             switch (token) {
                 case "\"" ->
@@ -275,16 +278,16 @@ public class BracketedPattern {
     }
 
     /// Appends the content between, and including, two \" to the provided `StringBuilder`. Intended to be
-    /// used by {@link BracketedPattern#expandBrackets(String, Character, BibEntry, BibDatabase)} when a \" is
-    /// encountered by the StringTokenizer.
+    /// used by [BracketedPattern#expandBrackets(String, Character, BibEntry, BibDatabase)] when a \" is
+    /// encountered by the tokenizer.
     ///
     /// @param stringBuilder the `StringBuilder` to which tokens will be appended
     /// @param tokenizer     the tokenizer producing the tokens
-    private static void appendQuote(StringBuilder stringBuilder, StringTokenizer tokenizer) {
+    private static void appendQuote(StringBuilder stringBuilder, Iterator<String> tokenizer) {
         stringBuilder.append("\"");  // We know that the previous token was \"
         String token = "";
-        while (tokenizer.hasMoreTokens() && !"\"".equals(token)) {
-            token = tokenizer.nextToken();
+        while (tokenizer.hasNext() && !"\"".equals(token)) {
+            token = tokenizer.next();
             stringBuilder.append(token);
         }
     }
@@ -294,13 +297,13 @@ public class BracketedPattern {
     /// @param entry            The entry to get the field value from
     /// @param pattern          A pattern string (such as auth, pureauth, authorLast)
     /// @param keywordDelimiter The de
-    /// @param database         The database to use for field resolving. May be null.
+    /// @param database         The database to use for field resolving.
     /// @return String containing the evaluation result. Empty string if the pattern cannot be resolved.
     public static String getFieldValue(BibEntry entry, String pattern, Character keywordDelimiter, BibDatabase database) {
         try {
             if (pattern.startsWith("auth") || pattern.startsWith("pureauth")) {
                 // result the author
-                String unparsedAuthors = entry.getResolvedFieldOrAlias(StandardField.AUTHOR, database).orElse("");
+                String unparsedAuthors = resolveField(entry, database, StandardField.AUTHOR).orElse("");
 
                 if (pattern.startsWith("pure")) {
                     // "pure" is used in the context of authors to resolve to authors only and not fallback to editors
@@ -310,7 +313,7 @@ public class BracketedPattern {
                     pattern = pattern.substring(4);
                 } else if (unparsedAuthors.isEmpty()) {
                     // special feature: A pattern starting with "auth" falls back to the editor
-                    unparsedAuthors = entry.getResolvedFieldOrAlias(StandardField.EDITOR, database).orElse("");
+                    unparsedAuthors = resolveField(entry, database, StandardField.EDITOR).orElse("");
                 }
 
                 AuthorList authorList = createAuthorList(unparsedAuthors);
@@ -362,12 +365,12 @@ public class BracketedPattern {
                 } else {
                     // This "auth" business was a dead end, so just
                     // use it literally:
-                    return entry.getResolvedFieldOrAlias(FieldFactory.parseField(pattern), database).orElse("");
+                    return resolveField(entry, database, FieldFactory.parseField(pattern)).orElse("");
                 }
             } else if (pattern.startsWith("ed")) {
                 // Gather all markers starting with "ed" here, so we
                 // don't have to check all the time.
-                String unparsedEditors = entry.getResolvedFieldOrAlias(StandardField.EDITOR, database).orElse("");
+                String unparsedEditors = resolveField(entry, database, StandardField.EDITOR).orElse("");
                 AuthorList editorList = createAuthorList(unparsedEditors);
 
                 switch (pattern) {
@@ -407,35 +410,35 @@ public class BracketedPattern {
                 } else {
                     // This "ed" business was a dead end, so just
                     // use it literally:
-                    return entry.getResolvedFieldOrAlias(FieldFactory.parseField(pattern), database).orElse("");
+                    return resolveField(entry, database, FieldFactory.parseField(pattern)).orElse("");
                 }
             } else if ("firstpage".equals(pattern)) {
-                return firstPage(entry.getResolvedFieldOrAlias(StandardField.PAGES, database).orElse(""));
+                return firstPage(resolveField(entry, database, StandardField.PAGES).orElse(""));
             } else if ("pageprefix".equals(pattern)) {
-                return pagePrefix(entry.getResolvedFieldOrAlias(StandardField.PAGES, database).orElse(""));
+                return pagePrefix(resolveField(entry, database, StandardField.PAGES).orElse(""));
             } else if ("lastpage".equals(pattern)) {
-                return lastPage(entry.getResolvedFieldOrAlias(StandardField.PAGES, database).orElse(""));
+                return lastPage(resolveField(entry, database, StandardField.PAGES).orElse(""));
             } else if ("title".equals(pattern)) {
-                return camelizeSignificantWordsInTitle(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse(""));
+                return camelizeSignificantWordsInTitle(resolveField(entry, database, StandardField.TITLE).orElse(""));
             } else if ("fulltitle".equals(pattern)) {
-                return entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("");
+                return resolveField(entry, database, StandardField.TITLE).orElse("");
             } else if ("shorttitle".equals(pattern)) {
                 return getTitleWords(3,
-                        removeSmallWords(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("")));
+                        removeSmallWords(resolveField(entry, database, StandardField.TITLE).orElse("")));
             } else if ("shorttitleINI".equals(pattern)) {
                 return keepLettersAndDigitsOnly(
-                        applyModifiers(getTitleWordsWithSpaces(3, entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("")),
+                        applyModifiers(getTitleWordsWithSpaces(3, resolveField(entry, database, StandardField.TITLE).orElse("")),
                                 List.of("abbr"), 0, Function.identity()));
             } else if ("veryshorttitle".equals(pattern)) {
                 return getTitleWords(1,
-                        removeSmallWords(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse("")));
+                        removeSmallWords(resolveField(entry, database, StandardField.TITLE).orElse("")));
             } else if (pattern.matches("camel[\\d]+")) {
                 int num = Integer.parseInt(pattern.substring(5));
-                return getCamelizedTitle_N(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse(""), num);
+                return getCamelizedTitle_N(resolveField(entry, database, StandardField.TITLE).orElse(""), num);
             } else if ("camel".equals(pattern)) {
-                return getCamelizedTitle(entry.getResolvedFieldOrAlias(StandardField.TITLE, database).orElse(""));
+                return getCamelizedTitle(resolveField(entry, database, StandardField.TITLE).orElse(""));
             } else if ("shortyear".equals(pattern)) {
-                String yearString = entry.getResolvedFieldOrAlias(StandardField.YEAR, database).orElse("");
+                String yearString = resolveField(entry, database, StandardField.YEAR).orElse("");
                 if (yearString.isEmpty()) {
                     return yearString;
                     // In press/in preparation/submitted
@@ -447,13 +450,12 @@ public class BracketedPattern {
                     return yearString;
                 }
             } else if ("entrytype".equals(pattern)) {
-                return entry.getResolvedFieldOrAlias(InternalField.TYPE_HEADER, database).orElse("");
+                return resolveField(entry, database, InternalField.TYPE_HEADER).orElse("");
             } else if (pattern.matches("keyword\\d+")) {
                 // according to LabelPattern.php, it returns keyword number n
                 int num = Integer.parseInt(pattern.substring(7));
                 KeywordList separatedKeywords = entry.getResolvedKeywords(keywordDelimiter, database);
-                if (separatedKeywords.size() < num) {
-                    // not enough keywords
+                if (num == 0 || separatedKeywords.size() < num) {
                     return "";
                 } else {
                     // num counts from 1 to n, but index in arrayList count from 0 to n-1
@@ -482,19 +484,23 @@ public class BracketedPattern {
                 return sb.toString();
             } else {
                 // we haven't seen any special demands
-                return entry.getResolvedFieldOrAlias(FieldFactory.parseField(pattern), database).orElse("");
+                return resolveField(entry, database, FieldFactory.parseField(pattern)).orElse("");
             }
-        } catch (NullPointerException ex) {
-            LOGGER.debug("Problem making expanding bracketed expression", ex);
+        } catch (NullPointerException | NumberFormatException ex) {
+            LOGGER.debug("Could not expand bracketed expression '{}'", pattern, ex);
             return "";
         }
     }
 
-    /// Parses the provided string to an {@link AuthorList}, which are then formatted by {@link LatexToUnicodeAdapter}.
+    private static Optional<String> resolveField(BibEntry entry, BibDatabase database, Field field) {
+        return entry.getResolvedFieldOrAlias(field, database);
+    }
+
+    /// Parses the provided string to an [AuthorList], which are then formatted by [LatexToUnicodeAdapter].
     /// Afterward, any institutions are formatted into an institution key.
     ///
     /// @param unparsedAuthors a string representation of authors or editors
-    /// @return an {@link AuthorList} consisting of authors and institution keys with resolved latex.
+    /// @return an [AuthorList] consisting of authors and institution keys with resolved latex.
     private static AuthorList createAuthorList(String unparsedAuthors) {
         return AuthorList.parse(unparsedAuthors).getAuthors().stream()
                          .map(author -> {
@@ -514,7 +520,7 @@ public class BracketedPattern {
                          .collect(AuthorList.collect());
     }
 
-    /// Checks if an author is an institution which can get a citation key from {@link #generateInstitutionKey(String)}.
+    /// Checks if an author is an institution which can get a citation key from [#generateInstitutionKey(String)].
     ///
     /// @param author the checked author
     /// @return true if only the last name is present and it contains at least one whitespace character.
@@ -547,6 +553,8 @@ public class BracketedPattern {
                     }
                 }
                 resultingLabel = abbreviateSB.toString();
+            } else if (NormalizeNamesFormatter.KEY.equals(modifier)) {
+                resultingLabel = AuthorList.parse(resultingLabel).getAsLastFirstNamesWithAnd(false);
             } else {
                 Optional<Formatter> formatter = Formatters.getFormatterForModifier(modifier);
                 if (formatter.isPresent()) {
@@ -716,8 +724,8 @@ public class BracketedPattern {
 
     /// Gets the last name of the first author/editor
     ///
-    /// @param authorList an {@link AuthorList}
-    /// @return the surname of an author/editor or the von part if no lastname is prsent or ""  if no author was found or both firstname+lastname are empty
+    /// @param authorList an [AuthorList]
+    /// @return the surname of an author/editor or the von part if no lastname is present or ""  if no author was found or both firstname+lastname are empty
     /// This method is guaranteed to never return null.
     private static String firstAuthor(AuthorList authorList) {
         return authorList.getAuthors().stream()
@@ -728,7 +736,7 @@ public class BracketedPattern {
 
     /// Gets the first name initials of the first author/editor
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the first name initial of an author/editor or "" if no author was found This method is guaranteed to
     /// never return null.
     private static String firstAuthorForenameInitials(AuthorList authorList) {
@@ -741,7 +749,7 @@ public class BracketedPattern {
 
     /// Gets the von part and the last name of the first author/editor. No spaces are returned.
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the von part and surname of an author/editor or "" if no author was found. This method is guaranteed to
     /// never return null.
     private static String firstAuthorVonAndLast(AuthorList authorList) {
@@ -751,7 +759,7 @@ public class BracketedPattern {
 
     /// Gets the last name of the last author/editor
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the surname of an author/editor
     @VisibleForTesting
     static String lastAuthor(AuthorList authorList) {
@@ -763,7 +771,7 @@ public class BracketedPattern {
 
     /// Gets the forename initials of the last author/editor
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the forename initial of an author/editor or "" if no author was found This method is guaranteed to never
     /// return null.
     private static String lastAuthorForenameInitials(AuthorList authorList) {
@@ -779,7 +787,7 @@ public class BracketedPattern {
     ///
     /// `and others` is converted to `EtAl`
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the surname of all authors/editors
     static String allAuthors(AuthorList authorList) {
         return joinAuthorsOnLastName(authorList, authorList.getNumberOfAuthors(), "", "EtAl");
@@ -787,9 +795,13 @@ public class BracketedPattern {
 
     /// Returns the authors according to the BibTeX-alpha-Style
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the initials of all authors' names
     public static String authorsAlpha(AuthorList authorList) {
+        if (authorList.getNumberOfAuthors() == 0) {
+            return "";
+        }
+
         StringBuilder alphaStyle = new StringBuilder();
         int maxAuthors;
         final boolean maxAuthorsExceeded;
@@ -837,10 +849,10 @@ public class BracketedPattern {
     }
 
     /// Returns the authors according to the <a href="https://github.com/michel-kraemer/citeproc-java">BibTeX LNI template</a>
-    /// Examples: <a href="https://github.com/gi-ev/biblatex-lni/blob/main/basic-test-en.tex">Examples from the tmplate</a>
+    /// Examples: <a href="https://github.com/gi-ev/biblatex-lni/blob/main/basic-test-en.tex">Examples from the template</a>
     /// Also see discussion at the <a href="https://github.com/JabRef/jabref/pull/11614">pull request that introduced this</a>.
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the initials of all authors' names
     public static String authorsAlphaLNI(AuthorList authorList) {
         StringBuilder alphaStyle = new StringBuilder();
@@ -912,7 +924,7 @@ public class BracketedPattern {
 
     /// Gets the surnames of the first N authors and appends EtAl if there are more than N authors
     ///
-    /// @param authorList an {@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @param n          the number of desired authors
     /// @return Gets the surnames of the first N authors and appends EtAl if there are more than N authors
     private static String nAuthors(AuthorList authorList, int n) {
@@ -922,7 +934,7 @@ public class BracketedPattern {
     /// Gets the first part of the last name of the first author/editor, and appends the last name initial of the
     /// remaining authors/editors. Maximum 5 characters
     ///
-    /// @param authorList an <{@link AuthorList}
+    /// @param authorList an [AuthorList]
     /// @return the surname of all authors/editors
     static String oneAuthorPlusInitials(AuthorList authorList) {
         if (authorList.isEmpty()) {
@@ -958,7 +970,7 @@ public class BracketedPattern {
     }
 
     /// The first N characters of the Mth author's or editor's last name. M starts counting from 1.
-    /// In case the Mth author is {@link Author#OTHERS}, `+` is returned.
+    /// In case the Mth author is [Author#OTHERS], `+` is returned.
     private static String authNofMth(AuthorList authorList, int n, int m) {
         // have m counting from 0
         int mminusone = m - 1;
@@ -1077,10 +1089,10 @@ public class BracketedPattern {
         String roman = s.toUpperCase();
         int value = 0;
         for (int i = 0; i < roman.length(); i++) {
-            int currentValue = ROMAN_DECIMAL_MAP.get(roman.charAt(i));
+            int currentValue = romanDigitToInteger(roman.charAt(i));
 
             if (i + 1 < roman.length()) {
-                int nextValue = ROMAN_DECIMAL_MAP.get(roman.charAt(i + 1));
+                int nextValue = romanDigitToInteger(roman.charAt(i + 1));
                 if (currentValue >= nextValue) {
                     value += currentValue;
                 } else {
@@ -1091,6 +1103,11 @@ public class BracketedPattern {
             }
         }
         return value;
+    }
+
+    private static int romanDigitToInteger(char romanDigit) {
+        return Optional.ofNullable(ROMAN_DECIMAL_MAP.get(romanDigit))
+                       .orElseThrow(() -> new NumberFormatException("Not a Roman digit: " + romanDigit));
     }
 
     /// Return the non-digit prefix of pages
@@ -1214,22 +1231,18 @@ public class BracketedPattern {
     ///
     ///
     /// Each part is examined separately:
-    /// <ol>
-    /// - We remove all tokens of a part which are one of the defined ignore words (the, press), which end with a dot
-    /// (ltd., co., ...) and which first character is lowercase (of, on, di, ...).
-    /// - We detect the types of the part: university, technology institute,
-    /// department, school, rest
-    ///
-    /// - University: `"Uni[NameOfTheUniversity]"`
-    /// - Department: If the institution value contains more than one comma separated part, the department will be an
-    /// abbreviation of all words beginning with the uppercase letter except of words:
-    /// `d[ei]p.*`, school, faculty
-    /// - School: same as department
-    /// - Rest: If there are less than 3 tokens in such part than the result
-    /// is a concatenation of those tokens. Otherwise, the result will be built
-    /// from the first letter in each token.
-    ///
-    /// </ol>
+    /// 1. We remove all tokens of a part which are one of the defined ignore words (the, press), which end with a dot
+    ///    (ltd., co., ...) and which first character is lowercase (of, on, di, ...).
+    /// 2. We detect the types of the part: university, technology institute,
+    ///    department, school, rest
+    ///     - University: `"Uni[NameOfTheUniversity]"`
+    ///     - Department: If the institution value contains more than one comma separated part, the department will be an
+    ///       abbreviation of all words beginning with the uppercase letter except of words:
+    ///       `d[ei]p.*`, school, faculty
+    ///     - School: same as department
+    ///     - Rest: If there are less than 3 tokens in such part than the result
+    ///       is a concatenation of those tokens. Otherwise, the result will be built
+    ///       from the first letter in each token.
     ///
     /// Parts are concatenated together in the following way:
     ///
@@ -1243,13 +1256,10 @@ public class BracketedPattern {
     /// other parts (address, ...) are ignored.
     ///
     /// @param content the institution to generate a Bibtex key for
-    /// @return - the institution key, "" in the case of a failure, - null if content is null
+    /// @return the institution key, "" in the case of a failure
     ///
     @VisibleForTesting
-    static @Nullable String generateInstitutionKey(@Nullable String content) {
-        if (content == null) {
-            return null;
-        }
+    static String generateInstitutionKey(String content) {
         if (content.isBlank()) {
             return "";
         }
@@ -1258,11 +1268,7 @@ public class BracketedPattern {
             return LatexToUnicodeAdapter.format(matcher.group());
         }
 
-        Optional<String> unicodeFormattedName = LatexToUnicodeAdapter.parse(content);
-        if (unicodeFormattedName.isEmpty()) {
-            LOGGER.warn("{} could not be converted to unicode. This can result in an incorrect or missing institute citation key", content);
-        }
-        String result = unicodeFormattedName.orElse(Normalizer.normalize(content, Normalizer.Form.NFC));
+        String result = LatexToUnicodeAdapter.format(content);
 
         // Special characters can't be allowed past this point because the citation key generator might replace them with multiple mixed-case characters
         result = StringUtil.replaceSpecialCharacters(result);
@@ -1339,7 +1345,7 @@ public class BracketedPattern {
                 + ((department == null) || (department.equals(school)) ? "" : department);
     }
 
-    /// Helper method for {@link BracketedPattern#generateInstitutionKey(String)}. Checks that the word is not an
+    /// Helper method for [BracketedPattern#generateInstitutionKey(String)]. Checks that the word is not an
     /// institution keyword and has an uppercase first letter, except univ/tech key word.
     ///
     /// @param word to check

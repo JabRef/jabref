@@ -2,6 +2,7 @@ package org.jabref.logic.search.sqlbased;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -69,22 +71,29 @@ class IndexManagerTest {
     @Test
     void closeAndWaitCancelsScheduledThrottledUpdateAndShutsDownThrottler() throws Exception {
         IndexManager indexManager = new IndexManager(databaseContext, TASK_EXECUTOR, preferences, postgresServer);
+        try {
+            DelayTaskThrottler throttler = getPrivateField(indexManager, "indexUpdateThrottler", DelayTaskThrottler.class);
+            ScheduledThreadPoolExecutor executor = getPrivateField(throttler, "executor", ScheduledThreadPoolExecutor.class);
+            Future<?> emptyTask = getPrivateField(throttler, "scheduledTask", Future.class);
+            // Decline to create a worker so the update stays queued until close.
+            executor.setThreadFactory(_ -> null);
 
-        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "old");
-        databaseContext.getDatabase().insertEntry(entry);
-        indexManager.updateEntry(new FieldChangedEvent(entry, StandardField.TITLE, "new", "old"));
+            BibEntry entry = new BibEntry().withField(StandardField.TITLE, "old");
+            databaseContext.getDatabase().insertEntry(entry);
+            indexManager.updateEntry(new FieldChangedEvent(entry, StandardField.TITLE, "old", "new"));
 
-        DelayTaskThrottler throttler = getPrivateField(indexManager, "indexUpdateThrottler", DelayTaskThrottler.class);
-        ScheduledFuture<?> scheduledTaskBeforeClose = getPrivateField(throttler, "scheduledTask", ScheduledFuture.class);
-        assertNotNull(scheduledTaskBeforeClose);
-        assertFalse(scheduledTaskBeforeClose.isCancelled());
+            ScheduledFuture<?> scheduledUpdate = getPrivateField(throttler, "scheduledTask", ScheduledFuture.class);
+            assertNotNull(scheduledUpdate);
+            assertFalse(scheduledUpdate.isDone());
 
-        indexManager.closeAndWait();
+            indexManager.closeAndWait();
 
-        ScheduledThreadPoolExecutor executor = getPrivateField(throttler, "executor", ScheduledThreadPoolExecutor.class);
-        ScheduledFuture<?> scheduledTaskAfterClose = getPrivateField(throttler, "scheduledTask", ScheduledFuture.class);
-        assertTrue(executor.isShutdown());
-        assertTrue(scheduledTaskAfterClose == null || scheduledTaskAfterClose.isCancelled());
+            assertTrue(executor.isShutdown());
+            assertTrue(scheduledUpdate.isCancelled());
+            assertSame(emptyTask, getPrivateField(throttler, "scheduledTask", Future.class));
+        } finally {
+            indexManager.closeAndWait();
+        }
     }
 
     @SuppressWarnings("unchecked")

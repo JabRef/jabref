@@ -5,6 +5,9 @@ import java.util.EnumSet;
 import java.util.Optional;
 
 import org.jabref.model.entry.types.BiblatexSoftwareEntryType;
+import org.jabref.model.entry.types.StandardEntryType;
+
+import org.jspecify.annotations.Nullable;
 
 public enum BiblatexSoftwareField implements Field {
 
@@ -18,35 +21,20 @@ public enum BiblatexSoftwareField implements Field {
     SWHID("swhid");
 
     private final String name;
-    private final String displayName;
     private final EnumSet<FieldProperty> properties;
 
     BiblatexSoftwareField(String name) {
         this.name = name;
-        this.displayName = null;
         this.properties = EnumSet.noneOf(FieldProperty.class);
-    }
-
-    BiblatexSoftwareField(String name, String displayName) {
-        this.name = name;
-        this.displayName = displayName;
-        this.properties = EnumSet.noneOf(FieldProperty.class);
-    }
-
-    BiblatexSoftwareField(String name, String displayName, FieldProperty first, FieldProperty... rest) {
-        this.name = name;
-        this.displayName = displayName;
-        this.properties = EnumSet.of(first, rest);
     }
 
     BiblatexSoftwareField(String name, FieldProperty first, FieldProperty... rest) {
         this.name = name;
-        this.displayName = null;
         this.properties = EnumSet.of(first, rest);
     }
 
-    public static <T> Optional<BiblatexSoftwareField> fromName(T type, String name) {
-        if (!(type instanceof BiblatexSoftwareEntryType)) {
+    public static <T> Optional<BiblatexSoftwareField> fromName(@Nullable T type, String name) {
+        if (!(type instanceof BiblatexSoftwareEntryType || StandardEntryType.Software == type)) {
             return Optional.empty();
         }
         return Arrays.stream(BiblatexSoftwareField.values())

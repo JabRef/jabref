@@ -1,7 +1,7 @@
 package org.jabref.logic.ai.ingestion.logic.parsing;
 
 import java.nio.file.Path;
-import java.util.Optional;
+import java.util.List;
 
 import org.jabref.logic.util.io.FileUtil;
 
@@ -13,12 +13,13 @@ public class UniversalContentParser implements FileContentParser {
 
     private final PdfContentParser pdfFileParser = new PdfContentParser();
 
-    public Optional<String> parse(Path path) {
+    @Override
+    public List<String> parse(Path path) {
         if (FileUtil.isPDFFile(path)) {
             return pdfFileParser.parse(path);
         } else {
             LOGGER.info("Unsupported file type of file: {}. Currently, only PDF files are supported", path);
-            return Optional.empty();
+            return List.of();
         }
     }
 

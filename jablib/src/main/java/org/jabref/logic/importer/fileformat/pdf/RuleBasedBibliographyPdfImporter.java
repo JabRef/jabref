@@ -28,7 +28,6 @@ import org.jabref.model.entry.types.StandardEntryType;
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,9 +36,9 @@ import org.slf4j.LoggerFactory;
 ///
 /// Currently, IEEE two column format is supported.
 ///
-/// To extract a {@link BibEntry} matching the PDF, see {@link PdfContentImporter}.
+/// To extract a [BibEntry] matching the PDF, see [PdfContentImporter].
 ///
-/// TODO: This class is similar to {@link org.jabref.logic.importer.plaincitation.RuleBasedPlainCitationParser}, we need to unify them.
+/// TODO: This class is similar to [org.jabref.logic.importer.plaincitation.RuleBasedPlainCitationParser], we need to unify them.
 @AllowedToUseApacheCommonsLang3("Fastest method to count spaces in a string")
 public class RuleBasedBibliographyPdfImporter extends BibliographyFromPdfImporter implements PlainCitationParser {
 
@@ -67,7 +66,7 @@ public class RuleBasedBibliographyPdfImporter extends BibliographyFromPdfImporte
         this.citationKeyPatternPreferences = null;
     }
 
-    public RuleBasedBibliographyPdfImporter(@NonNull CitationKeyPatternPreferences citationKeyPatternPreferences) {
+    public RuleBasedBibliographyPdfImporter(CitationKeyPatternPreferences citationKeyPatternPreferences) {
         this.citationKeyPatternPreferences = citationKeyPatternPreferences;
     }
 

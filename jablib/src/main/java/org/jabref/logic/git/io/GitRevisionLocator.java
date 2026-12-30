@@ -17,6 +17,7 @@ import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
 
 ///  Locates the three key commits required for a semantic merge:
+///
 /// - base: the common ancestor of local (HEAD) and remote (origin/main)
 /// - local: the current working commit (HEAD)
 /// - remote: the latest commit on origin/main
@@ -54,20 +55,19 @@ public class GitRevisionLocator {
         try (RevWalk walk = new RevWalk(git.getRepository())) {
             RevCommit local = walk.parseCommit(headId);
             RevCommit remote = walk.parseCommit(remoteId);
-            RevCommit base = findMergeBase(repo, local, remote);
+            Optional<RevCommit> base = findMergeBase(repo, local, remote);
 
-            assert base != null : "Could not determine merge base between local and remote.";
-
-            return new RevisionTriple(Optional.ofNullable(base), local, remote);
+            // [impl->req~git.pull.unrelated-histories~1]
+            return new RevisionTriple(base, local, remote);
         }
     }
 
-    public static RevCommit findMergeBase(Repository repo, RevCommit a, RevCommit b) throws IOException {
+    public static Optional<RevCommit> findMergeBase(Repository repo, RevCommit a, RevCommit b) throws IOException {
         try (RevWalk walk = new RevWalk(repo)) {
             walk.setRevFilter(RevFilter.MERGE_BASE);
             walk.markStart(a);
             walk.markStart(b);
-            return walk.next();
+            return Optional.ofNullable(walk.next());
         }
     }
 

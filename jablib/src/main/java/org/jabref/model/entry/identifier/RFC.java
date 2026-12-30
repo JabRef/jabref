@@ -6,8 +6,6 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.NonNull;
-
 /// Represents an RFC identifier, which can be used to fetch bibliographic information about the RFC document.
 /// This class supports both plain RFC IDs (e.g., "rfc7276") and full URLs (e.g., "https://www.rfc-editor.org/rfc/" + rfc****.html).
 public class RFC extends EprintIdentifier {
@@ -18,8 +16,7 @@ public class RFC extends EprintIdentifier {
     /// Constructs an RFC object from a given string.
     ///
     /// @param rfcString The RFC ID or URL, which will be converted to lowercase and trimmed.
-    /// @throws NullPointerException if the given rfcString is null.
-    public RFC(@NonNull String rfcString) {
+    public RFC(String rfcString) {
         this.rfcString = rfcString.trim().toLowerCase();
     }
 
@@ -31,13 +28,9 @@ public class RFC extends EprintIdentifier {
     public static Optional<RFC> parse(String input) {
         Matcher matcher = RFC_URL_MATCH.matcher(input);
         if (matcher.matches()) {
-            String rfcId;
-            if (input.startsWith("rfc")) {
-                rfcId = input;
-            } else {
-                rfcId = "rfc" + matcher.group("id");
-            }
-            return Optional.of(new RFC(rfcId));
+            // The id group only takes part in the match for URLs
+            String urlId = matcher.group("id");
+            return Optional.of(new RFC(urlId == null ? input : "rfc" + urlId));
         }
         return Optional.empty();
     }
@@ -54,7 +47,7 @@ public class RFC extends EprintIdentifier {
     public Optional<URI> getExternalURI() {
         try {
             return Optional.of(new URI("https://www.rfc-editor.org/rfc/" + rfcString));
-        } catch (URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return Optional.empty();
         }
     }

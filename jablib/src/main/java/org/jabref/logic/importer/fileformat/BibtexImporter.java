@@ -9,12 +9,15 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.util.Optional;
 
 import org.jabref.logic.exporter.SaveConfiguration;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.Importer;
+import org.jabref.logic.importer.KeywordImportNormalizer;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
@@ -50,8 +53,17 @@ public class BibtexImporter extends Importer {
 
     @Override
     public ParserResult importDatabase(Path filePath) throws IOException {
-        EncodingResult encodingResult = getEncodingResult(filePath);
-        ParserResult parserResult = importDatabase(Files.newInputStream(filePath), encodingResult);
+        return importPath(filePath);
+    }
+
+    /// Imports a regular file without following a symbolic link at the selected path.
+    public ParserResult importDatabaseWithoutFollowingLinks(Path filePath) throws IOException {
+        return importPath(filePath, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private ParserResult importPath(Path filePath, OpenOption... options) throws IOException {
+        EncodingResult encodingResult = getEncodingResult(filePath, options);
+        ParserResult parserResult = importDatabase(Files.newInputStream(filePath, options), encodingResult);
         parserResult.setPath(filePath);
         return parserResult;
     }
@@ -81,8 +93,8 @@ public class BibtexImporter extends Importer {
     }
 
     /// Determines the encoding of the supplied BibTeX file. If a JabRef encoding information is present, this information is used.
-    /// If there is none present, {@link com.ibm.icu.text.CharsetDetector#CharsetDetector()} is used.
-    private static EncodingResult getEncodingResult(Path filePath) throws IOException {
+    /// If there is none present, [com.ibm.icu.text.CharsetDetector#CharsetDetector()] is used.
+    private static EncodingResult getEncodingResult(Path filePath, OpenOption... options) throws IOException {
         // We want to check if there is a JabRef encoding heading in the file, because that would tell us
         // which character encoding is used.
 
@@ -91,7 +103,7 @@ public class BibtexImporter extends Importer {
         // We therefore use a charset detection library and then read JabRefs "% Encoding" mark
 
         Charset detectedCharset;
-        try (InputStream inputStream = Files.newInputStream(filePath)) {
+        try (InputStream inputStream = Files.newInputStream(filePath, options)) {
             BufferedInputStream bufferedInputStream = new BufferedInputStream(inputStream);
             bufferedInputStream.mark(8192);
             detectedCharset = getCharset(bufferedInputStream);
@@ -101,7 +113,7 @@ public class BibtexImporter extends Importer {
 
         Charset encoding;
         boolean encodingExplicitlySupplied;
-        try (BufferedReader reader = Files.newBufferedReader(filePath, detectedCharset)) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(filePath, options), detectedCharset.newDecoder()))) {
             Optional<Charset> suppliedEncoding = getSuppliedEncoding(reader);
             LOGGER.debug("Supplied encoding: {}", suppliedEncoding);
             encodingExplicitlySupplied = suppliedEncoding.isPresent();
@@ -120,7 +132,15 @@ public class BibtexImporter extends Importer {
     /// reader manually to the metadata
     @Override
     public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
-        return new BibtexParser(importFormatPreferences, fileMonitor).parse(reader);
+        ParserResult result = new BibtexParser(importFormatPreferences, fileMonitor).parse(reader);
+        normalizeKeywordDelimiters(result);
+        return result;
+    }
+
+    /// Postprocessing for imported entries that normalizes keyword separators to the library's delimiter.
+    private void normalizeKeywordDelimiters(ParserResult result) {
+        Character separator = result.getDatabaseContext().getKeywordSeparator(importFormatPreferences.bibEntryPreferences().getKeywordSeparator());
+        KeywordImportNormalizer.normalizeKeywords(result.getDatabase().getEntries(), importFormatPreferences.bibEntryPreferences(), separator);
     }
 
     @Override

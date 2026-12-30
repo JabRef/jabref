@@ -34,13 +34,12 @@ public class IntegrityCheck {
         entryCheckers = new ArrayList<>(List.of(
                 new CitationKeyChecker(),
                 new TypeChecker(),
-                new BibStringChecker(),
                 new HTMLCharacterChecker(),
                 new EntryLinkChecker(bibDatabaseContext.getDatabase()),
                 new CitationKeyDeviationChecker(bibDatabaseContext, citationKeyPatternPreferences),
                 new CitationKeyDuplicationChecker(bibDatabaseContext.getDatabase()),
-                new AmpersandChecker(),
-                new LatexIntegrityChecker(),
+                new LatexSpecialCharacterChecker(bibDatabaseContext),
+                new LatexIntegrityChecker(bibDatabaseContext.getDatabase()::resolveForStrings),
                 new JournalInAbbreviationListChecker(StandardField.JOURNAL, journalAbbreviationRepository)));
 
         if (bibDatabaseContext.isBiblatexMode()) {
@@ -70,10 +69,6 @@ public class IntegrityCheck {
 
     public List<IntegrityMessage> checkEntry(BibEntry entry) {
         List<IntegrityMessage> result = new ArrayList<>();
-        if (entry == null) {
-            return result;
-        }
-
         for (FieldChecker fieldChecker : fieldCheckers.getAll()) {
             result.addAll(fieldChecker.check(entry));
         }

@@ -1,6 +1,5 @@
 package org.jabref.http.server.cayw.gui;
 
-import java.io.InputStream;
 import java.util.List;
 import java.util.function.Function;
 
@@ -13,7 +12,6 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.image.Image;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
@@ -22,13 +20,14 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.os.OS;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class SearchDialog {
 
-    public static final Logger LOGGER = LoggerFactory.getLogger(SearchDialog.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(SearchDialog.class);
 
     private static final double DIALOG_WIDTH_RATIO = 0.5;
     private static final double DIALOG_HEIGHT_RATIO = 0.4;
@@ -70,7 +69,7 @@ public class SearchDialog {
         SelectedItemsContainer selectedContainer = new SelectedItemsContainer(selectedItems);
 
         Button finishButton = new Button(Localization.lang("Cite"));
-        finishButton.setOnAction(event -> {
+        finishButton.setOnAction(_ -> {
             dialogStage.close();
         });
 
@@ -89,15 +88,8 @@ public class SearchDialog {
 
         dialogStage.setScene(scene);
 
-        try (InputStream inputStream = getClass().getResourceAsStream("/JabRef-icon-64.png")) {
-            if (inputStream == null) {
-                LOGGER.warn("Error loading icon for SearchDialog");
-            } else {
-                Image icon = new Image(inputStream);
-                dialogStage.getIcons().add(icon);
-            }
-        } catch (Exception e) {
-            LOGGER.warn("Error loading icon for SearchDialog", e);
+        if (!OS.OS_X) {
+            IconThemeHelper.applyLogo(dialogStage);
         }
 
         dialogStage.setX((screenBounds.getWidth() - dialogWidth) / 2);

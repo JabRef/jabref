@@ -25,11 +25,11 @@ jobs:
     # Does not work on ubuntu-slim
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           show-progress: 'false'
       - name: Run linkspector
-        uses: umbrelladocs/action-linkspector@v1
+        uses: umbrelladocs/action-linkspector@94927a6b48582cfc948c43f86ed25bd14a0c0511 # v1.6.1
         with:
           github_token: ${{ secrets.github_token }}
           reporter: github-pr-review

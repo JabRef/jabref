@@ -10,7 +10,7 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Article identifier for MathSciNet (also sometimes called "MRNumber")
 @AllowedToUseLogic("Uses StringUtil temporarily")
@@ -18,7 +18,7 @@ public class MathSciNetId implements Identifier {
 
     private final String identifier;
 
-    public MathSciNetId(@NonNull String identifier) {
+    public MathSciNetId(String identifier) {
         this.identifier = identifier;
     }
 
@@ -29,7 +29,7 @@ public class MathSciNetId implements Identifier {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -55,7 +55,7 @@ public class MathSciNetId implements Identifier {
     public Optional<URI> getExternalURI() {
         try {
             return Optional.of(new URI("https://www.ams.org/mathscinet-getitem?mr=" + identifier));
-        } catch (URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return Optional.empty();
         }
     }

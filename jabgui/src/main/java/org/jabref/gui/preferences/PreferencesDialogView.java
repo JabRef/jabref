@@ -1,40 +1,60 @@
 package org.jabref.gui.preferences;
 
 import java.util.Locale;
-import java.util.Optional;
 
+import javafx.beans.binding.Bindings;
 import javafx.fxml.FXML;
+import javafx.geometry.Insets;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ListView;
+import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.control.TreeTableView;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
-import org.jabref.gui.icon.IconTheme;
-import org.jabref.gui.keyboard.KeyBinding;
+import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
+import org.jabref.gui.keyboard.KeyBindingRepository;
+import org.jabref.gui.search.SearchTextField;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.ControlHelper;
-import org.jabref.gui.util.ViewModelListCellFactory;
+import org.jabref.gui.util.ScrollUtils;
+import org.jabref.http.server.manager.HttpServerManager;
+import org.jabref.languageserver.controller.LanguageServerController;
+import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.ai.AiService;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
+import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.protectedterms.ProtectedTermsLoader;
+import org.jabref.logic.remote.server.RemoteListenerServerManager;
+import org.jabref.logic.util.TaskExecutor;
+import org.jabref.model.entry.BibEntryTypesManager;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
 import jakarta.inject.Inject;
-import org.controlsfx.control.textfield.CustomTextField;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /// Preferences dialog. Contains a TabbedPane, and tabs will be defined in separate classes. Tabs MUST implement the
 /// PreferencesTab interface, since this dialog will call the storeSettings() method of all tabs when the user presses
 /// ok.
+@NullMarked
 public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel> {
 
     public static final String DIALOG_TITLE = Localization.lang("JabRef preferences");
-    @FXML private CustomTextField searchBox;
-    @FXML private ListView<PreferencesTab> preferenceTabList;
+
+    @FXML private VBox sidePane;
+    @FXML private TreeView<PreferencesNavigationItem> preferencesTabList;
+    @FXML private Label groupTitle;
+    @FXML private Label groupSeparator;
+    @FXML private Label tabTitle;
     @FXML private ScrollPane preferencesContainer;
     @FXML private ButtonType saveButton;
     @FXML private ButtonType cancelButton;
@@ -42,11 +62,25 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     @Inject private DialogService dialogService;
     @Inject private GuiPreferences preferences;
+    @Inject private TaskExecutor taskExecutor;
+    @Inject private KeyBindingRepository keyBindingRepository;
+    @Inject private NativeDesktop nativeDesktop;
+    @Inject private AiService aiService;
+    @Inject private BibEntryTypesManager entryTypesManager;
+    @Inject private JournalAbbreviationRepository abbreviationRepository;
+    @Inject private ProtectedTermsLoader protectedTermsLoader;
+    @Inject private StateManager stateManager;
+    @Inject private HttpServerManager httpServerManager;
+    @Inject private LanguageServerController languageServerController;
+    @Inject private UiMessageHandler uiMessageHandler;
+    @Inject private OAuthSessionRegistry oAuthSessionRegistry;
+    @Inject private RemoteListenerServerManager remoteListenerServerManager;
 
+    private TextField searchBox;
     private PreferencesDialogViewModel viewModel;
-    private final Class<? extends PreferencesTab> preferencesTabToSelectClass;
+    private final @Nullable Class<? extends PreferencesTab> preferencesTabToSelectClass;
 
-    public PreferencesDialogView(Class<? extends PreferencesTab> preferencesTabToSelectClass) {
+    public PreferencesDialogView(@Nullable Class<? extends PreferencesTab> preferencesTabToSelectClass) {
         this.setTitle(DIALOG_TITLE);
         this.preferencesTabToSelectClass = preferencesTabToSelectClass;
 
@@ -55,6 +89,17 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
                   .setAsDialogPane(this);
 
         ControlHelper.setAction(saveButton, getDialogPane(), _ -> savePreferencesAndCloseDialog());
+        getDialogPane().disableProperty().bind(viewModel.savingProperty());
+        Button save = (Button) getDialogPane().lookupButton(saveButton);
+        save.disableProperty().bind(viewModel.checkingKeyringProperty());
+        save.textProperty().bind(Bindings.when(viewModel.savingProperty())
+                                         .then(Localization.lang("Saving preferences..."))
+                                         .otherwise(save.getText()));
+        setOnCloseRequest(event -> {
+            if (viewModel.savingProperty().get()) {
+                event.consume();
+            }
+        });
 
         // Stop the default button from firing when the user hits enter within the search box
         searchBox.setOnKeyPressed(event -> {
@@ -70,62 +115,94 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     @FXML
     private void initialize() {
-        viewModel = new PreferencesDialogViewModel(dialogService, preferences);
+        PreferencesTabFactory tabFactory = new PreferencesTabFactory(
+                preferences,
+                dialogService,
+                taskExecutor,
+                nativeDesktop,
+                aiService,
+                entryTypesManager,
+                abbreviationRepository,
+                protectedTermsLoader,
+                stateManager,
+                httpServerManager,
+                languageServerController,
+                uiMessageHandler,
+                oAuthSessionRegistry,
+                remoteListenerServerManager);
+        viewModel = new PreferencesDialogViewModel(preferences, dialogService, taskExecutor, entryTypesManager, tabFactory);
 
-        preferenceTabList.itemsProperty().setValue(viewModel.getPreferenceTabs());
+        // The search field of JabRef's other searches: clearable, cleared by the "clear search" key binding.
+        searchBox = SearchTextField.create(keyBindingRepository);
+        searchBox.setId("searchBox");
+        sidePane.getChildren().addFirst(searchBox);
+        VBox.setMargin(searchBox, new Insets(3.0));
 
-        // The list view does not respect the listener for the dialog and needs its own
-        preferenceTabList.setOnKeyReleased(key -> {
-            if (preferences.getKeyBindingRepository().checkKeyCombinationEquality(KeyBinding.CLOSE, key)) {
-                this.closeDialog();
-            }
-        });
+        groupSeparator.setText("›");
+        groupSeparator.visibleProperty().bind(groupTitle.textProperty().isNotEmpty());
+        groupSeparator.managedProperty().bind(groupSeparator.visibleProperty());
 
         PreferencesSearchHandler searchHandler = new PreferencesSearchHandler(viewModel.getPreferenceTabs());
-        preferenceTabList.itemsProperty().bindBidirectional(searchHandler.filteredPreferenceTabsProperty());
-        searchBox.textProperty().addListener((observable, previousText, newText) -> {
-            searchHandler.filterTabs(newText.toLowerCase(Locale.ROOT));
-            preferenceTabList.getSelectionModel().clearSelection();
-            preferenceTabList.getSelectionModel().selectFirst();
-        });
-        searchBox.setPromptText(Localization.lang("Search..."));
-        searchBox.setLeft(IconTheme.JabRefIcons.SEARCH.getGraphicNode());
-
-        EasyBind.subscribe(preferenceTabList.getSelectionModel().selectedItemProperty(), tab -> {
-            if (tab instanceof AbstractPreferenceTabView<?> preferencesTab) {
-                preferencesContainer.setContent(preferencesTab.getBuilder());
-                preferencesTab.prefWidthProperty().bind(preferencesContainer.widthProperty().subtract(10d));
-                preferencesTab.getStyleClass().add("preferencesTab");
-                this.getDialogPane().addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-                    if (preferences.getKeyBindingRepository().checkKeyCombinationEquality(KeyBinding.CLOSE, event)) {
-                        if (event.getTarget() instanceof ListView || event.getTarget() instanceof TableView || event.getTarget() instanceof TreeView || event.getTarget() instanceof TreeTableView) {
-                            this.closeDialog();
-                            event.consume();
-                        }
-                    }
-                });
-            } else {
-                preferencesContainer.setContent(null);
+        PreferencesNavigation navigation = new PreferencesNavigation(preferencesTabList, viewModel.getGroupedTabs());
+        EasyBind.subscribe(navigation.shownTabProperty(), tabItem -> {
+            showTab(tabItem);
+            if (tabItem != null) {
+                scrollToFirstMatch(searchHandler, tabItem);
             }
         });
-
-        if (this.preferencesTabToSelectClass != null) {
-            Optional<PreferencesTab> tabToSelectIfExist = preferenceTabList.getItems()
-                                                                           .stream()
-                                                                           .filter(prefTab -> prefTab.getClass().equals(preferencesTabToSelectClass))
-                                                                           .findFirst();
-            tabToSelectIfExist.ifPresent(preferencesTab -> preferenceTabList.getSelectionModel().select(preferencesTab));
-        } else {
-            preferenceTabList.getSelectionModel().selectFirst();
-        }
-
-        new ViewModelListCellFactory<PreferencesTab>()
-                .withText(PreferencesTab::getTabName)
-                .install(preferenceTabList);
+        navigation.showTabs(viewModel.getPreferenceTabs(), false);
+        navigation.select(preferencesTabToSelectClass);
+        searchBox.textProperty().addListener((_, _, newText) -> {
+            searchHandler.filterTabs(newText.toLowerCase(Locale.ROOT));
+            navigation.showTabs(searchHandler.filteredPreferenceTabsProperty(), !newText.isBlank());
+            navigation.selectFirstTab();
+            // The shown tab may stay the same while the query changes; its first match may not.
+            PreferencesNavigationItem.Tab shown = navigation.shownTabProperty().get();
+            if (shown != null) {
+                scrollToFirstMatch(searchHandler, shown);
+            }
+        });
 
         memoryStickMode.selectedProperty().bindBidirectional(viewModel.getMemoryStickProperty());
 
         viewModel.setValues();
+    }
+
+    private void showTab(PreferencesNavigationItem.@Nullable Tab tabItem) {
+        if (tabItem == null) {
+            groupTitle.setText("");
+            tabTitle.setText("");
+            preferencesContainer.setContent(null);
+            return;
+        }
+        groupTitle.setText(tabItem.group().getDisplayName());
+        tabTitle.setText(tabItem.tab().getTitle());
+        Node content = tabItem.tab().getContent();
+        preferencesContainer.setContent(content);
+        content.getStyleClass().addAll("padding-4", "preferences-tab-content");
+    }
+
+    /// Scrolls the shown tab to the first element matching the search query, or to its top if none does.
+    private void scrollToFirstMatch(PreferencesSearchHandler searchHandler, PreferencesNavigationItem.Tab tabItem) {
+        preferencesContainer.setVvalue(0);
+        searchHandler.firstMatch(tabItem.tab()).ifPresent(this::scrollToSearchMatch);
+    }
+
+    /// Brings the first element matching the search query into view.
+    ///
+    /// The content was attached to the scroll pane just above. A tab shown for the first time has a
+    /// content height of 0 until it is laid out, and [ScrollUtils] then reads that as "fits into the
+    /// viewport" and does not scroll - hence the explicit layout pass.
+    /// [javafx.application.Platform#runLater] is no substitute: measured on this dialog, the queued
+    /// task still runs before the pulse's layout and sees the same height of 0.
+    // [impl->req~ux.preferences.search-scroll~1]
+    private void scrollToSearchMatch(Node match) {
+        if (preferencesContainer.getScene() == null) {
+            return;
+        }
+        preferencesContainer.applyCss();
+        preferencesContainer.layout();
+        ScrollUtils.scrollIntoScrollPane(preferencesContainer, match.localToScene(match.getBoundsInLocal()));
     }
 
     @FXML
@@ -135,20 +212,17 @@ public class PreferencesDialogView extends BaseDialog<PreferencesDialogViewModel
 
     @FXML
     private void savePreferencesAndCloseDialog() {
-        if (viewModel.validSettings()) {
-            viewModel.storeAllSettings();
-            closeDialog();
-        }
+        viewModel.storeAllSettings(this::closeDialog);
     }
 
     @FXML
     void exportPreferences() {
-        viewModel.exportPreferences();
+        viewModel.exportPreferences(this.getDialogPane().getScene().getWindow());
     }
 
     @FXML
     void importPreferences() {
-        if (viewModel.importPreferences()) {
+        if (viewModel.importPreferences(this.getDialogPane().getScene().getWindow())) {
             // Hint the user that preferences are already loaded into the UI
             // ToDo: Import into the ui directly and save changes on click on Save button
             this.getDialogPane().lookupButton(cancelButton).setDisable(true);

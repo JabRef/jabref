@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -83,8 +83,8 @@ public class Date {
     }
 
     private final TemporalAccessor date;
-    private final TemporalAccessor endDate;
-    private final Season season;
+    private final @Nullable TemporalAccessor endDate;
+    private final @Nullable Season season;
 
     public Date(int year, int month, int dayOfMonth) {
         this(LocalDate.of(year, month, dayOfMonth));
@@ -124,7 +124,7 @@ public class Date {
     ///
     /// @param dateString the string to extract the date information
     /// @throws DateTimeParseException if dataString is mal-formatted
-    public static Optional<Date> parse(@NonNull String dateString) {
+    public static Optional<Date> parse(String dateString) {
         dateString = dateString.strip();
 
         if (dateString.isEmpty()) {
@@ -265,6 +265,11 @@ public class Date {
         }
     }
 
+    /// Builds a date from separate year, month, and day values.
+    ///
+    /// A month that cannot be parsed and a day that does not exist in the given month are ignored.
+    ///
+    /// @return the date, or empty if no valid year is given
     public static Optional<Date> parse(Optional<String> yearValue,
                                        Optional<String> monthValue,
                                        Optional<String> dayValue) {
@@ -272,28 +277,24 @@ public class Date {
         Optional<Month> month = monthValue.flatMap(Month::parse);
         Optional<Integer> day = dayValue.flatMap(Date::convertToInt);
 
-        if (year.isPresent()) {
-            TemporalAccessor date;
-            if (month.isPresent()) {
-                if (day.isPresent()) {
-                    date = LocalDate.of(year.get().getValue(), month.get().getNumber(), day.get());
-                } else {
-                    date = YearMonth.of(year.get().getValue(), month.get().getNumber());
-                }
-            } else {
-                date = year.get();
-            }
-
-            return Optional.of(new Date(date));
+        if (year.isEmpty()) {
+            return Optional.empty();
         }
-
-        return Optional.empty();
+        if (month.isEmpty()) {
+            return Optional.of(new Date(year.get()));
+        }
+        YearMonth yearMonth = year.get().atMonth(month.get().getNumber());
+        // An impossible day (e.g. February 30) is dropped instead of making the whole date unusable
+        return Optional.of(day.filter(yearMonth::isValidDay)
+                              .<TemporalAccessor>map(yearMonth::atDay)
+                              .map(Date::new)
+                              .orElseGet(() -> new Date(yearMonth)));
     }
 
     private static Optional<Integer> convertToInt(String value) {
         try {
             return Optional.of(Integer.valueOf(value));
-        } catch (NumberFormatException ex) {
+        } catch (NumberFormatException _) {
             return Optional.empty();
         }
     }
@@ -376,7 +377,7 @@ public class Date {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

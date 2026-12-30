@@ -8,6 +8,8 @@ import java.net.URISyntaxException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
@@ -23,6 +25,7 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.citationkeypattern.BracketedPattern;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.layout.format.RemoveLatexCommandsFormatter;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.util.StandardFileType;
@@ -35,6 +38,7 @@ import org.jabref.model.entry.field.StandardField;
 
 import mslinks.ShellLink;
 import mslinks.ShellLinkException;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -73,6 +77,16 @@ public class FileUtil {
     private FileUtil() {
     }
 
+    /// Returns the human-readable size of a file, or an empty optional if it cannot be determined.
+    public static Optional<String> getFileSize(@NonNull Path path) {
+        try {
+            return Optional.of(FileUtils.byteCountToDisplaySize(Files.size(path)));
+        } catch (IOException e) {
+            LOGGER.debug("Could not determine size of file {}", path, e);
+            return Optional.empty();
+        }
+    }
+
     /// Returns the extension of a file name or Optional.empty() if the file does not have one (no "." in name).
     ///
     /// In case the filename starts with a "." and only has one ".", the part after the dot is NOT the extension
@@ -86,7 +100,7 @@ public class FileUtil {
                 return Optional.empty();
             }
             realFileNameString = realFileName.toString();
-        } catch (InvalidPathException e) {
+        } catch (InvalidPathException _) {
             realFileNameString = FilenameUtils.getName(fileName.trim());
         }
         String extension = FilenameUtils.getExtension(realFileNameString);
@@ -118,7 +132,7 @@ public class FileUtil {
         Path path;
         try {
             path = Path.of(fileName.trim());
-        } catch (InvalidPathException e) {
+        } catch (InvalidPathException _) {
             return FilenameUtils.getBaseName(FilenameUtils.getName(fileName.trim()));
         }
         String realFileName = path.getFileName().toString();
@@ -153,7 +167,7 @@ public class FileUtil {
         Path path;
         try {
             path = Path.of(pathFragment);
-        } catch (InvalidPathException e) {
+        } catch (InvalidPathException _) {
             // Try to keep something of the invalid path fragment
             return Optional.of(FileNameCleaner.cleanFileName(pathFragment));
         }
@@ -171,9 +185,9 @@ public class FileUtil {
 
     /// Returns a valid filename for most operating systems.
     ///
-    /// It uses {@link FileNameCleaner#cleanFileName(String)} to remove illegal characters.} and then truncates the length to 255 chars, see {@link #MAXIMUM_FILE_NAME_LENGTH}.
+    /// It uses [FileNameCleaner#cleanFileName(String)] to remove illegal characters and then truncates the length to 255 chars, see [#MAXIMUM_FILE_NAME_LENGTH].
     ///
-    /// For "real" cleaning, {@link FileNameCleaner#cleanFileName(String)} should be used.
+    /// For "real" cleaning, [FileNameCleaner#cleanFileName(String)] should be used.
     public static String getValidFileName(String fileName) {
         String nameWithoutExtension = getBaseName(fileName);
 
@@ -427,6 +441,37 @@ public class FileUtil {
         return targetName;
     }
 
+    /// Checks a write destination against the selected directory, including paths that do not exist yet.
+    // [impl->req~files.pattern-destination-containment~1]
+    public static void ensurePathWithinDirectory(Path baseDirectory, Path destination) throws IOException {
+        Path base = baseDirectory.toAbsolutePath();
+        Path target = destination.toAbsolutePath();
+        if (!target.normalize().startsWith(base.normalize()) ||
+                !resolveThroughExistingAncestor(target).startsWith(resolveThroughExistingAncestor(base))) {
+            throw new IOException(Localization.lang("The destination is outside the selected file directory: %0", destination));
+        }
+    }
+
+    private static Path resolveThroughExistingAncestor(Path path) throws IOException {
+        Path ancestor = path;
+        while (true) {
+            Path realAncestor;
+            try {
+                realAncestor = ancestor.toRealPath();
+            } catch (NoSuchFileException exception) {
+                // A dangling link is an existing entry with an unresolved destination.
+                Path parent = ancestor.getParent();
+                if (parent == null || !Files.notExists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+                    throw exception;
+                }
+                LOGGER.trace("Checking the parent of missing destination {}", ancestor, exception);
+                ancestor = parent;
+                continue;
+            }
+            return realAncestor.resolve(ancestor.relativize(path)).normalize();
+        }
+    }
+
     /// Finds a file inside a directory structure. Will also look for the file inside nested directories.
     ///
     /// @param filename      the name of the file that should be found
@@ -527,12 +572,12 @@ public class FileUtil {
                    .replace('\\', '/');
     }
 
-    /// Test if the file is a bib file by simply checking the extension to be ".bib"
+    /// Test if the file is a bib file by simply checking the extension to be ".bib" (case-insensitive)
     ///
     /// @param file The file to check
     /// @return True if file extension is ".bib", false otherwise
     public static boolean isBibFile(Path file) {
-        return getFileExtension(file).filter("bib"::equals).isPresent();
+        return getFileExtension(file).filter("bib"::equalsIgnoreCase).isPresent();
     }
 
     /// Test if the file is a shortcut file by checking the extension to be ".lnk" (case-insensitive)
@@ -580,13 +625,12 @@ public class FileUtil {
         return getFileExtension(file).map(StandardFileType.IMAGE.getExtensions()::contains).orElse(false);
     }
 
-    /// Test if the file is a pdf file by simply checking the extension to be ".pdf"
+    /// Test if the file is a pdf file by simply checking the extension to be ".pdf" (case-insensitive)
     ///
     /// @param file The file to check
     /// @return True if file extension is ".pdf", false otherwise
     public static boolean isPDFFile(Path file) {
-        Optional<String> extension = FileUtil.getFileExtension(file);
-        return extension.isPresent() && StandardFileType.PDF.getExtensions().contains(extension.get());
+        return getFileExtension(file).filter("pdf"::equalsIgnoreCase).isPresent();
     }
 
     /// @return Path of current panel database directory or the standard working directory in case the database was not saved yet
@@ -625,8 +669,8 @@ public class FileUtil {
     /// @param fileName  the given file name to be shortened
     /// @param maxLength the maximum number of characters in the string after shortening (including the extension)
     /// @return the original fileName if fileName.length() <= maxLength. Otherwise, a shortened fileName
-    public static String shortenFileName(String fileName, Integer maxLength) {
-        if (fileName == null || maxLength == null || maxLength < ELLIPSIS_LENGTH) {
+    public static String shortenFileName(String fileName, int maxLength) {
+        if (maxLength < ELLIPSIS_LENGTH) {
             return "";
         }
 
@@ -681,6 +725,7 @@ public class FileUtil {
     /// Converts a Cygwin-style file path to a Windows-style path if the operating system is Windows.
     ///
     /// Supported formats:
+    ///
     /// - /cygdrive/c/Users/... → C:\Users\...
     /// - /mnt/c/Users/...      → C:\Users\...
     /// - /c/Users/...          → C:\Users\...
@@ -688,10 +733,6 @@ public class FileUtil {
     /// @param filePath the input file path
     /// @return the converted path if running on Windows and path is in Cygwin format; otherwise, returns the original path
     public static Path convertCygwinPathToWindows(String filePath) {
-        if (filePath == null) {
-            return null;
-        }
-
         if (!OS.WINDOWS) {
             return Path.of(filePath);
         }

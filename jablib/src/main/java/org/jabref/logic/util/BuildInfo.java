@@ -38,10 +38,14 @@ public final class BuildInfo {
     public final String year;
 
     public final String astrophysicsDataSystemAPIKey;
+    public final String bibSonomyApiKey;
+    public final String bibSonomyUsername;
     public final String biodiversityHeritageApiKey;
+    public final String crossRefEmail;
     public final String ieeeAPIKey;
     public final String medlineApiKey;
     public final String openAlexApiKey;
+    public final String scholarApiKey;
     public final String scopusApiKey;
     public final String semanticScholarApiKey;
     public final String springerNatureAPIKey;
@@ -61,19 +65,23 @@ public final class BuildInfo {
                     properties.load(reader);
                 }
             }
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // nothing to do -> default will be set
         }
 
-        version = Version.parse(properties.getProperty("version"));
+        version = Version.parse(properties.getProperty("version", UNKNOWN_VERSION));
         year = properties.getProperty("year", "");
         maintainers = properties.getProperty("maintainers", "");
 
         astrophysicsDataSystemAPIKey = BuildInfo.getValue(properties, "astrophysicsDataSystemAPIKey", "tAhPRKADc6cC26mZUnAoBt3MAjCvKbuCZsB4lI3c");
+        bibSonomyApiKey = BuildInfo.getValue(properties, "bibSonomyApiKey", "");
+        bibSonomyUsername = BuildInfo.getValue(properties, "bibSonomyUsername", "");
         biodiversityHeritageApiKey = BuildInfo.getValue(properties, "biodiversityHeritageApiKey", "36b910b6-2eb3-46f2-b64c-9abc149925ba");
+        crossRefEmail = BuildInfo.getValue(properties, "crossRefEmail", "");
         ieeeAPIKey = BuildInfo.getValue(properties, "ieeeAPIKey", "5jv3wyt4tt2bwcwv7jjk7pc3");
         medlineApiKey = BuildInfo.getValue(properties, "medlineApiKey", "");
         openAlexApiKey = BuildInfo.getValue(properties, "openAlexApiKey", "");
+        scholarApiKey = BuildInfo.getValue(properties, "scholarApiKey", "");
         scopusApiKey = BuildInfo.getValue(properties, "scopusApiKey", "fb82f2e692b3c72dafe5f4f1fa0ac00b");
         semanticScholarApiKey = BuildInfo.getValue(properties, "semanticScholarApiKey", "");
         springerNatureAPIKey = BuildInfo.getValue(properties, "springerNatureAPIKey", "118d90a519d0fc2a01ee9715400054d4");

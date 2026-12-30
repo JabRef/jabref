@@ -26,13 +26,13 @@ class Convert implements Callable<Integer> {
     private JabKit jabKit;
 
     @Mixin
-    private JabKit.SharedOptions sharedOptions = new JabKit.SharedOptions();
+    private JabKit.SharedOptions sharedOptions;
 
     @Mixin
     private InputOption inputOption = new InputOption();
 
-    @Option(names = {"--input-format"}, description = "Input format")
-    private String inputFormat;
+    @Option(names = {"--input-format"}, description = "Input format. Detected automatically if omitted or \"*\".")
+    private String inputFormat = "*";
 
     @Option(names = {"--output"}, converter = CygWinPathConverter.class, description = "Output file")
     private Path outputFile;
@@ -41,26 +41,31 @@ class Convert implements Callable<Integer> {
     private String outputFormat = "bibtex";
 
     @Option(names = {"--field-formatters"}, description = "Field Formatter")
-    private String fieldFormatters;
+    private String fieldFormatters = "";
 
     @Override
     public Integer call() throws ImportServiceException, ExportServiceException {
-        Path inputFile = inputOption.getInputFile();
-        ParserResult parserResult = ImportService.importFile(inputFile, inputFormat, jabKit.cliPreferences, sharedOptions.porcelain);
+        Path inputFile = inputOption.getInputFile(jabKit.cliPreferences);
+        boolean writeToStdOut = outputFile == null;
+        ParserResult parserResult = ImportService.importFile(inputFile, inputFormat, jabKit.cliPreferences, sharedOptions.porcelain || writeToStdOut);
 
         FieldFormatterCleanupMapper.applyFormatters(fieldFormatters, parserResult.getDatabase().getEntries());
+
+        ExportService exportService = ExportService.create(jabKit.cliPreferences, sharedOptions.porcelain || writeToStdOut);
+
+        if (writeToStdOut) {
+            // [impl->req~jabkit.cli.convert-stdout-format~1]
+            if (!sharedOptions.porcelain) {
+                System.err.println(Localization.lang("Converting '%0' to '%1'.", inputFile, outputFormat));
+            }
+            exportService.exportParserResultToStdOut(parserResult, outputFormat);
+            return 0;
+        }
 
         if (!sharedOptions.porcelain) {
             System.out.println(Localization.lang("Converting '%0' to '%1'.", inputFile, outputFormat));
         }
-
-        if (outputFile == null) {
-            System.out.println(parserResult.getDatabase());
-            return 0;
-        }
-
-        ExportService.create(jabKit.cliPreferences, sharedOptions.porcelain)
-                     .exportParserResultToFile(parserResult, outputFile, outputFormat);
+        exportService.exportParserResultToFile(parserResult, outputFile, outputFormat);
         return CommandLine.ExitCode.OK;
     }
 }

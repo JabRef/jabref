@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
 public class Highlighter {
     private static final Logger LOGGER = LoggerFactory.getLogger(Highlighter.class);
 
-    /// Functions defined in {@link org.jabref.model.search.PostgresConstants#POSTGRES_FUNCTIONS}
+    /// Functions defined in [org.jabref.model.search.PostgresConstants#POSTGRES_FUNCTIONS]
     private static final String REGEXP_MARK = "SELECT regexp_mark(?, ?)";
     private static final String REGEXP_POSITIONS = "SELECT * FROM regexp_positions(?, ?)";
     private static Connection connection;
@@ -104,21 +104,37 @@ public class Highlighter {
             connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
         }
 
+        try {
+            return findPostgresMatchPositions(connection, text, pattern);
+        } catch (SQLException e) {
+            LOGGER.error("Error getting match positions in text", e);
+            return List.of();
+        }
+    }
+
+    // [impl->req~entry-editor.source-tab.postgres-match-positions~1]
+    static List<Range> findPostgresMatchPositions(Connection connection, String text, String pattern) throws SQLException {
         try (PreparedStatement preparedStatement = connection.prepareStatement(REGEXP_POSITIONS)) {
             preparedStatement.setString(1, text);
             preparedStatement.setString(2, pattern);
 
             try (ResultSet resultSet = preparedStatement.executeQuery()) {
                 List<Range> positions = new ArrayList<>();
+                int previousCodePointEnd = 0;
+                int previousUtf16End = 0;
                 while (resultSet.next()) {
-                    positions.add(new Range(resultSet.getInt(1), resultSet.getInt(2)));
+                    int codePointStart = resultSet.getInt(1) - 1;
+                    int codePointEnd = resultSet.getInt(2);
+                    // Convert successive offsets without rescanning the text before the last match.
+                    int utf16Start = text.offsetByCodePoints(previousUtf16End, codePointStart - previousCodePointEnd);
+                    int utf16End = text.offsetByCodePoints(utf16Start, codePointEnd - codePointStart);
+                    positions.add(new Range(utf16Start + 1, utf16End));
+                    previousCodePointEnd = codePointEnd;
+                    previousUtf16End = utf16End;
                 }
                 return positions;
             }
-        } catch (SQLException e) {
-            LOGGER.error("Error getting match positions in text", e);
         }
-        return List.of();
     }
 
     public static Map<Optional<Field>, List<String>> groupTermsByField(SearchQuery searchQuery) {
@@ -129,7 +145,7 @@ public class Highlighter {
         List<SearchQueryNode> queryNodes = getSearchQueryNodes(searchQuery);
         Map<Optional<Field>, List<String>> searchTermsMap = new HashMap<>();
         for (SearchQueryNode searchTerm : queryNodes) {
-            searchTermsMap.computeIfAbsent(searchTerm.field(), k -> new ArrayList<>()).add(searchTerm.term());
+            searchTermsMap.computeIfAbsent(searchTerm.field(), _ -> new ArrayList<>()).add(searchTerm.term());
         }
         return searchTermsMap;
     }
@@ -153,7 +169,7 @@ public class Highlighter {
         return terms.isEmpty() ? Optional.empty() : Optional.of(String.join("|", terms));
     }
 
-    private static boolean shouldUsePostgresSearch() {
+    public static boolean shouldUsePostgresSearch() {
         if (guiPreferences == null) {
             guiPreferences = Injector.instantiateModelOrService(GuiPreferences.class);
         }

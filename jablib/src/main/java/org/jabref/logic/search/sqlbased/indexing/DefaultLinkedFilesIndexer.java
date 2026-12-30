@@ -80,11 +80,21 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
 
     @Override
     public void updateOnStart(BackgroundTask<?> task) {
-        indexedFiles = getLinkedFilesFromIndex();
-        Map<String, Pair<Long, Path>> currentFiles = getLinkedFilesFromEntries(databaseContext.getEntries());
+        Map<String, Long> filesFromIndex = getLinkedFilesFromIndex(task);
+        if (task.isCancelled()) {
+            return;
+        }
+        indexedFiles = filesFromIndex;
+        Map<String, Pair<Long, Path>> currentFiles = getLinkedFilesFromEntries(databaseContext.getEntries(), task);
+        if (task.isCancelled()) {
+            return;
+        }
 
         Set<String> filesToRemove = new HashSet<>();
         for (Map.Entry<String, Long> entry : indexedFiles.entrySet()) {
+            if (task.isCancelled()) {
+                return;
+            }
             String fileLink = entry.getKey();
             long modification = entry.getValue();
             if (!currentFiles.containsKey(fileLink)) {
@@ -99,6 +109,9 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
 
         Map<String, Pair<Long, Path>> filesToAdd = new HashMap<>();
         for (Map.Entry<String, Pair<Long, Path>> entry : currentFiles.entrySet()) {
+            if (task.isCancelled()) {
+                return;
+            }
             String fileLink = entry.getKey();
             if (!indexedFiles.containsKey(fileLink)) {
                 LOGGER.debug("File {} has been added to the library. Will be added to the index.", fileLink);
@@ -110,12 +123,15 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
 
     @Override
     public void addToIndex(Collection<BibEntry> entries, BackgroundTask<?> task) {
-        addToIndex(getLinkedFilesFromEntries(entries), task);
+        addToIndex(getLinkedFilesFromEntries(entries, task), task);
     }
 
     private void addToIndex(Set<LinkedFile> linkedFiles, BackgroundTask<?> task) {
         Map<String, Pair<Long, Path>> filesToAdd = new HashMap<>();
         for (LinkedFile linkedFile : linkedFiles) {
+            if (task.isCancelled()) {
+                return;
+            }
             Pair<Long, Path> fileInfo = getLinkedFileInfo(linkedFile);
             if (fileInfo != null) {
                 filesToAdd.put(linkedFile.getLink(), fileInfo);
@@ -165,7 +181,10 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
 
     @Override
     public void removeFromIndex(Collection<BibEntry> entries, BackgroundTask<?> task) {
-        Map<String, Pair<Long, Path>> linkedFiles = getLinkedFilesFromEntries(entries);
+        Map<String, Pair<Long, Path>> linkedFiles = getLinkedFilesFromEntries(entries, task);
+        if (task.isCancelled()) {
+            return;
+        }
         removeUnlinkedFiles(entries, linkedFiles.keySet());
     }
 
@@ -231,12 +250,15 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
     @Override
     public void rebuildIndex(BackgroundTask<?> task) {
         removeAllFromIndex();
-        addToIndex(getLinkedFilesFromEntries(databaseContext.getEntries()), task);
+        addToIndex(getLinkedFilesFromEntries(databaseContext.getEntries(), task), task);
     }
 
-    private Map<String, Long> getLinkedFilesFromIndex() {
+    private Map<String, Long> getLinkedFilesFromIndex(BackgroundTask<?> task) {
         LOGGER.debug("Getting all linked files from index.");
         Map<String, Long> linkedFiles = new HashMap<>();
+        if (task.isCancelled()) {
+            return linkedFiles;
+        }
         try {
             TermQuery query = new TermQuery(new Term(LinkedFilesConstants.PAGE_NUMBER.toString(), "1"));
             searcherManager.maybeRefresh();
@@ -244,6 +266,9 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
             StoredFields storedFields = searcher.storedFields();
             TopDocs allDocs = searcher.search(query, Integer.MAX_VALUE);
             for (ScoreDoc scoreDoc : allDocs.scoreDocs) {
+                if (task.isCancelled()) {
+                    break;
+                }
                 Document doc = storedFields.document(scoreDoc.doc);
                 IndexableField pathField = doc.getField(LinkedFilesConstants.PATH.toString());
                 IndexableField modifiedField = doc.getField(LinkedFilesConstants.MODIFIED.toString());
@@ -258,10 +283,16 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         return linkedFiles;
     }
 
-    private Map<String, Pair<Long, Path>> getLinkedFilesFromEntries(Collection<BibEntry> entries) {
+    private Map<String, Pair<Long, Path>> getLinkedFilesFromEntries(Collection<BibEntry> entries, BackgroundTask<?> task) {
         Map<String, Pair<Long, Path>> linkedFiles = new HashMap<>();
         for (BibEntry entry : entries) {
+            if (task.isCancelled()) {
+                return Map.of();
+            }
             for (LinkedFile linkedFile : entry.getFiles()) {
+                if (task.isCancelled()) {
+                    return Map.of();
+                }
                 Pair<Long, Path> fileInfo = getLinkedFileInfo(linkedFile);
                 if (fileInfo != null) {
                     linkedFiles.put(linkedFile.getLink(), fileInfo);
@@ -278,7 +309,7 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         }
         Optional<Path> resolvedPath = linkedFile.findIn(databaseContext, filePreferences);
         if (resolvedPath.isEmpty()) {
-            LOGGER.debug("Could not resolve path of linked file {}. The file will not be indexed.", linkedFile.getLink());
+            LOGGER.warn("Could not resolve path of linked file {}. The file will not be indexed.", linkedFile.getLink());
             return null;
         }
         try {
@@ -287,24 +318,6 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         } catch (IOException e) {
             LOGGER.warn("Could not check the modification time of file {}.", linkedFile.getLink(), e);
             return null;
-        }
-    }
-
-    private void optimizeIndex() {
-        LOGGER.debug("Optimizing index");
-        if (indexWriter.hasDeletions()) {
-            try {
-                LOGGER.debug("Forcing merge deletes");
-                indexWriter.forceMergeDeletes(true);
-            } catch (IOException e) {
-                LOGGER.warn("Could not force merge deletes.", e);
-            }
-        }
-        try {
-            LOGGER.debug("Forcing merge segments to 1 segment");
-            indexWriter.forceMerge(1, true);
-        } catch (IOException e) {
-            LOGGER.warn("Could not force merge segments.", e);
         }
     }
 
@@ -323,11 +336,11 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         HeadlessExecutorService.INSTANCE.executeAndWait(this::closeIndex);
     }
 
+    // [impl->req~search.fulltext.close-without-forced-merge~1]
     private void closeIndex() {
         try {
             LOGGER.debug("Closing linked files index");
             searcherManager.close();
-            optimizeIndex();
             indexWriter.close();
             indexDirectory.close();
             LOGGER.debug("Linked files index closed");

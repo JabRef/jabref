@@ -1,8 +1,11 @@
 package org.jabref.gui.walkthrough.declarative;
 
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -11,11 +14,12 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeView;
 
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.icon.JabRefIconView;
-import org.jabref.logic.l10n.Localization;
 
 import com.google.common.collect.Streams;
 import com.sun.javafx.scene.NodeHelper;
@@ -64,11 +68,28 @@ public interface NodeResolver {
                     if (!(node instanceof ButtonBase button) || !NodeResolver.isVisible(button)) {
                         return false;
                     }
-                    Node graphic = button.getGraphic();
-                    return (graphic instanceof JabRefIconView jabRefIconView) && jabRefIconView.getGlyph() == glyph ||
-                            glyph.matches(graphic);
+                    return containsGlyph(button.getGraphic(), glyph);
                 })
                 .findFirst();
+    }
+
+    /// Creates a resolver that finds a button by its graphic below the first visible node of
+    /// type `container`. Use it when the same glyph occurs elsewhere in the scene (e.g. the
+    /// DOI row's "Look up" button shares its icon with the file editor's "Get fulltext").
+    static NodeResolver buttonWithGraphicIn(Class<? extends Node> container, IconTheme.JabRefIcons glyph) {
+        return scene -> predicate(container::isInstance)
+                .resolve(scene)
+                .map(root -> findNode(root, node -> (node instanceof ButtonBase button)
+                        && NodeResolver.isVisible(button)
+                        && containsGlyph(button.getGraphic(), glyph)));
+    }
+
+    /// Creates a resolver that returns the first node any of the given resolvers finds, in order.
+    static NodeResolver firstOf(NodeResolver... resolvers) {
+        return scene -> Arrays.stream(resolvers)
+                              .map(resolver -> resolver.resolve(scene))
+                              .flatMap(Optional::stream)
+                              .findFirst();
     }
 
     /// Creates a resolver that finds a node by a predicate. The returned node is
@@ -149,11 +170,45 @@ public interface NodeResolver {
                 )).findFirst();
     }
 
-    /// Creates a resolver that finds a menu item by its language key.
+    /// Creates a resolver that finds the cell of a tree row by the text of the row's item (its
+    /// `toString()`). A tree renders cells only for the rows in view, so a row outside the view is
+    /// scrolled into it first; otherwise the row could never be found.
     ///
-    /// @param key the language key of the menu item
-    /// @return a resolver that finds the menu item by language key
-    static NodeResolver menuItem(@NonNull String key) {
+    /// @param treeSelector the CSS selector of the tree
+    /// @param textMatcher  predicate to match the text of the row's item
+    /// @return a resolver that finds the cell of the matching row
+    static NodeResolver treeCellWithText(@NonNull String treeSelector, @NonNull Predicate<String> textMatcher) {
+        return scene -> scene.getRoot()
+                             .lookupAll(treeSelector)
+                             .stream()
+                             .filter(NodeHelper::isTreeVisible)
+                             .filter(TreeView.class::isInstance)
+                             .map(node -> (TreeView<?>) node)
+                             .findFirst()
+                             .flatMap(tree -> IntStream.range(0, tree.getExpandedItemCount())
+                                                       .filter(row -> textMatcher.test(String.valueOf(tree.getTreeItem(row).getValue())))
+                                                       .boxed()
+                                                       .findFirst()
+                                                       .flatMap(row -> cellInView(tree, row).or(() -> {
+                                                           tree.scrollTo(row);
+                                                           tree.layout();
+                                                           return cellInView(tree, row);
+                                                       })));
+    }
+
+    private static Optional<Node> cellInView(TreeView<?> tree, int row) {
+        Bounds view = tree.localToScene(tree.getLayoutBounds());
+        return tree.lookupAll(".tree-cell").stream()
+                   .filter(node -> node instanceof TreeCell<?> cell && cell.getIndex() == row && !cell.isEmpty())
+                   .filter(cell -> view.contains(cell.localToScene(cell.getLayoutBounds())))
+                   .findFirst();
+    }
+
+    /// Creates a resolver that finds a menu item by its text.
+    ///
+    /// @param text the already localized text of the menu item
+    /// @return a resolver that finds the menu item by text
+    static NodeResolver menuItem(@NonNull String text) {
         return scene -> {
             if (!(scene.getWindow() instanceof ContextMenu menu)) {
                 return Optional.empty();
@@ -167,7 +222,7 @@ public interface NodeResolver {
                        .filter(item -> NodeResolver.isVisible(item.getStyleableNode()))
                        .filter(item -> Optional
                                .ofNullable(item.getText())
-                               .map(str -> str.contains(Localization.lang(key)))
+                               .map(str -> str.contains(text))
                                .orElse(false))
                        .map(MenuItem::getStyleableNode).findFirst();
         };
@@ -189,6 +244,11 @@ public interface NodeResolver {
         }
 
         return null;
+    }
+
+    private static boolean containsGlyph(@Nullable Node graphic, IconTheme.JabRefIcons glyph) {
+        return graphic != null && findNode(graphic,
+                node -> (node instanceof JabRefIconView jabRefIconView) && jabRefIconView.getGlyph() == glyph || glyph.matches(node)) != null;
     }
 
     private static boolean isVisible(@Nullable Node node) {

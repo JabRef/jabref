@@ -11,8 +11,8 @@ import org.jabref.logic.util.strings.StringUtil;
 public class IEEEQueryTransformer extends YearRangeByFilteringQueryTransformer {
     // These have to be integrated into the IEEE query URL as these are just supported as query parameters
     // Journal is wrapped in quotes by the transformer
-    private String journal;
-    private String articleNumber;
+    private String journal = "";
+    private String articleNumber = "";
 
     @Override
     protected String getLogicalAndOperator() {
@@ -76,10 +76,10 @@ public class IEEEQueryTransformer extends YearRangeByFilteringQueryTransformer {
     }
 
     public Optional<String> getJournal() {
-        return journal == null ? Optional.empty() : Optional.of(journal);
+        return journal.isEmpty() ? Optional.empty() : Optional.of(journal);
     }
 
     public Optional<String> getArticleNumber() {
-        return articleNumber == null ? Optional.empty() : Optional.of(articleNumber);
+        return articleNumber.isEmpty() ? Optional.empty() : Optional.of(articleNumber);
     }
 }

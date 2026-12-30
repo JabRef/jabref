@@ -15,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConvertLegacyExplicitGroupsTest {
 
@@ -36,7 +38,11 @@ class ConvertLegacyExplicitGroupsTest {
     void performActionWritesGroupMembershipInEntry() {
         ParserResult parserResult = generateParserResult(GroupTreeNode.fromGroup(group));
 
+        assertTrue(action.isMigrationNecessary(parserResult));
+
         action.performMigration(parserResult);
+
+        assertFalse(action.isMigrationNecessary(parserResult));
 
         assertEquals(Optional.of("TestGroup"), entry.getField(StandardField.GROUPS));
     }
@@ -47,6 +53,23 @@ class ConvertLegacyExplicitGroupsTest {
 
         action.performMigration(parserResult);
 
+        assertEquals(List.of(), group.getLegacyEntryKeys());
+    }
+
+    @Test
+    void migrationPreservesDuplicateCitationKeysAndIgnoresMissingKeys() {
+        BibEntry duplicate = new BibEntry().withCitationKey("Entry1").withField(StandardField.TITLE, "Duplicate key");
+        BibEntry unkeyed = new BibEntry().withField(StandardField.TITLE, "No key");
+        group.addLegacyEntryKey("Missing");
+        group.addLegacyEntryKey("Entry1");
+        ParserResult result = new ParserResult(List.of(entry, duplicate, unkeyed));
+        result.getMetaData().setGroups(GroupTreeNode.fromGroup(group));
+
+        action.performMigration(result);
+
+        assertEquals(Optional.of("TestGroup"), entry.getField(StandardField.GROUPS));
+        assertEquals(Optional.of("TestGroup"), duplicate.getField(StandardField.GROUPS));
+        assertEquals(Optional.empty(), unkeyed.getField(StandardField.GROUPS));
         assertEquals(List.of(), group.getLegacyEntryKeys());
     }
 

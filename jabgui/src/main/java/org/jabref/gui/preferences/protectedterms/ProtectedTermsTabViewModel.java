@@ -13,13 +13,13 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.externalfiletype.ExternalFileType;
 import org.jabref.gui.externalfiletype.ExternalFileTypes;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
-import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.PreferenceTabViewModel;
 import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.logic.FilePreferences;
@@ -40,18 +40,23 @@ public class ProtectedTermsTabViewModel implements PreferenceTabViewModel {
     private final ProtectedTermsLoader termsLoader;
     private final ListProperty<ProtectedTermsListItemModel> termsFilesProperty = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final DialogService dialogService;
+    private final NativeDesktop nativeDesktop;
     private final ExternalApplicationsPreferences externalApplicationsPreferences;
     private final FilePreferences filePreferences;
     private final ProtectedTermsPreferences protectedTermsPreferences;
 
     public ProtectedTermsTabViewModel(ProtectedTermsLoader termsLoader,
                                       DialogService dialogService,
-                                      GuiPreferences preferences) {
+                                      ExternalApplicationsPreferences externalApplicationsPreferences,
+                                      FilePreferences filePreferences,
+                                      ProtectedTermsPreferences protectedTermsPreferences,
+                                      NativeDesktop nativeDesktop) {
         this.termsLoader = termsLoader;
         this.dialogService = dialogService;
-        this.externalApplicationsPreferences = preferences.getExternalApplicationsPreferences();
-        this.filePreferences = preferences.getFilePreferences();
-        this.protectedTermsPreferences = preferences.getProtectedTermsPreferences();
+        this.nativeDesktop = nativeDesktop;
+        this.externalApplicationsPreferences = externalApplicationsPreferences;
+        this.filePreferences = filePreferences;
+        this.protectedTermsPreferences = protectedTermsPreferences;
     }
 
     @Override
@@ -92,14 +97,14 @@ public class ProtectedTermsTabViewModel implements PreferenceTabViewModel {
         termsLoader.update(protectedTermsPreferences);
     }
 
-    public void addFile() {
+    public void addFile(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(Localization.lang("Protected terms file"), StandardFileType.TERMS)
                 .withDefaultExtension(Localization.lang("Protected terms file"), StandardFileType.TERMS)
                 .withInitialDirectory(filePreferences.getWorkingDirectory())
                 .build();
 
-        dialogService.showFileOpenDialog(fileDialogConfiguration)
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner)
                      .ifPresent(file -> {
                          Path fileName = file.toAbsolutePath();
                          termsFilesProperty.add(new ProtectedTermsListItemModel(ProtectedTermsLoader.readProtectedTermsListFromFile(fileName, true)));
@@ -131,7 +136,7 @@ public class ProtectedTermsTabViewModel implements PreferenceTabViewModel {
 
         String fileName = file.getTermsList().getLocation();
         try {
-            NativeDesktop.openExternalFileAnyFormat(new BibDatabaseContext(), externalApplicationsPreferences, filePreferences, fileName, termsFileType);
+            nativeDesktop.openExternalFileAnyFormat(new BibDatabaseContext(), fileName, termsFileType);
         } catch (IOException e) {
             LOGGER.warn("Problem open protected terms file editor", e);
         }

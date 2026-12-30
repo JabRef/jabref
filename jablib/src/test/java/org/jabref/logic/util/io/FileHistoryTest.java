@@ -3,12 +3,19 @@ package org.jabref.logic.util.io;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import javafx.collections.ListChangeListener;
 
 import org.jabref.logic.util.JabRefBaseDirectoryLocator;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,6 +28,18 @@ class FileHistoryTest {
     void setUp() {
         history = FileHistory.of(List.of());
         baseDir = JabRefBaseDirectoryLocator.getBaseDirectoryPath();
+    }
+
+    @Test
+    void movingAnItemToTheTopNotifiesListenersOnce() {
+        history.newFile(Path.of("aa"));
+        history.newFile(Path.of("bb"));
+        AtomicInteger notifications = new AtomicInteger();
+        history.addListener((ListChangeListener<Path>) _ -> notifications.incrementAndGet());
+
+        history.newFile(Path.of("aa"));
+
+        assertEquals(1, notifications.get());
     }
 
     @Test
@@ -124,5 +143,19 @@ class FileHistoryTest {
         history.removeItem(outside);
 
         assertFalse(history.contains(outside));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void removeItemHandlesFileOnDifferentDriveRoot() {
+        String baseDrive = baseDir.getRoot().toString().substring(0, 1).toUpperCase(Locale.ROOT);
+        String otherDrive = "H".equals(baseDrive) ? "C" : "H";
+        Path differentRoot = Path.of(otherDrive + ":\\somefile.pdf");
+
+        history.newFile(differentRoot);
+
+        assertDoesNotThrow(() -> history.removeItem(differentRoot));
+
+        assertFalse(history.contains(differentRoot));
     }
 }

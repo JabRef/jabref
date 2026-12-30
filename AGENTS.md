@@ -58,6 +58,11 @@ Requires JDK 25 or later to run Gradle. Gradle downloads the necessary JDK by it
 ./gradlew :jabgui:jpackage   # Package as installer
 ```
 
+When adding or changing dependencies, follow [docs/code-howtos/dependency-management.md](docs/code-howtos/dependency-management.md).
+In particular, dependencies are declared via `requires` directives in `module-info.java` (versions live in `versions/build.gradle.kts`),
+and a mapping from *Module Name* to *Maven Coordinates* for real Java modules belongs in `gradle/modules.properties` —
+not in ad-hoc blocks in `build-logic`.
+
 ---
 
 ## General Principles
@@ -128,12 +133,13 @@ Agents **must not**:
    and then PATTERN.matcher(x)
 - Boolean method parameters (for public methods) should be avoided. Better create two distinct methods (which maybe call some private methods)
 - Minimal quality for variable names: Not extraEntry2, extraEntry3; but include meaning/intention into the variable names
-- Use Markdown Javadoc comments (`///`) for multi-line comments. Within them, use Markdown syntax, not JavaDoc inline tags: `` `code` `` instead of `{@code code}`, and `[ClassName]` instead of `{@link ClassName}`.
+- Use Markdown Javadoc comments (`///`) for multi-line comments. Within them, use Markdown syntax instead of JavaDoc inline tags or HTML formatting tags: `` `code` `` instead of `{@code code}` or `<code>code</code>`, `[ClassName]` instead of `{@link ClassName}`, and fenced code blocks (```` ``` ````) instead of `<pre><code>`.
 
 ### Comments
 
 - Do not add trivial comments just restating the code line in plain English.
 - When commenting, focus on the "why" and general idea.
+- Reference issues and pull requests by full URL (`https://github.com/JabRef/jabref/issues/9738`), never by bare number (`#9738`): a reader of the source has no repository context to resolve the number.
 
 Example for trivial comments (to be avoided):
 
@@ -145,9 +151,13 @@ fieldName = fieldName.trim().toLowerCase(); // Trim and convert to lower case
 
 Both comments must not be added.
 
-### Favor Optionals over nulls
+### Use Optional over null for a single return value
 
-- Use the methods of java.util.Optional. `ifPresent`.
+- Use `Optional<T>` for a method that returns zero or one value. Return `Optional.empty()` when absence is an expected outcome, such as a lookup with no match.
+- Return an empty collection when a method that returns multiple results finds none. Use `Optional<Collection<T>>` only if the API needs to distinguish an absent collection from a present collection with no elements.
+- If a required value is missing or the operation fails, follow the method's error contract. For example, propagate an `IOException` when a library cannot be read.
+- Do not use `Optional` for fields or method parameters. A local variable may hold an `Optional` only when it is the direct result of a method call.
+- Consume returned Optionals with the methods of `java.util.Optional`, such as `ifPresent`.
 
    NOT
 
@@ -164,22 +174,16 @@ Both comments must not be added.
            .ifPresent(value -> doSomething(value));
    ```
 
-- If the `java.util.Optional` is really present, use one of the following:`get()`
+- Use `ifPresent` for work that requires a value, `ifPresentOrElse` when both cases need handling, and `map` to transform the value. Use `orElse` or `orElseGet` when there is a meaningful fallback, and `orElseThrow` when absence is exceptional. Avoid pairing `isPresent()` with `get()`.
 
-    ```java
-    opt.ifPresent(...)
-    opt.map(...)
-    opt.orElseThrow(...)
-    ```
-
-    but never just `orElse({someValueNeverUsed})`. You can add `assert ...isPresent();` in the line before.
-
-- Use `ifPresentOrElse` instead of `if ...isPresent() { ... }  else { ... }`
+For more examples of lazy fallbacks and stream operations, see the [Java Optionals skill](https://github.com/martinfrancois/java-optionals-skill).
 
 ### Dealing with `null`
 
-- New public methods should not return `null`. They should make use of `java.util.Optional`. In case `null` really needs to be used, the [JSpecify](https://jspecify.dev/) annotations must be used.
-- Use JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) instead of `null` checks
+- New public methods should follow the return-value guidance above. If an API needs to return `null`, declare that in its contract with JSpecify's `@Nullable`.
+- Follow [ADR 0052](docs/decisions/0052-jspecify-nullable-annotations.md). Prefer JSpecify annotations (`@Nullable`, `@NullMarked`, `@NonNull`, ...) wherever they apply. Avoid defensive null checks for values guaranteed to be non-null.
+- When a value can legitimately be `null`, handle that case before dereferencing it. Use an explicit null check if the nullness checker needs to establish that the value is non-null on that path.
+- Do not annotate local-variable root types with `@Nullable` or `@NonNull`; their nullness is inferred from assignments. Type arguments and array components of local variables may still need annotations. See the [JSpecify local-variable guidance](https://jspecify.dev/docs/user-guide/#local-variables).
 - Annotate every new class with `@NullMarked` (`org.jspecify.annotations.NullMarked`) so members default to non-null.
 - `null` should never be passed to a method (except it has the same name).
 - DO NOT use `Objects.requireNonNull`, use JSpecify's `@NullMarked` and `@NonNull` annotations.
@@ -236,6 +240,7 @@ Both comments must not be added.
   - `findMissingLocalizationKeys` failing → its output lists ready-to-paste `key=value` lines to **add** to `jablib/src/main/resources/l10n/JabRef_en.properties`. Place each near semantically related keys; reuse an existing similar key when one exists.
   - `findObsoleteLocalizationKeys` failing → its output lists keys to **remove** from `JabRef_en.properties` (after confirming each is truly unused).
   - Only edit `JabRef_en.properties`. Translated `JabRef_<lang>.properties` files are maintained by translators via Crowdin — never hand-edit them.
+- Deleting or renaming code orphans its keys, so run the test after such a change — and do not trust a green run you did not force. `LocalizationParser` walks `src/main/java` of every module (`jablib`, `jabkit`, `jabsrv`, `jabgui`, `jabls`) at test runtime, so those sources are not declared inputs of `:jablib:test`. The task is cacheable, and a `FROM-CACHE` or `UP-TO-DATE` result can hide a key that a deletion in another module just orphaned. Force it: `./gradlew :jablib:test --tests "*LocalizationConsistencyTest*" --rerun-tasks`
 - JabRef is a multilingual program, When you write any user-facing text, it should be localized.
 
    To do this in Java code, call `Localization.lang` method, like this:
@@ -249,7 +254,7 @@ Both comments must not be added.
    Note: This rule is not applied for logging. Logging strings should stay in English. I.e., LOGGER.error(\"...\") should contain English text.
 - All labels and texts in the UI should be sentence case (and not title case)
 - Avoid exclamation marks at the end of a sentence. They are more for screaming. Use a dot to end the sentence.
-- Use "BibTeX" as spelling for bibtex in Java strings. In variable names "Bibtex" should be used.
+- Use "BibTeX" as spelling for `bibtex` in Java strings. In variable names, `Bibtex` should be used.
 - New strings should be consistent to other strings. They should also be grouped semantically together.
 - Existing strings should be reused instead of introducing slightly different strings.
 - User dialogs should have proper button labels: NOT yes/no/cancel, but indicating the action which happens when pressing the button
@@ -270,6 +275,7 @@ Both comments must not be added.
 
 #### Testing / JUnit
 
+- Name test classes `...Test` (singular), not `...Tests` — e.g. `JabSrvArchitectureTest`, not `JabSrvArchitectureTests`. This holds even for ArchUnit classes that bundle several `@ArchTest` rules.
 - In JabRef, we don't use `@DisplayName`, we typically just write method name as is. The method name itself should be comprehensive enough.
 - Instead of `Files.createTempDirectory` `@TempDir` JUnit5 annotation should be used.
 - If `@TempDir` is used, there is no need to clean it up
@@ -341,21 +347,35 @@ Agents must:
 
 If a change cannot be reasonably tested, explain **why**.
 
+For changes to groups, the main table, search logic, BibTeX parsing, or opening library files, run a performance regression benchmark. Compare the baseline and the changed version with the same representative library, workload, and environment. Profile the affected path if performance regresses, and report the measurements and any findings in the PR.
+
+See the [existing JMH benchmarks](jablib/src/jmh/java/org/jabref/benchmarks) for examples and the [benchmark instructions](docs/code-howtos/index.md#benchmarks) for how to run them.
+
+### Live GUI checks on macOS
+
+Use the [macOS UI helper](scripts/README-jabref-macos-ui.md) to inspect and drive a running JabRef instance through the macOS Accessibility API. Identify the PID of the build under test, use a disposable library for edits, and refresh the accessibility tree after opening or closing a dialog.
+
 ### Linting checks
 
 ```bash
 ./gradlew checkstyleMain checkstyleTest checkstyleJmh
 ./gradlew modernizer
-./gradlew --no-configuration-cache :rewriteDryRun || git diff
+./gradlew --no-configuration-cache :rewriteDryRun
 ./gradlew javadoc
 npx markdownlint-cli2 "docs/**/*.md"
 npx markdownlint-cli2 "*.md"
 ```
 
+Run `git diff` separately if you need to inspect working-tree changes after `rewriteDryRun`.
+
 ### Fix formatting issues
 
 - Run `./gradlew rewriteRun` to fix Java formatting issues.
 - Run `docker run -v $(pwd):/github/workspace ghcr.io/leventebajczi/intellij-format:master "*.java" "" ".idea/codeStyles/Project.xml"` to fix more Java formatting issues.
+- If an IntelliJ MCP server is connected, format the changed Java files with its `reformat_file` tool instead, passing project-relative paths as a JSON array: `reformat_file --files ["jablib/src/main/java/org/jabref/logic/Foo.java"]`.
+  It applies the project's code style and saves to disk. It prints a diff for every file it changed and only `ok` when nothing changed.
+  Then run `git diff` and keep only changes on lines your change touched; revert any reformatting of untouched code.
+  Do not run it on FXML files: it puts every attribute on its own line, which does not match how JabRef writes FXML.
 
 ### Logic tests
 
@@ -380,7 +400,9 @@ npx markdownlint-cli2 "*.md"
 Tests requiring external resources have dedicated tasks:
 
 - `./gradlew databaseTest` — requires PostgreSQL
-- `./gradlew fetcherTest` — hits live external APIs
+- `./gradlew externalServicesTest` — hits live external APIs
+
+Fetcher tests must always hit the live endpoints — do not mock or stub the remote API in fetcher tests.
 
 Quick check of core library:
 
@@ -390,52 +412,14 @@ Quick check of core library:
 
 ---
 
-## Requirements tracing (OpenFastTrace)
+## Task-specific rules
 
-JabRef uses [OpenFastTrace](https://github.com/itsallcode/openfasttrace) to trace requirements to implementation and tests.
+Read the applicable section of [RULES.md](./RULES.md) before making these changes:
 
-For a new feature or significant bug fix, **at minimum add the requirement** to the appropriate `docs/requirements/<area>.md` file. Full tracing (`Needs: impl` + implementation comments) is encouraged but can be skipped if the effort is disproportionate.
-
-**Defining a requirement** in `docs/requirements/<area>.md`:
-
-```markdown
-### Example
-`req~ai.example~1`
-
-Description of the requirement.
-```
-
-The identifier must follow the heading with no blank line between them. Add `<!-- markdownlint-disable-file MD022 -->` at the end of the file.
-
-**Optionally — linking an implementation** to a requirement (full trace):
-
-```markdown
-Needs: impl
-```
-
-```java
-// [impl->req~ai.example~1]
-```
-
-**Checking coverage:**
-
-```bash
-./gradlew traceRequirements   # output: build/tracing.txt
-```
-
-See `docs/requirements/` for existing requirements and `docs/requirements/index.md` for full guidance.
-
----
-
-## Architecture decisions (MADR)
-
-When a significant design or implementation decision is made, create a new MADR in `docs/decisions/`:
-
-1. Copy `docs/decisions/adr-template.md` to `docs/decisions/<NNNN>-<short-title>.md` (next free number).
-2. Fill in **Context and Problem Statement**, **Considered Options**, and **Decision Outcome**.
-3. Add an entry to `docs/decisions/index.md`.
-
-See [ADR-0000](docs/decisions/0000-use-markdown-architectural-decision-records.md) for the rationale and [adr-template.md](docs/decisions/adr-template.md) for the full template.
+- For a new feature or significant bug fix, follow the [OpenFastTrace requirements rules](./RULES.md#requirements-tracing-openfasttrace).
+- For a significant design or implementation decision, follow the [architecture decision rules](./RULES.md#architecture-decisions-madr).
+- For user-visible changes, follow the [changelog rules](./RULES.md#documentation).
+- For new features, behavior changes, new packages, package or module API changes, release notes, blog posts, or changes to workflow `uses:` lines, follow the [developer documentation and workflow rules](./RULES.md#developer-documentation).
 
 ---
 
@@ -453,11 +437,17 @@ See [ADR-0000](docs/decisions/0000-use-markdown-architectural-decision-records.m
 
 - Plain `git pull` is acceptable for updating the branch as long as your local config does not set `pull.rebase=true` (the enforcement hook blocks the explicit rebase variants regardless).
 - Resolve conflicts inside the merge commit. Do not squash or reorder existing commits.
+- Before committing the merge, make sure no conflict marker is left: with `merge.conflictStyle=diff3` (the default here) a hunk has **four** markers — `<<<<<<<`, `|||||||` (the common-ancestor block), `=======`, `>>>>>>>` — and a resolution that only removes the outer ones leaves the ancestor block in the file. `git diff --cached --check` reports every leftover marker; run it after staging the resolved files.
+
+### Branches
+
+- `main` is the development branch; pull requests target it. `black-forest` in JabRef/jabref-black-forest is the last release plus ported fixes; CI labels a PR `dev: send-to-black-forest` when it links a bug issue (maintainers may add or remove the label by hand) and ports it after the merge. Never add that label to a port PR (`port-<number>-to-<branch>`). See [docs/contributing.md](docs/contributing.md#branching-strategy).
 
 ### Commits
 
 - One logical change per commit
 - Clear, technical commit messages
+- Wrap annotations and other `@`-words in backticks in commit messages and PR texts (`` `@Nullable` ``); GitHub turns a plain `@Nullable` into a mention of that user
 - Do not reference issues in commits
 - Avoid force-pushes
 - No generated artifacts unless required
@@ -473,34 +463,13 @@ PR body — **must** be built from `.github/PULL_REQUEST_TEMPLATE.md`:
 1. Read `.github/PULL_REQUEST_TEMPLATE.md`.
 2. Fill every section: \"Related issues and pull requests\", \"PR Description\", \"Steps to test\", \"AI usage\".
 3. The PR Description must explain **intent**, not implementation trivia. Do not list modified classes one by one.
-4. Fill \"AI usage\": disclose every AI tool used **and the exact model ID** (for example `Claude Code (model claude-opus-4-7)`).
-5. Keep **all** checklist items. Mark each `[x]` (done), `[ ]` (TODO), or `[/]` (not applicable). Never `[ x]` or `[.]`.
-6. Remove **all** HTML comments before opening the PR.
-7. Write the body to a temp file and run `gh pr create --body-file <file>` — never `--body`, which bypasses the template.
-8. If the CHANGELOG.md entry used a `TODO` placeholder (no issue existed), immediately after the PR is created replace `TODO` with the real PR-number link (`[#NUM](https://github.com/JabRef/jabref/pull/NUM)`), then commit and push that change.
-
----
-
-## Documentation
-
-- Add a CHANGELOG.md entry only if the change is visible to the user.
-- The CHANGELOG.md entry should be for end users (and not programmers).
-- Do not add extra blank lines in CHANGELOG.md
-- When no issue is known and the PR is not yet created, use `TODO` as the issue/PR reference placeholder — never invent a fake number.
-- Before using `TODO`, search <https://github.com/JabRef/jabref/issues> and <https://github.com/JabRef/jabref-koppor/issues> for a matching issue. Link it only on a confident match; otherwise list candidates for human review and keep `TODO`. Never use `closes`/`fixes` keywords for a merely-similar issue.
-- User documentation is available in a separate repository <https://github.com/JabRef/user-documentation>.
-- No AI-disclosure comments inside source code
-
-### Developer documentation
-
-When changing behaviour or adding features, update the relevant files under `docs/`.
-For complex flows or new architecture, consider adding a Mermaid sequence or class diagram to the relevant `docs/` file.
-
-- [devdocs.jabref.org](https://devdocs.jabref.org/) — full developer reference. Resides in `docs/`
-- `docs/getting-into-the-code/` — workspace setup, code style, IntelliJ config
-- `docs/code-howtos/` — localization, testing, fetchers, tools
-- `docs/decisions/` — Architecture Decision Records
-- `docs/requirements/` — Requirements (OpenFastTrace)
+4. \"Steps to test\" is a numbered list of concrete steps ending in what the reviewer should see, plus a screenshot cropped to the relevant UI area for every visible change. Never a video: reviewers relate a failure to a step number (\"at step 3 I could not click X\"), which a video does not allow. A video is acceptable only when the interaction involves another program (drag and drop from a file manager, push to a word processor, ...) and the steps are still listed.
+5. Write keyboard shortcuts anywhere in the body with `<kbd>` tags: `<kbd>Ctrl</kbd> + <kbd>,</kbd>`, not `Ctrl+,`.
+6. Fill \"AI usage\": disclose every AI tool used **and the exact model ID** (for example `Claude Code (model claude-opus-4-7)`).
+7. Keep **all** checklist items. Mark each `[x]` (done), `[ ]` (TODO), or `[/]` (not applicable). Never `[ x]` or `[.]`.
+8. Remove **all** HTML comments before opening the PR.
+9. Write the body to a temp file and run `gh pr create --body-file <file>` — never `--body`, which bypasses the template.
+10. Only if the CHANGELOG.md entry used a `TODO` placeholder (meaning no issue has been confidently identified yet — an existing issue link always stays): create the PR with `--draft` (an automated review starts as soon as a PR is ready and would flag the placeholder), immediately after the PR is created replace `TODO` with the real PR-number link (`[#NUM](https://github.com/JabRef/jabref/pull/NUM)`), then commit and push that change, then mark the PR ready (`gh pr ready <number>`). If an issue is identified or created later, switch the link to the issue per the precedence rule above.
 
 ---
 
@@ -517,23 +486,5 @@ When uncertain: **do nothing and ask**.
 
 All contributions must comply with JabRef's existing license (MIT).
 Do not introduce incompatible licenses or code.
-
-## Standard header block
-
-Use this exact block for all generated files:
-
-```text
-> [!IMPORTANT]
-> This project does not accept fully AI-generated pull requests. AI tools may only be used for assistance. You must understand and take responsibility for every change you submit.
->
-> Read and follow:
-> • [AGENTS.md](./AGENTS.md)
-> • [CONTRIBUTING.md](./CONTRIBUTING.md)
-```
-
-### Placement and prominence
-
-- The header must appear before any instructions for tools or contributors.
-- Do not bury the header after long intros or tables of contents.
 
 <!-- markdownlint-disable-file MD033 MD041 -->

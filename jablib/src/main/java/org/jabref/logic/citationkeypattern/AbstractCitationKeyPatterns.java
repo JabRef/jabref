@@ -8,8 +8,6 @@ import java.util.stream.Collectors;
 
 import org.jabref.model.entry.types.EntryType;
 
-import org.jspecify.annotations.NonNull;
-
 /// A small table, where an entry type is associated with a citation key pattern.
 /// A parent CitationKeyPattern can be set.
 public abstract class AbstractCitationKeyPatterns {
@@ -49,8 +47,8 @@ public abstract class AbstractCitationKeyPatterns {
 
     /// Gets an object for a desired key from this CitationKeyPattern or one of it's parents (in the case of
     /// DatabaseCitationKeyPattern). This method first tries to obtain the object from this CitationKeyPattern via the
-    /// `get` method of `Hashtable`. If this fails, we try the default.<br /> If that fails, we try
-    /// the parent.<br /> If that fails, we return the DEFAULT_LABELPATTERN<br />
+    /// `get` method of `Hashtable`. If this fails, we try the default. If that fails, we try
+    /// the parent. If that fails, we return the DEFAULT_LABELPATTERN
     ///
     /// @param entryType a `String`
     /// @return the list of Strings for the given key. First entry: the complete key
@@ -60,7 +58,7 @@ public abstract class AbstractCitationKeyPatterns {
         if (result == null) {
             // check default value
             result = getDefaultValue();
-            if (result == null || CitationKeyPattern.NULL_CITATION_KEY_PATTERN.equals(result)) {
+            if (CitationKeyPattern.NULL_CITATION_KEY_PATTERN.equals(result)) {
                 // we are the "last" to ask
                 // we don't have anything left
                 return getLastLevelCitationKeyPattern(entryType);
@@ -76,7 +74,7 @@ public abstract class AbstractCitationKeyPatterns {
 
     /// This method is called "...Value" to be in line with the other methods
     ///
-    /// @return null if not available.
+    /// @return [CitationKeyPattern#NULL_CITATION_KEY_PATTERN] if not available.
     public CitationKeyPattern getDefaultValue() {
         return this.defaultPattern;
     }
@@ -84,7 +82,7 @@ public abstract class AbstractCitationKeyPatterns {
     /// Sets the DEFAULT PATTERN for this key pattern
     ///
     /// @param bibtexKeyPattern the pattern to store
-    public void setDefaultValue(@NonNull String bibtexKeyPattern) {
+    public void setDefaultValue(String bibtexKeyPattern) {
         this.defaultPattern = new CitationKeyPattern(bibtexKeyPattern);
     }
 

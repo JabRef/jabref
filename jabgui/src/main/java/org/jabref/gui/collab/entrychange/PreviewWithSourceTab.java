@@ -6,6 +6,7 @@ import java.io.StringWriter;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 
+import org.jabref.gui.bibtexhighlighter.BibTeXCodeArea;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.logic.bibtex.BibEntryWriter;
@@ -20,7 +21,8 @@ import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 
-import org.fxmisc.richtext.CodeArea;
+import com.airhacks.afterburner.injection.Injector;
+import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,9 +47,10 @@ public class PreviewWithSourceTab {
         previewViewer.setLayout(preferences.getPreviewPreferences().getSelectedPreviewLayout());
         previewViewer.setEntry(entry);
 
-        CodeArea codeArea = new CodeArea();
-        codeArea.setId("bibtexcodearea");
-        codeArea.setWrapText(true);
+        BibTeXCodeArea codeArea = new BibTeXCodeArea(
+                Injector.instantiateModelOrService(BibTeXSyntaxHighlighter.class));
+        codeArea.setId("bibtex-code-area");
+        codeArea.getStyleClass().addAll("source-preview-code-area", "padding-4");
         codeArea.setDisable(true);
 
         TabPane tabPanePreviewCode = new TabPane();
@@ -62,7 +65,7 @@ public class PreviewWithSourceTab {
 
         try {
             codeArea.appendText(getSourceString(entry, bibDatabaseContext.getMode(), preferences.getFieldPreferences(), entryTypesManager));
-        } catch (IOException e) {
+        } catch (IOException _) {
             LOGGER.error("Error getting Bibtex: {}", entry);
         }
         codeArea.setEditable(false);

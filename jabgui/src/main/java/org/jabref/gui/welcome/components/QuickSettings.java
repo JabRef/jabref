@@ -3,13 +3,12 @@ package org.jabref.gui.welcome.components;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.welcome.quicksettings.EntryTableConfigurationDialog;
 import org.jabref.gui.welcome.quicksettings.LargeLibraryOptimizationDialog;
 import org.jabref.gui.welcome.quicksettings.MainFileDirectoryDialog;
@@ -22,40 +21,20 @@ import org.jabref.logic.util.TaskExecutor;
 import org.controlsfx.control.ToggleSwitch;
 
 public class QuickSettings extends VBox {
+
     private final GuiPreferences preferences;
     private final DialogService dialogService;
     private final TaskExecutor taskExecutor;
-
-    private final Label header;
-    private boolean isScrollEnabled = true;
 
     public QuickSettings(GuiPreferences preferences, DialogService dialogService, TaskExecutor taskExecutor) {
         this.preferences = preferences;
         this.dialogService = dialogService;
         this.taskExecutor = taskExecutor;
 
-        getStyleClass().add("welcome-section");
+        getStyleClass().addAll("align-top-left", "spacing-12");
 
-        header = new Label(Localization.lang("Quick settings"));
-        header.getStyleClass().add("welcome-header-label");
-        enableScroll();
-    }
-
-    public void enableScroll() {
-        if (isScrollEnabled) {
-            return;
-        }
-        isScrollEnabled = true;
-        getChildren().clear();
-        getChildren().addAll(header, createScrollPane(createContent()));
-    }
-
-    public void disableScroll() {
-        if (!isScrollEnabled) {
-            return;
-        }
-        isScrollEnabled = false;
-        getChildren().clear();
+        Label header = new Label(Localization.lang("Quick settings"));
+        header.getStyleClass().addAll(StyleClasses.WELCOME_HEADER);
         getChildren().addAll(header, createContent());
     }
 
@@ -76,7 +55,7 @@ public class QuickSettings extends VBox {
                 this::showMainFileDirectoryDialog);
 
         Button themeButton = createButton(
-                Localization.lang("Change visual theme"),
+                Localization.lang("Change appearance"),
                 IconTheme.JabRefIcons.PREFERENCES,
                 this::showThemeDialog);
 
@@ -109,27 +88,16 @@ public class QuickSettings extends VBox {
                 entryTableButton,
                 pushApplicationButton,
                 onlineServicesButton);
-        newContent.getStyleClass().add("quick-settings-container");
+        newContent.getStyleClass().addAll("align-top-left", "spacing-4");
         return newContent;
-    }
-
-    private ScrollPane createScrollPane(VBox contentPane) {
-        ScrollPane scrollPane = new ScrollPane(contentPane);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.setFitToWidth(true);
-        scrollPane.getStyleClass().add("quick-settings-scroll-pane");
-        scrollPane.setMaxHeight(Double.MAX_VALUE);
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
-        return scrollPane;
     }
 
     private Button createButton(String text, IconTheme.JabRefIcons icon, Runnable action) {
         Button button = new Button(text);
         button.setGraphic(icon.getGraphicNode());
-        button.getStyleClass().add("quick-settings-button");
+        button.getStyleClass().addAll("quick-settings-button", "padding-12", "align-center-left");
         button.setMaxWidth(Double.MAX_VALUE);
-        button.setOnAction(event -> action.run());
+        button.setOnAction(_ -> action.run());
         return button;
     }
 

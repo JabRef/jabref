@@ -7,26 +7,34 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.libraryproperties.PropertiesTabViewModel;
 import org.jabref.gui.util.DirectoryDialogConfiguration;
+import org.jabref.logic.FilePreferences;
+import org.jabref.logic.formatter.bibtexfields.KeywordSeparatorMigration;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.shared.DatabaseLocation;
+import org.jabref.logic.undo.UndoManager;
+import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.metadata.MetaData;
+import org.jabref.model.undo.UndoableFieldChange;
 
 import de.saxsys.mvvmfx.utils.validation.FunctionBasedValidator;
 import de.saxsys.mvvmfx.utils.validation.ValidationMessage;
@@ -43,6 +51,12 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
     private final StringProperty librarySpecificDirectoryProperty = new SimpleStringProperty("");
     private final StringProperty userSpecificFileDirectoryProperty = new SimpleStringProperty("");
     private final StringProperty laTexFileDirectoryProperty = new SimpleStringProperty("");
+    private final StringProperty keywordSeparatorProperty = new SimpleStringProperty("");
+
+    // Prompt texts show where JabRef looks for files while a field is empty. They are never stored in the library.
+    private final StringProperty librarySpecificDirectoryPromptProperty = new SimpleStringProperty("");
+    private final StringProperty userSpecificFileDirectoryPromptProperty = new SimpleStringProperty("");
+    private final StringProperty laTexFileDirectoryPromptProperty = new SimpleStringProperty("");
 
     private final Validator librarySpecificFileDirectoryValidator;
     private final Validator userSpecificFileDirectoryValidator;
@@ -50,15 +64,15 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
 
     private final DialogService dialogService;
     private final CliPreferences preferences;
+    private final UndoManager undoManager;
 
     private final BibDatabaseContext databaseContext;
-    private final MetaData metaData;
 
-    GeneralPropertiesViewModel(BibDatabaseContext databaseContext, DialogService dialogService, CliPreferences preferences) {
+    GeneralPropertiesViewModel(BibDatabaseContext databaseContext, DialogService dialogService, CliPreferences preferences, UndoManager undoManager) {
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.undoManager = undoManager;
         this.databaseContext = databaseContext;
-        this.metaData = databaseContext.getMetaData();
 
         librarySpecificFileDirectoryValidator = new FunctionBasedValidator<>(
                 librarySpecificDirectoryProperty,
@@ -74,10 +88,18 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
                 laTexFileDirectoryProperty,
                 mainDirectoryPath -> validateDirectory(mainDirectoryPath, "LaTeX")
         );
+
+        // The user-specific directory takes precedence over the library-specific one, so its fallback follows what is currently typed there
+        userSpecificFileDirectoryPromptProperty.bind(Bindings.createStringBinding(
+                () -> resolveDirectory(librarySpecificDirectoryProperty.get())
+                        .map(Path::toString)
+                        .orElse(librarySpecificDirectoryPromptProperty.get()),
+                librarySpecificDirectoryProperty,
+                librarySpecificDirectoryPromptProperty));
     }
 
     @Override
-    public void setValues() {
+    public void setValues(MetaData metaData) {
         boolean isShared = databaseContext.getLocation() == DatabaseLocation.SHARED;
         encodingDisableProperty.setValue(isShared); // the encoding of shared database is always UTF-8
 
@@ -86,37 +108,70 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
         librarySpecificDirectoryProperty.setValue(metaData.getLibrarySpecificFileDirectory().orElse("").trim());
         userSpecificFileDirectoryProperty.setValue(metaData.getUserFileDirectory(preferences.getFilePreferences().getUserAndHost()).orElse("").trim());
         laTexFileDirectoryProperty.setValue(metaData.getLatexFileDirectory(preferences.getFilePreferences().getUserAndHost()).map(Path::toString).orElse(""));
+        keywordSeparatorProperty.setValue(metaData.getKeywordSeparator().map(Object::toString).orElse(""));
+
+        // [impl->req~jabgui.libraryproperties.file-directory.effective-prompt~1]
+        FilePreferences filePreferences = preferences.getFilePreferences();
+        librarySpecificDirectoryPromptProperty.setValue(databaseContext.getFallbackFileDirectory(filePreferences)
+                                                                       .map(directory -> directory.toAbsolutePath().normalize().toString())
+                                                                       .orElse(""));
+        // Same fallback as the LaTeX citations tab uses when no LaTeX file directory is set
+        laTexFileDirectoryPromptProperty.setValue(FileUtil.getInitialDirectory(databaseContext, filePreferences.getWorkingDirectory())
+                                                          .toAbsolutePath()
+                                                          .normalize()
+                                                          .toString());
     }
 
     @Override
-    public void storeSettings() {
-        MetaData newMetaData = databaseContext.getMetaData();
-
-        newMetaData.setEncoding(selectedEncodingProperty.getValue());
-        newMetaData.setMode(selectedDatabaseModeProperty.getValue());
+    public void storeSettings(MetaData metaData) {
+        metaData.setEncoding(selectedEncodingProperty.getValue());
+        metaData.setMode(selectedDatabaseModeProperty.getValue());
 
         String librarySpecificFileDirectory = librarySpecificDirectoryProperty.getValue().trim();
         if (librarySpecificFileDirectory.isEmpty()) {
-            newMetaData.clearLibrarySpecificFileDirectory();
+            metaData.clearLibrarySpecificFileDirectory();
         } else if (librarySpecificFileDirectoryStatus().isValid()) {
-            newMetaData.setLibrarySpecificFileDirectory(librarySpecificFileDirectory);
+            metaData.setLibrarySpecificFileDirectory(librarySpecificFileDirectory);
         }
 
         String userSpecificFileDirectory = userSpecificFileDirectoryProperty.getValue();
         if (userSpecificFileDirectory.isEmpty()) {
-            newMetaData.clearUserFileDirectory(preferences.getFilePreferences().getUserAndHost());
+            metaData.clearUserFileDirectory(preferences.getFilePreferences().getUserAndHost());
         } else if (userSpecificFileDirectoryStatus().isValid()) {
-            newMetaData.setUserFileDirectory(preferences.getFilePreferences().getUserAndHost(), userSpecificFileDirectory);
+            metaData.setUserFileDirectory(preferences.getFilePreferences().getUserAndHost(), userSpecificFileDirectory);
         }
 
         String latexFileDirectory = laTexFileDirectoryProperty.getValue();
         if (latexFileDirectory.isEmpty()) {
-            newMetaData.clearLatexFileDirectory(preferences.getFilePreferences().getUserAndHost());
+            metaData.clearLatexFileDirectory(preferences.getFilePreferences().getUserAndHost());
         } else if (laTexFileDirectoryStatus().isValid()) {
-            newMetaData.setLatexFileDirectory(preferences.getFilePreferences().getUserAndHost(), latexFileDirectory);
+            metaData.setLatexFileDirectory(preferences.getFilePreferences().getUserAndHost(), latexFileDirectory);
         }
 
-        databaseContext.setMetaData(newMetaData);
+        storeKeywordSeparator(metaData);
+    }
+
+    /// The separator and the group definitions the migration rewrites are both metadata, so the
+    /// snapshot the dialog records covers them; only the entries it rewrites are recorded here,
+    /// and they join the dialog's step.
+    private void storeKeywordSeparator(MetaData metaData) {
+        Optional<Character> previousSeparator = metaData.getKeywordSeparator();
+        Optional<Character> newSeparator = Optional.of(keywordSeparatorProperty.getValue().trim())
+                                                   .filter(separator -> !separator.isEmpty())
+                                                   .map(separator -> separator.charAt(0));
+        if (previousSeparator.equals(newSeparator)) {
+            return;
+        }
+
+        Character previousEffectiveSeparator = previousSeparator.orElse(preferences.getBibEntryPreferences().getKeywordSeparator());
+        Character newEffectiveSeparator = newSeparator.orElse(preferences.getBibEntryPreferences().getKeywordSeparator());
+        newSeparator.ifPresentOrElse(metaData::setKeywordSeparator, metaData::clearKeywordSeparator);
+        if (previousEffectiveSeparator.equals(newEffectiveSeparator)) {
+            return;
+        }
+        KeywordSeparatorMigration.migrateEntryFields(databaseContext, previousEffectiveSeparator, newEffectiveSeparator)
+                                 .forEach(fieldChange -> undoManager.addEdit(new UndoableFieldChange(fieldChange)));
+        KeywordSeparatorMigration.migrateGroupSeparators(metaData, newEffectiveSeparator);
     }
 
     ValidationStatus librarySpecificFileDirectoryStatus() {
@@ -142,24 +197,24 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
                 promptUserToConfirmAction(laTexFileDirectoryStatus);
     }
 
-    public void browseLibrarySpecificDir() {
+    public void browseLibrarySpecificDir(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(getBrowseDirectory(librarySpecificDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(dir -> setDirectory(librarySpecificDirectoryProperty, dir));
     }
 
-    public void browseUserDir() {
+    public void browseUserDir(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(getBrowseDirectory(userSpecificFileDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(dir -> setDirectory(userSpecificFileDirectoryProperty, dir));
     }
 
-    public void browseLatexDir() {
+    public void browseLatexDir(Window owner) {
         DirectoryDialogConfiguration directoryDialogConfiguration = new DirectoryDialogConfiguration.Builder()
                 .withInitialDirectory(getBrowseDirectory(laTexFileDirectoryProperty.getValue())).build();
-        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration)
+        dialogService.showDirectorySelectionDialog(directoryDialogConfiguration, owner)
                      .ifPresent(dir -> setDirectory(laTexFileDirectoryProperty, dir));
     }
 
@@ -193,6 +248,33 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
 
     public StringProperty laTexFileDirectoryProperty() {
         return this.laTexFileDirectoryProperty;
+    }
+
+    public StringProperty keywordSeparatorProperty() {
+        return this.keywordSeparatorProperty;
+    }
+
+    public ReadOnlyStringProperty librarySpecificDirectoryPromptProperty() {
+        return this.librarySpecificDirectoryPromptProperty;
+    }
+
+    public ReadOnlyStringProperty userSpecificFileDirectoryPromptProperty() {
+        return this.userSpecificFileDirectoryPromptProperty;
+    }
+
+    public ReadOnlyStringProperty laTexFileDirectoryPromptProperty() {
+        return this.laTexFileDirectoryPromptProperty;
+    }
+
+    /// Resolves a directory entered in this tab to the absolute directory the file lookup uses.
+    /// Blank input and invalid paths resolve to an empty optional.
+    private Optional<Path> resolveDirectory(String directory) {
+        if (directory.isBlank()) {
+            return Optional.empty();
+        }
+
+        return databaseContext.resolveFileDirectory(directory.trim())
+                              .map(path -> path.toAbsolutePath().normalize());
     }
 
     private Path getBrowseDirectory(String configuredDir) {
@@ -234,7 +316,7 @@ public class GeneralPropertiesViewModel implements PropertiesTabViewModel {
                         Localization.lang("The file directory '%0' for the %1 file path is not found or is inaccessible.", directoryPath, messageKey)
                 );
             }
-        } catch (InvalidPathException ex) {
+        } catch (InvalidPathException _) {
             return ValidationMessage.error(
                     Localization.lang("Invalid path: '%0'.\nCheck \"%1\".", directoryPath, messageKey)
             );

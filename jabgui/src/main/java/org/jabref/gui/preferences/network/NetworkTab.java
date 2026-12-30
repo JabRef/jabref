@@ -3,80 +3,61 @@ package org.jabref.gui.preferences.network;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
-import javafx.application.Platform;
-import javafx.beans.binding.BooleanBinding;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
-import javafx.fxml.FXML;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.Label;
-import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
-import javafx.scene.control.Tooltip;
-import javafx.scene.input.MouseEvent;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTab;
-import org.jabref.gui.util.IconValidationDecorator;
+import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.preferences.forms.PasswordFieldEditor;
 import org.jabref.gui.util.ValueTableCellFactory;
+import org.jabref.http.server.manager.HttpServerManager;
+import org.jabref.languageserver.controller.LanguageServerController;
+import org.jabref.logic.UiMessageHandler;
+import org.jabref.logic.citedrive.OAuthSessionRegistry;
+import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.remote.server.RemoteListenerServerManager;
+import org.jabref.logic.util.TaskExecutor;
 
-import com.airhacks.afterburner.views.ViewLoader;
-import com.dlsc.gemsfx.EnhancedPasswordField;
 import com.tobiasdiez.easybind.EasyBind;
-import de.saxsys.mvvmfx.utils.validation.visualization.ControlsFxVisualizer;
 
-import static javafx.beans.binding.Bindings.not;
+public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> {
 
-public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> implements PreferencesTab {
-    @FXML private CheckBox versionCheck;
-
-    // region Proxy configuration
-    @FXML private CheckBox proxyUse;
-    @FXML private Label proxyHostnameLabel;
-    @FXML private TextField proxyHostname;
-    @FXML private Label proxyPortLabel;
-    @FXML private TextField proxyPort;
-    @FXML private CheckBox proxyUseAuthentication;
-    @FXML private Label proxyUsernameLabel;
-    @FXML private TextField proxyUsername;
-    @FXML private Label proxyPasswordLabel;
-    @FXML private EnhancedPasswordField proxyPassword;
-    @FXML private CheckBox proxyPersistPassword;
-    @FXML private SplitPane persistentTooltipWrapper; // The disabled persistPassword control does not show tooltips
-    @FXML private Button checkConnectionButton;
-
-    private String proxyPasswordText = "";
-    private int proxyPasswordCaretPosition = 0;
-    // endregion
-
-    @FXML private TextField gitUsername;
-    @FXML private EnhancedPasswordField gitPat;
-    @FXML private CheckBox gitPersistPat;
-    @FXML private SplitPane persistGitPatTooltipWrapper;
-    private String gitPatText = "";
-    private int gitPatCaretPosition = 0;
-
-    // region SSL configuration
-    @FXML private TableView<CustomCertificateViewModel> customCertificatesTable;
-    @FXML private TableColumn<CustomCertificateViewModel, String> certIssuer;
-    @FXML private TableColumn<CustomCertificateViewModel, String> certSerialNumber;
-    @FXML private TableColumn<CustomCertificateViewModel, String> certSignatureAlgorithm;
-    @FXML private TableColumn<CustomCertificateViewModel, String> certValidFrom;
-    @FXML private TableColumn<CustomCertificateViewModel, String> certValidTo;
-    @FXML private TableColumn<CustomCertificateViewModel, String> certVersion;
-    @FXML private TableColumn<CustomCertificateViewModel, String> actionsColumn;
-    // endregion
-
-    private final ControlsFxVisualizer validationVisualizer = new ControlsFxVisualizer();
-
-    public NetworkTab() {
-        ViewLoader.view(this)
-                  .root(this)
-                  .load();
+    public NetworkTab(GuiPreferences preferences,
+                      DialogService dialogService,
+                      TaskExecutor taskExecutor,
+                      NativeDesktop nativeDesktop,
+                      ReadOnlyBooleanProperty keyringAvailable,
+                      HttpServerManager httpServerManager,
+                      LanguageServerController languageServerController,
+                      UiMessageHandler uiMessageHandler,
+                      OAuthSessionRegistry oAuthSessionRegistry,
+                      RemoteListenerServerManager remoteListenerServerManager,
+                      StateManager stateManager) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
+        this.viewModel = new NetworkTabViewModel(
+                dialogService,
+                preferences,
+                preferences.getInternalPreferences(),
+                preferences.getSSLPreferences(),
+                preferences.getFilePreferences(),
+                keyringAvailable,
+                new LocalServersViewModel(
+                        preferences,
+                        httpServerManager,
+                        languageServerController,
+                        uiMessageHandler,
+                        oAuthSessionRegistry,
+                        remoteListenerServerManager,
+                        stateManager));
+        buildView();
     }
 
     @Override
@@ -84,85 +65,98 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> i
         return Localization.lang("Network");
     }
 
-    public void initialize() {
-        this.viewModel = new NetworkTabViewModel(dialogService, preferences);
+    private void buildView() {
+        setContent(form()
+                .checkbox(Localization.lang("Check for updates on startup"), viewModel.versionCheckProperty(),
+                        versionCheck -> versionCheck.description(Localization.lang("If you encounter an issue or a bug, please check the latest version, whether the issue is still present.")))
 
-        versionCheck.selectedProperty().bindBidirectional(viewModel.versionCheckProperty());
+                .section(Localization.lang("Single instance"), singleInstance -> singleInstance
+                        .checkWithField(Localization.lang("Enforce single JabRef instance (and allow remote operations) using port"),
+                                viewModel.localServers().remoteServerProperty(), viewModel.localServers().remotePortProperty(),
+                                port -> port.validate(viewModel.localServers().remotePortValidationStatus())
+                                            .help(HelpFile.REMOTE)))
 
-        proxyUse.selectedProperty().bindBidirectional(viewModel.proxyUseProperty());
-        proxyHostnameLabel.disableProperty().bind(proxyUse.selectedProperty().not());
-        proxyHostname.textProperty().bindBidirectional(viewModel.proxyHostnameProperty());
-        proxyHostname.disableProperty().bind(proxyUse.selectedProperty().not());
-        proxyPortLabel.disableProperty().bind(proxyUse.selectedProperty().not());
-        proxyPort.textProperty().bindBidirectional(viewModel.proxyPortProperty());
-        proxyPort.disableProperty().bind(proxyUse.selectedProperty().not());
-        proxyUseAuthentication.selectedProperty().bindBidirectional(viewModel.proxyUseAuthenticationProperty());
-        proxyUseAuthentication.disableProperty().bind(proxyUse.selectedProperty().not());
+                .section(Localization.lang("HTTP Server"), httpServer -> httpServer
+                        .checkWithField(Localization.lang("Enable HTTP Server (e.g., for JabMap) on port"),
+                                viewModel.localServers().enableHttpServerProperty(), viewModel.localServers().httpPortProperty(),
+                                port -> port.validate(viewModel.localServers().httpPortValidationStatus()))
+                        .checkbox(Localization.lang("Skip import dialog for entries received from browser extensions"), viewModel.localServers().directHttpImportProperty()))
 
-        BooleanBinding proxyCustomAndAuthentication = proxyUse.selectedProperty().and(proxyUseAuthentication.selectedProperty());
-        proxyUsernameLabel.disableProperty().bind(proxyCustomAndAuthentication.not());
-        proxyUsername.textProperty().bindBidirectional(viewModel.proxyUsernameProperty());
-        proxyUsername.disableProperty().bind(proxyCustomAndAuthentication.not());
-        proxyPasswordLabel.disableProperty().bind(proxyCustomAndAuthentication.not());
-        proxyPassword.textProperty().bindBidirectional(viewModel.proxyPasswordProperty());
-        proxyPassword.disableProperty().bind(proxyCustomAndAuthentication.not());
-        proxyPersistPassword.selectedProperty().bindBidirectional(viewModel.proxyPersistPasswordProperty());
-        proxyPersistPassword.disableProperty().bind(
-                proxyCustomAndAuthentication.and(viewModel.passwordPersistAvailable()).not());
-        EasyBind.subscribe(viewModel.passwordPersistAvailable(), available -> {
-            if (available) {
-                persistentTooltipWrapper.setTooltip(null);
-            } else {
-                persistentTooltipWrapper.setTooltip(new Tooltip(Localization.lang("Credential store not available.")));
-            }
-        });
+                .section(Localization.lang("LSP Server"), lspServer -> lspServer
+                        .checkWithField(Localization.lang("Enable LSP Server on port"),
+                                viewModel.localServers().enableLanguageServerProperty(), viewModel.localServers().languageServerPortProperty(),
+                                port -> port.validate(viewModel.localServers().languageServerPortValidationStatus())))
 
-        proxyPassword.setRight(IconTheme.JabRefIcons.PASSWORD_REVEALED.getGraphicNode());
-        proxyPassword.setOnMouseClicked(event -> {
-            proxyPassword.setShowPassword(!proxyPassword.isShowPassword());
-        });
+                .section(Localization.lang("Proxy configuration"), proxy -> proxy
+                        .checkbox(Localization.lang("Use custom proxy configuration"), viewModel.proxyUseProperty(),
+                                proxyUse -> proxyUse.dependents(server -> server
+                                        .stringField(Localization.lang("Hostname"), viewModel.proxyHostnameProperty(),
+                                                hostname -> hostname.validate(viewModel.proxyHostnameValidationStatus()))
+                                        .stringField(Localization.lang("Port"), viewModel.proxyPortProperty(),
+                                                port -> port.validate(viewModel.proxyPortValidationStatus()))
+                                        .checkbox(Localization.lang("Proxy requires authentication"), viewModel.proxyUseAuthenticationProperty(),
+                                                authentication -> authentication.dependents(credentials -> credentials
+                                                        .stringField(Localization.lang("Username"), viewModel.proxyUsernameProperty(),
+                                                                username -> username.validate(viewModel.proxyUsernameValidationStatus()))
+                                                        .field(Localization.lang("Password"),
+                                                                PasswordFieldEditor.create(viewModel.proxyPasswordProperty()).withRevealButton().withClearButton().field(),
+                                                                password -> password.validate(viewModel.proxyPasswordValidationStatus()))
+                                                        .checkbox(Localization.lang("Persist password between sessions"), viewModel.proxyPersistPasswordProperty(),
+                                                                persist -> persist.disableWhen(viewModel.passwordPersistAvailable().not(),
+                                                                        Localization.lang("Credential store not available.")))))))
+                        .button(Localization.lang("Check connection"), viewModel::checkConnection))
 
-        validationVisualizer.setDecoration(new IconValidationDecorator());
-        Platform.runLater(() -> {
-            validationVisualizer.initVisualization(viewModel.proxyHostnameValidationStatus(), proxyHostname);
-            validationVisualizer.initVisualization(viewModel.proxyPortValidationStatus(), proxyPort);
-            validationVisualizer.initVisualization(viewModel.proxyUsernameValidationStatus(), proxyUsername);
-            validationVisualizer.initVisualization(viewModel.proxyPasswordValidationStatus(), proxyPassword);
-        });
+                .section(Localization.lang("SSL configuration"), ssl -> ssl
+                        .table(buildCertificateTable())
+                        .buttonRow(buildAddCertificateButton()))
 
-        gitUsername.textProperty().bindBidirectional(viewModel.gitUsernameProperty());
-        gitPat.textProperty().bindBidirectional(viewModel.gitPatProperty());
-        gitPersistPat.selectedProperty().bindBidirectional(viewModel.gitPersistPatProperty());
-        gitPersistPat.disableProperty().bind(not(viewModel.passwordPersistAvailable()));
-        EasyBind.subscribe(viewModel.passwordPersistAvailable(), available -> {
-            if (available) {
-                persistGitPatTooltipWrapper.setTooltip(null);
-            } else {
-                persistGitPatTooltipWrapper.setTooltip(new Tooltip(Localization.lang("Credential store not available.")));
-            }
-        });
+                .build());
+    }
 
-        gitPat.setRight(IconTheme.JabRefIcons.PASSWORD_REVEALED.getGraphicNode());
-        gitPat.setOnMouseClicked(event -> {
-            gitPat.setShowPassword(!gitPat.isShowPassword());
-        });
+    private TableView<CustomCertificateViewModel> buildCertificateTable() {
+        TableView<CustomCertificateViewModel> table = new TableView<>();
+        table.setPrefHeight(200.0);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
 
-        certSerialNumber.setCellValueFactory(data -> data.getValue().serialNumberProperty());
-        certIssuer.setCellValueFactory(data -> data.getValue().issuerProperty());
-        certSignatureAlgorithm.setCellValueFactory(data -> data.getValue().signatureAlgorithmProperty());
-        certVersion.setCellValueFactory(data -> EasyBind.map(data.getValue().versionProperty(), this::formatVersion));
+        table.getColumns().add(column(Localization.lang("Serial number"), data -> data.getValue().serialNumberProperty()));
+        table.getColumns().add(column(Localization.lang("Issuer"), data -> data.getValue().issuerProperty()));
+        table.getColumns().add(column(Localization.lang("Valid from"), data -> EasyBind.map(data.getValue().validFromProperty(), this::formatDate)));
+        table.getColumns().add(column(Localization.lang("Valid to"), data -> EasyBind.map(data.getValue().validToProperty(), this::formatDate)));
+        table.getColumns().add(column(Localization.lang("Signature algorithm"), data -> data.getValue().signatureAlgorithmProperty()));
+        table.getColumns().add(column(Localization.lang("Version"), data -> EasyBind.map(data.getValue().versionProperty(), this::formatVersion)));
 
-        certValidFrom.setCellValueFactory(data -> EasyBind.map(data.getValue().validFromProperty(), this::formatDate));
-        certValidTo.setCellValueFactory(data -> EasyBind.map(data.getValue().validToProperty(), this::formatDate));
-
-        customCertificatesTable.itemsProperty().set(viewModel.customCertificateListProperty());
-
-        actionsColumn.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().getThumbprint()));
+        TableColumn<CustomCertificateViewModel, String> actions = new TableColumn<>();
+        actions.setMaxWidth(35.0);
+        actions.setMinWidth(35.0);
+        actions.setPrefWidth(35.0);
+        actions.setResizable(false);
+        actions.setReorderable(false);
+        actions.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().getThumbprint()));
         new ValueTableCellFactory<CustomCertificateViewModel, String>()
-                .withGraphic(name -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
+                .withGraphic(_ -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
                 .withTooltip(name -> Localization.lang("Remove formatter '%0'", name))
-                .withOnMouseClickedEvent(thumbprint -> evt -> viewModel.customCertificateListProperty().removeIf(cert -> cert.getThumbprint().equals(thumbprint)))
-                .install(actionsColumn);
+                .withOnMouseClickedEvent(thumbprint -> _ -> viewModel.customCertificateListProperty().removeIf(cert -> cert.getThumbprint().equals(thumbprint)))
+                .install(actions);
+        table.getColumns().add(actions);
+
+        table.itemsProperty().set(viewModel.customCertificateListProperty());
+        return table;
+    }
+
+    private Button buildAddCertificateButton() {
+        Button addCertificate = new Button(Localization.lang("Browse for certificate..."));
+        addCertificate.setGraphic(IconTheme.JabRefIcons.ADD_NOBOX.getGraphicNode());
+        addCertificate.getStyleClass().add("add-certificate");
+        addCertificate.setOnAction(_ -> viewModel.addCertificateFile(this.getContent().getScene().getWindow()));
+        return addCertificate;
+    }
+
+    private TableColumn<CustomCertificateViewModel, String> column(
+            String title,
+            javafx.util.Callback<TableColumn.CellDataFeatures<CustomCertificateViewModel, String>, javafx.beans.value.ObservableValue<String>> valueFactory) {
+        TableColumn<CustomCertificateViewModel, String> column = new TableColumn<>(title);
+        column.setCellValueFactory(valueFactory);
+        return column;
     }
 
     private String formatDate(LocalDate localDate) {
@@ -171,32 +165,5 @@ public class NetworkTab extends AbstractPreferenceTabView<NetworkTabViewModel> i
 
     private String formatVersion(String version) {
         return "V%s".formatted(version);
-    }
-
-    private void proxyPasswordReveal(MouseEvent event) {
-        proxyPasswordText = proxyPassword.getText();
-        proxyPasswordCaretPosition = proxyPassword.getCaretPosition();
-        proxyPassword.clear();
-        proxyPassword.setPromptText(proxyPasswordText);
-    }
-
-    private void proxyPasswordMask(MouseEvent event) {
-        if (!"".equals(proxyPasswordText)) {
-            proxyPassword.setText(proxyPasswordText);
-            proxyPassword.positionCaret(proxyPasswordCaretPosition);
-            proxyPassword.setPromptText("");
-            proxyPasswordText = "";
-            proxyPasswordCaretPosition = 0;
-        }
-    }
-
-    @FXML
-    void checkConnection() {
-        viewModel.checkConnection();
-    }
-
-    @FXML
-    void addCertificateFile() {
-        viewModel.addCertificateFile();
     }
 }

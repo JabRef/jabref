@@ -1,0 +1,2242 @@
+/*
+* Base JabRef stylesheet.
+* ==========
+* - Always loaded by JabRef, on top of the active theme
+* - Contains UI specific styles independent from any theme
+* - Contains styling for custom JavaFX components
+* - Contains generic style classes ready to be used (see below). They and the
+*   component styles never declare the same property, so their order is free.
+* ==========
+* This file declares NO colors. Every color it uses comes from a `-color-*` token that the
+* active theme declares per color scheme (see the JabRef theme on https://themes.jabref.org/ for the full token contract).
+* Because this stylesheet is installed last, any color it declared itself would silently
+* override the theme and make the theme unswappable -- so keep it token-only.
+*
+* The values below are *derived* from theme tokens rather than declared, which is fine: they
+* follow whatever the theme sets.
+*/
+
+.root {
+    /* Main Table Matching */
+    -color-match-1-odd: -fx-control-inner-background-alt;
+    -color-match-1-even: -fx-control-inner-background;
+    -color-match-1-text-color: -color-fg-default;
+
+    -color-match-2-odd: derive(-fx-control-inner-background-alt, -40%);
+    -color-match-2-even: derive(-fx-control-inner-background, -40%);
+    -color-match-2-text-color: derive(-color-fg-default, -40%);
+
+    -color-match-3-odd: derive(-fx-control-inner-background-alt, -50%);
+    -color-match-3-even: derive(-fx-control-inner-background, -50%);
+    -color-match-3-text-color: derive(-color-fg-default, -50%);
+
+    -color-match-4-odd: derive(-fx-control-inner-background-alt, -60%);
+    -color-match-4-even: derive(-fx-control-inner-background, -60%);
+    -color-match-4-text-color: derive(-color-fg-default, -60%);
+
+    -color-ai-message-user: derive(-color-accent-subtle, -10%);
+    -color-ai-message-user-border: -color-accent;
+    -color-ai-message-ai: derive(-color-accent-subtle, 20%);
+    -color-ai-message-ai: -color-accent-subtle;
+    -color-ai-message-ai-border: -color-accent;
+    -color-ai-message-error: -color-danger;
+    -color-ai-message-error-border: derive(-color-danger, -40%);
+}
+
+/* ==========================================================================
+ * Generic utility classes
+ * --------------------------------------------------------------------------
+ * These are the only style classes that are allowed to declare padding and
+ * typography. Every other style class in this file describes what a component
+ * *looks* like (fills, borders, radii, effects) and leaves how much room it
+ * takes up to the utilities below, applied from FXML or Java.
+ *
+ * Spacing scale: the number in a class name is the size in pixels at the
+ * default root font (9pt = 12px, see ThemeManager). The value itself is
+ * written in `em`, so all spacing scales with the user's font size setting:
+ *
+ * 0 -> 0
+ * 4 -> 0.333em
+ * 8 -> 0.667em
+ * 12 -> 1em
+ * ========================================================================== */
+
+/* Type scale */
+.h1 { -fx-font-size: 2em; }
+.h2 { -fx-font-size: 1.75em; }
+.h3 { -fx-font-size: 1.5em; }
+.h4 { -fx-font-size: 1.25em; }
+.h5 { -fx-font-size: 1.1em; }
+.h6 { -fx-font-size: 1em; }
+
+.font-size-8.root { -fx-font-size: 8pt; }
+.font-size-9.root { -fx-font-size: 9pt; }
+.font-size-10.root { -fx-font-size: 10pt; }
+.font-size-11.root { -fx-font-size: 11pt; }
+.font-size-12.root { -fx-font-size: 12pt; }
+.font-size-13.root { -fx-font-size: 13pt; }
+.font-size-14.root { -fx-font-size: 14pt; }
+.font-size-15.root { -fx-font-size: 15pt; }
+.font-size-16.root { -fx-font-size: 16pt; }
+.font-size-17.root { -fx-font-size: 17pt; }
+.font-size-18.root { -fx-font-size: 18pt; }
+.font-size-19.root { -fx-font-size: 19pt; }
+.font-size-20.root { -fx-font-size: 20pt; }
+
+/* Padding: all sides */
+.padding-0 { -fx-padding: 0; }
+.padding-4 { -fx-padding: 0.333em; }
+.padding-8 { -fx-padding: 0.667em; }
+.padding-12 { -fx-padding: 1em; }
+
+/* Padding: <vertical>-<horizontal>. Added on demand -- only the pairs in use exist. */
+.padding-0-4 { -fx-padding: 0 0.333em; }
+.padding-0-12 { -fx-padding: 0 1em; }
+.padding-4-0 { -fx-padding: 0.333em 0; }
+.padding-4-8 { -fx-padding: 0.333em 0.667em; }
+.padding-4-12 { -fx-padding: 0.333em 1em; }
+
+/* Padding: single side. Added on demand -- only the steps in use exist. */
+.padding-top-4 { -fx-padding: 0.333em 0 0 0; }
+.padding-top-12 { -fx-padding: 1em 0 0 0; }
+
+.padding-right-4,
+.table-row-cell > .table-cell.padding-right-4,
+.tree-table-row-cell > .tree-table-cell.padding-right-4 { -fx-padding: 0 0.333em 0 0; }
+
+.padding-bottom-4 { -fx-padding: 0 0 0.333em 0; }
+
+.padding-left-12 { -fx-padding: 0 0 0 1em; }
+
+/* Gap between the cells of a GridPane / FlowPane / TilePane */
+.gap-4 { -fx-hgap: 0.333em; -fx-vgap: 0.333em; }
+.gap-8 { -fx-hgap: 0.667em; -fx-vgap: 0.667em; }
+.gap-12 { -fx-hgap: 1em; -fx-vgap: 1em; }
+
+/* Spacing between the children of a VBox / HBox */
+.spacing-4 { -fx-spacing: 0.333em; }
+.spacing-8 { -fx-spacing: 0.667em; }
+.spacing-12 { -fx-spacing: 1em; }
+
+/* Alignment */
+.align-center { -fx-alignment: center; }
+.align-center-left { -fx-alignment: center-left; }
+.align-center-right,
+.table-row-cell > .table-cell.align-center-right,
+.tree-table-row-cell > .tree-table-cell.align-center-right { -fx-alignment: center-right; }
+.align-top-left { -fx-alignment: top-left; }
+.align-top-center { -fx-alignment: top-center; }
+.align-baseline-left { -fx-alignment: baseline-left; }
+
+/* Font style */
+.bold { -fx-font-weight: bold; }
+.italic { -fx-font-style: italic; }
+.font-monospace { -fx-font-family: monospace; }
+
+/* Background */
+.bg-accent { -fx-background: -color-accent; -fx-background-color: -color-accent; }
+.bg-secondary { -fx-background: -color-bg-secondary; -fx-background-color: -color-bg-secondary; }
+.bg-transparent { -fx-background: transparent; -fx-background-color: transparent; }
+
+/* Text color */
+.text-accent { -fx-text-fill: -color-accent; -fx-fill: -color-accent; }
+.text-muted { -fx-text-fill: -color-fg-muted; -fx-fill: -color-fg-muted; }
+.text-subtle { -fx-text-fill: -color-fg-subtle; -fx-fill: -color-fg-subtle; }
+.text-emphasis { -fx-text-fill: -color-fg-emphasis; -fx-fill: -color-fg-emphasis; }
+.text-danger { -fx-text-fill: -color-danger; -fx-fill: -color-danger; }
+.text-warning { -fx-text-fill: -color-warning; -fx-fill: -color-warning; }
+.text-success { -fx-text-fill: -color-success; -fx-fill: -color-success; }
+
+/* Default border */
+.bordered { -fx-border-width: 1; -fx-border-color: -color-border-light; }
+/* Default corner-radius */
+.corner-radius { -fx-background-radius: 0.25em; }
+
+.root {
+    /* Default JabRef font size. */
+    -fx-font-size: 9pt;
+}
+
+/* Icon sizing with the font. */
+
+/* Here we set ikonli as well, as it is used GemsFX, but we have our own wrapper. */
+.ikonli-font-icon,
+.glyph-icon {
+    -fx-font-size: 1.25em;
+    -fx-bounds-type: logical_vertical_center;
+    -fx-fill: -fx-text-base-color;
+    -fx-icon-color: -fx-text-base-color;
+}
+
+.quick-settings-button .glyph-icon {
+    -fx-font-size: 1.25em;
+    -fx-icon-color: -color-accent;
+    -fx-fill: -color-accent;
+}
+
+.search-field-icon {
+    -fx-font-size: 1.75em;
+    -fx-icon-color: -fx-text-base-color;
+}
+
+.mainToolbar .glyph-icon {
+    -fx-font-size: 1.75em;
+    -fx-fill: -color-accent;
+    -fx-text-fill: -color-accent;
+    -fx-icon-color: -color-accent;
+}
+
+.sidePaneComponentHeader .glyph-icon {
+    -fx-font-size: 1.0em;
+    -fx-fill: -color-accent;
+    -fx-text-fill: -color-accent;
+    -fx-icon-color: -color-accent;
+}
+
+.error-console .info-section .glyph-icon,
+.error-console .exception .glyph-icon,
+.error-console .output .glyph-icon,
+.error-console .log .glyph-icon {
+    -fx-font-size: 1.75em;
+}
+
+.walkthrough-quit-button .glyph-icon {
+    -fx-font-size: 2em;
+    -fx-fill: -color-fg-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-icon-color: -color-fg-emphasis;
+}
+
+.walkthrough-info-container .glyph-icon {
+    -fx-font-size: 2em;;
+    -fx-icon-color: -color-accent;
+}
+
+.three-way-merge .field-name .glyph-icon {
+    -fx-font-size: 1.75em;
+    -fx-icon-color: -color-accent;
+}
+
+.merge-field-value .action-icon {
+    -fx-font-size: 1.25em;
+    -fx-icon-color: -fx-text-background-color;
+}
+
+.entry-editor .icon-button .glyph-icon {
+    -fx-font-size: 1.0em;
+    -fx-fill: -color-accent;
+    -fx-text-fill: -color-accent;
+}
+
+/* JavaFX with custom components */
+
+.tab-pane > .tab-header-area > .headers-region > .tab .glyph-icon,
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .glyph-icon {
+    -fx-font-size: 0.875em;
+    -fx-fill: -color-fg-muted;
+    -fx-text-fill: -color-fg-muted;
+}
+
+/* The :selected variant is needed because the generic :selected rule above outranks a plain descendant rule. */
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-icon,
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-icon {
+    -glyph-size: 1em;
+    -fx-icon-color: -color-fg-muted;
+}
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-icon {
+    -fx-icon-color: -color-accent;
+}
+
+/* Icon, title and count are in the graphic, so the tab's own text is hidden */
+.tab-pane > .tab-header-area > .headers-region > .tab.library-tab .tab-label {
+    -fx-content-display: graphic-only;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-graphic {
+    -fx-alignment: center-left;
+    -fx-spacing: 0.4em;
+}
+
+/* Entry count, looks like the counters on GitHub */
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-entry-count {
+    -fx-background-color: -color-border-light;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.1em 0.5em;
+    -fx-min-width: 1.8em;
+    -fx-alignment: center;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-entry-count {
+    -fx-background-color: -color-accent-subtle;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab.drop {
+    -fx-border-color: -color-drag-target;
+    -fx-background-color: -color-drag-target-hover;
+    -fx-border-width: 3 1 1 1;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab.drop .tab-label {
+    -fx-fill: -color-drag-target;
+    -fx-text-fill: -color-drag-target;
+}
+
+.tab-pane.hide-tab-bar > .tab-header-area {
+    -fx-min-height: 0;
+    -fx-max-height: 0;
+    -fx-pref-height: 0;
+    -fx-padding: 0;
+}
+
+.tree-table-row-cell:selected > .tree-table-cell > .glyph-icon {
+    -fx-fill: -color-fg-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+}
+
+.list-view,
+.tree-view,
+.table-view,
+.tree-table-view {
+    -fx-fixed-cell-size: 2em;
+}
+
+/* For lists whose cells have different heights, e.g. multi-line content. */
+.variable-cell-size {
+    -fx-fixed-cell-size: -1;
+}
+
+/* Keeps the cell content vertically centered in rows of fixed size.
+   - JavaFX switches a cell with unstyled alignment to top-left as soon as the row is taller than 24px
+     (TableRowSkinBase, JDK-8115536). With an em-based cell size that happens at larger fonts and with wrapped text.
+   - TableCellSkinBase subtracts the bottom padding twice, so any vertical padding moves the content up. */
+.table-row-cell > .table-cell,
+.tree-table-row-cell > .tree-table-cell {
+    -fx-alignment: center-left;
+    -fx-padding: 0 1em 0 1em;
+}
+
+.table-view .groupColumnBackground {
+    -fx-stroke: -color-fg-muted;
+}
+
+.TextFlow > .embeddedHyperlink {
+    -fx-padding: 0.166667em 0.25em 0.166667em 0.25em;
+}
+
+.table-cell:invalid,
+.list-cell:invalid {
+    -fx-background-color: -color-warning;
+}
+
+.text-field:invalid,
+.searchBar:invalid {
+    -fx-background-color: -color-danger-subtle;
+}
+
+.menu-item .glyph-icon {
+    -fx-fill: -color-fg-default;
+    -fx-text-fill: -color-fg-default;
+}
+
+.column-header .glyph-icon {
+    -fx-alignment: baseline-center;
+    -fx-text-fill: -fx-text-inner-color;
+    -fx-fill: -fx-text-inner-color;
+}
+
+.table-cell .glyph-icon,
+.tree-table-cell .glyph-icon {
+    -fx-fill: -fx-text-background-color;
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.table-row-cell:drag-over-bottom,
+.group-tree .tree-table-row-cell:drag-over-bottom {
+    -fx-border-color: -color-drag-target;
+    -fx-border-width: 0 0 2 0;
+    -fx-padding: 0 0 -2 0;
+}
+
+.table-row-cell:drag-over-center,
+.table-row-cell:drag-over-center > .table-cell {
+    -fx-background-color: -color-drag-target-hover;
+}
+
+.table-row-cell:drag-over-top,
+.group-tree .tree-table-row-cell:drag-over-top {
+    -fx-border-color: -color-drag-target;
+    -fx-border-width: 2 0 0 0;
+    -fx-padding: -2 0 0 0;
+}
+
+/* Custom styles */
+
+.btn-transparent {
+    -fx-background: transparent;
+    -fx-background-color: transparent;
+}
+
+.text-unchanged {
+    -fx-fill: -color-fg-emphasis;
+}
+
+.diff-text-area .text-highlight-3,
+.three-way-merge .diff-text-area .text-highlight-3 {
+    -fx-fill: -color-success;
+}
+
+.diff-text-area .text-highlight-1,
+.three-way-merge .diff-text-area .text-highlight-1 {
+    -fx-fill: -color-danger;
+}
+
+.merge-header-cell {
+    -fx-border-color: -color-border-light;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-color: -color-bg-alt;
+}
+
+.merge-header {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.rating > .container > .button {
+    -fx-icon-code: "mdi2s-star-outline";
+    -fx-icon-color: -color-accent;
+    -fx-opacity: 0.6;
+}
+
+.rating > .container > .button.strong {
+    -fx-icon-code: "mdi2s-star";
+    -fx-opacity: 1;
+}
+
+.table-row-cell:selected .rating > .container > .button {
+    -fx-icon-color: -color-fg-default;
+    -fx-opacity: 1;
+}
+
+.table-row-cell:selected .rating > .container > .button.strong {
+    -fx-opacity: 1;
+}
+
+.file-row-text {
+    -fx-fill: -fx-text-base-color;
+}
+
+.walkthrough-spotlight,
+.walkthrough-darken {
+    -fx-fill: -color-scrim;
+}
+
+.walkthrough-ping {
+    -fx-fill: -color-accent-subtle;
+}
+
+.walkthrough-tooltip .border {
+    -fx-fill: -color-bg-tertiary !important;
+}
+
+.diff-text-area .text-highlight-2,
+.three-way-merge .diff-text-area .text-highlight-2 {
+    -fx-fill: -color-info;
+}
+
+.icon-button {
+    -fx-background: transparent;
+    -fx-background-color: transparent;
+    -fx-padding: 0.5em;
+    -fx-border-radius: 0.25em;
+    -fx-border-width: 0.0625em;
+    -fx-border-color: transparent;
+}
+
+.icon-button:hover {
+    -fx-background: -color-overlay-hover;
+    -fx-background-color: -color-overlay-hover;
+}
+
+.icon-button:armed {
+    -fx-background: -color-overlay-armed;
+    -fx-background-color: -color-overlay-armed;
+}
+
+.icon-button:selected {
+    -fx-background: -color-overlay-hover;
+    -fx-background-color: -color-overlay-hover;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-fill: -color-fg-emphasis;
+}
+
+.icon-button:focused {
+    -fx-border-color: -color-accent;
+}
+
+.icon-button:disabled {
+    -fx-opacity: 0.4;
+}
+
+.entry-editor-field-button {
+    -fx-padding: 0.333em 0.5em;
+}
+
+/* Selected state is signalled by the icon color alone (set in code), not by a background. */
+.addEntryButton:selected {
+    -fx-background-color: transparent;
+    -fx-fill: -color-selection;
+}
+
+.icon-button.no-space-bottom {
+    -fx-padding: 0.5em 0.5em -0.1em 0.5em;
+}
+
+.icon-button.no-space-top {
+    -fx-padding: -0.1em 0.5em 0.5em 0.5em;
+}
+
+.numberColumn > .hits:any-selected {
+    -fx-background-color: derive(-color-success, 70%);
+}
+
+.merge-field-value:disabled .action-icon {
+    -fx-opacity: 0%;
+}
+
+.lib-change-text-area {
+    -fx-background-color: -color-bg-secondary;
+    -fx-control-inner-background: -color-bg-secondary;
+    -fx-highlight-fill: -color-accent-subtle;
+    -fx-highlight-text-fill: -fx-text-background-color;
+}
+
+.lib-change-text-area Text {
+    -fx-fill: -fx-text-background-color;
+}
+
+.duplicate-entry {
+    -fx-background-color: -color-success-emphasis;
+}
+
+.file-row-text:opacity {
+    -fx-fill: derive(-fx-text-base-color, 70%);
+}
+
+/* File found in the file directory but not (yet) linked in the entry.
+   Deliberately not -color-warning-subtle: orange signals "linked but not found".
+   -color-selection-inactive is a neutral gray that stays readable in dark themes,
+   where a translucent black fill would sink into the panel background. */
+.linked-files-list .list-cell:auto-found {
+    -fx-background-color: -color-selection-inactive;
+    -fx-background-radius: 0.25em;
+}
+
+/* The suggestion background must not mask the list's interaction affordances
+   (same colors the themes use for cell hover and selection). */
+.linked-files-list .list-cell:auto-found:filled:hover {
+    -fx-background-color: -color-selection-inactive, -color-overlay-hover;
+}
+
+.linked-files-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.linked-files-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
+    -fx-background-color: -color-bg-secondary, -color-selection;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0.25em;
+}
+
+/* Sidepane */
+
+.sidePaneComponent {
+    -fx-background-color: -color-bg-sidepane;
+}
+
+.sidePaneComponentHeader {
+    -fx-pref-height: 3em;
+}
+
+.sidePaneComponentHeader > .label {
+    -fx-text-fill: -color-accent;
+    -fx-font-weight: bold;
+    -fx-padding: 0.3em 0.9em 0.3em 0.9em;
+}
+
+.mainMenu {
+    -fx-background-color: -color-bg-tertiary;
+    -fx-background-insets: 0;
+}
+
+.mainMenu > .container > .menu-button > .label {
+    -fx-text-fill: -color-fg-default;
+}
+
+.mainToolbar {
+    -fx-background-color: -color-bg-tertiary;
+    -fx-border-color: derive(-color-bg-tertiary, 50%);
+    -fx-border-width: 0;
+}
+
+.mainToolbar .progress-indicator {
+    -fx-min-width: 2.8em;
+    -fx-max-width: 2.8em;
+}
+
+.search-field {
+    -fx-background-color: -color-bg-search;
+    -fx-border-width: 1;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 2;
+    -fx-fill: -fx-text-base-color;
+}
+
+.search-field .button .glyph-icon {
+    -fx-fill: -fx-text-base-color;
+    -fx-text-fill: -fx-text-base-color;
+    -fx-icon-color: -fx-text-base-color;
+}
+
+/* search modifier buttons */
+.global-search-bar .toggle-button,
+.global-search-bar .toggle-button:selected,
+.global-search-bar .toggle-button:hover,
+.global-search-bar .toggle-button:selected:hover,
+.global-search-bar .toggle-button:armed,
+.global-search-bar .toggle-button:pressed {
+    -fx-background-color: transparent;
+}
+
+.global-search-bar .toggle-button .glyph-icon {
+    -fx-icon-color: -color-fg-default;
+    -fx-fill: -color-fg-default;
+    -fx-opacity: 0.55;
+}
+
+.global-search-bar .toggle-button:selected .glyph-icon {
+    -fx-opacity: 1;
+}
+
+.global-search-bar .toggle-button {
+    -fx-padding: 0.25em;
+    -fx-min-width: 2em;
+    -fx-pref-width: 2em;
+    -fx-min-height: 2em;
+}
+
+/* search text */
+.global-search-bar .label {
+    -fx-padding: 0em 1.8em 0em 0em;
+}
+
+.global-search-bar:illegal-search {
+    -fx-background-color: derive(-color-danger, 70%);
+}
+
+/* The little arrow that shows up when not all tool-bar icons fit into the tool-bar.
+We want to have a look that matches our icons in the tool-bar */
+.mainToolbar .tool-bar-overflow-button > .arrow {
+    -fx-background-color: -color-accent;
+}
+
+.mainToolbar .tool-bar-overflow-button:hover > .arrow {
+    -fx-background-color: transparent, derive(-color-accent, -30%);
+}
+
+/* Improve the context menu of the main toolbar, when icons don't fit and you have to press the little arrow to see them */
+.mainToolbar .context-menu .glyph-icon {
+    -fx-fill: -color-accent;
+}
+
+.mainToolbar .context-menu .glyph-icon:hover {
+    -fx-fill: -color-fg-default;
+    -fx-text-fill: -color-fg-default;
+    -fx-background-color: -color-overlay-hover;
+}
+
+.tooltip-warning {
+    -fx-background-color: -color-warning;
+}
+
+.tooltip-error {
+    -fx-background-color: -color-danger;
+}
+
+.code-area .text {
+    -fx-fill: -fx-text-background-color;
+}
+
+.source-preview-code-area {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.code-area .selection {
+    -fx-fill: -color-accent-subtle;
+}
+
+.code-area .caret {
+    -fx-stroke: -fx-text-background-color;
+}
+
+.citationsList {
+    -fx-text-fill: -fx-text-base-color;
+}
+
+.citationsList .contextBox {
+    -fx-border-color: -color-border-light;
+    -fx-border-insets: 5;
+    -fx-border-style: dashed;
+    -fx-border-width: 2;
+}
+
+.citationsList .contextBox * {
+    -fx-fill: -fx-text-base-color;
+}
+
+.citationsList .label {
+    -fx-font-family: monospace;
+    -fx-font-weight: bold;
+    -fx-label-padding: 0.5em 0 0.833em 0.833em;
+}
+
+.tags-field {
+    -fx-pref-height: 1.875em;
+    -fx-margin: 0;
+    -fx-border-style: none;
+    -fx-background-color: -color-border-light, -color-bg-secondary;
+}
+
+.tags-field:focused {
+    -fx-border-color: -color-accent;
+}
+
+.tags-field > .flow-pane > .tag-view {
+    -fx-background: -color-button-default;
+    -fx-background-color: -color-button-default;
+}
+
+.tags-field > .flow-pane > .tag-view:selected {
+    -fx-background: -color-button-default;
+    -fx-background-color: -color-fg-default, -color-button-default;
+    /* 2px outline at the default 12px root font; em so it scales with the font size */
+    -fx-background-insets: 0, 0.166667em;
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.tags-field > .flow-pane > .tag-view:drag-over {
+    -fx-background-color: -color-drag-target-hover;
+}
+
+.tags-field-editor {
+    -fx-border-width: 0;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-highlight-text-fill: -fx-text-inner-color;
+    -fx-highlight-fill: derive(-color-accent-subtle, 20%);
+}
+
+.searchBar:unsupported {
+    -fx-background-color: -color-warning-subtle;
+}
+
+.rating {
+    -fx-skin: "org.jabref.gui.util.CustomRatingSkin";
+}
+
+.table-column .rotated > .label {
+    -fx-content-display: graphic-only;
+}
+
+.customGenerateButton {
+    -fx-min-width: 10em;
+}
+
+.chat-bubble {
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 0.833em;
+    -fx-max-width: 600;
+}
+
+.chat-bubble:user {
+    -fx-background-color: -color-ai-message-user;
+    -fx-border-color: -color-ai-message-user-border;
+}
+
+.chat-bubble:ai {
+    -fx-background-color: -color-ai-message-ai;
+    -fx-border-color: -color-ai-message-ai-border;
+}
+
+.chat-bubble:error {
+    -fx-background-color: -color-ai-message-error;
+    -fx-border-color: -color-ai-message-error-border;
+}
+
+/* CitationKeyPatternsPanel */
+
+.citation-key-pattern-default-row {
+    -fx-background-color: -color-button-default;
+}
+
+/* MainTable */
+
+.main-table:wrap-text {
+    -fx-fixed-cell-size: 3em;
+}
+
+.main-table:wrap-text .table-row-cell > .table-cell {
+    -fx-wrap-text: true;
+}
+
+.main-table .column-icon {
+    -fx-alignment: baseline-center;
+    -fx-padding: 0;
+}
+
+.main-table .column-header.column-icon > .label {
+    -fx-padding: 0;
+    -fx-alignment: baseline-center;
+}
+
+.main-table .empty-special-field {
+    visibility: hidden;
+}
+
+.main-table .table-row-cell:hover .empty-special-field {
+    visibility: visible;
+    -fx-icon-color: -color-fg-subtle;
+    -fx-fill: -color-fg-subtle;
+    -fx-opacity: 0.4;
+}
+
+.main-table .table-row-cell:drag-over-center,
+.group-tree .tree-table-row-cell:drag-over-center {
+    -fx-border-color: -color-drag-target;
+    -fx-border-width: 1 1 1 1;
+    -fx-padding: -1 -1 -1 -1;
+    -fx-background-color: -color-drag-target-hover;
+}
+
+/* matching-search-and-groups */
+
+.main-table .table-row-cell:matching-search-and-groups:even {
+    -fx-background-color: -color-match-1-even;
+}
+.main-table .table-row-cell:matching-search-and-groups:odd {
+    -fx-background-color: -color-match-1-odd;
+}
+
+.main-table .table-row-cell:matching-search-and-groups > .table-cell,
+.main-table .table-row-cell:matching-search-and-groups > .table-cell > .glyph-icon {
+    -fx-text-fill: -color-match-1-text-color;
+}
+
+.main-table .table-row-cell:matching-search-and-groups:hover > .table-cell,
+.main-table .table-row-cell:matching-search-and-groups:focused:hover > .table-cell,
+.main-table .table-row-cell:matching-search-and-groups:selected:focused:hover > .table-cell {
+    -fx-text-fill: derive(-color-match-1-text-color, 10%);
+}
+
+.main-table .table-row-cell:matching-search-and-groups:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-and-groups:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-and-groups:selected:focused:hover > .table-cell > .glyph-icon {
+    -fx-icon-color: derive(-color-match-1-text-color, 10%);
+}
+
+/* matching-search-not-groups */
+
+.main-table .table-row-cell:matching-search-not-groups:even {
+    -fx-background-color: -color-match-2-even;
+}
+
+.main-table .table-row-cell:matching-search-not-groups:odd {
+    -fx-background-color: -color-match-2-odd;
+}
+
+.main-table .table-row-cell:matching-search-not-groups > .table-cell,
+.main-table .table-row-cell:matching-search-not-groups > .table-cell > .glyph-icon {
+    -fx-text-fill: -color-match-2-text-color;
+}
+
+.main-table .table-row-cell:matching-search-not-groups:hover > .table-cell,
+.main-table .table-row-cell:matching-search-not-groups:focused:hover > .table-cell,
+.main-table .table-row-cell:matching-search-not-groups:selected:focused:hover > .table-cell {
+    -fx-text-fill: derive(-color-match-2-text-color, 10%);
+}
+
+.main-table .table-row-cell:matching-search-not-groups:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-not-groups:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-not-groups:selected:focused:hover > .table-cell > .glyph-icon {
+    -fx-icon-color: derive(-color-match-2-text-color, 10%);
+}
+
+/* matching-groups-not-search */
+
+.main-table .table-row-cell:matching-groups-not-search:even {
+    -fx-background-color: -color-match-3-even;
+}
+
+.main-table .table-row-cell:matching-groups-not-search:odd {
+    -fx-background-color: -color-match-3-odd;
+}
+
+.main-table .table-row-cell:matching-groups-not-search > .table-cell,
+.main-table .table-row-cell:matching-groups-not-search > .table-cell > .glyph-icon {
+    -fx-text-fill: -color-match-3-text-color;
+}
+
+.main-table .table-row-cell:matching-groups-not-search:hover > .table-cell,
+.main-table .table-row-cell:matching-groups-not-search:focused:hover > .table-cell,
+.main-table .table-row-cell:matching-groups-not-search:selected:focused:hover > .table-cell {
+    -fx-text-fill: derive(-color-match-3-text-color, 10%);
+}
+
+.main-table .table-row-cell:matching-groups-not-search:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-groups-not-search:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-groups-not-search:selected:focused:hover > .table-cell > .glyph-icon {
+    -fx-icon-color: derive(-color-match-3-text-color, 10%);
+}
+
+/* not-matching-search-and-groups */
+
+.main-table .table-row-cell:not-matching-search-and-groups:even {
+    -fx-background-color: -color-match-4-even;
+}
+
+.main-table .table-row-cell:not-matching-search-and-groups:odd {
+    -fx-background-color: -color-match-4-odd;
+}
+
+.main-table .table-row-cell:not-matching-search-and-groups > .table-cell,
+.main-table .table-row-cell:not-matching-search-and-groups > .table-cell > .glyph-icon {
+    -fx-text-fill: -color-match-4-text-color;
+}
+
+.main-table .table-row-cell:not-matching-search-and-groups:hover > .table-cell,
+.main-table .table-row-cell:not-matching-search-and-groups:focused:hover > .table-cell,
+.main-table .table-row-cell:not-matching-search-and-groups:selected:focused:hover > .table-cell {
+    -fx-text-fill: derive(-color-match-4-text-color, 10%);
+}
+
+.main-table .table-row-cell:not-matching-search-and-groups:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:not-matching-search-and-groups:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:not-matching-search-and-groups:selected:focused:hover > .table-cell > .glyph-icon {
+    -fx-icon-color: derive(-color-match-4-text-color, 10%);
+}
+
+/* Selection and hover both win over every match state, so each is stated once for all four. */
+.main-table .table-row-cell:matching-search-and-groups:selected,
+.main-table .table-row-cell:matching-search-not-groups:selected,
+.main-table .table-row-cell:matching-groups-not-search:selected,
+.main-table .table-row-cell:not-matching-search-and-groups:selected {
+    -fx-background-color: -color-selection;
+}
+
+.main-table .table-row-cell:matching-search-and-groups:hover,
+.main-table .table-row-cell:matching-search-not-groups:hover,
+.main-table .table-row-cell:matching-groups-not-search:hover,
+.main-table .table-row-cell:not-matching-search-and-groups:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.main-table .table-row-cell:matching-search-and-groups:selected:hover,
+.main-table .table-row-cell:matching-search-not-groups:selected:hover,
+.main-table .table-row-cell:matching-groups-not-search:selected:hover,
+.main-table .table-row-cell:not-matching-search-and-groups:selected:hover {
+    -fx-background-color: -color-selection, -color-overlay-hover;
+}
+
+.rating > .container {
+    -fx-spacing: 2;
+    -fx-alignment: center;
+}
+
+.rating > .container > .button {
+    -fx-pref-width: 16;
+    -fx-pref-height: 10;
+    -fx-background-repeat: no-repeat no-repeat;
+    -fx-background-size: 16 16;
+    -fx-border-style: none;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+
+.rating > .container > .button:hover {
+    -fx-effect: dropshadow(three-pass-box, -color-shadow, 8, 0.0, 0, 0);
+}
+
+.welcome-header-label {
+    -fx-text-fill: -fx-text-inner-color;
+}
+
+/* Undo the theme's dimmed ':visited' hyperlink color; the resting color already comes from '.hyperlink'. */
+.welcome-hyperlink:visited {
+    -fx-text-fill: -color-accent;
+}
+
+/* Leaves room for four sections side by side, but stops growing on ultra-wide screens to keep lines readable. */
+.welcome-main-container {
+    -fx-max-width: 112em;
+    -fx-padding: 1.5em;
+}
+
+/* ResponsiveColumnsPane derives its column breakpoints from the section width and horizontal gap. */
+.welcome-sections {
+    -fx-hgap: 3em;
+}
+
+.welcome-sections > .row-spacer {
+    -fx-min-height: 2.5em;
+    -fx-pref-height: 2.5em;
+    -fx-max-height: 8em;
+}
+
+.welcome-section {
+    -fx-pref-width: 24em;
+}
+
+.welcome-block-spacer {
+    -fx-min-height: 2em;
+    -fx-pref-height: 2em;
+    -fx-max-height: 5em;
+}
+
+/* Welcome Community  */
+.welcome-community-link:hover {
+    -fx-underline: true;
+    -fx-text-fill: derive(-color-accent, -20%);
+}
+
+/* The logo is a single SvgNode; its shape is filled with -fx-color, not -fx-fill. */
+.jabref-logo {
+    -fx-color: -color-accent;
+}
+
+/* DocumentViewer */
+.document-viewer-dialog .document-viewer .page {
+    -fx-padding: 0em 0em 1em 0em;
+    -fx-background-insets: 0;
+}
+
+/* EntryEditor */
+/* The tab content area is transparent by default, so the window-canvas color
+   (-color-bg-primary) would shine through behind the field grids. Paint it like
+   the "Main" tab's container so all tabs read as one content surface. */
+.entry-editor .tab-pane > .tab-content-area {
+    -fx-background-color: -color-bg-secondary;
+}
+
+/* Single scroll-list field tab "Main" (issue #12711) */
+.entry-editor .all-fields-container {
+    -fx-background-color: -color-bg-secondary;
+}
+
+/* Collapsible sections: flat look instead of the default TitledPane box */
+.entry-editor .all-fields-section-pane {
+    -fx-box-border: transparent;
+}
+
+.entry-editor .all-fields-section-pane > .title {
+    -fx-background-color: transparent;
+    -fx-font-weight: bold;
+    -fx-padding: 0.5em 0 0.333em 0;
+    -fx-border-color: transparent transparent -color-border-light transparent;
+}
+
+.entry-editor .all-fields-section-pane > *.content {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0.5em 0 0.333em 1.333em;
+}
+
+.entry-editor .all-fields-add-chip {
+    -fx-background-radius: 0.25em;
+    -fx-border-radius: 0.25em;
+}
+
+.entry-editor Text {
+    -fx-text-fill: -fx-text-base-color;
+    -fx-fill: -fx-text-base-color;
+}
+
+.entry-editor .combo-box > *.text {
+    -fx-text-origin: baseline;
+}
+
+.entry-editor .entry-type-label {
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-accent;
+}
+
+.entry-editor .entry-type-label:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.entry-editor .entry-type-label .context-menu {
+    -fx-font-weight: normal;
+}
+
+.entry-editor .icon-button.narrow {
+    -fx-padding: 0.1em;
+}
+
+.entry-editor .icon-button.no-space-bottom.narrow {
+    -fx-padding: 0.1em 0.1em -0.2em 0.1em;
+}
+
+.entry-editor .icon-button.no-space-top.narrow {
+    -fx-padding: -0.2em 0.1em 0.1em 0.1em;
+}
+
+.entry-editor .tool-bar {
+    -fx-background-color: -color-bg-primary;
+    -fx-background-insets: 0;
+}
+
+.entry-editor .field-remove-button {
+    -fx-background-color: transparent;
+}
+
+.entry-editor .field-remove-button .glyph-icon {
+    -fx-fill: -color-fg-subtle;
+    -fx-text-fill: -color-fg-subtle;
+}
+
+.entry-editor .related-articles-tab,
+.entry-editor .ai-tab {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.entry-editor .gdpr-notice {
+    -fx-border-color: -color-warning;
+    -fx-border-insets: 5;
+    -fx-border-style: dashed;
+    -fx-border-width: 2;
+}
+
+.entry-editor .citations-pane {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.entry-editor .citations-pane *,
+.entry-editor .scite-pane Label,
+.entry-editor .scite-pane Text {
+    -fx-fill: -fx-text-background-color;
+}
+
+#aboutDialog,
+#aboutDialog > .content {
+    -fx-padding: 0;
+}
+
+#aboutDialog .bg-accent .button {
+    -fx-border-color: -color-fg-emphasis;
+}
+
+#aboutDialog #donationButton {
+    -fx-background-color: -color-fg-emphasis;
+    -fx-text-fill: -color-accent;
+}
+
+#aboutDialog #donationButton:hover {
+    -fx-background-color: -color-fg-subtle;
+}
+
+#aboutDialog .bg-accent .button:focused {
+    -fx-border-color: -color-fg-emphasis;
+    -fx-border-width: 0.125em;
+}
+
+#aboutDialog .bg-accent .button.btn-transparent,
+#aboutDialog .bg-accent .button.btn-transparent:focused {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+
+/* ErrorConsole */
+.error-console .button-bar {
+    -fx-padding: 1em 0em 0em 0em;
+}
+
+.error-console .info-section {
+    -fx-graphic-text-gap: 0.8em;
+    -fx-line-spacing: 0.2em;
+    -fx-background-color: -color-info-subtle;
+}
+
+.error-console .exception .glyph-icon {
+    -fx-icon-color: -color-danger;
+}
+
+.error-console .output .glyph-icon {
+    -fx-icon-color: -color-warning;
+}
+
+.error-console .log .glyph-icon {
+    -fx-icon-color: -color-success-emphasis;
+}
+
+/* Poor readability on -fx-accent. See: https://webaim.org/resources/contrastchecker/?fcolor=9E4C00&bcolor=A3B7E6 */
+.error-console .error-console-cell:selected .exception .glyph-icon {
+    -fx-icon-color: derive(-color-danger, -50%);
+}
+
+.error-console .error-console-cell:selected .output .glyph-icon {
+    -fx-icon-color: derive(-color-warning, -50%);
+}
+
+.error-console .error-console-cell:selected .log .glyph-icon {
+    -fx-icon-color: derive(-color-success-emphasis, -50%);
+}
+
+.error-console .exception,
+.error-console .output,
+.error-console .log {
+    -fx-text-fill: -fx-text-base-color;
+}
+
+/* ImportEntriesDialog */
+
+/* MultiMergeEntries */
+
+.multi-merge-entries .text-changed {
+    -fx-fill: -color-info;
+}
+
+.multi-merge-entries .text-unchanged {
+    -fx-fill: -color-fg-default;
+}
+
+.multi-merge-entries .text-added {
+    -fx-fill: -color-success;
+}
+
+.multi-merge-entries .text-removed {
+    -fx-fill: -color-danger-emphasis;
+}
+
+.multi-merge-entries .split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.multi-merge-entries .split-pane > .split-pane-divider {
+    -fx-padding: 0 1 0 1;
+    -fx-background-color: -color-border-light;
+}
+
+.multi-merge-entries .scroll-pane {
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+}
+
+.multi-merge-entries .scroll-pane,
+.multi-merge-entries .scroll-pane > .viewport {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.multi-merge-entries .merge-field-value .action-icon {
+    -fx-icon-color: -color-fg-default;
+}
+
+.multi-merge-entries .merge-header {
+    -fx-border-color: -color-border-light;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-color: -color-bg-secondary;
+}
+
+.multi-merge-entries .merge-header-cell {
+    -fx-background-color: -color-bg-secondary;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell {
+    -fx-border-width: 0;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:selected {
+    -fx-background-color: derive(-color-accent-subtle, 15%);
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:focused {
+    -fx-background-color: -color-accent, -color-bg-secondary;
+    -fx-background-insets: 0, 2;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:selected:focused {
+    -fx-background-color: -color-accent, derive(-color-accent-subtle, 15%);
+    -fx-background-insets: 0, 2;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:disabled {
+    -fx-opacity: 0.4;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:selected {
+    -fx-background-color: derive(-color-accent-subtle, 15%);
+    -fx-border-color: -color-accent-subtle;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:focused {
+    -fx-border-color: -color-accent;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:disabled {
+    -fx-opacity: 0.4;
+}
+
+.multi-merge-entries .merged-field .text-input {
+    -fx-background-color: -color-border-light, -color-bg-secondary;
+    -fx-background-insets: 0, 1;
+    -fx-prompt-text-fill: -color-fg-muted;
+}
+
+.multi-merge-entries .merged-field .text-input:focused {
+    -fx-highlight-fill: derive(-color-accent-subtle, 20%);
+    -fx-background-color: -color-accent, -color-bg-secondary;
+    -fx-background-insets: 0, 2;
+    -fx-highlight-text-fill: -fx-text-inner-color;
+}
+
+/* ParseLatexResult */
+
+.parse-latex-result-dialog > .split-pane > .split-pane-divider,
+.preferences-dialog > .split-pane > .split-pane-divider {
+    -fx-padding: 0 4 0 4;
+    -fx-background-color: transparent;
+}
+
+.parse-latex-result-dialog .button-bar > .container {
+    -fx-border-width: 1 0 0 0;
+}
+
+.parse-latex-result-dialog .parse-latex-reference-text {
+    -fx-fill: -color-accent-subtle;
+}
+
+/* GroupDialog */
+
+.popover.group-icon-picker > .border {
+    -fx-fill: -color-bg-secondary;
+    -fx-stroke: -color-border-light;
+}
+
+.group-icon-picker .grid-cell:filled {
+    -fx-border-color: -color-border-light;
+    -fx-border-width: 1;
+}
+
+/* GroupTree */
+
+.group-tree {
+    -fx-background-color: -color-bg-sidepane;
+}
+
+.group-tree > .virtual-flow > .clipped-container > .sheet > .tree-table-row-cell {
+    -fx-background: -color-bg-sidepane;
+}
+
+.group-tree > .virtual-flow > .clipped-container > .sheet > .tree-table-row-cell > .tree-table-cell {
+    -fx-padding: 0;
+}
+
+.group-tree .tree-table-row-cell > .numberColumn {
+    -fx-alignment: center-right;
+    -fx-padding: 0 0.2em 0 0;
+}
+
+.group-tree .numberColumn > .hits {
+    -fx-background: -color-badge-bg;
+    -fx-background-color: -color-badge-bg;
+    -fx-padding: 0.15em 0.35em;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0.25em;
+}
+
+.group-tree .numberColumn > .hits .text {
+    -fx-fill: -color-fg-emphasis;
+    -fx-font-size: 0.9em;
+}
+
+.group-tree .expansionNodeColumn {
+    -fx-alignment: top-right;
+}
+
+.group-tree .addSubgroupColumn {
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.group-tree .tree-table-row-cell:root {
+    -fx-border-width: 0 0 1 0;
+    -fx-border-color: -color-border-muted;
+}
+
+.group-tree .tree-table-row-cell:root > .tree-table-cell {
+    -fx-padding: 0 0 0 1em;
+}
+
+.group-tree .tree-table-row-cell:root > .numberColumn {
+    -fx-padding: 0 0.2em 0 0;
+}
+
+.group-tree .tree-table-row-cell:root > .expansionNodeColumn {
+    -fx-padding: 0 0.2em 0 0.2em;
+}
+
+.group-tree .tree-table-row-cell:empty {
+    -fx-background-color: transparent; /* hide cells which are not bound to a group */
+}
+
+.group-tree .column-header-background {
+    visibility: hidden; /* hide column header */
+    -fx-padding: -0.8em;
+}
+
+.group-tree .tree-table-row-cell > .tree-table-cell > .tree-disclosure-node > .arrow {
+    -fx-background-color: -color-fg-muted;
+    -fx-max-height: 0.5em;
+    -fx-max-width: 0.5em;
+    -fx-padding: 0.333333em 0.229em 0.333333em 0.229em; /* 4 */
+    -fx-shape: "m64,416l96,96l256,-256l-256,-256l-96,96l160,160l-160,160z";
+}
+
+.group-tree .tree-table-row-cell:expanded > .tree-table-cell > .tree-disclosure-node > .arrow {
+    -fx-rotate: 90;
+}
+
+.group-tree .tree-table-row-cell > .tree-table-cell > .icon {
+    -fx-translate-x: -0.4em;
+}
+
+.group-tree .numberColumn > .hits:all-selected {
+    -fx-background-color: -color-success;
+}
+
+.group-tree .numberColumn > .hits > .text:any-selected,
+.group-tree .numberColumn > .hits > .text:all-selected {
+    -fx-fill: -color-badge-selected-fg;
+}
+
+/* PreferencesDialog */
+
+.preferences-dialog .preferences-sidepane {
+    -fx-background-color: -color-bg-sidepane;
+}
+
+/* Headings are taller than tabs, so the rows do not share the fixed height of other trees. */
+.preferences-dialog .preferences-tab-list {
+    -fx-background-color: transparent;
+    -fx-fixed-cell-size: -1;
+}
+
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell {
+    -fx-background: transparent;
+    -fx-text-fill: -color-fg-default;
+}
+
+/* The side pane sets its own padding, so that its rows look alike in all themes (Primer, for one,
+   pads tree cells 0.5em above and below). */
+.preferences-tab-list .tree-cell {
+    -fx-padding: 0.333em 0.25em;
+}
+
+/* Only group headings open and close: tabs have no arrow, and take no room for one. */
+.preferences-tab-list .tree-cell > .tree-disclosure-node {
+    -fx-padding: 0;
+    visibility: hidden;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node {
+    -fx-padding: 0.333em 0.5em 0.333em 0;
+    visibility: visible;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node > .arrow {
+    -fx-background-color: -color-fg-muted;
+}
+
+/* A heading has more space above than below, to set the groups apart. That extra space acts as a
+   margin: the background (selection, hover) leaves it out, so that it sits evenly around the text. */
+.preferences-tab-list .tree-cell:group,
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected,
+.preferences-tab-list:focused > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected {
+    -fx-background-insets: 0.333em 0 0 0;
+}
+
+.preferences-tab-list .tree-cell:group {
+    -fx-font-weight: bold;
+    -fx-padding: 0.666em 0.25em 0.333em 0.25em;
+}
+
+/* The group in the heading above a tab's content, before the tab's own title. */
+.preferences-dialog .preferences-group-title {
+    -fx-text-fill: -color-fg-muted;
+}
+
+.preferences-dialog .button-bar > .container {
+    -fx-border-width: 1 0 0 0;
+    -fx-border-color: -color-bg-primary;
+}
+
+/* A setting tile: one setting per row, caption left, control right, settings that depend on its
+   switch below (see SettingTile). A card holds the elements of a section that are no setting of
+   their own. Tiles and cards are transparent: the tile group they sit in draws the surface. The
+   overlay tokens tint whatever lies beneath, so this works in light and dark color schemes alike. */
+.preferences-dialog .setting-tile-header {
+    -fx-min-height: 34;
+    -fx-padding: 3 12 3 16;
+    -fx-background-radius: 6;
+}
+
+.preferences-dialog .setting-tile-header:hover {
+    -fx-background-color: -color-overlay-armed;
+}
+
+/* The expander row takes keyboard focus. Its border is always there, only coloured when focused,
+   and its padding is one less, so focusing does not shift the row. */
+.preferences-dialog .setting-tile-expander {
+    -fx-padding: 2 11 2 15;
+    -fx-border-width: 1;
+    -fx-border-color: transparent;
+    -fx-border-radius: 6;
+}
+
+.preferences-dialog .setting-tile-expander:focused {
+    -fx-border-color: -color-accent;
+}
+
+/* The settings that depend on a tile's switch sit indented on a slightly darker band below its row.
+   A vertical line runs along the band in the indent, like a tree connecting them to the row above
+   (SettingTile places it). Its rows are divided like the rows of a section, the divider starting at
+   the indent. */
+.preferences-dialog .setting-tile-details {
+    -fx-padding: 0;
+    -fx-background-color: -color-overlay-hover;
+    -fx-background-radius: 0 0 6 6;
+}
+
+.preferences-dialog .setting-subrow-divider {
+    -fx-min-height: 1;
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+    -fx-background-insets: 0 16 0 32;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-subrow-divider {
+    -fx-background-insets: 0 16 0 48;
+}
+
+.preferences-dialog .setting-card {
+    -fx-padding: 12 16 12 16;
+}
+
+/* All rows of a tile group share one surface, divided by a thin line between neighbors. */
+.preferences-dialog .setting-tile-group {
+    -fx-background-color: -color-overlay-hover;
+    -fx-background-radius: 8;
+}
+
+.preferences-dialog .setting-row-divider {
+    -fx-min-height: 1;
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+    -fx-background-insets: 0 16 0 16;
+}
+
+/* A tile inside a card is a plain row of it. */
+.preferences-dialog .setting-card .setting-tile-header {
+    -fx-min-height: 0;
+    -fx-padding: 4 12 4 16;
+}
+
+/* The rows of a tile's details carry the indent themselves (the details have no padding), so that a
+   row's hover covers the row edge to edge, as for every other setting row. A second level indents
+   once more. */
+.preferences-dialog .setting-tile-details .setting-tile-header {
+    -fx-min-height: 0;
+    -fx-padding: 4 12 4 32;
+    -fx-background-radius: 0;
+}
+
+.preferences-dialog .setting-tile-details .setting-card {
+    -fx-padding: 6 12 6 32;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-tile-header {
+    -fx-padding: 4 12 4 48;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-card {
+    -fx-padding: 6 12 6 48;
+}
+
+/* A searchable combo box wraps a second combo box; its own padding around that makes it taller
+   than its neighbors. */
+.preferences-dialog .setting-tile .searchable-combo-box {
+    -fx-padding: 0;
+}
+
+.preferences-dialog .setting-tile-description {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+
+.preferences-dialog .setting-tile .toggle-switch:selected .thumb-area {
+    -fx-background-color: -color-accent;
+}
+
+/* ThemeGalleryView: one card per theme, the selected one framed in the accent color. */
+/* The preview and the style source sit on the dialog's background, as the preview does in the entry
+   editor, rather than on the tinted surface of the section around them. */
+.preferences-dialog .preview-editor > .tab-content-area {
+    -fx-background-color: -color-bg-overlay;
+}
+
+.theme-gallery .theme-card {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-border-width: 2;
+    -fx-padding: 6;
+    -fx-graphic-text-gap: 6;
+    -fx-text-fill: -color-fg-default;
+}
+
+.theme-gallery .theme-card-custom {
+    -fx-background-color: -color-overlay-hover;
+    -fx-background-radius: 4;
+}
+
+.theme-gallery .theme-card:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.theme-gallery .theme-card:selected {
+    -fx-background-color: -color-overlay-hover;
+    -fx-border-color: -color-accent;
+}
+
+/* The card rules above replace the default focus ring, so keyboard focus needs its own mark:
+   dashed, to tell it apart from the solid border of the selected card. */
+.theme-gallery .theme-card:focused {
+    -fx-border-color: -color-accent;
+    -fx-border-style: segments(4, 3);
+}
+
+.theme-gallery .theme-card:selected:focused {
+    -fx-border-style: solid;
+    -fx-background-color: -color-overlay-armed;
+}
+
+/* As specific as the card states above, so a search match shows on a hovered or selected card too. */
+.theme-gallery .theme-card:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
+.preferences-dialog *:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
+/* A match in a setting marks its whole row, as the hover does. */
+.preferences-dialog .setting-tile-header:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
+.preferences-dialog .code-area {
+    -fx-border-width: 1;
+    -fx-background-color: transparent;
+}
+
+.preferences-dialog .code-area .text {
+    -fx-fill: -fx-text-background-color;
+}
+
+.preferences-dialog .code-area .line-number-decorator {
+    -fx-fill: -color-fg-default;
+}
+
+.preferences-dialog .code-area .tagmark {
+    -fx-fill: -color-syntax-punctuation;
+}
+
+.preferences-dialog .code-area .anytag {
+    -fx-fill: -color-syntax-tag;
+}
+
+.preferences-dialog .code-area .paren {
+    -fx-fill: -color-syntax-punctuation;
+    -fx-font-weight: bold;
+}
+
+.preferences-dialog .code-area .attribute {
+    -fx-fill: -color-syntax-attribute;
+}
+
+.preferences-dialog .code-area .avalue {
+    -fx-fill: -color-syntax-string;
+}
+
+.preferences-dialog .code-area .comment {
+    -fx-fill: -color-syntax-comment;
+}
+
+.preferences-dialog .code-area .highlight-keyword {
+    -fx-text-fill: -color-syntax-keyword;
+}
+
+.preferences-dialog .code-area .context-menu .menu-item .label {
+    -fx-padding: 0.167em;
+}
+
+/* WebSearchTab */
+.fetcher-list-cell:nth-child(odd) {
+    -fx-background-color: -color-bg-alt;
+}
+
+.fetcher-list-cell .configure-button {
+    -fx-background-color: -color-bg-secondary;
+    -fx-text-fill: -color-fg-muted;
+}
+
+.api-key-test-button.text-success .glyph-icon {
+    -fx-icon-color: -color-success;
+}
+
+.api-key-test-button.text-danger .glyph-icon {
+    -fx-icon-color: -color-danger;
+}
+
+/* CitationRelationsTab */
+
+.journalInfo .grid-cell-r {
+    -fx-border-color: transparent -color-border-light transparent transparent;
+    -fx-border-width: 0 0.062em 0 0;
+}
+
+/* KeyBindingsTab */
+
+.keybinding-table {
+    -fx-table-cell-border-color: transparent;
+    -fx-background-color: transparent;
+}
+
+.keybinding-table .tree-table-row-cell {
+    -fx-background-color: transparent;
+    /* visibility: hidden; */
+}
+
+.keybinding-table .tree-table-row-cell:selected > .tree-table-cell > .icon,
+.keybinding-table .tree-table-row-cell:pressed > .tree-table-cell > .icon {
+    -fx-fill: -color-fg-emphasis;
+}
+
+/* ThreeWayMergeView */
+.three-way-merge .merged-field .rich-text-area {
+    -fx-background-color: -color-border-light, -color-bg-secondary;
+    -fx-background-insets: 0, 1;
+    -fx-prompt-text-fill: -color-fg-muted;
+}
+
+.three-way-merge .merged-field .rich-text-area:focused {
+    -fx-highlight-fill: derive(-color-accent-subtle, 20%);
+    -fx-background-color: -color-accent, -color-bg-secondary;
+    -fx-background-insets: 0, 2;
+    -fx-highlight-text-fill: -fx-text-inner-color;
+}
+
+.three-way-merge .tags-field > .flow-pane {
+    -fx-alignment: center-left;
+}
+
+.three-way-merge .merge-field-value:selected .selection-box {
+    -fx-background-color: derive(-color-accent-subtle, 15%);
+    -fx-border-color: -color-accent-subtle;
+}
+
+.three-way-merge .merge-field-value .selection-box,
+.multi-merge-entries .merge-field-value .selection-box {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-border-width: 2.5;
+}
+
+.three-way-merge .rich-text-area Text {
+    -fx-fill: -fx-text-background-color;
+}
+
+.three-way-merge .field-cell:odd,
+.multi-merge-entries .field-cell:odd {
+    -fx-background-color: -color-bg-alt;
+}
+
+.three-way-merge .field-cell:even,
+.multi-merge-entries .field-cell:even {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.three-way-merge .merge-toolbox,
+.multi-merge-entries .merge-toolbox {
+    -fx-background-color: -color-bg-tertiary;
+}
+
+.three-way-merge .merge-header-cell .label,
+.multi-merge-entries .merge-header-cell .label {
+    -fx-font-weight: bold;
+    -fx-padding: 0.167em 0 0.167em 0;
+}
+
+/* Miscellaneous */
+
+.chatHistory {
+    -fx-border-color: -color-border-light;
+}
+
+.exampleQuestionStyle {
+    -fx-background-color: transparent;
+    -fx-background-radius: 0.25em;
+    -fx-border-radius: 0.25em;
+    -fx-border-width: 0.062em;
+    -fx-border-color: -color-border-light;
+    -fx-font-weight: bold;
+    -fx-underline: false !important;
+    -fx-text-fill: -fx-text-base-color;
+}
+
+.exampleQuestionStyle:hover {
+    -fx-background-color: -color-button-hover;
+}
+
+.exampleQuestionStyle:armed {
+    -fx-background-color: -color-button-pressed;
+}
+
+.refresh {
+    -fx-background-color: transparent;
+}
+
+.text-button-blue {
+    -fx-background-color: transparent;
+    -fx-text-fill: -color-accent;
+    -fx-border-color: transparent;
+}
+
+.add-certificate {
+    -fx-pref-width: 18em;
+    -fx-min-width: 18em;
+}
+
+/* Quick Settings */
+.quick-settings-button {
+    -fx-background-color: -color-bg-alt;
+    -fx-border-color: -color-border-light;
+    -fx-border-width: 0.08333em;
+    -fx-border-radius: 0.25em;
+    -fx-background-radius: 0.25em;
+    -fx-graphic-text-gap: 0.667em;
+    -fx-text-fill: -fx-text-base-color;
+    -fx-cursor: hand;
+}
+
+.quick-settings-button:hover {
+    -fx-border-color: -color-accent-subtle;
+}
+
+.quick-settings-button:armed {
+    -fx-background-color: -color-bg-alt, -color-button-pressed;
+}
+
+.quick-settings-dialog-container {
+    -fx-pref-width: 42.667em;
+}
+
+.quick-settings-dialog-container > HBox {
+    -fx-alignment: center-left;
+}
+
+.quick-settings-dialog-container > ScrollPane {
+    -fx-border-width: 0.083em;
+    -fx-border-color: derive(-color-bg-tertiary, -20%);
+    -fx-border-radius: 0.333em;
+}
+
+/* Quick Settings: Push Application Configuration */
+.applications-list {
+    -fx-pref-height: 16.667em;
+    -fx-pref-width: 33.333em;
+}
+
+.application-item {
+    -fx-border-radius: 0.333em;
+    -fx-background-color: transparent;
+}
+
+.detected-application {
+    -fx-background-color: derive(-color-accent-subtle, 80%);
+    -fx-font-weight: bold;
+}
+
+.application-item:filled:selected {
+    -fx-background-color: -color-accent-subtle;
+    -fx-text-fill: -color-fg-emphasis;
+}
+
+.detected-application .glyph-icon {
+    -fx-icon-color: -color-accent;
+    -fx-fill: -color-accent;
+}
+
+/* Walkthrough Styles */
+.walkthrough-panel {
+    -fx-background-color: -color-bg-overlay;
+}
+
+.walkthrough-side-panel-vertical {
+    -fx-pref-width: 32em;
+    -fx-max-width: 32em;
+    -fx-min-width: 32em;
+}
+
+.walkthrough-side-panel-horizontal {
+    -fx-pref-height: 18em;
+    -fx-max-height: 18em;
+    -fx-min-height: 18em;
+}
+
+/* Info block styling */
+.walkthrough-info-container {
+    -fx-border-color: -color-accent;
+    -fx-border-width: 0 0 0 0.15em;
+}
+
+.walkthrough-tooltip-title > *,
+.walkthrough-title > * {
+    -fx-text-fill: -color-accent!important;
+    -fx-fill: -color-accent!important;
+}
+
+.walkthrough-info-text {
+    -fx-text-fill: -color-accent;
+    -fx-line-spacing: 0.5em;
+}
+
+.walkthrough-quit-button {
+    -fx-background-color: -color-accent;
+    -fx-background-radius: 50%;
+}
+
+.walkthrough-quit-button:hover {
+    -fx-background-color: derive(-color-accent, 15%);
+}
+
+.walkthrough-quit-button:armed {
+    -fx-background-color: derive(-color-accent, -15%);
+}
+
+.text-flow-more-link {
+    -fx-background-color: -color-fg-emphasis;
+}
+
+/* Markdown styles */
+.markdown-textflow {
+    -fx-text-alignment: left;
+}
+
+.markdown-textflow.markdown-table-cell-center {
+    -fx-text-alignment: center;
+}
+
+.markdown-textflow.markdown-table-cell-right {
+    -fx-text-alignment: right;
+}
+
+.markdown-textflow > * {
+    -fx-fill: -fx-text-base-color;
+}
+
+.markdown-code {
+    -fx-fill: -color-accent;
+    -fx-effect: dropshadow(gaussian, -color-shadow-subtle, 1, 0, 0, 1);
+}
+
+.markdown-code-block {
+    -fx-fill: -fx-text-base-color;
+}
+
+.json-key {
+    -fx-fill: -color-syntax-attribute;
+}
+
+.json-string {
+    -fx-fill: -color-syntax-string;
+}
+
+.json-string-quotation {
+    -fx-fill: -color-syntax-keyword;
+}
+
+.json-number {
+    -fx-fill: -color-syntax-tag;
+}
+
+.json-literal {
+    -fx-fill: -color-syntax-keyword;
+}
+
+.json-punctuation {
+    -fx-fill: -color-syntax-punctuation;
+}
+
+.markdown-list-bullet {
+    -fx-fill: -color-accent;
+    -fx-font-weight: bold;
+}
+
+.markdown-list-number {
+    -fx-fill: -color-accent;
+    -fx-font-weight: bold;
+}
+
+.markdown-blockquote-marker {
+    -fx-fill: transparent;
+}
+
+.markdown-blockquote {
+    -fx-fill: -color-fg-muted;
+    -fx-font-style: italic;
+}
+
+.markdown-link {
+    -fx-text-fill: -color-link;
+    -fx-underline: true;
+}
+
+.markdown-link:hover {
+    -fx-text-fill: -color-link-hover;
+}
+
+.chat-bubble:ai .markdown-link {
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link, 60%) 49%, derive(-color-link, -60%) 50%);
+    -fx-underline: true;
+}
+.chat-bubble:user .markdown-link {
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link, 60%) 49%, derive(-color-link, -60%) 50%);
+    -fx-underline: true;
+}
+
+.chat-bubble:ai .markdown-link:hover {
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link-hover, 30%) 49%, derive(-color-link-hover, -30%) 50%);
+}
+.chat-bubble:user .markdown-link:hover {
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link-hover, 30%) 49%, derive(-color-link-hover, -30%) 50%);
+}
+
+.chat-bubble:ai .markdown-textflow > * {
+    -fx-fill: ladder(-color-ai-message-ai, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
+}
+.chat-bubble:user .markdown-textflow > * {
+    -fx-fill: ladder(-color-ai-message-user, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
+}
+
+.invalid-path {
+    -fx-background-color: -color-danger-subtle;
+    -fx-border-color: -color-danger;
+    -fx-border-width: 1px;
+}
+
+/* Automatic Field Editor */
+.edit-field-content-pane .text-field {
+    -fx-padding: 0.5625em 0.75em;
+}
+
+.edit-field-content-pane .grid-pane .label {
+    -fx-min-width: 3.5em;
+}
+
+.automatic-field-editor .button-bar .button:default {
+    -fx-min-width: 12em;
+}
+
+/* GemsFX Notifications */
+
+.info-center-view > .main-pane > .all-groups-container .groups-container > .group-view > .header > .group-name-label {
+    -fx-text-fill: -color-fg-muted;
+}
+
+.info-center-view .notification-view > .content > .text-container > .actions-box .button {
+    -fx-background: -color-button-default;
+    -fx-background-color: -color-button-default;
+}
+
+.info-center-view .notification-view > .content > .text-container > .actions-box .button:hover {
+    -fx-background-color: -color-button-default, -color-button-hover;
+}
+
+.info-center-view .notification-view > .content > .text-container > .actions-box .button:armed {
+    -fx-background-color: -color-button-default, -color-button-pressed;
+}
+
+/* "Donate" - the last action of the donation notification is its primary one */
+.info-center-view .donation-notification > .content > .text-container > .actions-box .button:last-child {
+    -fx-background: -color-accent;
+    -fx-background-color: -color-accent;
+    -fx-text-fill: -color-fg-emphasis;
+}
+
+.info-center-view .donation-notification > .content > .text-container > .actions-box .button:last-child:hover {
+    -fx-background-color: -color-accent, -color-button-hover;
+}
+
+.info-center-view .donation-notification > .content > .text-container > .actions-box .button:last-child:armed {
+    -fx-background-color: -color-accent, -color-button-pressed;
+}
+
+.info-center-view .donation-notification .dismiss-forever-link {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.85em;
+    -fx-padding: 0;
+}
+
+/* Row height for the linked-files ListView. Expressed in em so theming and font scaling adjust it;
+   LinkedFilesEditor binds the ListView pref/max height to this fixed cell size. */
+.linked-files-list {
+    -fx-fixed-cell-size: 2.3em;
+}
+
+/* A zero preferred width means a row never reports being wider than the viewport, so the list never shows a
+   horizontal scrollbar; the row content is laid out at the viewport width instead (the file name ellipsizes). */
+.linked-files-list .list-cell {
+    -fx-pref-width: 0;
+}
+
+.delete-files-dialog {
+    -fx-background-color: -color-bg-primary;
+}
+
+/* Note: stack-pane comes from GemsFX */
+.stack-pane {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0, 0;
+    -fx-padding: 0;
+}
+
+/* Preview (PreviewViewer): match the entry editor's content background instead of the
+   transparent one .scroll-pane/.stack-pane get by default (see the theme stylesheets). */
+.preview-viewer,
+.preview-viewer > .viewport {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.preview-viewer-content {
+    -fx-background-color: -color-bg-secondary;
+}
+
+/* JavaFX incubator RichTextArea (entry preview, AI summary).
+   Modena styles it from -fx-accent, which JabRef deliberately sets to red
+   as an "unthemed control" canary - so map it to the JabRef palette here. */
+.rich-text-area .selection-highlight {
+    -fx-fill: derive(-color-accent-subtle, 20%);
+}
+
+.rich-text-area .caret {
+    -fx-stroke: -fx-text-background-color;
+}
+
+.rich-text-area .caret-line {
+    -fx-fill: transparent;
+}
+
+.bibtex-code-area {
+    -fx-font-family: 'JetBrains Mono';
+}
+
+.bibtex-code-area Text,
+.bibtex-code-area .text {
+    -fx-fill: -color-fg-default;
+}
+
+.bibtex-code-area .bibtex-keyword {
+    -fx-fill: -color-bibtex-keyword !important;
+}
+
+.bibtex-code-area .bibtex-field {
+    -fx-fill: -color-warning !important;
+}
+
+.bibtex-code-area .bibtex-key {
+    -fx-fill: -color-success-emphasis !important;
+}
+
+.bibtex-code-area .search-highlight {
+    -fx-fill: -color-warning-subtle !important;
+    -fx-stroke: transparent !important;
+}
+
+.text-search-highlight {
+    -fx-fill: -color-warning-subtle;
+    -fx-stroke: transparent;
+}
+
+.text-search-highlight.current {
+    -fx-fill: -color-selection;
+    -fx-stroke: -color-accent;
+    -fx-stroke-width: 1.5;
+}
+
+.text-selection-highlight {
+    -fx-fill: -color-selection;
+    -fx-stroke: transparent;
+}
+
+.flashing-danger {
+    -fx-background-color: -color-danger;
+}
+
+.side-pane-scroll {
+    -fx-padding: 0;
+}
+
+.side-pane-scroll > .scroll-bar:vertical {
+    -fx-padding: 0 4 0 4;
+}
+
+/* Citations tab: add/review split button */
+.citation-import-button:focused,
+.citation-import-button:focused > .label,
+.citation-import-button:focused > .arrow-button {
+    -fx-background-insets: 0,1;
+}
+
+.citation-import-menu {
+    -fx-padding: 0;
+}
+
+/* Same indent as the button's label */
+.citation-import-menu .menu-item {
+    -fx-padding: 0.333em 0.667em;
+}
+
+/* No border on hover, like the main button */
+.citation-import-menu .menu-item:focused {
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+}
+
+/* Same icon size in the button and in the dropdown */
+.citation-import-button .glyph-icon,
+.citation-import-menu .menu-item .glyph-icon {
+    -fx-font-size: 1em;
+}

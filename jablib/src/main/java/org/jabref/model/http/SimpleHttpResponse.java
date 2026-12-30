@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 
 import org.jsoup.HttpStatusException;
 
@@ -39,7 +40,7 @@ public record SimpleHttpResponse(int statusCode, String responseMessage, String 
         int statusCode;
         try {
             statusCode = connection.getResponseCode();
-        } catch (IOException e) {
+        } catch (IOException _) {
             statusCode = -1;
         }
         return statusCode;
@@ -48,8 +49,8 @@ public record SimpleHttpResponse(int statusCode, String responseMessage, String 
     private static String getResponseMessage(HttpURLConnection connection) {
         String responseMessage;
         try {
-            responseMessage = connection.getResponseMessage();
-        } catch (IOException e) {
+            responseMessage = Objects.requireNonNullElse(connection.getResponseMessage(), "");
+        } catch (IOException _) {
             responseMessage = "";
         }
         return responseMessage;
@@ -59,7 +60,7 @@ public record SimpleHttpResponse(int statusCode, String responseMessage, String 
         String responseBody;
         try {
             responseBody = getResponseBody(connection);
-        } catch (IOException e) {
+        } catch (IOException _) {
             responseBody = "";
         }
         return responseBody;

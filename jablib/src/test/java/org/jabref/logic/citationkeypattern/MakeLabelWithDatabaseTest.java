@@ -16,7 +16,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import static org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences.DEFAULT_UNWANTED_CHARACTERS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/// Bracketed patterns themselves are tested at {@link org.jabref.logic.citationkeypattern.BracketedPatternTest}.
+/// Bracketed patterns themselves are tested at [org.jabref.logic.citationkeypattern.BracketedPatternTest].
 @Execution(ExecutionMode.CONCURRENT)
 class MakeLabelWithDatabaseTest {
 
@@ -300,6 +300,14 @@ class MakeLabelWithDatabaseTest {
         entry.setField(StandardField.TITLE, "An aweSOme Paper on JabRef");
         new CitationKeyGenerator(bibtexKeyPattern, database, preferences).generateAndSetKey(entry);
         assertEquals(Optional.of("awesomepaperjabref"), entry.getCitationKey());
+    }
+
+    @Test
+    void generateKeyShorttitleIgnoresAs() {
+        bibtexKeyPattern.setDefaultValue("[shorttitle:lower]");
+        entry.setField(StandardField.TITLE, "Economic Systems as Networks");
+        new CitationKeyGenerator(bibtexKeyPattern, database, preferences).generateAndSetKey(entry);
+        assertEquals(Optional.of("economicsystemsnetworks"), entry.getCitationKey());
     }
 
     @Test

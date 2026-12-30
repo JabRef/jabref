@@ -1,86 +1,140 @@
 package org.jabref.gui.preferences.preview;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import javafx.application.Platform;
-import javafx.beans.property.ListProperty;
-import javafx.fxml.FXML;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
-import javafx.scene.control.MenuItem;
-import javafx.scene.control.SelectionMode;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.Tab;
-import javafx.scene.input.DragEvent;
-import javafx.scene.input.Dragboard;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseEvent;
-import javafx.scene.input.TransferMode;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.HBox;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTab;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
-import org.jabref.gui.theme.ThemeManager;
-import org.jabref.gui.util.BindingsHelper;
-import org.jabref.gui.util.FileDialogConfiguration;
-import org.jabref.gui.util.IconValidationDecorator;
-import org.jabref.gui.util.ViewModelListCellFactory;
+import org.jabref.gui.theme.StyleClasses;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.preview.BstPreviewLayout;
-import org.jabref.logic.preview.PreviewLayout;
-import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.TestEntry;
 import org.jabref.model.database.BibDatabaseContext;
+import org.jabref.model.entry.BibEntryTypesManager;
 
-import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
-import de.saxsys.mvvmfx.utils.validation.visualization.ControlsFxVisualizer;
-import jakarta.inject.Inject;
-import org.controlsfx.control.textfield.CustomTextField;
-import org.fxmisc.richtext.CodeArea;
-import org.fxmisc.richtext.LineNumberFactory;
+import jfx.incubator.scene.control.richtext.CodeArea;
+import jfx.incubator.scene.control.richtext.LineEnding;
+import jfx.incubator.scene.control.richtext.TextPos;
 
-public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> implements PreferencesTab {
+public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> {
 
-    @FXML private CheckBox showAsTabCheckBox;
-    @FXML private CheckBox showPreviewTooltipCheckBox;
-    @FXML private ListView<PreviewLayout> availableListView;
-    @FXML private ListView<PreviewLayout> chosenListView;
-    @FXML private Button toRightButton;
-    @FXML private Button toLeftButton;
-    @FXML private Button sortUpButton;
-    @FXML private Button sortDownButton;
-    @FXML private Label readOnlyLabel;
-    @FXML private Button resetDefaultButton;
-    @FXML private Tab previewTab;
-    @FXML private CodeArea editArea;
-    @FXML private CustomTextField searchBox;
-    @FXML private CheckBox bookCoverDownload;
-
-    @Inject private StateManager stateManager;
-    @Inject private ThemeManager themeManager;
-    @Inject private JournalAbbreviationRepository abbreviationRepository;
+    private Label readOnlyLabel;
+    private Button resetDefaultButton;
+    private Tab previewTab;
+    private CodeArea editArea;
+    private boolean updatingEditArea;
 
     private final ContextMenu contextMenu = new ContextMenu();
 
-    private long lastKeyPressTime;
-    private String listSearchTerm;
+    public PreviewTab(GuiPreferences preferences,
+                      DialogService dialogService,
+                      TaskExecutor taskExecutor,
+                      NativeDesktop nativeDesktop,
+                      StateManager stateManager,
+                      JournalAbbreviationRepository abbreviationRepository,
+                      BibEntryTypesManager entryTypesManager) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
+        this.viewModel = new PreviewTabViewModel(
+                dialogService,
+                preferences.getPreviewPreferences(),
+                preferences.getLayoutFormatterPreferences(),
+                taskExecutor,
+                stateManager,
+                abbreviationRepository,
+                entryTypesManager);
 
-    private final ControlsFxVisualizer validationVisualizer = new ControlsFxVisualizer();
+        PreviewStyleSelector styleSelector = new PreviewStyleSelector(viewModel, dialogService, preferences.getFilePreferences(), preferences.getKeyBindingRepository());
+        Node editorRegion = buildEditorRegion();
 
-    public PreviewTab() {
-        ViewLoader.view(this)
-                  .root(this)
-                  .load();
+        setContent(form()
+                .section(Localization.lang("General"), general -> general
+                        .checkbox(Localization.lang("Show preview as a tab in entry editor"), viewModel.showAsExtraTabProperty())
+                        .checkbox(Localization.lang("Show preview in entry table tooltip"), viewModel.showPreviewInEntryTableTooltip())
+                        // Applies to every entry table tooltip, also the plain one shown while the preview is off.
+                        .field(Localization.lang("Entry table tooltip duration in seconds (0 keeps it open)"), buildTooltipDurationSpinner())
+                        .checkbox(Localization.lang("Download cover images"), viewModel.shouldDownloadCoversProperty()))
+                .section(Localization.lang("Preview styles"), styles -> styles
+                        .custom(styleSelector, selector -> selector
+                                .validate(viewModel.chosenListValidationStatus(), styleSelector.chosenListView())))
+                .section(Localization.lang("Preview"), preview -> preview
+                        .custom(editorRegion))
+                .build());
+
+        wireEditor();
+    }
+
+    private Spinner<Integer> buildTooltipDurationSpinner() {
+        Spinner<Integer> spinner = new Spinner<>(0, 300, viewModel.tooltipDurationProperty().get());
+        spinner.getValueFactory().valueProperty().bindBidirectional(viewModel.tooltipDurationProperty().asObject());
+        spinner.setMaxWidth(100);
+        return spinner;
+    }
+
+    @Override
+    public String getTabName() {
+        return Localization.lang("Entry preview");
+    }
+
+    @Override
+    public String getTitle() {
+        return Localization.lang("Current Preview");
+    }
+
+    private Node buildEditorRegion() {
+        previewTab = new Tab(Localization.lang("Preview"));
+        previewTab.setClosable(false);
+
+        editArea = new CodeArea();
+        editArea.getModel().setLineEnding(LineEnding.LF);
+        editArea.setLineNumbersEnabled(true);
+        editArea.setSyntaxDecorator(new PreviewLayoutSyntaxDecorator());
+        editArea.getStyleClass().add("padding-0");
+        Tab editTab = new Tab(Localization.lang("Edit"), editArea);
+        editTab.setClosable(false);
+
+        TabPane tabPane = new TabPane(previewTab, editTab);
+        tabPane.getStyleClass().add("preview-editor");
+        tabPane.setPrefHeight(250.0);
+        tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        AnchorPane.setTopAnchor(tabPane, 0.0);
+        AnchorPane.setLeftAnchor(tabPane, 0.0);
+        AnchorPane.setBottomAnchor(tabPane, 0.0);
+        AnchorPane.setRightAnchor(tabPane, 0.0);
+
+        readOnlyLabel = new Label(Localization.lang("Read only"));
+        resetDefaultButton = new Button();
+        resetDefaultButton.setGraphic(IconTheme.JabRefIcons.REFRESH.getGraphicNode());
+        resetDefaultButton.getStyleClass().addAll(StyleClasses.NARROW_ICON_BUTTON);
+        resetDefaultButton.setPrefSize(20.0, 20.0);
+        resetDefaultButton.setTooltip(new Tooltip(Localization.lang("Reset to default")));
+        resetDefaultButton.setOnAction(_ -> resetDefaultButtonAction());
+        HBox topRight = new HBox(10, readOnlyLabel,
+                resetDefaultButton);
+
+        topRight.setAlignment(Pos.CENTER_RIGHT);
+        AnchorPane.setTopAnchor(topRight, 2.0);
+        AnchorPane.setRightAnchor(topRight, 5.0);
+
+        return new AnchorPane(tabPane, topRight);
     }
 
     private class EditAction extends SimpleCommand {
@@ -109,34 +163,7 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> i
         }
     }
 
-    @Override
-    public String getTabName() {
-        return Localization.lang("Entry preview");
-    }
-
-    @FXML
-    private void selectBstFile() {
-        FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
-                .addExtensionFilter(StandardFileType.BST)
-                .withDefaultExtension(StandardFileType.BST)
-                .withInitialDirectory(preferences.getFilePreferences().getWorkingDirectory())
-                .build();
-
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(bstFile -> viewModel.addBstStyle(bstFile));
-    }
-
-    public void initialize() {
-        this.viewModel = new PreviewTabViewModel(dialogService, preferences, taskExecutor, stateManager, abbreviationRepository);
-        lastKeyPressTime = System.currentTimeMillis();
-
-        showAsTabCheckBox.selectedProperty().bindBidirectional(viewModel.showAsExtraTabProperty());
-        showPreviewTooltipCheckBox.selectedProperty().bindBidirectional(viewModel.showPreviewInEntryTableTooltip());
-
-        bookCoverDownload.selectedProperty().bindBidirectional(viewModel.shouldDownloadCoversProperty());
-
-        searchBox.setPromptText(Localization.lang("Search..."));
-        searchBox.setLeft(IconTheme.JabRefIcons.SEARCH.getGraphicNode());
-
+    private void wireEditor() {
         ActionFactory factory = new ActionFactory();
         contextMenu.getItems().addAll(
                 factory.createMenuItem(StandardActions.CUT, new EditAction(StandardActions.CUT)),
@@ -147,67 +174,23 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> i
         contextMenu.getItems().forEach(item -> item.setGraphic(null));
         contextMenu.getStyleClass().add("context-menu");
 
-        availableListView.setItems(viewModel.getFilteredAvailableLayouts());
-        viewModel.availableSelectionModelProperty().setValue(availableListView.getSelectionModel());
-        new ViewModelListCellFactory<PreviewLayout>()
-                .withText(PreviewLayout::getDisplayName)
-                .withContextMenu(this::createContextMenu)
-                .install(availableListView);
-        availableListView.setOnDragOver(this::dragOver);
-        availableListView.setOnDragDetected(this::dragDetectedInAvailable);
-        availableListView.setOnDragDropped(event -> dragDropped(viewModel.availableListProperty(), event));
-        availableListView.setOnKeyTyped(event -> jumpToSearchKey(availableListView, event));
-        availableListView.setOnMouseClicked(this::mouseClickedAvailable);
-        availableListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        availableListView.selectionModelProperty().getValue().selectedItemProperty().addListener((_, _, newValue) ->
-                viewModel.setPreviewLayout(newValue));
-
-        chosenListView.itemsProperty().bindBidirectional(viewModel.chosenListProperty());
-        viewModel.chosenSelectionModelProperty().setValue(chosenListView.getSelectionModel());
-        new ViewModelListCellFactory<PreviewLayout>()
-                .withText(PreviewLayout::getDisplayName)
-                .setOnDragDropped(this::dragDroppedInChosenCell)
-                .withContextMenu(this::createContextMenu)
-                .install(chosenListView);
-        chosenListView.setOnDragOver(this::dragOver);
-        chosenListView.setOnDragDetected(this::dragDetectedInChosen);
-        chosenListView.setOnDragDropped(event -> dragDropped(viewModel.chosenListProperty(), event));
-        chosenListView.setOnKeyTyped(event -> jumpToSearchKey(chosenListView, event));
-        chosenListView.setOnMouseClicked(this::mouseClickedChosen);
-        chosenListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        chosenListView.selectionModelProperty().getValue().selectedItemProperty().addListener((_, _, newValue) ->
-                viewModel.setPreviewLayout(newValue));
-
-        toRightButton.disableProperty().bind(viewModel.availableSelectionModelProperty().getValue().selectedItemProperty().isNull());
-        toLeftButton.disableProperty().bind(viewModel.chosenSelectionModelProperty().getValue().selectedItemProperty().isNull());
-        sortUpButton.disableProperty().bind(viewModel.chosenSelectionModelProperty().getValue().selectedItemProperty().isNull());
-        sortDownButton.disableProperty().bind(viewModel.chosenSelectionModelProperty().getValue().selectedItemProperty().isNull());
-
-        PreviewViewer previewViewer = new PreviewViewer(dialogService, preferences, themeManager, taskExecutor);
+        PreviewViewer previewViewer = new PreviewViewer(dialogService, preferences, taskExecutor, nativeDesktop);
         previewViewer.setDatabaseContext(new BibDatabaseContext());
         previewViewer.setEntry(TestEntry.getTestEntry());
         EasyBind.subscribe(viewModel.selectedLayoutProperty(), previewViewer::setLayout);
-        previewViewer.visibleProperty().bind(viewModel.chosenSelectionModelProperty().getValue().selectedItemProperty().isNotNull()
-                                                      .or(viewModel.availableSelectionModelProperty().getValue().selectedItemProperty().isNotNull()));
+        previewViewer.visibleProperty().bind(viewModel.selectedLayoutProperty().isNotNull());
+
         previewTab.setContent(previewViewer);
 
-        editArea.clear();
-        editArea.setParagraphGraphicFactory(LineNumberFactory.get(editArea));
         editArea.setContextMenu(contextMenu);
-        editArea.visibleProperty().bind(viewModel.chosenSelectionModelProperty().getValue().selectedItemProperty().isNotNull()
-                                                 .or(viewModel.availableSelectionModelProperty().getValue().selectedItemProperty().isNotNull()));
-
-        BindingsHelper.bindBidirectional(
-                editArea.textProperty(),
-                viewModel.sourceTextProperty(),
-                newSourceText -> editArea.replaceText(newSourceText),
-                newEditText -> {
-                    viewModel.sourceTextProperty().setValue(newEditText);
-                    viewModel.refreshPreview();
-                });
-
-        editArea.textProperty().addListener((_, _, newValue) ->
-                editArea.setStyleSpans(0, viewModel.computeHighlighting(newValue)));
+        editArea.visibleProperty().bind(viewModel.selectedLayoutProperty().isNotNull());
+        EasyBind.subscribe(viewModel.sourceTextProperty(), this::updateEditArea);
+        editArea.getModel().addListener(change -> {
+            if (change.isEdit() && !updatingEditArea) {
+                viewModel.sourceTextProperty().setValue(editArea.getText());
+                viewModel.refreshPreview();
+            }
+        });
 
         editArea.focusedProperty().addListener((_, _, newValue) -> {
             if (!newValue) {
@@ -215,117 +198,27 @@ public class PreviewTab extends AbstractPreferenceTabView<PreviewTabViewModel> i
             }
         });
 
-        searchBox.textProperty().addListener((_, _, searchTerm) -> viewModel.setAvailableFilter(searchTerm));
-
         readOnlyLabel.visibleProperty().bind(viewModel.selectedIsEditableProperty().not());
         resetDefaultButton.disableProperty().bind(viewModel.selectedIsEditableProperty().not());
         contextMenu.getItems().getFirst().disableProperty().bind(viewModel.selectedIsEditableProperty().not());
         contextMenu.getItems().get(2).disableProperty().bind(viewModel.selectedIsEditableProperty().not());
         editArea.editableProperty().bind(viewModel.selectedIsEditableProperty());
-
-        validationVisualizer.setDecoration(new IconValidationDecorator());
-        Platform.runLater(() -> validationVisualizer.initVisualization(viewModel.chosenListValidationStatus(), chosenListView));
     }
 
-    /// This is called, if a user starts typing some characters into the keyboard with focus on one ListView. The
-    /// ListView will scroll to the next cell with the name of the PreviewLayout fitting those characters.
-    ///
-    /// @param list       The ListView currently focused
-    /// @param keypressed The pressed character
-
-    private void jumpToSearchKey(ListView<PreviewLayout> list, KeyEvent keypressed) {
-        if (keypressed.getCharacter() == null) {
+    private void updateEditArea(String text) {
+        if (text.equals(editArea.getText())) {
             return;
         }
-
-        if ((System.currentTimeMillis() - lastKeyPressTime) < 1000) {
-            listSearchTerm += keypressed.getCharacter().toLowerCase();
-        } else {
-            listSearchTerm = keypressed.getCharacter().toLowerCase();
+        updatingEditArea = true;
+        try {
+            editArea.setText(text);
+            editArea.select(TextPos.ZERO);
+        } finally {
+            updatingEditArea = false;
         }
-
-        lastKeyPressTime = System.currentTimeMillis();
-
-        list.getItems().stream().filter(item -> item.getDisplayName().toLowerCase().startsWith(listSearchTerm))
-            .findFirst().ifPresent(list::scrollTo);
     }
 
-    private void dragOver(DragEvent event) {
-        viewModel.dragOver(event);
-    }
-
-    private void dragDetectedInAvailable(MouseEvent event) {
-        List<PreviewLayout> selectedLayouts = new ArrayList<>(viewModel.availableSelectionModelProperty().getValue().getSelectedItems());
-        if (!selectedLayouts.isEmpty()) {
-            Dragboard dragboard = startDragAndDrop(TransferMode.MOVE);
-            viewModel.dragDetected(viewModel.availableListProperty(), viewModel.availableSelectionModelProperty(), selectedLayouts, dragboard);
-        }
-        event.consume();
-    }
-
-    private void dragDetectedInChosen(MouseEvent event) {
-        List<PreviewLayout> selectedLayouts = new ArrayList<>(viewModel.chosenSelectionModelProperty().getValue().getSelectedItems());
-        if (!selectedLayouts.isEmpty()) {
-            Dragboard dragboard = startDragAndDrop(TransferMode.MOVE);
-            viewModel.dragDetected(viewModel.chosenListProperty(), viewModel.chosenSelectionModelProperty(), selectedLayouts, dragboard);
-        }
-        event.consume();
-    }
-
-    private void dragDropped(ListProperty<PreviewLayout> targetList, DragEvent event) {
-        boolean success = viewModel.dragDropped(targetList, event.getDragboard());
-        event.setDropCompleted(success);
-        event.consume();
-    }
-
-    private void dragDroppedInChosenCell(PreviewLayout targetLayout, DragEvent event) {
-        boolean success = viewModel.dragDroppedInChosenCell(targetLayout, event.getDragboard());
-        event.setDropCompleted(success);
-        event.consume();
-    }
-
-    public void toRightButtonAction() {
-        viewModel.addToChosen();
-    }
-
-    public void toLeftButtonAction() {
-        viewModel.removeFromChosen();
-    }
-
-    public void sortUpButtonAction() {
-        viewModel.selectedInChosenUp();
-    }
-
-    public void sortDownButtonAction() {
-        viewModel.selectedInChosenDown();
-    }
-
-    public void resetDefaultButtonAction() {
+    private void resetDefaultButtonAction() {
         viewModel.resetDefaultLayout();
-    }
-
-    private void mouseClickedAvailable(MouseEvent event) {
-        if (event.getClickCount() == 2) {
-            viewModel.addToChosen();
-            event.consume();
-        }
-    }
-
-    private void mouseClickedChosen(MouseEvent event) {
-        if (event.getClickCount() == 2) {
-            viewModel.removeFromChosen();
-            event.consume();
-        }
-    }
-
-    private ContextMenu createContextMenu(PreviewLayout layout) {
-        if (layout instanceof BstPreviewLayout) {
-            ContextMenu menu = new ContextMenu();
-            MenuItem deleteItem = new MenuItem(Localization.lang("Remove"));
-            deleteItem.setOnAction(_ -> viewModel.removeCustomStyle(layout));
-            menu.getItems().add(deleteItem);
-            return menu;
-        }
-        return null;
     }
 }

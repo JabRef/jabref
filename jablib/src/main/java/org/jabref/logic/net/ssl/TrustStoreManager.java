@@ -2,6 +2,7 @@ package org.jabref.logic.net.ssl;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyManagementException;
@@ -22,11 +23,10 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/// @implNote SSL certificates are installed at {@link TrustStoreManager#configureTrustStore(Path)}
+/// @implNote SSL certificates are installed at [TrustStoreManager#configureTrustStore(Path)]
 public class TrustStoreManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TrustStoreManager.class);
@@ -34,20 +34,28 @@ public class TrustStoreManager {
 
     private final Path storePath;
 
-    private KeyStore store;
+    private final KeyStore store;
 
     public TrustStoreManager(Path storePath) {
         this.storePath = storePath;
         createTruststoreFileIfNotExist(storePath);
-        try {
-            store = KeyStore.getInstance(KeyStore.getDefaultType());
-            store.load(Files.newInputStream(storePath), STORE_PASSWORD.toCharArray());
-        } catch (CertificateException | IOException | NoSuchAlgorithmException | KeyStoreException e) {
+        store = createEmptyKeyStore();
+        try (InputStream inputStream = Files.newInputStream(storePath)) {
+            store.load(inputStream, STORE_PASSWORD.toCharArray());
+        } catch (CertificateException | IOException | NoSuchAlgorithmException e) {
             LOGGER.warn("Error while loading trust store from: {}", storePath.toAbsolutePath(), e);
         }
     }
 
-    public void addCertificate(@NonNull String alias, @NonNull Path certPath) {
+    private static KeyStore createEmptyKeyStore() {
+        try {
+            return KeyStore.getInstance(KeyStore.getDefaultType());
+        } catch (KeyStoreException e) {
+            throw new AssertionError("The JVM does not support its own default key store type", e);
+        }
+    }
+
+    public void addCertificate(String alias, Path certPath) {
         try {
             CertificateFactory certificateFactory = CertificateFactory.getInstance("X509");
             store.setCertificateEntry(alias, certificateFactory.generateCertificate(Files.newInputStream(certPath)));
@@ -56,7 +64,7 @@ public class TrustStoreManager {
         }
     }
 
-    public void deleteCertificate(@NonNull String alias) {
+    public void deleteCertificate(String alias) {
         try {
             store.deleteEntry(alias);
         } catch (KeyStoreException e) {
@@ -64,7 +72,7 @@ public class TrustStoreManager {
         }
     }
 
-    public boolean certificateExists(@NonNull String alias) {
+    public boolean certificateExists(String alias) {
         try {
             return store.isCertificateEntry(alias);
         } catch (KeyStoreException e) {
@@ -114,22 +122,26 @@ public class TrustStoreManager {
         return aliases().stream()
                         .filter(this::isCustomCertificate)
                         .map(this::getCertificate)
+                        .flatMap(Optional::stream)
                         .map(SSLCertificate::fromX509)
                         .flatMap(Optional::stream)
                         .collect(Collectors.toList());
     }
 
-    public X509Certificate getCertificate(String alias) {
+    public Optional<X509Certificate> getCertificate(String alias) {
         try {
-            return (X509Certificate) store.getCertificate(alias);
+            return Optional.ofNullable((X509Certificate) store.getCertificate(alias));
         } catch (KeyStoreException e) {
             LOGGER.warn("Error while getting certificate of alias: {}", alias, e);
         }
-        return null;
+        return Optional.empty();
     }
 
     /// This method checks to see if the truststore is present in `storePath`,
     /// and if it isn't, it copies the default JDK truststore to the specified location.
+    /// If it already exists (e.g. carried over from a previous JabRef installation),
+    /// any certificates newly bundled with this version but missing from the existing
+    /// file are merged in, so upgrading users pick up new roots like HARICA TLS ECC Root CA 2021.
     ///
     /// @param storePath path of the truststore
     public static void createTruststoreFileIfNotExist(Path storePath) {
@@ -140,6 +152,8 @@ public class TrustStoreManager {
                 try (InputStream inputStream = TrustStoreManager.class.getResourceAsStream("/ssl/truststore.jks")) {
                     Files.copy(inputStream, storePath);
                 }
+            } else {
+                mergeMissingBundledCertificates(storePath);
             }
 
             try {
@@ -149,6 +163,39 @@ public class TrustStoreManager {
             }
         } catch (IOException e) {
             LOGGER.warn("Bad truststore path", e);
+        }
+    }
+
+    /// Adds any certificate present in the bundled `/ssl/truststore.jks` resource but missing
+    /// from the truststore at `storePath` (e.g. a root added in a newer JabRef release),
+    /// so upgrading an existing installation still picks up new roots.
+    private static void mergeMissingBundledCertificates(Path storePath) {
+        try {
+            KeyStore bundledStore = KeyStore.getInstance(KeyStore.getDefaultType());
+            try (InputStream bundledStream = TrustStoreManager.class.getResourceAsStream("/ssl/truststore.jks")) {
+                bundledStore.load(bundledStream, STORE_PASSWORD.toCharArray());
+            }
+
+            KeyStore userStore = KeyStore.getInstance(KeyStore.getDefaultType());
+            try (InputStream userStream = Files.newInputStream(storePath)) {
+                userStore.load(userStream, STORE_PASSWORD.toCharArray());
+            }
+
+            boolean changed = false;
+            for (String alias : Collections.list(bundledStore.aliases())) {
+                if (!userStore.containsAlias(alias)) {
+                    userStore.setCertificateEntry(alias, bundledStore.getCertificate(alias));
+                    changed = true;
+                }
+            }
+
+            if (changed) {
+                try (OutputStream outputStream = Files.newOutputStream(storePath)) {
+                    userStore.store(outputStream, STORE_PASSWORD.toCharArray());
+                }
+            }
+        } catch (CertificateException | NoSuchAlgorithmException | KeyStoreException | IOException e) {
+            LOGGER.warn("Error while merging bundled certificates into existing truststore: {}", storePath, e);
         }
     }
 
@@ -163,7 +210,9 @@ public class TrustStoreManager {
     }
 
     private static X509TrustManager getJreTrustManager() throws NoSuchAlgorithmException, KeyStoreException {
-        return findDefaultTrustManager(null);
+        TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init((KeyStore) null); // null selects the default trust store of the JRE
+        return findX509TrustManager(factory);
     }
 
     private static X509TrustManager getJabRefTrustManager(Path myStorePath) throws KeyStoreException, IOException,
@@ -173,21 +222,19 @@ public class TrustStoreManager {
             KeyStore myTrustStore = KeyStore.getInstance("jks");
             myTrustStore.load(myKeys, STORE_PASSWORD.toCharArray());
 
-            return findDefaultTrustManager(myTrustStore);
+            TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            factory.init(myTrustStore);
+            return findX509TrustManager(factory);
         }
     }
 
-    private static X509TrustManager findDefaultTrustManager(KeyStore keyStore)
-            throws NoSuchAlgorithmException, KeyStoreException {
-        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        tmf.init(keyStore); // If keyStore is null, tmf will be initialized with the default trust store
-
-        for (TrustManager tm : tmf.getTrustManagers()) {
+    private static X509TrustManager findX509TrustManager(TrustManagerFactory factory) throws NoSuchAlgorithmException {
+        for (TrustManager tm : factory.getTrustManagers()) {
             if (tm instanceof X509TrustManager manager) {
                 return manager;
             }
         }
-        return null;
+        throw new NoSuchAlgorithmException("No X.509 trust manager available for " + factory.getAlgorithm());
     }
 
     private static X509TrustManager createMergedTrustManager(X509TrustManager jreTrustManager,
@@ -204,7 +251,7 @@ public class TrustStoreManager {
             public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
                 try {
                     customTrustManager.checkServerTrusted(chain, authType);
-                } catch (CertificateException e) {
+                } catch (CertificateException _) {
                     // This will throw another CertificateException if this fails too.
                     jreTrustManager.checkServerTrusted(chain, authType);
                 }

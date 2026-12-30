@@ -2,6 +2,7 @@ package org.jabref.gui.welcome.quicksettings;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextField;
 
@@ -35,6 +36,9 @@ public class MainFileDirectoryDialog extends FXDialog {
                   .load()
                   .setAsDialogPane(this);
 
+        Button okButton = (Button) getDialogPane().lookupButton(ButtonType.OK);
+        okButton.disableProperty().bind(viewModel.pathValidProperty().not());
+
         setResultConverter(button -> {
             if (button == ButtonType.OK) {
                 viewModel.saveSettings();
@@ -53,6 +57,6 @@ public class MainFileDirectoryDialog extends FXDialog {
 
     @FXML
     private void browseDirectory() {
-        viewModel.browseForDirectory();
+        viewModel.browseForDirectory(getDialogPane().getScene().getWindow());
     }
 }

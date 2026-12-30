@@ -71,14 +71,23 @@ public class FieldFormatterCleanup implements CleanupJob {
 
         // Only the actual field mutation is dispatched via the scheduler:
         String appliedValue;
+        String expectedOldValue = oldValue.get();
         if (newValue.isEmpty()) {
-            mutationScheduler.accept(() -> entry.clearField(fieldKey));
-            appliedValue = null;
+            mutationScheduler.accept(() -> {
+                if (entry.getField(fieldKey).filter(current -> current.equals(expectedOldValue)).isPresent()) {
+                    entry.clearField(fieldKey);
+                }
+            });
+            appliedValue = "";
         } else {
-            mutationScheduler.accept(() -> entry.setField(fieldKey, newValue, EntriesEventSource.SAVE_ACTION));
+            mutationScheduler.accept(() -> {
+                if (entry.getField(fieldKey).filter(current -> current.equals(expectedOldValue)).isPresent()) {
+                    entry.setField(fieldKey, newValue, EntriesEventSource.SAVE_ACTION);
+                }
+            });
             appliedValue = newValue;
         }
-        return List.of(new FieldChange(entry, fieldKey, oldValue.get(), appliedValue));
+        return List.of(new FieldChange(entry, fieldKey, expectedOldValue, appliedValue));
     }
 
     private List<FieldChange> cleanupAllFields(BibEntry entry, Consumer<Runnable> mutationScheduler) {
@@ -104,6 +113,18 @@ public class FieldFormatterCleanup implements CleanupJob {
         }
 
         return fieldChanges;
+    }
+
+    /// Whether this cleanup formats `candidate` wherever an entry has it -- the choice [#cleanup]
+    /// makes, asked about one field ahead of any entry.
+    public boolean visits(Field candidate) {
+        if (InternalField.INTERNAL_ALL_FIELD == field) {
+            return InternalField.KEY_FIELD != candidate;
+        } else if (InternalField.INTERNAL_ALL_TEXT_FIELDS_FIELD == field) {
+            return InternalField.KEY_FIELD != candidate && !FieldFactory.getNotTextFields().contains(candidate);
+        } else {
+            return field.equals(candidate);
+        }
     }
 
     public Field getField() {

@@ -3,7 +3,7 @@ package org.jabref.logic.crawler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.importer.PagedSearchBasedFetcher;
@@ -12,6 +12,7 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.study.FetchResult;
 import org.jabref.model.study.QueryResult;
+import org.jabref.model.study.Study;
 import org.jabref.model.study.StudyQuery;
 
 import org.slf4j.Logger;
@@ -26,7 +27,7 @@ class StudyFetcher {
     private final List<StudyQuery> searchQueries;
     private final Map<String, Integer> resultLimits;
 
-    StudyFetcher(List<SearchBasedFetcher> activeFetchers, List<StudyQuery> searchQueries, Map<String, Integer> resultLimits) throws IllegalArgumentException {
+    StudyFetcher(List<SearchBasedFetcher> activeFetchers, List<StudyQuery> searchQueries, Map<String, Integer> resultLimits) {
         this.searchQueries = searchQueries;
         this.activeFetchers = activeFetchers;
         this.resultLimits = resultLimits;
@@ -52,29 +53,59 @@ class StudyFetcher {
     private List<FetchResult> performSearchOnQuery(StudyQuery searchQuery) {
         return activeFetchers.parallelStream()
                              .map(fetcher -> performSearchOnQueryForFetcher(searchQuery, fetcher))
-                             .filter(Objects::nonNull)
+                             .flatMap(Optional::stream)
                              .toList();
     }
 
-    private FetchResult performSearchOnQueryForFetcher(StudyQuery searchQuery, SearchBasedFetcher fetcher) {
+    private Optional<FetchResult> performSearchOnQueryForFetcher(StudyQuery searchQuery, SearchBasedFetcher fetcher) {
         try {
-            List<BibEntry> fetchResult = new ArrayList<>();
+            List<BibEntry> fetchResult;
             if (fetcher instanceof PagedSearchBasedFetcher basedFetcher) {
-                int limit = resultLimits.getOrDefault(fetcher.getName(), StudyRepository.DEFAULT_RESULT_LIMIT);
-                int pages = (int) Math.ceil((double) limit / basedFetcher.getPageSize());
-                for (int page = 0; page < pages; page++) {
-                    fetchResult.addAll(basedFetcher.performSearchPaged(searchQuery.getQuery(), page).getContent());
-                }
-                if (fetchResult.size() > limit) {
-                    fetchResult = new ArrayList<>(fetchResult.subList(0, limit));
-                }
+                fetchResult = performPagedSearch(basedFetcher, searchQuery);
             } else {
-                fetchResult = fetcher.performSearch(searchQuery.getQuery());
+                fetchResult = performNonPagedSearch(fetcher, searchQuery);
             }
-            return new FetchResult(fetcher.getName(), new BibDatabase(fetchResult));
+            return Optional.of(new FetchResult(fetcher.getName(), new BibDatabase(fetchResult)));
         } catch (FetcherException e) {
             LOGGER.warn("{} API request failed", fetcher.getName(), e);
-            return null;
+            return Optional.empty();
+        }
+    }
+
+    private List<BibEntry> performPagedSearch(PagedSearchBasedFetcher basedFetcher, StudyQuery searchQuery) throws FetcherException {
+        Optional<String> catalogOverride = searchQuery.getCatalogOverride(basedFetcher.getName());
+        int limit = resultLimits.getOrDefault(basedFetcher.getName(), Study.DEFAULT_MAX_RESULTS_PER_CATALOG);
+        int pages = (int) Math.ceil((double) limit / basedFetcher.getPageSize());
+        List<BibEntry> fetchResult = new ArrayList<>();
+        if (catalogOverride.isPresent()) {
+            try {
+                for (int page = 0; page < pages; page++) {
+                    fetchResult.addAll(basedFetcher.performRawSearchQueryPaged(catalogOverride.get(), page).getContent());
+                }
+            } catch (UnsupportedOperationException e) {
+                throw new FetcherException(basedFetcher.getName() + " does not support raw search queries for catalogSpecific override", e);
+            }
+        } else {
+            for (int page = 0; page < pages; page++) {
+                fetchResult.addAll(basedFetcher.performSearchPaged(searchQuery.getQuery(), page).getContent());
+            }
+        }
+        if (fetchResult.size() > limit) {
+            fetchResult = new ArrayList<>(fetchResult.subList(0, limit));
+        }
+        return fetchResult;
+    }
+
+    private List<BibEntry> performNonPagedSearch(SearchBasedFetcher fetcher, StudyQuery searchQuery) throws FetcherException {
+        Optional<String> catalogOverride = searchQuery.getCatalogOverride(fetcher.getName());
+        if (catalogOverride.isPresent()) {
+            try {
+                return fetcher.performRawSearchQuery(catalogOverride.get());
+            } catch (UnsupportedOperationException e) {
+                throw new FetcherException(fetcher.getName() + " does not support raw search queries for catalogSpecific override", e);
+            }
+        } else {
+            return fetcher.performSearch(searchQuery.getQuery());
         }
     }
 }

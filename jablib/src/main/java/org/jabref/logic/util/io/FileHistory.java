@@ -3,6 +3,7 @@ package org.jabref.logic.util.io;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import javafx.collections.ModifiableObservableListBase;
 
@@ -47,11 +48,19 @@ public class FileHistory extends ModifiableObservableListBase<Path> {
     }
 
     /// Adds the file to the top of the list. If it already is in the list, it is merely moved to the top.
+    ///
+    /// Moving a file to the top removes and re-inserts it. The steps are wrapped into a single change, so that
+    /// listeners see one update of the finished history instead of one per step.
     public void newFile(Path file) {
-        removeItem(file);
-        this.addFirst(file);
-        while (size() > HISTORY_SIZE) {
-            history.remove(HISTORY_SIZE);
+        beginChange();
+        try {
+            removeItem(file);
+            this.addFirst(file);
+            while (size() > HISTORY_SIZE) {
+                this.remove(HISTORY_SIZE);
+            }
+        } finally {
+            endChange();
         }
     }
 
@@ -60,16 +69,22 @@ public class FileHistory extends ModifiableObservableListBase<Path> {
 
         Path baseDirectoryPath = JabRefBaseDirectoryLocator.getBaseDirectoryPath();
 
-        // The history may contain both absolute and base-directory-relative paths,
-        // depending on how the file was added previously. Remove all equivalent
-        // representations to ensure the entry is fully cleared from the history.
+        // Only attempt relativize if both paths share the same root
+        // (e.g. both on C:\). Different roots (e.g. C:\ vs H:\) cannot
+        // be relativized and should be silently skipped.
         if (file.isAbsolute()) {
+            if (!Objects.equals(file.getRoot(), baseDirectoryPath.getRoot())) {
+                // file is on a different drive/root than the base directory (e.g. H:\ vs C:\ on Windows),
+                // so it cannot be relativized against baseDirectoryPath.
+                return;
+            }
             try {
                 this.remove(baseDirectoryPath.relativize(file).normalize());
             } catch (IllegalArgumentException e) {
                 LOGGER.warn("Could not relativize file path: {}", file, e);
                 return;
             }
+
             return;
         }
 

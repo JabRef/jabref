@@ -18,6 +18,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.stage.Window;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
@@ -34,8 +35,8 @@ import org.jabref.logic.ai.embedding.EmbeddingModelCache;
 import org.jabref.logic.ai.embedding.EmbeddingModelFactory;
 import org.jabref.logic.ai.ingestion.tasks.generateembeddings.GenerateEmbeddingsTask;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.rag.logic.AnswerEngine;
-import org.jabref.logic.ai.rag.util.AnswerEngineFactory;
+import org.jabref.logic.ai.rag.logic.ResponseEngine;
+import org.jabref.logic.ai.rag.util.ResponseEngineFactory;
 import org.jabref.logic.ai.util.TrackedBackgroundTask;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.l10n.Localization;
@@ -45,7 +46,7 @@ import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.ai.AiMetadata;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
-import org.jabref.model.ai.pipeline.AnswerEngineKind;
+import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -84,10 +85,10 @@ public class AiChatStatusViewModel extends AbstractViewModel {
             new Observable[] {row.statusProperty(), row.errorProperty()}
     );
 
-    private final ListProperty<AnswerEngineKind> answerEngineKinds = new SimpleListProperty<>(FXCollections.observableArrayList(AnswerEngineKind.values()));
-    private final ObjectProperty<AnswerEngineKind> selectedAnswerEngineKind = new SimpleObjectProperty<>();
+    private final ListProperty<ResponseEngineKind> responseEngineKinds = new SimpleListProperty<>(FXCollections.observableArrayList(ResponseEngineKind.values()));
+    private final ObjectProperty<ResponseEngineKind> selectedResponseEngineKind = new SimpleObjectProperty<>();
 
-    private final ObjectProperty<AnswerEngine> answerEngine = new SimpleObjectProperty<>();
+    private final ObjectProperty<ResponseEngine> responseEngine = new SimpleObjectProperty<>();
     private final ObjectProperty<ChatModel> chatModel = new SimpleObjectProperty<>();
     private final ObjectProperty<AsyncEmbeddingModel> embeddingModel = new SimpleObjectProperty<>();
 
@@ -124,23 +125,23 @@ public class AiChatStatusViewModel extends AbstractViewModel {
     }
 
     private void setupValues() {
-        selectedAnswerEngineKind.set(aiPreferences.getAnswerEngineKind());
+        selectedResponseEngineKind.set(aiPreferences.getResponseEngineKind());
     }
 
     private void setupBindings() {
-        this.chatModel.bind(ObservablesHelper.createClosableObjectBinding(
+        this.chatModel.bind(ObservablesHelper.createObjectBinding(
                 () -> ChatModelFactory.create(aiPreferences),
                 aiPreferences.getChatProperties()
         ));
 
-        this.embeddingModel.bind(ObservablesHelper.createClosableObjectBinding(
+        this.embeddingModel.bind(ObservablesHelper.createObjectBinding(
                 () -> EmbeddingModelFactory.create(aiPreferences, embeddingModelCache),
                 aiPreferences.getEmbeddingsProperties()
         ));
 
-        this.answerEngine.bind(ObservablesHelper.createObjectBinding(
-                () -> AnswerEngineFactory.create(
-                        selectedAnswerEngineKind.get(),
+        this.responseEngine.bind(ObservablesHelper.createObjectBinding(
+                () -> ResponseEngineFactory.create(
+                        selectedResponseEngineKind.get(),
                         filePreferences,
                         embeddingModel.get(),
                         embeddingStore,
@@ -148,8 +149,8 @@ public class AiChatStatusViewModel extends AbstractViewModel {
                         aiPreferences.getRagMaxResultsCount()
                 ),
                 Stream.concat(
-                        aiPreferences.getAnswerEngineProperties().stream(),
-                        Stream.of(selectedAnswerEngineKind)
+                        aiPreferences.getResponseEngineProperties().stream(),
+                        Stream.of(selectedResponseEngineKind)
                 ).toList()
         ));
     }
@@ -217,7 +218,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
         });
     }
 
-    public void exportMarkdown() {
+    public void exportMarkdown(Window owner) {
         List<ChatMessage> messages = chatHistory.get();
 
         if (messages == null || messages.isEmpty()) {
@@ -231,7 +232,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
                 .withInitialDirectory(Directories.getUserDirectory())
                 .build();
 
-        dialogService.showFileSaveDialog(fileDialogConfiguration)
+        dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
                      .ifPresent(path -> {
                          try {
                              AiChatMarkdownExporter exporter = new AiChatMarkdownExporter(entryTypesManager, fieldPreferences, aiPreferences.getMarkdownChatExportTemplate());
@@ -245,7 +246,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
                      });
     }
 
-    public void exportJson() {
+    public void exportJson(Window owner) {
         List<ChatMessage> messages = chatHistory.get();
 
         if (messages == null || messages.isEmpty()) {
@@ -259,7 +260,7 @@ public class AiChatStatusViewModel extends AbstractViewModel {
                 .withInitialDirectory(Directories.getUserDirectory())
                 .build();
 
-        dialogService.showFileSaveDialog(fileDialogConfiguration)
+        dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
                      .ifPresent(path -> {
                          try {
                              AiChatJsonExporter exporter = new AiChatJsonExporter(entryTypesManager, fieldPreferences);
@@ -273,12 +274,12 @@ public class AiChatStatusViewModel extends AbstractViewModel {
                      });
     }
 
-    public void setAnswerEngine(AnswerEngine answerEngine) {
-        selectedAnswerEngineKind.set(answerEngine.getKind());
+    public void setResponseEngine(ResponseEngine responseEngine) {
+        selectedResponseEngineKind.set(responseEngine.getKind());
     }
 
     public void clearChatHistory() {
-        // [guard->req~ai.chat.clear-history~1]
+        // [guard->feat~ai.chat.clear-history~1]
         boolean confirmed = dialogService.showConfirmationDialogAndWait(
                 Localization.lang("Clear chat history"),
                 Localization.lang("Are you sure you want to clear the chat history?")
@@ -322,16 +323,16 @@ public class AiChatStatusViewModel extends AbstractViewModel {
         return entries;
     }
 
-    public ObjectProperty<AnswerEngine> answerEngineProperty() {
-        return answerEngine;
+    public ObjectProperty<ResponseEngine> responseEngineProperty() {
+        return responseEngine;
     }
 
-    public ListProperty<AnswerEngineKind> answerEngineKindsProperty() {
-        return answerEngineKinds;
+    public ListProperty<ResponseEngineKind> responseEngineKindsProperty() {
+        return responseEngineKinds;
     }
 
-    public ObjectProperty<AnswerEngineKind> selectedAnswerEngineKindProperty() {
-        return selectedAnswerEngineKind;
+    public ObjectProperty<ResponseEngineKind> selectedResponseEngineKindProperty() {
+        return selectedResponseEngineKind;
     }
 
     public ObjectProperty<ChatModel> chatModelProperty() {

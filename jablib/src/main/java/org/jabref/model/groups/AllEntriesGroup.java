@@ -4,6 +4,8 @@ import java.util.Objects;
 
 import org.jabref.model.entry.BibEntry;
 
+import org.jspecify.annotations.Nullable;
+
 /// This group contains all entries. Always. At any time!
 public class AllEntriesGroup extends AbstractGroup {
 
@@ -17,13 +19,13 @@ public class AllEntriesGroup extends AbstractGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         return o instanceof AllEntriesGroup aeg && Objects.equals(aeg.getName(), getName());
     }
 
     /// Always returns true for any BibEntry!
     ///
-    /// @param entry The @{@link BibEntry} to check
+    /// @param entry The [BibEntry] to check
     /// @return Always returns true
     @Override
     public boolean contains(BibEntry entry) {

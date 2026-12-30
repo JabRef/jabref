@@ -20,7 +20,6 @@ import org.jabref.model.entry.BibEntryTypesManager;
 
 import org.h2.mvstore.WriteBuffer;
 import org.h2.mvstore.type.BasicDataType;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +40,7 @@ class BibEntrySerializer extends BasicDataType<BibEntry> {
     private String toString(BibEntry entry) {
         // BibEntry is not Java serializable. Thus, we need to do the serialization manually
         // At reading of the clipboard in JabRef, we parse the plain string in all cases, so we don't need to flag we put BibEntries here
-        // Furthermore, storing a string also enables other applications to work wih the data
+        // Furthermore, storing a string also enables other applications to work with the data
         BibEntryWriter writer = new BibEntryWriter(new FieldWriter(fieldPreferences), entryTypesManager);
         try {
             return writer.write(List.of(entry), BibDatabaseMode.BIBTEX);
@@ -81,7 +80,7 @@ class BibEntrySerializer extends BasicDataType<BibEntry> {
     }
 
     @Override
-    public int compare(@NonNull BibEntry a, @NonNull BibEntry b) {
+    public int compare(BibEntry a, BibEntry b) {
         return switch (BibEntryCompare.compareEntries(a, b)) {
             case SUBSET ->
                     -1;

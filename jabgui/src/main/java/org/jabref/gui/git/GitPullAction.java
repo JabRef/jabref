@@ -10,6 +10,7 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionHelper;
 import org.jabref.gui.actions.SimpleCommand;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.JabRefException;
 import org.jabref.logic.git.GitSyncService;
@@ -27,13 +28,18 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.jabref.logic.git.merge.execution.GitMergeApplier.applyAutoPlan;
 import static org.jabref.logic.git.merge.execution.GitMergeApplier.applyResolved;
 
 public class GitPullAction extends SimpleCommand {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(GitPullAction.class);
+
     private final DialogService dialogService;
+    private final NativeDesktop nativeDesktop;
     private final StateManager stateManager;
     private final GuiPreferences guiPreferences;
     private final TaskExecutor taskExecutor;
@@ -43,8 +49,10 @@ public class GitPullAction extends SimpleCommand {
                          StateManager stateManager,
                          GuiPreferences guiPreferences,
                          TaskExecutor taskExecutor,
-                         GitHandlerRegistry gitHandlerRegistry) {
+                         GitHandlerRegistry gitHandlerRegistry,
+                         NativeDesktop nativeDesktop) {
         this.dialogService = dialogService;
+        this.nativeDesktop = nativeDesktop;
         this.stateManager = stateManager;
         this.guiPreferences = guiPreferences;
         this.taskExecutor = taskExecutor;
@@ -102,7 +110,7 @@ public class GitPullAction extends SimpleCommand {
                     int manualResolvedCount;
                     if (!conflicts.isEmpty()) {
                         // resolve via GUI (strategy jumps to FX thread internally; safe to call from background)
-                        GitConflictResolverStrategy resolver = new GuiGitConflictResolverStrategy(new GitConflictResolverDialog(dialogService, guiPreferences, stateManager));
+                        GitConflictResolverStrategy resolver = new GuiGitConflictResolverStrategy(new GitConflictResolverDialog(dialogService, guiPreferences, stateManager, nativeDesktop));
                         List<BibEntry> resolved = resolver.resolveConflicts(conflicts);
                         if (resolved.isEmpty()) {
                             dialogService.notify(Localization.lang("Pull canceled."));
@@ -167,29 +175,26 @@ public class GitPullAction extends SimpleCommand {
     }
 
     private void showPullError(Throwable exception) {
+        LOGGER.warn("Git pull failed", exception);
         if (exception instanceof JabRefException e) {
             dialogService.showErrorDialogAndWait(
                     Localization.lang("Git Pull Failed"),
-                    e.getLocalizedMessage(),
-                    e
+                    e.getLocalizedMessage()
             );
         } else if (exception instanceof GitAPIException e) {
             dialogService.showErrorDialogAndWait(
                     Localization.lang("Git Pull Failed"),
-                    Localization.lang("An unexpected Git error occurred: %0", e.getLocalizedMessage()),
-                    e
+                    Localization.lang("An unexpected Git error occurred: %0", e.getLocalizedMessage())
             );
         } else if (exception instanceof IOException e) {
             dialogService.showErrorDialogAndWait(
                     Localization.lang("Git Pull Failed"),
-                    Localization.lang("I/O error: %0", e.getLocalizedMessage()),
-                    e
+                    Localization.lang("I/O error: %0", e.getLocalizedMessage())
             );
         } else {
             dialogService.showErrorDialogAndWait(
                     Localization.lang("Git Pull Failed"),
-                    Localization.lang("Unexpected error: %0", exception.getLocalizedMessage()),
-                    exception
+                    Localization.lang("Unexpected error: %0", exception.getLocalizedMessage())
             );
         }
     }

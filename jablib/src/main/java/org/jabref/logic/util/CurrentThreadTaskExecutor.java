@@ -1,45 +1,32 @@
 package org.jabref.logic.util;
 
+import java.util.Collections;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-/// Implementation of {@link TaskExecutor} that runs every task on the current thread, i.e. in a sequential order. This
+/// Implementation of [TaskExecutor] that runs every task on the current thread, i.e. in a sequential order. This
 /// class is not designed to be used in production but should make code involving asynchronous operations deterministic
 /// and testable.
 public class CurrentThreadTaskExecutor implements TaskExecutor {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(CurrentThreadTaskExecutor.class);
-    private final WeakHashMap<DelayTaskThrottler, Void> throttlers = new WeakHashMap<>();
+    private final Set<DelayTaskThrottler> throttlers = Collections.newSetFromMap(new WeakHashMap<>());
 
-    /// Executes the task on the current thread. The code is essentially taken from {@link
-    /// javafx.concurrent.Task.TaskCallable#call()}, but adapted to run sequentially.
+    /// Executes the task on the current thread. The code is essentially taken from [javafx.concurrent.Task.TaskCallable#call()], but adapted to run sequentially.
     @Override
     public <V> Future<V> execute(BackgroundTask<V> task) {
-        Runnable onRunning = task.getOnRunning();
-        if (onRunning != null) {
-            onRunning.run();
-        }
+        task.getOnRunning().run();
         try {
             final V result = task.call();
-            Consumer<V> onSuccess = task.getOnSuccess();
-            if (onSuccess != null && !task.isCancelled()) {
-                onSuccess.accept(result);
+            if (!task.isCancelled()) {
+                task.getOnSuccess().accept(result);
             }
             return CompletableFuture.completedFuture(result);
         } catch (Exception exception) {
-            Consumer<Exception> onException = task.getOnException();
-            if (onException != null) {
-                onException.accept(exception);
-            } else {
-                LOGGER.error("Unhandled exception", exception);
-            }
+            task.getOnException().accept(exception);
             return new FailedFuture<>(exception);
         }
     }
@@ -51,13 +38,13 @@ public class CurrentThreadTaskExecutor implements TaskExecutor {
 
     @Override
     public void shutdown() {
-        throttlers.forEach((throttler, aVoid) -> throttler.shutdown());
+        throttlers.forEach(DelayTaskThrottler::shutdown);
     }
 
     @Override
     public DelayTaskThrottler createThrottler(int delay) {
         DelayTaskThrottler throttler = new DelayTaskThrottler(delay);
-        throttlers.put(throttler, null);
+        throttlers.add(throttler);
         return throttler;
     }
 

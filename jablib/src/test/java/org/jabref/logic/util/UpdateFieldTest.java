@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UpdateFieldTest {
@@ -60,20 +59,20 @@ class UpdateFieldTest {
     @Test
     void updateFieldCorrectFieldChangeContentsEmptyField() {
         Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "2016");
-        assertNull(change.get().getOldValue());
-        assertEquals(StandardField.YEAR, change.get().getField());
-        assertEquals("2016", change.get().getNewValue());
-        assertEquals(entry, change.get().getEntry());
+        assertEquals("", change.get().oldValue());
+        assertEquals(StandardField.YEAR, change.get().field());
+        assertEquals("2016", change.get().newValue());
+        assertEquals(entry, change.get().entry());
     }
 
     @Test
     void updateFieldCorrectFieldChangeContentsNonEmptyField() {
         entry.setField(StandardField.YEAR, "2015");
         Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "2016");
-        assertEquals("2015", change.get().getOldValue());
-        assertEquals(StandardField.YEAR, change.get().getField());
-        assertEquals("2016", change.get().getNewValue());
-        assertEquals(entry, change.get().getEntry());
+        assertEquals("2015", change.get().oldValue());
+        assertEquals(StandardField.YEAR, change.get().field());
+        assertEquals("2016", change.get().newValue());
+        assertEquals(entry, change.get().entry());
     }
 
     @Test
@@ -92,39 +91,39 @@ class UpdateFieldTest {
     }
 
     @Test
-    void updateFieldSetToNullClears() {
+    void updateFieldSetToEmptyClears() {
         entry.setField(StandardField.YEAR, "2016");
-        UpdateField.updateField(entry, StandardField.YEAR, null);
+        UpdateField.updateField(entry, StandardField.YEAR, "");
         assertFalse(entry.hasField(StandardField.YEAR));
     }
 
     @Test
-    void updateFieldSetEmptyToNullClears() {
-        UpdateField.updateField(entry, StandardField.YEAR, null);
+    void updateFieldSetUnsetFieldToEmptyDoesNothing() {
+        UpdateField.updateField(entry, StandardField.YEAR, "");
         assertFalse(entry.hasField(StandardField.YEAR));
     }
 
     @Test
-    void updateFieldSetToNullHasFieldChangeContents() {
+    void updateFieldSetToEmptyHasFieldChangeContents() {
         entry.setField(StandardField.YEAR, "2016");
-        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
+        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "");
         assertTrue(change.isPresent());
     }
 
     @Test
-    void updateFieldSetRmptyToNullHasNoFieldChangeContents() {
-        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
+    void updateFieldSetUnsetFieldToEmptyHasNoFieldChangeContents() {
+        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "");
         assertFalse(change.isPresent());
     }
 
     @Test
-    void updateFieldSetToNullCorrectFieldChangeContents() {
+    void updateFieldSetToEmptyCorrectFieldChangeContents() {
         entry.setField(StandardField.YEAR, "2016");
-        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
-        assertNull(change.get().getNewValue());
-        assertEquals(StandardField.YEAR, change.get().getField());
-        assertEquals("2016", change.get().getOldValue());
-        assertEquals(entry, change.get().getEntry());
+        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "");
+        assertEquals("", change.get().newValue());
+        assertEquals(StandardField.YEAR, change.get().field());
+        assertEquals("2016", change.get().oldValue());
+        assertEquals(entry, change.get().entry());
     }
 
     @Test
@@ -153,10 +152,10 @@ class UpdateFieldTest {
     void updateFieldSameContentHasCorrectFieldChange() {
         entry.setField(StandardField.YEAR, "2016");
         Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "2016", true);
-        assertNull(change.get().getNewValue());
-        assertEquals(StandardField.YEAR, change.get().getField());
-        assertEquals("2016", change.get().getOldValue());
-        assertEquals(entry, change.get().getEntry());
+        assertEquals("", change.get().newValue());
+        assertEquals(StandardField.YEAR, change.get().field());
+        assertEquals("2016", change.get().oldValue());
+        assertEquals(entry, change.get().entry());
     }
 
     @Test

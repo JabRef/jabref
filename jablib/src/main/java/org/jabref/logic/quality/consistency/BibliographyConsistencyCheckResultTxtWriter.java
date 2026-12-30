@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
 
@@ -15,22 +14,22 @@ import org.jabref.logic.quality.consistency.BibliographyConsistencyCheck.EntryTy
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
-import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.types.EntryType;
 
 /// Outputs the findings as plain text.
 ///
-/// The symbols from {@link BibliographyConsistencyCheckResultWriter} are used.
+/// The symbols from [BibliographyConsistencyCheckResultWriter] are used.
 public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyConsistencyCheckResultWriter {
 
-    private List<Integer> columnWidths;
+    private final List<Integer> columnWidths;
 
     public BibliographyConsistencyCheckResultTxtWriter(BibliographyConsistencyCheck.Result result, Writer writer, boolean isPorcelain) {
-        super(result, writer, isPorcelain);
+        this(result, writer, isPorcelain, new BibEntryTypesManager(), BibDatabaseMode.BIBTEX);
     }
 
     public BibliographyConsistencyCheckResultTxtWriter(BibliographyConsistencyCheck.Result result, Writer writer, boolean isPorcelain, BibEntryTypesManager entryTypesManager, BibDatabaseMode bibDatabaseMode) {
         super(result, writer, isPorcelain, entryTypesManager, bibDatabaseMode);
+        columnWidths = getColumnWidths();
     }
 
     public void writeFindings() throws IOException {
@@ -45,8 +44,6 @@ public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyCon
             }
             return;
         }
-
-        initializeColumnWidths();
 
         outputRow(columnNames);
 
@@ -74,9 +71,7 @@ public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyCon
         }
     }
 
-    private void initializeColumnWidths() {
-        columnWidths = new ArrayList<>(columnNames.size());
-
+    private List<Integer> getColumnWidths() {
         int entryTypeWidth = "entry type".length();
         int citationKeyWidth = "citation key".length();
 
@@ -87,14 +82,16 @@ public class BibliographyConsistencyCheckResultTxtWriter extends BibliographyCon
             }
         }
 
-        columnWidths.add(entryTypeWidth);
-        columnWidths.add(citationKeyWidth);
-        columnWidths.addAll(columnNames.stream().skip(2).map(String::length).toList());
+        List<Integer> widths = new ArrayList<>(columnNames.size());
+        widths.add(entryTypeWidth);
+        widths.add(citationKeyWidth);
+        widths.addAll(columnNames.stream().skip(2).map(String::length).toList());
+        return widths;
     }
 
     @Override
-    protected void writeBibEntry(BibEntry bibEntry, String entryType, Set<Field> requiredFields, Set<Field> optionalFields) throws IOException {
-        List<String> theRecord = getFindingsAsList(bibEntry, entryType, requiredFields, optionalFields);
+    protected void writeBibEntry(BibEntry bibEntry, EntryTypeReport entryTypeReport) throws IOException {
+        List<String> theRecord = getFindingsAsList(bibEntry, entryTypeReport);
         outputRow(theRecord);
     }
 

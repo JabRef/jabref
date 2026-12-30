@@ -25,18 +25,19 @@ import javafx.stage.Modality;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.externalfiles.ExternalFilesEntryLinker;
 import org.jabref.gui.help.HelpAction;
 import org.jabref.gui.keyboard.KeyBinding;
+import org.jabref.gui.keyboard.KeyBindingDispatcher;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.menus.ChangeEntryTypeMenu;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewControls;
 import org.jabref.gui.preview.PreviewPanel;
-import org.jabref.gui.theme.ThemeManager;
-import org.jabref.gui.undo.CountingUndoManager;
 import org.jabref.gui.undo.RedoAction;
 import org.jabref.gui.undo.UndoAction;
+import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.DirectoryMonitor;
 import org.jabref.gui.util.DragDrop;
 import org.jabref.logic.ai.AiService;
@@ -54,6 +55,7 @@ import org.jabref.model.util.FileUpdateMonitor;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
+import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
 import jakarta.inject.Inject;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -61,12 +63,12 @@ import org.jspecify.annotations.Nullable;
 /// GUI component that allows editing of the fields of a BibEntry (i.e. the one that shows up, when you double click on
 /// an entry in the table)
 ///
-/// It hosts the tabs (required, general, optional) and the buttons to the left.
+/// It hosts the tabs (Main, LaTeX citations, Source, …) and the buttons to the left.
 ///
 /// EntryEditor also registers itself to the event bus, receiving events whenever a field of the entry changes, enabling
 /// the text fields to update themselves if the change is made from somewhere else.
 ///
-/// The editors for fields are created via {@link org.jabref.gui.fieldeditors.FieldEditors}.
+/// The editors for fields are created via [org.jabref.gui.fieldeditors.FieldEditors].
 public class EntryEditor extends BorderPane implements PreviewControls {
     private final Supplier<LibraryTab> tabSupplier;
     private final ExternalFilesEntryLinker fileLinker;
@@ -74,6 +76,8 @@ public class EntryEditor extends BorderPane implements PreviewControls {
 
     private final EntryEditorViewModel viewModel;
     private final EntryEditorFocusUtils focusUtils;
+
+    private @Nullable JumpToFieldDialog jumpToFieldDialog;
 
     @FXML private TabPane tabbed;
 
@@ -86,15 +90,15 @@ public class EntryEditor extends BorderPane implements PreviewControls {
     @Inject private TaskExecutor taskExecutor;
     @Inject private GuiPreferences preferences;
     @Inject private StateManager stateManager;
-    @Inject private ThemeManager themeManager;
     @Inject private FileUpdateMonitor fileMonitor;
     @Inject private DirectoryMonitor directoryMonitor;
-    @Inject private CountingUndoManager undoManager;
     @Inject private BibEntryTypesManager bibEntryTypesManager;
     @Inject private KeyBindingRepository keyBindingRepository;
     @Inject private JournalAbbreviationRepository journalAbbreviationRepository;
     @Inject private AiService aiService;
     @Inject private SearchCitationsRelationsService searchCitationsRelationsService;
+    @Inject private BibTeXSyntaxHighlighter bibTeXSyntaxHighlighter;
+    @Inject private NativeDesktop nativeDesktop;
 
     public EntryEditor(Supplier<LibraryTab> tabSupplier, UndoAction undoAction, RedoAction redoAction) {
         this.tabSupplier = tabSupplier;
@@ -113,9 +117,9 @@ public class EntryEditor extends BorderPane implements PreviewControls {
                 dialogService,
                 preferences.getKeyBindingRepository(),
                 preferences,
-                themeManager,
                 taskExecutor,
-                stateManager);
+                stateManager,
+                nativeDesktop);
 
         EntryEditorTabFactory tabFactory = new EntryEditorTabFactory(
                 previewPanel,
@@ -126,29 +130,30 @@ public class EntryEditor extends BorderPane implements PreviewControls {
                 taskExecutor,
                 preferences,
                 stateManager,
-                themeManager,
                 fileMonitor,
                 directoryMonitor,
-                undoManager,
                 bibEntryTypesManager,
                 journalAbbreviationRepository,
                 keyBindingRepository,
-                searchCitationsRelationsService);
+                searchCitationsRelationsService,
+                bibTeXSyntaxHighlighter,
+                nativeDesktop
+        );
 
         this.viewModel = new EntryEditorViewModel(
                 stateManager,
                 preferences,
                 taskExecutor,
                 dialogService,
-                undoManager,
                 journalAbbreviationRepository,
                 tabSupplier,
-                tabFactory);
+                tabFactory,
+                nativeDesktop);
 
         typeLabel.textProperty().bind(viewModel.typeLabelTextProperty());
         Bindings.bindContent(tabbed.getTabs(), viewModel.visibleTabs());
 
-        this.focusUtils = new EntryEditorFocusUtils(tabbed, this);
+        this.focusUtils = new EntryEditorFocusUtils(tabbed, this, dialogService);
 
         setupKeyBindings();
         setupDragAndDrop();
@@ -227,56 +232,28 @@ public class EntryEditor extends BorderPane implements PreviewControls {
     }
 
     private void setupKeyBindings() {
-        this.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
-            Optional<KeyBinding> keyBinding = keyBindingRepository.mapToKeyBinding(event);
-            if (keyBinding.isPresent()) {
-                switch (keyBinding.get()) {
-                    case ENTRY_EDITOR_NEXT_PANEL,
-                         ENTRY_EDITOR_NEXT_PANEL_2 -> {
-                        tabbed.getSelectionModel().selectNext();
-                        event.consume();
-                    }
-                    case ENTRY_EDITOR_PREVIOUS_PANEL,
-                         ENTRY_EDITOR_PREVIOUS_PANEL_2 -> {
-                        tabbed.getSelectionModel().selectPrevious();
-                        event.consume();
-                    }
-                    case ENTRY_EDITOR_NEXT_ENTRY -> {
-                        focusUtils.captureFocusedField();
-                        tabSupplier.get().selectNextEntry();
-                        event.consume();
-                    }
-                    case ENTRY_EDITOR_PREVIOUS_ENTRY -> {
-                        focusUtils.captureFocusedField();
-                        tabSupplier.get().selectPreviousEntry();
-                        event.consume();
-                    }
-                    case JUMP_TO_FIELD -> {
-                        if (getCurrentlyEditedEntry() != null) {
-                            JumpToFieldDialog dialog = new JumpToFieldDialog(this);
-                            dialog.initModality(Modality.NONE);
-                            dialog.show();
-                        }
-                        event.consume();
-                    }
-                    case HELP -> {
-                        new HelpAction(HelpFile.ENTRY_EDITOR, dialogService, preferences.getExternalApplicationsPreferences()).execute();
-                        event.consume();
-                    }
-                    case CLOSE ->
-                        // We do not want to close the entry editor as such
-                        // We just want to unfocus the field
-                            tabbed.requestFocus();
-                    case OPEN_CLOSE_ENTRY_EDITOR -> {
-                        close();
-                        event.consume();
-                    }
-                    default -> {
-                        // Pass other keys to parent
-                    }
-                }
-            }
-        });
+        Runnable selectNextPanel = () -> tabbed.getSelectionModel().selectNext();
+        Runnable selectPreviousPanel = () -> tabbed.getSelectionModel().selectPrevious();
+        KeyBindingDispatcher keyBindingDispatcher = new KeyBindingDispatcher(keyBindingRepository)
+                .on(KeyBinding.ENTRY_EDITOR_NEXT_PANEL, selectNextPanel)
+                .on(KeyBinding.ENTRY_EDITOR_NEXT_PANEL_2, selectNextPanel)
+                .on(KeyBinding.ENTRY_EDITOR_PREVIOUS_PANEL, selectPreviousPanel)
+                .on(KeyBinding.ENTRY_EDITOR_PREVIOUS_PANEL_2, selectPreviousPanel)
+                .on(KeyBinding.ENTRY_EDITOR_NEXT_ENTRY, () -> {
+                    focusUtils.captureFocusedField();
+                    tabSupplier.get().selectNextEntry();
+                })
+                .on(KeyBinding.ENTRY_EDITOR_PREVIOUS_ENTRY, () -> {
+                    focusUtils.captureFocusedField();
+                    tabSupplier.get().selectPreviousEntry();
+                })
+                .on(KeyBinding.HELP, () -> new HelpAction(HelpFile.ENTRY_EDITOR, dialogService, nativeDesktop).execute())
+                // We do not want to close the entry editor as such
+                // We just want to unfocus the field
+                .onWithoutConsuming(KeyBinding.CLOSE, tabbed::requestFocus)
+                .on(KeyBinding.OPEN_CLOSE_ENTRY_EDITOR, this::close);
+
+        this.addEventHandler(KeyEvent.KEY_PRESSED, keyBindingDispatcher::handle);
     }
 
     @FXML
@@ -292,6 +269,27 @@ public class EntryEditor extends BorderPane implements PreviewControls {
     @FXML
     private void generateCiteKeyButton() {
         viewModel.generateCiteKey();
+    }
+
+    @FXML
+    private void jumpToFieldButton() {
+        openJumpToFieldDialog();
+    }
+
+    /// Shows the jump-to-field dialog for the currently edited entry.
+    /// Handled globally in [org.jabref.gui.frame.JabRefFrame] so that it works regardless of where the keyboard focus lies.
+    public void openJumpToFieldDialog() {
+        if (jumpToFieldDialog != null && jumpToFieldDialog.isShowing()) {
+            BaseDialog.bringToFront(jumpToFieldDialog);
+            return;
+        }
+
+        Optional.ofNullable(getCurrentlyEditedEntry()).ifPresent(_ -> {
+            jumpToFieldDialog = new JumpToFieldDialog(this);
+            jumpToFieldDialog.initModality(Modality.NONE);
+            jumpToFieldDialog.setOnHidden(_ -> jumpToFieldDialog = null);
+            jumpToFieldDialog.show();
+        });
     }
 
     @FXML
@@ -311,10 +309,6 @@ public class EntryEditor extends BorderPane implements PreviewControls {
 
     public @Nullable BibEntry getCurrentlyEditedEntry() {
         return viewModel.getCurrentlyEditedEntry();
-    }
-
-    public List<EntryEditorTab> getAllPossibleTabs() {
-        return viewModel.getAllPossibleTabs();
     }
 
     private void onEntryChanged(@NonNull BibEntry entry) {
@@ -363,7 +357,7 @@ public class EntryEditor extends BorderPane implements PreviewControls {
         ContextMenu typeMenu = new ChangeEntryTypeMenu(
                 entry == null ? List.of() : List.of(entry),
                 tabSupplier.get().getBibDatabaseContext(),
-                undoManager,
+                tabSupplier.get().getUndoManager(),
                 bibEntryTypesManager
         ).asContextMenu();
 
@@ -381,7 +375,10 @@ public class EntryEditor extends BorderPane implements PreviewControls {
     }
 
     public void selectField(String fieldName) {
-        focusUtils.setFocusToField(FieldFactory.parseField(fieldName));
+        Optional.ofNullable(viewModel.getCurrentlyEditedEntry())
+                .ifPresent(entry -> {
+                    focusUtils.focusOrAddField(FieldFactory.parseField(entry.getType(), fieldName));
+                });
     }
 
     public void setFocusToField(Field field) {

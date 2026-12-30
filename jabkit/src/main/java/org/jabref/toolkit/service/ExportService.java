@@ -3,6 +3,7 @@ package org.jabref.toolkit.service;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -65,7 +66,8 @@ public class ExportService {
         return new Exporter("bibtex", "BibTex", StandardFileType.BIBTEX_DB) {
             @Override
             public void export(BibDatabaseContext databaseContext, Path file, List<BibEntry> entries) throws IOException {
-                internalSaveDatabaseContext(new BibDatabaseContext(new BibDatabase(entries)), file);
+                // [impl->req~jabkit.cli.convert-bibtex-context~1]
+                internalSaveDatabaseContext(databaseContext, file, entries);
             }
         };
     }
@@ -127,20 +129,41 @@ public class ExportService {
             BibDatabaseContext bibDatabaseContext,
             Path outputFile) throws IOException {
 
+        internalSaveDatabaseContext(bibDatabaseContext, outputFile, bibDatabaseContext.getDatabase().getEntries());
+    }
+
+    private void internalSaveDatabaseContext(
+            BibDatabaseContext bibDatabaseContext,
+            Path outputFile,
+            List<BibEntry> entries) throws IOException {
+
         if (!FileUtil.isBibFile(outputFile)) {
             printOut(Localization.lang("Invalid output file type provided."));
         }
         try (AtomicFileWriter fileWriter = new AtomicFileWriter(outputFile, StandardCharsets.UTF_8)) {
             BibWriter bibWriter = new BibWriter(fileWriter, OS.NEWLINE);
+            BibDatabase database = bibDatabaseContext.getDatabase();
+            boolean fullExport = entries.size() == database.getEntryCount();
             SelfContainedSaveConfiguration saveConfiguration = (SelfContainedSaveConfiguration) new SelfContainedSaveConfiguration()
                     .withReformatOnSave(cliPreferences.getLibraryPreferences().shouldAlwaysReformatOnSave());
+            if (!fullExport) {
+                saveConfiguration.withSaveType(BibDatabaseWriter.SaveType.PLAIN_BIBTEX);
+            }
             BibDatabaseWriter databaseWriter = new BibDatabaseWriter(
                     bibWriter,
                     saveConfiguration,
                     cliPreferences.getFieldPreferences(),
                     cliPreferences.getCitationKeyPatternPreferences(),
-                    entryTypesManager);
-            databaseWriter.writeDatabase(bibDatabaseContext);
+                    entryTypesManager) {
+                @Override
+                protected void writeDatabaseID(String sharedDatabaseID) throws IOException {
+                    // Partial exports must not reconnect to the source shared library.
+                    if (fullExport) {
+                        super.writeDatabaseID(sharedDatabaseID);
+                    }
+                }
+            };
+            databaseWriter.writePartOfDatabase(bibDatabaseContext, entries.stream().filter(entry -> !entry.isEmpty()).toList());
 
             // Show just a warning message if encoding did not work for all characters:
             if (fileWriter.hasEncodingProblems()) {
@@ -188,6 +211,41 @@ public class ExportService {
 
         Exporter exporter = getExporterByName(format);
         tryExportWithExporter(exporter, outputFile, databaseContext, entries, fileDirForDatabase);
+    }
+
+    public void exportParserResultToStdOut(
+            ParserResult parserResult,
+            String format) throws ExportServiceException {
+
+        Optional<Path> path = parserResult.getPath().map(Path::toAbsolutePath);
+        BibDatabaseContext databaseContext = parserResult.getDatabaseContext();
+        path.ifPresent(databaseContext::setDatabasePath);
+        List<Path> fileDirForDatabase = databaseContext
+                .getFileDirectories(cliPreferences.getFilePreferences());
+        List<BibEntry> entries = databaseContext.getDatabase().getEntries();
+        Exporter exporter = getExporterByName(format);
+        Path temporaryOutput = null;
+
+        try {
+            String extension = exporter.getFileType().getExtensions().getFirst();
+            temporaryOutput = Files.createTempFile("jabkit-", "." + extension);
+            JournalAbbreviationRepository abbreviationRepository = Injector.instantiateModelOrService(JournalAbbreviationRepository.class);
+            exporter.exportToStandardOutput(databaseContext, temporaryOutput, entries, fileDirForDatabase, abbreviationRepository);
+            Files.copy(temporaryOutput, System.out);
+            System.out.flush();
+        } catch (IOException | SaveException | ParserConfigurationException | TransformerException ex) {
+            throw new ExportServiceException("Unable to write to stdout",
+                    Localization.lang("Unable to write to %0.", "stdout"),
+                    ex, CommandLine.ExitCode.SOFTWARE);
+        } finally {
+            if (temporaryOutput != null) {
+                try {
+                    Files.deleteIfExists(temporaryOutput);
+                } catch (IOException ex) {
+                    LOGGER.debug("Unable to delete temporary export file {}", temporaryOutput, ex);
+                }
+            }
+        }
     }
 
     private void tryExportWithExporter(

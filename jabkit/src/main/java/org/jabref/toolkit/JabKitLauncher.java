@@ -19,12 +19,15 @@ import org.jabref.logic.importer.WebFetchers;
 import org.jabref.logic.journals.JournalAbbreviationLoader;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.lint.JabFixMode;
+import org.jabref.logic.lint.rule.RuleSet;
 import org.jabref.logic.net.ProxyAuthenticator;
 import org.jabref.logic.net.ProxyPreferences;
 import org.jabref.logic.net.ProxyRegisterer;
 import org.jabref.logic.net.ssl.SSLPreferences;
 import org.jabref.logic.net.ssl.TrustStoreManager;
 import org.jabref.logic.preferences.CliPreferences;
+import org.jabref.logic.preferences.GrobidUrlMigration;
 import org.jabref.logic.preferences.JabRefCliPreferences;
 import org.jabref.logic.protectedterms.ProtectedTermsLoader;
 import org.jabref.logic.util.BuildInfo;
@@ -52,9 +55,9 @@ import picocli.CommandLine;
 /// See [Command Line Interface Guidelines](https://clig.dev/) for general guidelines how to design a good CLI interface.
 ///
 /// It does not open any GUI.
-/// For the GUI application see {@link org.jabref.Launcher}.
+/// For the GUI application see [org.jabref.Launcher].
 ///
-/// Does not do any preference migrations.
+/// Does not run GUI-specific preference migrations.
 public class JabKitLauncher {
     // J.U.L. bridge to SLF4J must be initialized before any logger is created, see initLogging()
     private static Logger LOGGER;
@@ -70,6 +73,7 @@ public class JabKitLauncher {
 
         try {
             final JabRefCliPreferences preferences = JabRefCliPreferences.getInstance();
+            GrobidUrlMigration.migrate(preferences);
             Injector.setModelOrService(CliPreferences.class, preferences);
 
             BuildInfo buildInfo = new BuildInfo();
@@ -79,7 +83,7 @@ public class JabKitLauncher {
             Injector.setModelOrService(BibEntryTypesManager.class, entryTypesManager);
 
             JabKit jabKit = new JabKit(preferences, entryTypesManager);
-            CommandLine commandLine = new CommandLine(jabKit);
+            CommandLine commandLine = new CommandLine(jabKit, JabKit.createFactory());
             commandLine.setExecutionExceptionHandler(new CliExceptionHandler(commandLine.getExecutionExceptionHandler()));
             // [impl->req~jabkit.cli.banner-shown~1]
             String usageHeader = BuildInfo.JABREF_BANNER.formatted(buildInfo.version) + "\n" + JABKIT_BRAND;
@@ -87,7 +91,8 @@ public class JabKitLauncher {
             applyUsageFooters(commandLine,
                     ImportService.getAvailableImportFormats(preferences),
                     ExportService.create(preferences, true).getAvailableExportFormats(),
-                    WebFetchers.getSearchBasedFetchers(preferences.getImportFormatPreferences(), preferences.getImporterPreferences()));
+                    WebFetchers.getSearchBasedFetchers(preferences.getImportFormatPreferences(), preferences.getImporterPreferences()),
+                    RuleSet.known(preferences.getFieldPreferences()));
 
             // Show help when no arguments are given. Placed after header and footer setup
             // to ensure output matches --help command
@@ -117,7 +122,8 @@ public class JabKitLauncher {
     private static void applyUsageFooters(CommandLine commandLine,
                                           List<Pair<String, String>> inputFormats,
                                           List<Pair<String, String>> outputFormats,
-                                          Set<SearchBasedFetcher> fetchers) {
+                                          Set<SearchBasedFetcher> fetchers,
+                                          RuleSet rules) {
 
         final String INPUT_FOOTER_LABEL = Localization.lang("Available import formats:");
         final String OUTPUT_FOOTER_LABEL = Localization.lang("Available output formats:");
@@ -153,6 +159,20 @@ public class JabKitLauncher {
                                      .map(WebFetcher::getName)
                                      .filter(name -> !"Search pre-configured".equals(name))
                                      .collect(Collectors.joining(", ")));
+
+        // `fix` is configured by mode and rule id, so both -- and what each one does -- have to be
+        // discoverable from `--help` alone.
+        commandLine.getSubcommands().get("fix")
+                   .getCommandSpec().usageMessage().footer("\n"
+                           + Localization.lang("The following modes are available:") + "\n"
+                           + StringUtil.alignStringTable(Arrays.stream(JabFixMode.values())
+                                                               .map(mode -> new Pair<>(mode.getKey(), mode.getDescription()))
+                                                               .toList())
+                           + "\n"
+                           + Localization.lang("The following rules are available:") + "\n"
+                           + StringUtil.alignStringTable(rules.rules().stream()
+                                                              .map(rule -> new Pair<>(rule.id(), rule.description()))
+                                                              .toList()));
     }
 
     private static boolean hasCommandOption(CommandLine.Model.CommandSpec commandSpec, String optionName) {
@@ -169,9 +189,9 @@ public class JabKitLauncher {
 
         // We must configure logging as soon as possible, which is why we cannot wait for the usual
         // argument parsing workflow to parse logging options e.g. --debug or --porcelain
-        boolean isPorcelain = Arrays.stream(args).anyMatch("--porcelain"::equalsIgnoreCase);
+        boolean isPorcelain = Arrays.stream(args).anyMatch(arg -> "--porcelain".equalsIgnoreCase(arg) || "-p".equalsIgnoreCase(arg));
         Level logLevel;
-        if (Arrays.stream(args).anyMatch("--debug"::equalsIgnoreCase)) {
+        if (Arrays.stream(args).anyMatch(arg -> "--debug".equalsIgnoreCase(arg) || "-d".equalsIgnoreCase(arg))) {
             logLevel = Level.DEBUG;
         } else {
             logLevel = Level.INFO;

@@ -4,108 +4,200 @@ import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleObjectProperty;
-import javafx.beans.property.SimpleStringProperty;
-import javafx.beans.property.StringProperty;
 import javafx.collections.transformation.FilteredList;
-import javafx.event.ActionEvent;
-import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
+import javafx.scene.control.cell.CheckBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
-import javafx.scene.paint.Color;
+import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
-import org.jabref.gui.preferences.PreferencesTab;
-import org.jabref.gui.util.ColorUtil;
+import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.theme.StyleClasses;
+import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TaskExecutor;
 
-import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
-import jakarta.inject.Inject;
 import org.controlsfx.control.textfield.CustomTextField;
 
-/// This class controls the user interface of the journal abbreviations dialog. The UI elements and their layout are
-/// defined in the FXML file.
-public class JournalAbbreviationsTab extends AbstractPreferenceTabView<JournalAbbreviationsTabViewModel> implements PreferencesTab {
+/// Tab for managing journal abbreviation lists.
+public class JournalAbbreviationsTab extends AbstractPreferenceTabView<JournalAbbreviationsTabViewModel> {
 
-    @FXML private Label loadingLabel;
-    @FXML private ProgressIndicator progressIndicator;
+    private final TableView<AbbreviationViewModel> journalAbbreviationsTable = new TableView<>();
+    private final TableColumn<AbbreviationViewModel, String> journalTableNameColumn = new TableColumn<>(Localization.lang("Full journal name"));
+    private final CustomTextField searchBox = new CustomTextField();
 
-    @FXML private TableView<AbbreviationViewModel> journalAbbreviationsTable;
-    @FXML private TableColumn<AbbreviationViewModel, String> journalTableNameColumn;
-    @FXML private TableColumn<AbbreviationViewModel, String> journalTableAbbreviationColumn;
-    @FXML private TableColumn<AbbreviationViewModel, String> journalTableShortestUniqueAbbreviationColumn;
-    @FXML private TableColumn<AbbreviationViewModel, String> actionsColumn;
-
-    private FilteredList<AbbreviationViewModel> filteredAbbreviations;
-    @FXML private ComboBox<AbbreviationsFileViewModel> journalFilesBox;
-
-    @FXML private Button addAbbreviationButton;
-    @FXML private Button removeAbbreviationListButton;
-
-    @FXML private CustomTextField searchBox;
-    @FXML private CheckBox useFJournal;
-
-    @Inject private TaskExecutor taskExecutor;
-    @Inject private JournalAbbreviationRepository abbreviationRepository;
+    private final FilteredList<AbbreviationViewModel> filteredAbbreviations;
 
     private Timeline invalidateSearch;
 
-    public JournalAbbreviationsTab() {
-        ViewLoader.view(this)
-                  .root(this)
-                  .load();
-    }
-
-    @FXML
-    private void initialize() {
+    public JournalAbbreviationsTab(GuiPreferences preferences,
+                                   DialogService dialogService,
+                                   TaskExecutor taskExecutor,
+                                   NativeDesktop nativeDesktop,
+                                   JournalAbbreviationRepository abbreviationRepository) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         viewModel = new JournalAbbreviationsTabViewModel(
                 preferences.getAbbreviationPreferences(),
                 dialogService,
                 taskExecutor,
                 abbreviationRepository);
-
         filteredAbbreviations = new FilteredList<>(viewModel.abbreviationsProperty());
 
+        buildView();
+        setAnimations();
+    }
+
+    @Override
+    public String getTabName() {
+        return Localization.lang("Journal abbreviations");
+    }
+
+    private void buildView() {
+        setContent(form()
+                .section(Localization.lang("Journal lists"), lists -> lists
+                        .table(buildJournalFilesTable())
+                        .buttonRow(buildListButtons()))
+                .section(Localization.lang("Abbreviations"), abbreviations -> abbreviations
+                        .custom(buildFilter())
+                        .table(buildAbbreviationsTable())
+                        .buttonRow(buildAddAbbreviationButton()))
+                .checkbox(Localization.lang("Use the field FJournal to store the full journal name for (un)abbreviations in the entry"), viewModel.useFJournalProperty())
+                .build());
+    }
+
+    private TableView<AbbreviationsFileViewModel> buildJournalFilesTable() {
+        TableView<AbbreviationsFileViewModel> journalFilesTable = new TableView<>();
+        journalFilesTable.setEditable(true);
+        journalFilesTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        journalFilesTable.setPrefHeight(150.0);
+        journalFilesTable.setMinHeight(100.0);
+        journalFilesTable.setMaxHeight(200.0);
+        journalFilesTable.setPlaceholder(new Label(Localization.lang("No abbreviation files loaded")));
+        journalFilesTable.itemsProperty().bind(viewModel.journalFilesProperty());
+
+        TableColumn<AbbreviationsFileViewModel, Boolean> enabledColumn = new TableColumn<>(Localization.lang("Enabled"));
+        enabledColumn.setCellValueFactory(cellData -> cellData.getValue().enabledProperty());
+        enabledColumn.setCellFactory(CheckBoxTableCell.forTableColumn(enabledColumn));
+        enabledColumn.setMinWidth(90.0);
+        enabledColumn.setMaxWidth(90.0);
+        enabledColumn.setSortable(false);
+        enabledColumn.setReorderable(false);
+
+        TableColumn<AbbreviationsFileViewModel, String> listColumn = new TableColumn<>(Localization.lang("Journal lists"));
+        listColumn.setCellValueFactory(cellData -> BindingsHelper.constantOf(cellData.getValue().getDisplayName()));
+        new ValueTableCellFactory<AbbreviationsFileViewModel, String>()
+                .withText(name -> name)
+                .withTooltip((file, _) -> file.toString())
+                .install(listColumn);
+        listColumn.setEditable(false);
+        listColumn.setSortable(false);
+        listColumn.setReorderable(false);
+        journalFilesTable.getColumns().add(enabledColumn);
+        journalFilesTable.getColumns().add(listColumn);
+
+        BindingsHelper.bindBidirectional(viewModel.currentFileProperty(), journalFilesTable.getSelectionModel().selectedItemProperty(),
+                journalFilesTable.getSelectionModel()::select);
+        return journalFilesTable;
+    }
+
+    private Button[] buildListButtons() {
+        Button addList = toolButton(IconTheme.JabRefIcons.ADD_ABBREVIATION_LIST, Localization.lang("Add new list"), () -> viewModel.addNewFile(this.getContent().getScene().getWindow()));
+        Button openList = toolButton(IconTheme.JabRefIcons.OPEN_ABBREVIATION_LIST, Localization.lang("Open existing list"), () -> viewModel.openFile(this.getContent().getScene().getWindow()));
+        Button removeList = toolButton(IconTheme.JabRefIcons.REMOVE_ABBREVIATION_LIST, Localization.lang("Remove list"), viewModel::removeCurrentFile);
+        removeList.disableProperty().bind(viewModel.isFileRemovableProperty().not());
+        return new Button[] {addList, openList, removeList};
+    }
+
+    private Button toolButton(IconTheme.JabRefIcons icon, String tooltip, Runnable action) {
+        Button button = new Button();
+        button.getStyleClass().addAll(StyleClasses.NARROW_ICON_BUTTON);
+        button.setGraphic(icon.getGraphicNode());
+        Tooltip tip = new Tooltip(tooltip);
+        tip.setAutoHide(true);
+        button.setTooltip(tip);
+        button.setOnAction(_ -> action.run());
+        return button;
+    }
+
+    private Node buildFilter() {
+        searchBox.setPromptText(Localization.lang("Filter"));
+        searchBox.setLeft(IconTheme.JabRefIcons.SEARCH.getGraphicNode());
+        searchBox.textProperty().addListener((_, _, searchTerm) ->
+                filteredAbbreviations.setPredicate(abbreviation -> searchTerm.isEmpty() || abbreviation.containsCaseIndependent(searchTerm)));
+        return searchBox;
+    }
+
+    private TableView<AbbreviationViewModel> buildAbbreviationsTable() {
         setUpTable();
         setBindings();
-        setAnimations();
-
-        searchBox.setPromptText(Localization.lang("Search..."));
-        searchBox.setLeft(IconTheme.JabRefIcons.SEARCH.getGraphicNode());
+        return journalAbbreviationsTable;
     }
 
     private void setUpTable() {
+        journalAbbreviationsTable.setEditable(true);
+        journalAbbreviationsTable.getStyleClass().add("abbreviations-table");
+        journalAbbreviationsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+
+        journalTableNameColumn.setPrefWidth(400.0);
         journalTableNameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
         journalTableNameColumn.setCellFactory(TextFieldTableCell.forTableColumn());
 
-        journalTableAbbreviationColumn.setCellValueFactory(cellData -> cellData.getValue().abbreviationProperty());
-        journalTableAbbreviationColumn.setCellFactory(TextFieldTableCell.forTableColumn());
+        TableColumn<AbbreviationViewModel, String> abbreviationColumn = new TableColumn<>(Localization.lang("Abbreviation name"));
+        abbreviationColumn.setPrefWidth(200.0);
+        abbreviationColumn.setCellValueFactory(cellData -> cellData.getValue().abbreviationProperty());
+        abbreviationColumn.setCellFactory(TextFieldTableCell.forTableColumn());
 
-        journalTableShortestUniqueAbbreviationColumn.setCellValueFactory(cellData -> cellData.getValue().shortestUniqueAbbreviationProperty());
-        journalTableShortestUniqueAbbreviationColumn.setCellFactory(TextFieldTableCell.forTableColumn());
+        TableColumn<AbbreviationViewModel, String> shortestUniqueAbbreviationColumn = new TableColumn<>(Localization.lang("Shortest unique abbreviation"));
+        shortestUniqueAbbreviationColumn.setPrefWidth(200.0);
+        shortestUniqueAbbreviationColumn.setCellValueFactory(cellData -> cellData.getValue().shortestUniqueAbbreviationProperty());
+        shortestUniqueAbbreviationColumn.setCellFactory(TextFieldTableCell.forTableColumn());
 
+        TableColumn<AbbreviationViewModel, String> actionsColumn = new TableColumn<>();
+        actionsColumn.setMinWidth(30.0);
+        actionsColumn.setMaxWidth(30.0);
+        actionsColumn.setPrefWidth(30.0);
+        actionsColumn.setResizable(false);
+        actionsColumn.setReorderable(false);
         actionsColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
         new ValueTableCellFactory<AbbreviationViewModel, String>()
-                .withGraphic(name -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
+                .withGraphic(_ -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
                 .withTooltip(name -> Localization.lang("Remove journal '%0'", name))
-                .withDisableExpression(item -> viewModel.isEditableAndRemovableProperty().not())
-                .withVisibleExpression(item -> viewModel.isEditableAndRemovableProperty())
-                .withOnMouseClickedEvent(item -> evt ->
+                .withDisableExpression(_ -> viewModel.isEditableAndRemovableProperty().not())
+                .withVisibleExpression(_ -> viewModel.isEditableAndRemovableProperty())
+                .withOnMouseClickedEvent(_ -> _ ->
                         viewModel.removeAbbreviation(journalAbbreviationsTable.getFocusModel().getFocusedItem()))
                 .install(actionsColumn);
+
+        journalAbbreviationsTable.getColumns().add(journalTableNameColumn);
+        journalAbbreviationsTable.getColumns().add(abbreviationColumn);
+        journalAbbreviationsTable.getColumns().add(shortestUniqueAbbreviationColumn);
+        journalAbbreviationsTable.getColumns().add(actionsColumn);
+
+        journalTableNameColumn.editableProperty().bind(viewModel.isAbbreviationEditableAndRemovable());
+        abbreviationColumn.editableProperty().bind(viewModel.isAbbreviationEditableAndRemovable());
+        shortestUniqueAbbreviationColumn.editableProperty().bind(viewModel.isAbbreviationEditableAndRemovable());
+
+        Label loadingLabel = new Label(Localization.lang("Loading built in lists"));
+        loadingLabel.setMaxHeight(30.0);
+        loadingLabel.visibleProperty().bind(viewModel.isLoadingProperty());
+        ProgressIndicator progressIndicator = new ProgressIndicator();
+        progressIndicator.setMaxHeight(30.0);
+        progressIndicator.setOpacity(0.4);
+        progressIndicator.visibleProperty().bind(viewModel.isLoadingProperty());
+        journalAbbreviationsTable.setPlaceholder(new StackPane(loadingLabel, progressIndicator));
     }
 
     private void setBindings() {
@@ -115,58 +207,25 @@ public class JournalAbbreviationsTab extends AbstractPreferenceTabView<JournalAb
                 viewModel.currentAbbreviationProperty().set(newValue));
         EasyBind.subscribe(viewModel.currentAbbreviationProperty(), newValue ->
                 journalAbbreviationsTable.getSelectionModel().select(newValue));
+    }
 
-        journalTableNameColumn.editableProperty().bind(viewModel.isAbbreviationEditableAndRemovable());
-        journalTableAbbreviationColumn.editableProperty().bind(viewModel.isAbbreviationEditableAndRemovable());
-        journalTableShortestUniqueAbbreviationColumn.editableProperty().bind(viewModel.isAbbreviationEditableAndRemovable());
-
-        removeAbbreviationListButton.disableProperty().bind(viewModel.isFileRemovableProperty().not());
-        journalFilesBox.itemsProperty().bindBidirectional(viewModel.journalFilesProperty());
-        journalFilesBox.valueProperty().bindBidirectional(viewModel.currentFileProperty());
-
+    private Button buildAddAbbreviationButton() {
+        Button addAbbreviationButton = new Button(Localization.lang("Add abbreviation"));
+        addAbbreviationButton.setGraphic(IconTheme.JabRefIcons.ADD_NOBOX.getGraphicNode());
         addAbbreviationButton.disableProperty().bind(viewModel.isEditableAndRemovableProperty().not());
-
-        loadingLabel.visibleProperty().bind(viewModel.isLoadingProperty());
-        progressIndicator.visibleProperty().bind(viewModel.isLoadingProperty());
-
-        searchBox.textProperty().addListener((observable, previousText, searchTerm) ->
-                filteredAbbreviations.setPredicate(abbreviation -> searchTerm.isEmpty() || abbreviation.containsCaseIndependent(searchTerm)));
-
-        useFJournal.selectedProperty().bindBidirectional(viewModel.useFJournalProperty());
+        addAbbreviationButton.setOnAction(_ -> addAbbreviation());
+        return addAbbreviationButton;
     }
 
     private void setAnimations() {
-        ObjectProperty<Color> flashingColor = new SimpleObjectProperty<>(Color.TRANSPARENT);
-        StringProperty flashingColorStringProperty = ColorUtil.createFlashingColorStringProperty(flashingColor);
-
-        searchBox.styleProperty().bind(
-                new SimpleStringProperty("-fx-control-inner-background: ").concat(flashingColorStringProperty).concat(";")
-        );
         invalidateSearch = new Timeline(
-                new KeyFrame(Duration.seconds(0), new KeyValue(flashingColor, Color.TRANSPARENT, Interpolator.LINEAR)),
-                new KeyFrame(Duration.seconds(0.25), new KeyValue(flashingColor, Color.RED, Interpolator.LINEAR)),
+                new KeyFrame(Duration.seconds(0), _ -> searchBox.getStyleClass().add("flashing-danger")),
                 new KeyFrame(Duration.seconds(0.25), new KeyValue(searchBox.textProperty(), "", Interpolator.DISCRETE)),
-                new KeyFrame(Duration.seconds(0.25), (ActionEvent event) -> addAbbreviationActions()),
-                new KeyFrame(Duration.seconds(0.5), new KeyValue(flashingColor, Color.TRANSPARENT, Interpolator.LINEAR))
+                new KeyFrame(Duration.seconds(0.25), _ -> addAbbreviationActions()),
+                new KeyFrame(Duration.seconds(0.5), _ -> searchBox.getStyleClass().remove("flashing-danger"))
         );
     }
 
-    @FXML
-    private void addList() {
-        viewModel.addNewFile();
-    }
-
-    @FXML
-    private void openList() {
-        viewModel.openFile();
-    }
-
-    @FXML
-    private void removeList() {
-        viewModel.removeCurrentFile();
-    }
-
-    @FXML
     private void addAbbreviation() {
         if (!searchBox.getText().isEmpty()) {
             invalidateSearch.play();
@@ -181,7 +240,6 @@ public class JournalAbbreviationsTab extends AbstractPreferenceTabView<JournalAb
         editAbbreviation();
     }
 
-    @FXML
     private void editAbbreviation() {
         journalAbbreviationsTable.edit(
                 journalAbbreviationsTable.getSelectionModel().getSelectedIndex(),
@@ -193,10 +251,5 @@ public class JournalAbbreviationsTab extends AbstractPreferenceTabView<JournalAb
         journalAbbreviationsTable.scrollTo(lastRow);
         journalAbbreviationsTable.getSelectionModel().select(lastRow);
         journalAbbreviationsTable.getFocusModel().focus(lastRow, journalTableNameColumn);
-    }
-
-    @Override
-    public String getTabName() {
-        return Localization.lang("Journal abbreviations");
     }
 }

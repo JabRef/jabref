@@ -43,6 +43,15 @@ class ConvertToBibtexCleanupTest {
     }
 
     @Test
+    void cleanupKeepsMalformedDate() {
+        BibEntry entry = new BibEntry().withField(StandardField.DATE, "2023-99-99");
+
+        worker.cleanup(entry);
+
+        assertEquals(new BibEntry().withField(StandardField.DATE, "2023-99-99"), entry);
+    }
+
+    @Test
     void cleanupMovesJournaltitleToJournal() {
         BibEntry entry = new BibEntry().withField(StandardField.JOURNALTITLE, "Best of JabRef");
 

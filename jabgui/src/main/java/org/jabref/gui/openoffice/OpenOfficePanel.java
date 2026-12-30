@@ -5,10 +5,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
-import javax.swing.undo.UndoManager;
-
-import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Side;
@@ -18,9 +18,7 @@ import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
-import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -34,11 +32,12 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.clipboard.ClipBoardManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.help.HelpAction;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.GuiPreferences;
-import org.jabref.gui.undo.NamedCompoundEdit;
-import org.jabref.gui.undo.UndoableKeyChange;
+import org.jabref.gui.preferences.ShowPreferencesAction;
+import org.jabref.gui.preferences.openoffice.OpenOfficeTab;
 import org.jabref.gui.util.DirectoryDialogConfiguration;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.ai.AiService;
@@ -46,28 +45,30 @@ import org.jabref.logic.citationkeypattern.CitationKeyGenerator;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.citationstyle.CSLStyleLoader;
 import org.jabref.logic.citationstyle.CitationStyle;
+import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.openoffice.OpenOfficeFileSearch;
 import org.jabref.logic.openoffice.OpenOfficePreferences;
-import org.jabref.logic.openoffice.action.Update;
-import org.jabref.logic.openoffice.style.JStyle;
-import org.jabref.logic.openoffice.style.JStyleLoader;
+import org.jabref.logic.openoffice.bst.BstStyleLoader;
+import org.jabref.logic.openoffice.engine.StyleCapabilities;
+import org.jabref.logic.openoffice.jstyle.JStyle;
+import org.jabref.logic.openoffice.jstyle.JStyleLoader;
 import org.jabref.logic.openoffice.style.OOStyle;
+import org.jabref.logic.openoffice.uno.WriterOperationException;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.openoffice.style.CitationType;
-import org.jabref.model.openoffice.uno.CreationException;
+import org.jabref.model.openoffice.util.OOResult;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import com.sun.star.comp.helper.BootstrapException;
 import com.sun.star.container.NoSuchElementException;
 import com.sun.star.lang.WrappedTargetException;
-import com.tobiasdiez.easybind.EasyBind;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -81,17 +82,19 @@ public class OpenOfficePanel {
     private final Button manualConnect;
     private final Button selectDocument;
     private final Button setStyleFile = new Button(Localization.lang("Select style"));
-    private final Button pushEntries = new Button(Localization.lang("Cite"));
-    private final Button pushEntriesInt = new Button(Localization.lang("Cite in-text"));
-    private final Button pushEntriesEmpty = new Button(Localization.lang("Insert empty citation"));
-    private final Button pushEntriesAdvanced = new Button(Localization.lang("Cite special"));
-    private final Button update;
+    private final Button cite = new Button(Localization.lang("Cite"));
+    private final Button citeInText = new Button(Localization.lang("Cite in-text"));
+    private final Button citeEmpty = new Button(Localization.lang("Insert empty citation"));
+    private final Button citeSpecial = new Button(Localization.lang("Cite special"));
+    private final Button updateBibliography;
     private final Button merge = new Button(Localization.lang("Merge citations"));
     private final Button unmerge = new Button(Localization.lang("Separate citations"));
     private final Button manageCitations = new Button(Localization.lang("Manage citations"));
     private final Button exportCitations = new Button(Localization.lang("Export cited"));
+    private final Button importCitations = new Button(Localization.lang("Import cited"));
     private final Button modifyBibliographyProperties = new Button(Localization.lang("Bibliography properties"));
     private final Button settingsB = new Button(Localization.lang("Settings"));
+    private final Button inferCslStyle = new Button(Localization.lang("Infer style"));
     private final Button help;
     private final VBox vbox = new VBox();
 
@@ -102,18 +105,20 @@ public class OpenOfficePanel {
 
     private final StateManager stateManager;
     private final ClipBoardManager clipBoardManager;
-    private final UndoManager undoManager;
     private final UiTaskExecutor taskExecutor;
     private final AiService aiService;
     private final JStyleLoader jStyleLoader;
     private final CSLStyleLoader cslStyleLoader;
+    private final BstStyleLoader bstStyleLoader;
+    private final CslStyleResolver cslStyleResolver;
+    private final BooleanProperty pageInfoSupported = new SimpleBooleanProperty();
     private final LibraryTabContainer tabContainer;
     private final FileUpdateMonitor fileUpdateMonitor;
     private final BibEntryTypesManager entryTypesManager;
-    private OOBibBase ooBase;
+    private final GitHandlerRegistry gitHandlerRegistry;
+    private final NativeDesktop nativeDesktop;
+    private OpenOfficeCitationController citationController;
     private OOStyle currentStyle;
-
-    private final SimpleObjectProperty<OOStyle> currentStyleProperty;
 
     public OpenOfficePanel(LibraryTabContainer tabContainer,
                            GuiPreferences preferences,
@@ -125,13 +130,15 @@ public class OpenOfficePanel {
                            FileUpdateMonitor fileUpdateMonitor,
                            BibEntryTypesManager entryTypesManager,
                            ClipBoardManager clipBoardManager,
-                           UndoManager undoManager) {
+                           GitHandlerRegistry gitHandlerRegistry,
+                           NativeDesktop nativeDesktop) {
         this.tabContainer = tabContainer;
         this.fileUpdateMonitor = fileUpdateMonitor;
         this.entryTypesManager = entryTypesManager;
+        this.gitHandlerRegistry = gitHandlerRegistry;
+        this.nativeDesktop = nativeDesktop;
         this.stateManager = stateManager;
         this.clipBoardManager = clipBoardManager;
-        this.undoManager = undoManager;
         this.taskExecutor = taskExecutor;
         this.dialogService = dialogService;
         this.aiService = aiService;
@@ -142,14 +149,14 @@ public class OpenOfficePanel {
         this.citationKeyPatternPreferences = preferences.getCitationKeyPatternPreferences();
         this.currentStyle = openOfficePreferences.getCurrentStyle();
 
-        this.currentStyleProperty = new SimpleObjectProperty<>(currentStyle);
-
         jStyleLoader = new JStyleLoader(
                 openOfficePreferences,
                 preferences.getLayoutFormatterPreferences(),
                 abbreviationRepository);
 
         cslStyleLoader = new CSLStyleLoader(openOfficePreferences);
+        bstStyleLoader = new BstStyleLoader(openOfficePreferences);
+        cslStyleResolver = new CslStyleResolver(CSLStyleLoader::getStyles);
 
         ActionFactory factory = new ActionFactory();
 
@@ -163,7 +170,7 @@ public class OpenOfficePanel {
         manualConnect.setTooltip(new Tooltip(Localization.lang("Manual connect")));
         manualConnect.setMaxWidth(Double.MAX_VALUE);
 
-        help = factory.createIconButton(StandardActions.HELP, new HelpAction(HelpFile.OPENOFFICE_LIBREOFFICE, dialogService, preferences.getExternalApplicationsPreferences()));
+        help = factory.createIconButton(StandardActions.HELP, new HelpAction(HelpFile.OPENOFFICE_LIBREOFFICE, dialogService, nativeDesktop));
         help.setMaxWidth(Double.MAX_VALUE);
 
         selectDocument = new Button();
@@ -171,10 +178,10 @@ public class OpenOfficePanel {
         selectDocument.setTooltip(new Tooltip(Localization.lang("Select Writer document")));
         selectDocument.setMaxWidth(Double.MAX_VALUE);
 
-        update = new Button();
-        update.setGraphic(IconTheme.JabRefIcons.ADD_OR_MAKE_BIBLIOGRAPHY.getGraphicNode());
-        update.setTooltip(new Tooltip(Localization.lang("Sync OpenOffice/LibreOffice bibliography")));
-        update.setMaxWidth(Double.MAX_VALUE);
+        updateBibliography = new Button();
+        updateBibliography.setGraphic(IconTheme.JabRefIcons.ADD_OR_MAKE_BIBLIOGRAPHY.getGraphicNode());
+        updateBibliography.setTooltip(new Tooltip(Localization.lang("Sync OpenOffice/LibreOffice bibliography")));
+        updateBibliography.setMaxWidth(Double.MAX_VALUE);
 
         initPanel();
     }
@@ -183,36 +190,28 @@ public class OpenOfficePanel {
         return vbox;
     }
 
-    /* Note: the style may still be null on return.
-     *
-     * Return true if failed. In this case the dialog is already shown.
-     */
+    /// Returns true when the selected style is ready; otherwise presents the error and leaves the current style unchanged.
     private boolean getOrUpdateTheStyle(String title) {
-        final boolean FAIL = true;
-        final boolean PASS = false;
-
-        if (currentStyle == null) {
-            currentStyle = openOfficePreferences.getCurrentStyle();
-            currentStyleProperty.set(currentStyle);
-        } else {
-            if (currentStyle instanceof JStyle jStyle) {
-                try {
-                    jStyle = jStyleLoader.getUsedJstyle();
-                    jStyle.ensureUpToDate();
-                } catch (IOException ex) {
-                    LOGGER.warn("Unable to reload style file '{}'", jStyle.getPath(), ex);
-                    String msg = Localization.lang("Unable to reload style file")
-                            + "'" + jStyle.getPath() + "'"
-                            + "\n" + ex.getMessage();
-                    new OOError(title, msg, ex).showErrorDialog(dialogService);
-                    return FAIL;
-                }
-            } else {
-                // CSL Styles don't need to be updated
-                return PASS;
+        Optional<OOStyle> selected = Optional.ofNullable(openOfficePreferences.getCurrentStyle());
+        if (selected.isEmpty()) {
+            OOError.noValidStyleSelected().setTitle(title).showErrorDialog(dialogService);
+            return false;
+        }
+        OOStyle selectedStyle = selected.orElseThrow();
+        if (selectedStyle instanceof JStyle jStyle) {
+            try {
+                jStyle.ensureUpToDate();
+            } catch (IOException exception) {
+                String path = selectedStyle.getPath();
+                LOGGER.warn("Unable to reload style file '{}'", path, exception);
+                new OOError(title, Localization.lang("Unable to reload style file '%0'. %1", path, String.valueOf(exception.getMessage())), exception)
+                        .showErrorDialog(dialogService);
+                return false;
             }
         }
-        return PASS;
+        currentStyle = selectedStyle;
+        updateButtonAvailability();
+        return true;
     }
 
     private void initPanel() {
@@ -222,7 +221,9 @@ public class OpenOfficePanel {
         selectDocument.setTooltip(new Tooltip(Localization.lang("Select which open Writer document to work on")));
         selectDocument.setOnAction(_ -> {
             try {
-                ooBase.guiActionSelectDocument(false);
+                citationController.selectDocument(false);
+                currentStyle = openOfficePreferences.getCurrentStyle();
+                updateButtonAvailability();
             } catch (WrappedTargetException
                      | NoSuchElementException ex) {
                 LOGGER.warn("Unable to select document to work on", ex);
@@ -232,57 +233,51 @@ public class OpenOfficePanel {
 
         setStyleFile.setMaxWidth(Double.MAX_VALUE);
         setStyleFile.setOnAction(_ -> {
-            StyleSelectDialogView styleDialog = new StyleSelectDialogView(cslStyleLoader, jStyleLoader, journalAbbreviationRepository);
+            StyleSelectDialogView styleDialog = new StyleSelectDialogView(cslStyleLoader, jStyleLoader, bstStyleLoader, journalAbbreviationRepository);
             dialogService.showCustomDialogAndWait(styleDialog)
                          .ifPresent(selectedStyle -> {
-                             currentStyle = selectedStyle;
-                             currentStyleProperty.set(currentStyle);
-
-                             if (currentStyle instanceof JStyle jStyle) {
-                                 try {
-                                     jStyle.ensureUpToDate();
-                                 } catch (IOException e) {
-                                     LOGGER.warn("Unable to reload style file '{}'", jStyle.getPath(), e);
-                                 }
-                                 dialogService.notify(Localization.lang("Currently selected JStyle: '%0'", jStyle.getName()));
-                             } else if (currentStyle instanceof CitationStyle cslStyle) {
-                                 dialogService.notify(Localization.lang("Currently selected CSL Style: '%0'", cslStyle.getName()));
+                             openOfficePreferences.setCurrentStyle(selectedStyle);
+                             if (getOrUpdateTheStyle(Localization.lang("Problem modifying citation"))) {
+                                 dialogService.notify(Localization.lang("Currently selected style: '%0'", currentStyle.getName()));
                              }
-                             updateButtonAvailability();
                          });
         });
 
-        pushEntries.setTooltip(new Tooltip(Localization.lang("Cite selected entries between parenthesis")));
-        pushEntries.setOnAction(_ -> pushEntries(CitationType.AUTHORYEAR_PAR, false));
-        pushEntries.setMaxWidth(Double.MAX_VALUE);
-        pushEntriesInt.setTooltip(new Tooltip(Localization.lang("Cite selected entries with in-text citation")));
-        pushEntriesInt.setOnAction(_ -> pushEntries(CitationType.AUTHORYEAR_INTEXT, false));
-        pushEntriesInt.setMaxWidth(Double.MAX_VALUE);
-        pushEntriesEmpty.setTooltip(new Tooltip(Localization.lang("Insert a citation without text (the entry will appear in the reference list)")));
-        pushEntriesEmpty.setOnAction(_ -> pushEntries(CitationType.INVISIBLE_CIT, false));
-        pushEntriesEmpty.setMaxWidth(Double.MAX_VALUE);
-        pushEntriesAdvanced.setTooltip(new Tooltip(Localization.lang("Cite selected entries with extra information")));
-        pushEntriesAdvanced.setOnAction(_ -> pushEntries(CitationType.AUTHORYEAR_INTEXT, true));
-        pushEntriesAdvanced.setMaxWidth(Double.MAX_VALUE);
+        cite.setTooltip(new Tooltip(Localization.lang("Cite selected entries between parenthesis")));
+        cite.setOnAction(_ -> cite(CitationType.AUTHORYEAR_PAR, false));
+        cite.setMaxWidth(Double.MAX_VALUE);
+        citeInText.setTooltip(new Tooltip(Localization.lang("Cite selected entries with in-text citation")));
+        citeInText.setOnAction(_ -> cite(CitationType.AUTHORYEAR_INTEXT, false));
+        citeInText.setMaxWidth(Double.MAX_VALUE);
+        citeEmpty.setTooltip(new Tooltip(Localization.lang("Insert a citation without text (the entry will appear in the reference list)")));
+        citeEmpty.setOnAction(_ -> cite(CitationType.INVISIBLE_CIT, false));
+        citeEmpty.setMaxWidth(Double.MAX_VALUE);
+        openOfficePreferences.zoteroCompatibilityModeProperty().addListener((_, _, _) -> updateButtonAvailability());
+        citeSpecial.setTooltip(new Tooltip(Localization.lang("Cite selected entries with extra information")));
+        citeSpecial.setOnAction(_ -> cite(CitationType.AUTHORYEAR_INTEXT, true));
+        citeSpecial.setMaxWidth(Double.MAX_VALUE);
+        inferCslStyle.setTooltip(new Tooltip(Localization.lang("Infer CSL style from document")));
+        inferCslStyle.setOnAction(_ -> inferCslStyleFromDocument());
+        inferCslStyle.setMaxWidth(Double.MAX_VALUE);
 
-        update.setTooltip(new Tooltip(Localization.lang("Make/Sync bibliography")));
+        updateBibliography.setTooltip(new Tooltip(Localization.lang("Make/Sync bibliography")));
 
-        update.setOnAction(_ -> {
+        updateBibliography.setOnAction(_ -> {
             String title = Localization.lang("Could not update bibliography");
-            if (getOrUpdateTheStyle(title)) {
+            if (!getOrUpdateTheStyle(title)) {
                 return;
             }
-            List<BibDatabase> databases = getBaseList();
-            ooBase.guiActionUpdateDocument(databases, currentStyle);
+            List<BibDatabase> databases = getDatabaseList();
+            citationController.refresh(databases, currentStyle);
         });
 
         merge.setMaxWidth(Double.MAX_VALUE);
         merge.setTooltip(new Tooltip(Localization.lang("Combine pairs of citations that are separated by spaces only")));
-        merge.setOnAction(_ -> ooBase.guiActionMergeCitationGroups(getBaseList(), currentStyle));
+        merge.setOnAction(_ -> citationController.mergeCitations(getDatabaseList(), currentStyle));
 
         unmerge.setMaxWidth(Double.MAX_VALUE);
         unmerge.setTooltip(new Tooltip(Localization.lang("Separate merged citations")));
-        unmerge.setOnAction(_ -> ooBase.guiActionSeparateCitations(getBaseList(), currentStyle));
+        unmerge.setOnAction(_ -> citationController.separateCitations(getDatabaseList(), currentStyle));
 
         ContextMenu settingsMenu = createSettingsPopup();
         settingsB.setMaxWidth(Double.MAX_VALUE);
@@ -290,22 +285,28 @@ public class OpenOfficePanel {
         settingsB.setOnAction(_ -> settingsMenu.show(settingsB, Side.BOTTOM, 0, 0));
         manageCitations.setMaxWidth(Double.MAX_VALUE);
         manageCitations.setOnAction(_ -> {
-            ManageCitationsDialogView dialog = new ManageCitationsDialogView(ooBase);
+            ManageCitationsDialogView dialog = new ManageCitationsDialogView(citationController);
             if (dialog.isOkToShowThisDialog()) {
                 dialogService.showCustomDialogAndWait(dialog);
             }
         });
 
         modifyBibliographyProperties.setMaxWidth(Double.MAX_VALUE);
+        modifyBibliographyProperties.setTooltip(new Tooltip(Localization.lang("Modify formatting of the references list")));
         modifyBibliographyProperties.setOnAction(_ -> modifyBibliographyProperties());
 
         exportCitations.setMaxWidth(Double.MAX_VALUE);
+        exportCitations.setTooltip(new Tooltip(Localization.lang("Collect cited entries into a new library")));
         exportCitations.setOnAction(_ -> exportEntries());
+
+        importCitations.setMaxWidth(Double.MAX_VALUE);
+        importCitations.setTooltip(new Tooltip(Localization.lang("Import cited")));
+        importCitations.setOnAction(_ -> importEntries());
 
         updateButtonAvailability();
 
         HBox hbox = new HBox();
-        hbox.getChildren().addAll(connect, manualConnect, selectDocument, update, help);
+        hbox.getChildren().addAll(connect, manualConnect, selectDocument, updateBibliography, help);
         hbox.getChildren().forEach(btn -> HBox.setHgrow(btn, Priority.ALWAYS));
 
         FlowPane flow = new FlowPane();
@@ -313,23 +314,23 @@ public class OpenOfficePanel {
         flow.setVgap(4);
         flow.setHgap(4);
         flow.setPrefWrapLength(200);
-        flow.getChildren().addAll(setStyleFile, pushEntries, pushEntriesInt);
-        flow.getChildren().addAll(pushEntriesAdvanced, pushEntriesEmpty, merge, unmerge);
-        flow.getChildren().addAll(manageCitations, exportCitations, modifyBibliographyProperties, settingsB);
+        flow.getChildren().addAll(setStyleFile, cite, citeInText, inferCslStyle);
+        flow.getChildren().addAll(citeSpecial, citeEmpty, merge, unmerge);
+        flow.getChildren().addAll(manageCitations, exportCitations, importCitations, modifyBibliographyProperties, settingsB);
 
         vbox.setFillWidth(true);
         vbox.getChildren().addAll(hbox, flow);
     }
 
     private void modifyBibliographyProperties() {
-        ModifyCSLBibliographyPropertiesDialogView modifyBibliographyPropertiesDialogView = new ModifyCSLBibliographyPropertiesDialogView(openOfficePreferences);
+        ModifyBibliographyPropertiesDialogView modifyBibliographyPropertiesDialogView = new ModifyBibliographyPropertiesDialogView(openOfficePreferences);
         dialogService.showCustomDialog(modifyBibliographyPropertiesDialogView);
     }
 
     private void exportEntries() {
-        List<BibDatabase> databases = getBaseList();
+        List<BibDatabase> databases = getDatabaseList();
         boolean returnPartialResult = false;
-        Optional<BibDatabase> newDatabase = ooBase.exportCitedHelper(databases, returnPartialResult);
+        Optional<BibDatabase> newDatabase = citationController.exportCited(databases, returnPartialResult);
         if (newDatabase.isPresent()) {
             BibDatabaseContext databaseContext = new BibDatabaseContext(newDatabase.get());
             LibraryTab libraryTab = LibraryTab.createLibraryTab(
@@ -341,14 +342,34 @@ public class OpenOfficePanel {
                     stateManager,
                     fileUpdateMonitor,
                     entryTypesManager,
-                    undoManager,
                     clipBoardManager,
-                    taskExecutor);
+                    taskExecutor,
+                    gitHandlerRegistry);
             tabContainer.addTab(libraryTab, true);
         }
     }
 
-    private List<BibDatabase> getBaseList() {
+    private void importEntries() {
+        Optional<LibraryTab> targetTab = Optional.ofNullable(tabContainer.getCurrentLibraryTab());
+        if (targetTab.isEmpty()) {
+            dialogService.notify(Localization.lang("No library open"));
+            return;
+        }
+        Optional<OpenOfficeCitationController> connection = Optional.ofNullable(citationController);
+        if (connection.isEmpty()) {
+            dialogService.notify(Localization.lang("Not connected to document"));
+            return;
+        }
+        connection.orElseThrow().importCited().ifPresent(entries -> {
+            if (entries.isEmpty()) {
+                dialogService.notify(Localization.lang("No new cited entries to import"));
+            } else {
+                targetTab.orElseThrow().importCitedEntriesWithDuplicateCheck(entries);
+            }
+        });
+    }
+
+    private List<BibDatabase> getDatabaseList() {
         if (openOfficePreferences.getUseAllDatabases()) {
             return new ArrayList<>(stateManager.getOpenDatabases().stream()
                                                .map(BibDatabaseContext::getDatabase)
@@ -361,12 +382,12 @@ public class OpenOfficePanel {
     }
 
     private void connectAutomatically() {
-        DetectOpenOfficeInstallation officeInstallation = new DetectOpenOfficeInstallation(openOfficePreferences, dialogService);
+        OpenOfficeInstallationDetector installationDetector = new OpenOfficeInstallationDetector(openOfficePreferences, dialogService, nativeDesktop);
 
         final String errorTitle = Localization.lang("Autodetection failed");
         final String progressMessage = Localization.lang("Autodetecting paths...");
 
-        if (officeInstallation.isExecutablePathDefined()) {
+        if (installationDetector.isExecutablePathDefined()) {
             connect();
         } else {
             Task<List<Path>> taskConnectIfInstalled = new Task<>() {
@@ -379,10 +400,10 @@ public class OpenOfficePanel {
             taskConnectIfInstalled.setOnSucceeded(_ -> {
                 List<Path> installations = new ArrayList<>(taskConnectIfInstalled.getValue());
                 if (installations.isEmpty()) {
-                    officeInstallation.selectInstallationPath().ifPresent(installations::add);
+                    installationDetector.selectInstallationPath().ifPresent(installations::add);
                 }
-                Optional<Path> chosenInstallationDirectory = officeInstallation.chooseAmongInstallations(installations);
-                if (chosenInstallationDirectory.isPresent() && officeInstallation.setOpenOfficePreferences(chosenInstallationDirectory.get())) {
+                Optional<Path> chosenInstallationDirectory = installationDetector.chooseAmongInstallations(installations);
+                if (chosenInstallationDirectory.isPresent() && installationDetector.setOpenOfficePreferences(chosenInstallationDirectory.get())) {
                     connect();
                 }
             });
@@ -401,10 +422,10 @@ public class OpenOfficePanel {
         final String errorTitle = Localization.lang("Could not connect to running OpenOffice/LibreOffice.");
         final String extendedErrorTitle = Localization.lang("If connecting manually, please verify program and library paths.");
 
-        DetectOpenOfficeInstallation officeInstallation = new DetectOpenOfficeInstallation(openOfficePreferences, dialogService);
+        OpenOfficeInstallationDetector installationDetector = new OpenOfficeInstallationDetector(openOfficePreferences, dialogService, nativeDesktop);
 
         if (selectedPath.isPresent()) {
-            BackgroundTask.wrap(() -> officeInstallation.setOpenOfficePreferences(selectedPath.get()))
+            BackgroundTask.wrap(() -> installationDetector.setOpenOfficePreferences(selectedPath.get()))
                           .withInitialMessage("Searching for executable")
                           .onFailure(dialogService::showErrorDialogAndWait).onSuccess(value -> {
                               if (value) {
@@ -420,27 +441,31 @@ public class OpenOfficePanel {
     }
 
     private void updateButtonAvailability() {
-        boolean isConnectedToDocument = ooBase != null && !ooBase.isDocumentConnectionMissing();
-        boolean hasStyle = currentStyle != null;
-        boolean hasDatabase = !getBaseList().isEmpty();
-        boolean canCite = isConnectedToDocument && hasStyle && hasDatabase;
-        boolean canRefreshDocument = isConnectedToDocument && hasStyle;
-        boolean cslStyleSelected = currentStyle instanceof CitationStyle;
-        boolean canGenerateBibliography = (currentStyle instanceof JStyle) || (currentStyle instanceof CitationStyle citationStyle && citationStyle.hasBibliography());
+        boolean connected = citationController != null && !citationController.isDocumentConnectionMissing();
+        boolean hasDatabase = !getDatabaseList().isEmpty();
+        StyleCapabilities capabilities = connected
+                                         ? Optional.ofNullable(currentStyle).map(citationController::capabilities).orElseGet(OpenOfficePanel::noCapabilities)
+                                         : noCapabilities();
+        OpenOfficeActionAvailability available = OpenOfficeActionAvailability.forCapabilities(connected, hasDatabase, capabilities);
+        selectDocument.setDisable(!connected);
+        setStyleFile.setDisable(!connected);
+        cite.setDisable(!available.cite());
+        citeInText.setDisable(!available.citeInText());
+        citeEmpty.setDisable(!available.citeEmpty());
+        citeSpecial.setDisable(!available.citeSpecial());
+        inferCslStyle.setDisable(!connected || !(currentStyle instanceof CitationStyle));
+        updateBibliography.setDisable(!available.refresh());
+        merge.setDisable(!available.groupEditing());
+        unmerge.setDisable(!available.groupEditing());
+        manageCitations.setDisable(!available.manageCitations());
+        exportCitations.setDisable(!(connected && hasDatabase));
+        importCitations.setDisable(!(connected && hasDatabase && currentStyle instanceof CitationStyle && openOfficePreferences.getZoteroCompatibilityMode()));
+        modifyBibliographyProperties.setDisable(!available.bibliography());
+        pageInfoSupported.set(connected && capabilities.supportsPageInfo());
+    }
 
-        selectDocument.setDisable(!isConnectedToDocument);
-
-        pushEntries.setDisable(!canCite);
-        pushEntriesInt.setDisable(!canCite);
-        pushEntriesEmpty.setDisable(!canCite);
-        pushEntriesAdvanced.setDisable(!canCite || cslStyleSelected);
-
-        update.setDisable(!canRefreshDocument || !canGenerateBibliography);
-        merge.setDisable(!canRefreshDocument || cslStyleSelected);
-        unmerge.setDisable(!canRefreshDocument || cslStyleSelected);
-        manageCitations.setDisable(!canRefreshDocument || cslStyleSelected);
-        exportCitations.setDisable(!(isConnectedToDocument && hasDatabase) || cslStyleSelected);
-        modifyBibliographyProperties.setDisable(!cslStyleSelected);
+    private static StyleCapabilities noCapabilities() {
+        return new StyleCapabilities(Set.of(), false, false, false);
     }
 
     private void connect() {
@@ -449,21 +474,24 @@ public class OpenOfficePanel {
         final String progressMessage = Localization.lang("Autodetecting paths...");
         final String loggerMessage = "Could not connect to running OpenOffice/LibreOffice";
 
-        Task<OOBibBase> connectTask = new Task<>() {
+        Task<OpenOfficeCitationController> connectTask = new Task<>() {
             @Override
-            protected OOBibBase call() throws BootstrapException, CreationException, IOException, InterruptedException {
+            protected OpenOfficeCitationController call() throws BootstrapException, WriterOperationException, IOException, InterruptedException {
                 updateProgress(ProgressBar.INDETERMINATE_PROGRESS, ProgressBar.INDETERMINATE_PROGRESS);
 
                 Path path = Path.of(openOfficePreferences.getExecutablePath());
-                return createBibBase(path);
+                return createCitationController(path);
             }
         };
 
         connectTask.setOnSucceeded(_ -> {
-            ooBase = connectTask.getValue();
+            if (citationController != null) {
+                citationController.dispose();
+            }
+            citationController = connectTask.getValue();
 
             try {
-                ooBase.guiActionSelectDocument(true);
+                citationController.selectDocument(true);
             } catch (WrappedTargetException
                      | NoSuchElementException e) {
                 LOGGER.warn("Unable to connect to document", e);
@@ -471,7 +499,7 @@ public class OpenOfficePanel {
                 return;
             }
 
-            // Enable actions that depend on a connection
+            currentStyle = openOfficePreferences.getCurrentStyle();
             updateButtonAvailability();
         });
 
@@ -496,7 +524,7 @@ public class OpenOfficePanel {
                             ex);
                 }
                 case BootstrapException bootstrapEx -> {
-                    LOGGER.error("Exception boostrap cause", bootstrapEx.getTargetException());
+                    LOGGER.error("Exception bootstrap cause", bootstrapEx.getTargetException());
                     dialogService.showErrorDialogAndWait("Bootstrap error", bootstrapEx.getTargetException());
                 }
                 case null,
@@ -509,24 +537,11 @@ public class OpenOfficePanel {
         taskExecutor.execute(connectTask);
     }
 
-    private OOBibBase createBibBase(Path loPath) throws BootstrapException, CreationException, IOException, InterruptedException {
-        return new OOBibBase(loPath, dialogService, openOfficePreferences);
+    private OpenOfficeCitationController createCitationController(Path loPath) throws BootstrapException, WriterOperationException, IOException, InterruptedException {
+        return new OpenOfficeCitationController(loPath, dialogService, openOfficePreferences, entryTypesManager);
     }
 
-    /// Given the withText and inParenthesis options, return the corresponding citationType.
-    ///
-    /// @param withText      False means invisible citation (no text).
-    /// @param inParenthesis True means "(Au and Thor 2000)". False means "Au and Thor (2000)".
-    private static CitationType citationTypeFromOptions(boolean withText, boolean inParenthesis) {
-        if (!withText) {
-            return CitationType.INVISIBLE_CIT;
-        }
-        return inParenthesis
-               ? CitationType.AUTHORYEAR_PAR
-               : CitationType.AUTHORYEAR_INTEXT;
-    }
-
-    private void pushEntries(CitationType citationType, boolean addPageInfo) {
+    private void cite(CitationType citationType, boolean addPageInfo) {
         final String errorDialogTitle = Localization.lang("Error pushing entries");
 
         final Optional<BibDatabaseContext> activeDatabase = stateManager.getActiveDatabase();
@@ -538,8 +553,6 @@ public class OpenOfficePanel {
             return;
         }
 
-        final BibDatabaseContext bibDatabaseContext = activeDatabase.get();
-
         List<BibEntry> entries = stateManager.getSelectedEntries();
 
         if (entries.isEmpty()) {
@@ -549,21 +562,21 @@ public class OpenOfficePanel {
             return;
         }
 
-        if (getOrUpdateTheStyle(errorDialogTitle)) {
+        if (!getOrUpdateTheStyle(errorDialogTitle)) {
             return;
         }
 
-        String pageInfo = null;
+        String pageInfo = "";
         if (addPageInfo) {
-            boolean withText = citationType.withText();
-
-            Optional<AdvancedCiteDialogViewModel> citeDialogViewModel = dialogService.showCustomDialogAndWait(new AdvancedCiteDialogView());
+            Optional<CiteSpecialDialogViewModel> citeDialogViewModel = dialogService.showCustomDialogAndWait(
+                    new CiteSpecialDialogView(openOfficePreferences.getCiteSpecialCitationType(), citationController.capabilities(currentStyle)));
             if (citeDialogViewModel.isPresent()) {
-                AdvancedCiteDialogViewModel model = citeDialogViewModel.get();
+                CiteSpecialDialogViewModel model = citeDialogViewModel.get();
                 if (!model.pageInfoProperty().getValue().isEmpty()) {
                     pageInfo = model.pageInfoProperty().getValue();
                 }
-                citationType = citationTypeFromOptions(withText, model.citeInParProperty().getValue());
+                citationType = model.citationTypeProperty().getValue();
+                openOfficePreferences.setCiteSpecialCitationType(citationType);
             } else {
                 // user canceled
                 return;
@@ -575,22 +588,21 @@ public class OpenOfficePanel {
             return;
         }
 
-        Optional<Update.SyncOptions> syncOptions =
-                openOfficePreferences.getSyncWhenCiting()
-                ? Optional.of(new Update.SyncOptions(getBaseList()))
-                : Optional.empty();
+        citationController.insertCitation(entries, getDatabaseList(), currentStyle, citationType, pageInfo);
+    }
 
-        // Sync options are non-null only when "Automatically sync bibliography when inserting citations" is enabled
-        if (syncOptions.isPresent() && openOfficePreferences.getSyncWhenCiting()) {
-            syncOptions.get().setUpdateBibliography(true);
+    private void inferCslStyleFromDocument() {
+        final String errorDialogTitle = Localization.lang("Could not infer CSL style from document");
+        OOResult<Optional<CitationStyle>, OOError> result = citationController.inferCslStyleFromDocument(cslStyleResolver);
+        if (result.ifError(error -> citationController.showDialog(error.setTitle(errorDialogTitle))).isError()) {
+            return;
         }
-        ooBase.guiActionInsertEntry(entries,
-                bibDatabaseContext,
-                entryTypesManager,
-                currentStyle,
-                citationType,
-                pageInfo,
-                syncOptions);
+
+        result.get().ifPresentOrElse(style -> {
+            currentStyle = style;
+            updateButtonAvailability();
+            dialogService.notify(Localization.lang("Inferred CSL style: '%0'", style.getName()));
+        }, () -> dialogService.notify(Localization.lang("No CSL style could be inferred from the document.")));
     }
 
     /// Check that all entries in the list have citation keys, if not ask if they should be generated
@@ -613,27 +625,26 @@ public class OpenOfficePanel {
                 Localization.lang("Generate keys"),
                 Localization.lang("Cancel"));
 
-        Optional<BibDatabaseContext> databaseContext = stateManager.getActiveDatabase();
-        if (citePressed && databaseContext.isPresent()) {
-            // Generate keys
-            NamedCompoundEdit undoCompound = new NamedCompoundEdit(Localization.lang("Cite"));
-            for (BibEntry entry : entries) {
-                if (entry.getCitationKey().isEmpty()) {
-                    // Generate key
-                    new CitationKeyGenerator(databaseContext.get(), citationKeyPatternPreferences)
-                            .generateAndSetKey(entry)
-                            .ifPresent(change -> undoCompound.addEdit(new UndoableKeyChange(change)));
-                }
-            }
-            undoCompound.end();
-            // Add all undos
-            undoManager.addEdit(undoCompound);
-            // Now every entry has a key
-            return true;
-        } else {
-            // No, we canceled (or there is no panel to get the database from, highly unlikely)
+        if (!citePressed) {
+            // The user canceled
             return false;
         }
+
+        return stateManager.getActiveDatabase().map(databaseContext -> {
+            // Generate keys
+            stateManager.getUndoManager(databaseContext).addEdit(Localization.lang("Cite"), edit -> {
+                for (BibEntry entry : entries) {
+                    if (entry.getCitationKey().isEmpty()) {
+                        // Generate key
+                        edit.addEdit(new CitationKeyGenerator(databaseContext, citationKeyPatternPreferences)
+                                .generateAndSetKey(entry));
+                    }
+                }
+            });
+            // Now every entry has a key
+            return true;
+            // There is no panel to get the database from, highly unlikely
+        }).orElse(false);
     }
 
     private ContextMenu createSettingsPopup() {
@@ -642,6 +653,10 @@ public class OpenOfficePanel {
         CheckMenuItem autoSync = new CheckMenuItem(Localization.lang("Automatically sync bibliography when inserting citations"));
         autoSync.selectedProperty().set(openOfficePreferences.getSyncWhenCiting());
 
+        CheckMenuItem addSpaceBefore = new CheckMenuItem(Localization.lang("Add space before citation"));
+        addSpaceBefore.selectedProperty().set(openOfficePreferences.getAddSpaceBefore());
+        addSpaceBefore.setOnAction(_ -> openOfficePreferences.setAddSpaceBefore(addSpaceBefore.isSelected()));
+
         CheckMenuItem addSpaceAfter = new CheckMenuItem(Localization.lang("Add space after citation"));
         addSpaceAfter.selectedProperty().set(openOfficePreferences.getAddSpaceAfter());
         addSpaceAfter.setOnAction(_ -> openOfficePreferences.setAddSpaceAfter(addSpaceAfter.isSelected()));
@@ -649,38 +664,19 @@ public class OpenOfficePanel {
         CheckMenuItem alwaysAddCitedOnPagesText = new CheckMenuItem(Localization.lang("Automatically add \"Cited on pages...\" at the end of bibliographic entries"));
         alwaysAddCitedOnPagesText.selectedProperty().set(openOfficePreferences.getAlwaysAddCitedOnPages());
         alwaysAddCitedOnPagesText.setOnAction(_ -> openOfficePreferences.setAlwaysAddCitedOnPages(alwaysAddCitedOnPagesText.isSelected()));
+        alwaysAddCitedOnPagesText.disableProperty().bind(pageInfoSupported.not());
 
-        EasyBind.listen(currentStyleProperty, (_, _, newValue) -> {
-            switch (newValue) {
-                case JStyle _ -> {
-                    if (!contextMenu.getItems().contains(alwaysAddCitedOnPagesText)) {
-                        contextMenu.getItems().add(1, alwaysAddCitedOnPagesText);
-                    }
-                }
-                case CitationStyle _ ->
-                        contextMenu.getItems().remove(alwaysAddCitedOnPagesText);
-                default -> {
-                }
-            }
-        });
-
-        ToggleGroup toggleGroup = new ToggleGroup();
-        RadioMenuItem useActiveBase = new RadioMenuItem(Localization.lang("Look up BibTeX entries in the active tab only"));
-        RadioMenuItem useAllBases = new RadioMenuItem(Localization.lang("Look up BibTeX entries in all open libraries"));
-        useActiveBase.setToggleGroup(toggleGroup);
-        useAllBases.setToggleGroup(toggleGroup);
+        CheckMenuItem onlyUseActiveTab = new CheckMenuItem(Localization.lang("Look up BibTeX entries in the currently selected library only"));
+        onlyUseActiveTab.setSelected(!openOfficePreferences.getUseAllDatabases());
 
         MenuItem clearConnectionSettings = new MenuItem(Localization.lang("Clear connection settings"));
-
-        if (openOfficePreferences.getUseAllDatabases()) {
-            useAllBases.setSelected(true);
-        } else {
-            useActiveBase.setSelected(true);
-        }
+        // [impl->req~openoffice.preferences-shortcut~1]
+        MenuItem moreSettings = new ActionFactory().createMenuItem(
+                StandardActions.PREFERENCES_CONTEXT,
+                new ShowPreferencesAction(tabContainer, OpenOfficeTab.class, dialogService));
 
         autoSync.setOnAction(_ -> openOfficePreferences.setSyncWhenCiting(autoSync.isSelected()));
-        useAllBases.setOnAction(_ -> openOfficePreferences.setUseAllDatabases(useAllBases.isSelected()));
-        useActiveBase.setOnAction(_ -> openOfficePreferences.setUseAllDatabases(!useActiveBase.isSelected()));
+        onlyUseActiveTab.setOnAction(_ -> openOfficePreferences.setUseAllDatabases(!onlyUseActiveTab.isSelected()));
         clearConnectionSettings.setOnAction(_ -> {
             openOfficePreferences.clearConnectionSettings();
             dialogService.notify(Localization.lang("Cleared connection settings"));
@@ -688,16 +684,15 @@ public class OpenOfficePanel {
 
         contextMenu.getItems().addAll(
                 autoSync,
+                alwaysAddCitedOnPagesText,
+                addSpaceBefore,
                 addSpaceAfter,
                 new SeparatorMenuItem(),
-                useActiveBase,
-                useAllBases,
+                onlyUseActiveTab,
                 new SeparatorMenuItem(),
-                clearConnectionSettings);
-
-        if (currentStyle instanceof JStyle) {
-            contextMenu.getItems().add(1, alwaysAddCitedOnPagesText);
-        }
+                clearConnectionSettings,
+                new SeparatorMenuItem(),
+                moreSettings);
 
         return contextMenu;
     }

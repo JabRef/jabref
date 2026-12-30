@@ -26,11 +26,13 @@ import org.jabref.gui.fieldeditors.LinkedFilesEditorViewModel;
 import org.jabref.gui.fieldeditors.URLUtil;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
 import org.jabref.logic.FilePreferences;
+import org.jabref.logic.bibtex.FileFieldWriter;
 import org.jabref.logic.externalfiles.LinkedFileHandler;
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.ProgressInputStream;
 import org.jabref.logic.net.URLDownload;
+import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.io.FileNameUniqueness;
@@ -38,6 +40,8 @@ import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.undo.UndoableFieldChange;
 
 import com.tobiasdiez.easybind.EasyBind;
 import kong.unirest.core.UnirestException;
@@ -53,12 +57,15 @@ public class DownloadLinkedFileAction extends SimpleCommand {
     private final LinkedFile linkedFile;
     private final String suggestedName;
     private final String downloadUrl;
+    private final String linkToReplace;
+    private final Optional<LinkedFile> replacementSnapshot;
     private final ExternalApplicationsPreferences externalApplicationsPreferences;
     private final FilePreferences filePreferences;
     private final TaskExecutor taskExecutor;
     private final boolean keepHtmlLink;
 
     private final BibDatabaseContext databaseContext;
+    private final UndoManager undoManager;
 
     private final DoubleProperty downloadProgress = new SimpleDoubleProperty();
     private final LinkedFileHandler linkedFileHandler;
@@ -73,17 +80,50 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                                     FilePreferences filePreferences,
                                     TaskExecutor taskExecutor,
                                     String suggestedName,
-                                    boolean keepHtmlLink) {
+                                    boolean keepHtmlLink,
+                                    UndoManager undoManager) {
+        this(databaseContext,
+                entry,
+                linkedFile,
+                downloadUrl,
+                dialogService,
+                externalApplicationsPreferences,
+                filePreferences,
+                taskExecutor,
+                suggestedName,
+                keepHtmlLink,
+                undoManager,
+                linkedFile.getLink());
+    }
+
+    public DownloadLinkedFileAction(BibDatabaseContext databaseContext,
+                                    BibEntry entry,
+                                    LinkedFile linkedFile,
+                                    String downloadUrl,
+                                    DialogService dialogService,
+                                    ExternalApplicationsPreferences externalApplicationsPreferences,
+                                    FilePreferences filePreferences,
+                                    TaskExecutor taskExecutor,
+                                    String suggestedName,
+                                    boolean keepHtmlLink,
+                                    UndoManager undoManager,
+                                    String linkToReplace) {
         this.databaseContext = databaseContext;
         this.entry = entry;
         this.linkedFile = linkedFile;
         this.suggestedName = suggestedName;
         this.downloadUrl = downloadUrl;
+        this.linkToReplace = linkToReplace;
+        this.replacementSnapshot = entry.getFiles().stream()
+                                        .filter(file -> file.getLink().equals(linkToReplace))
+                                        .findFirst()
+                                        .map(file -> new LinkedFile(file.getDescription(), file.getLink(), file.getFileType(), file.getSourceUrl()));
         this.dialogService = dialogService;
         this.externalApplicationsPreferences = externalApplicationsPreferences;
         this.filePreferences = filePreferences;
         this.taskExecutor = taskExecutor;
         this.keepHtmlLink = keepHtmlLink;
+        this.undoManager = undoManager;
 
         this.linkedFileHandler = new LinkedFileHandler(linkedFile, entry, databaseContext, filePreferences);
     }
@@ -96,7 +136,8 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                                     DialogService dialogService,
                                     ExternalApplicationsPreferences externalApplicationsPreferences,
                                     FilePreferences filePreferences,
-                                    TaskExecutor taskExecutor) {
+                                    TaskExecutor taskExecutor,
+                                    UndoManager undoManager) {
         this(databaseContext,
                 entry,
                 linkedFile,
@@ -106,7 +147,8 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 filePreferences,
                 taskExecutor,
                 "",
-                true);
+                true,
+                undoManager);
     }
 
     public void setDownloadHeaders(Map<String, String> headers) {
@@ -149,35 +191,38 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 () -> downloadTask.messageProperty().set(Localization.lang("Fulltext for a new entry")));
         downloadTask.showToUser(true);
 
-        downloadTask.onFailure(ex -> onFailure(urlDownload, ex));
+        downloadTask.onFailure(ex -> onFailure(urlDownload, ex)).failureShownByCaller(true);
         downloadTask.onSuccess(destination -> onSuccess(targetDirectory, destination));
 
         taskExecutor.execute(downloadTask);
     }
 
     /// @param targetDirectory The directory to store the file into. Is an absolute path.
-    private void onSuccess(Path targetDirectory, Path downloadedFile) {
+    void onSuccess(Path targetDirectory, Path downloadedFile) {
         assert targetDirectory.isAbsolute();
 
-        boolean isDuplicate;
+        Optional<Path> duplicate;
         boolean isHtml;
         try {
-            isDuplicate = FileNameUniqueness.isDuplicatedFile(targetDirectory, downloadedFile.getFileName(), dialogService::notify);
+            duplicate = FileNameUniqueness.deleteDuplicateAndGetOriginal(targetDirectory, downloadedFile.getFileName(), dialogService::notify);
         } catch (IOException e) {
             LOGGER.error("FileNameUniqueness.isDuplicatedFile failed", e);
             return;
         }
 
-        if (isDuplicate) {
+        if (duplicate.isPresent() && linkToReplace.equals(linkedFile.getLink())) {
             // We do not add duplicate files.
             // The downloaded file was deleted in {@link org.jabref.logic.util.io.FileNameUniqueness.isDuplicatedFile]}
             LOGGER.info("File {} already exists in target directory {}.", downloadedFile.getFileName(), targetDirectory);
             return;
         }
 
+        // [impl->req~fetchers.fulltext-duplicate-replacement~1]
+        Path survivingFile = duplicate.orElse(downloadedFile);
+
         // we need to call LinkedFileViewModel#fromFile, because we need to make the path relative to the configured directories
         LinkedFile newLinkedFile = LinkedFilesEditorViewModel.fromFile(
-                downloadedFile,
+                survivingFile,
                 databaseContext.getFileDirectories(filePreferences),
                 externalApplicationsPreferences);
         if (newLinkedFile.getDescription().isEmpty() && !linkedFile.getDescription().isEmpty()) {
@@ -197,16 +242,39 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 dialogService.notify(Localization.lang("Download '%0' was a HTML file. Removed.", downloadUrl));
                 List<LinkedFile> newFiles = new ArrayList<>(entry.getFiles());
                 newFiles.remove(linkedFile);
-                entry.setFiles(newFiles);
+                // Recorded: the modified marker derives from the journal, so removing the link
+                // without saying so would leave the library looking saved.
+                undoManager.applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
+                        entry.getField(StandardField.FILE).orElse(""),
+                        FileFieldWriter.getStringRepresentation(newFiles)));
                 try {
-                    Files.delete(downloadedFile);
+                    Files.deleteIfExists(downloadedFile);
                 } catch (IOException e) {
                     LOGGER.error("Could not delete downloaded file {}.", downloadedFile, e);
                 }
             }
         } else {
-            entry.replaceDownloadedFile(linkedFile.getLink(), newLinkedFile);
+            attachDownloadedFile(newLinkedFile);
         }
+    }
+
+    void attachDownloadedFile(LinkedFile downloadedFile) {
+        if (linkToReplace.equals(linkedFile.getLink())) {
+            entry.replaceDownloadedFile(linkToReplace, downloadedFile);
+            return;
+        }
+
+        List<LinkedFile> files = new ArrayList<>(entry.getFiles());
+        int replacementIndex = replacementSnapshot.map(files::indexOf).orElse(-1);
+        if (replacementIndex >= 0) {
+            downloadedFile.setDescription(files.get(replacementIndex).getDescription());
+            files.set(replacementIndex, downloadedFile);
+        } else {
+            files.addFirst(downloadedFile);
+        }
+        undoManager.applyEdit(new UndoableFieldChange(entry, StandardField.FILE,
+                entry.getField(StandardField.FILE).orElse(""),
+                FileFieldWriter.getStringRepresentation(files)));
     }
 
     private void onFailure(URLDownload urlDownload, Exception ex) {
@@ -254,11 +322,13 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                         suggestedName = this.suggestedName;
                     }
                     String fulltextDir = FileUtil.createDirNameFromPattern(databaseContext.getDatabase(), entry, filePreferences.getFileDirectoryPattern());
-                    suggestedName = FileNameUniqueness.getNonOverWritingFileName(targetDirectory.resolve(fulltextDir), suggestedName);
+                    Path destinationDirectory = targetDirectory.resolve(fulltextDir);
+                    FileUtil.ensurePathWithinDirectory(targetDirectory, destinationDirectory);
+                    suggestedName = FileNameUniqueness.getNonOverWritingFileName(destinationDirectory, suggestedName);
 
-                    return targetDirectory.resolve(fulltextDir).resolve(suggestedName);
+                    return destinationDirectory.resolve(suggestedName);
                 })
-                .then(destination -> new FileDownloadTask(urlDownload.getSource(), destination, downloadHeaders))
+                .then(destination -> new FileDownloadTask(urlDownload.getSource(), targetDirectory, destination, downloadHeaders))
                 .onFailure(ex -> LOGGER.error("Error in download", ex))
                 .onFinished(() -> {
                     downloadProgress.unbind();
@@ -295,11 +365,13 @@ public class DownloadLinkedFileAction extends SimpleCommand {
 
     private static class FileDownloadTask extends BackgroundTask<Path> {
         private final URL source;
+        private final Path baseDirectory;
         private final Path destination;
         private final Map<String, String> headers;
 
-        public FileDownloadTask(URL source, Path destination, Map<String, String> headers) {
+        public FileDownloadTask(URL source, Path baseDirectory, Path destination, Map<String, String> headers) {
             this.source = source;
+            this.baseDirectory = baseDirectory;
             this.destination = destination;
             this.headers = headers;
         }
@@ -312,6 +384,7 @@ public class DownloadLinkedFileAction extends SimpleCommand {
                 EasyBind.subscribe(
                         inputStream.totalNumBytesReadProperty(),
                         bytesRead -> updateProgress(bytesRead.longValue(), inputStream.getMaxNumBytes()));
+                FileUtil.ensurePathWithinDirectory(baseDirectory, destination);
                 // Make sure directory exists since otherwise copy fails
                 Files.createDirectories(destination.getParent());
                 Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);

@@ -18,6 +18,7 @@ import org.jabref.gui.externalfiletype.ExternalFileTypes;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.logic.FilePreferences;
+import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.URLUtil;
 import org.jabref.logic.xmp.XmpPreferences;
@@ -32,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -72,6 +74,78 @@ class DownloadLinkedFileActionTest {
         cookieManager.setCookiePolicy(CookiePolicy.ACCEPT_ALL);
     }
 
+    // [utest->req~fetchers.fulltext-duplicate-replacement~1]
+    @Test
+    void duplicateDownloadReplacesMissingLinkWithSurvivingFile() throws IOException {
+        Path original = tempFolder.resolve("article.pdf");
+        Path duplicate = tempFolder.resolve("article (1).pdf");
+        Files.writeString(original, "%PDF-1.4\narticle");
+        Files.copy(original, duplicate);
+        entry.withFiles(List.of(new LinkedFile("Article", Path.of("missing.pdf"), "PDF")));
+        when(databaseContext.getFileDirectories(any())).thenReturn(List.of(tempFolder));
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+
+        replacementAction(undoManager).onSuccess(tempFolder, duplicate);
+
+        assertEquals(List.of(new LinkedFile("Article", Path.of("article.pdf"), "PDF")), entry.getFiles());
+        assertFalse(Files.exists(duplicate));
+        assertEquals("%PDF-1.4\narticle", Files.readString(original));
+        undoManager.undo();
+        assertEquals(List.of(new LinkedFile("Article", Path.of("missing.pdf"), "PDF")), entry.getFiles());
+    }
+
+    @Test
+    void duplicateHtmlReplacementPreservesExistingFileAndLinks() throws IOException {
+        Path original = tempFolder.resolve("paywall.html");
+        Path duplicate = tempFolder.resolve("paywall (1).html");
+        String html = "<html><body>Sign in to read this article</body></html>";
+        Files.writeString(original, html);
+        Files.copy(original, duplicate);
+        List<LinkedFile> originalLinks = List.of(new LinkedFile("Article", Path.of("missing.pdf"), "PDF"),
+                new LinkedFile("Paywall", Path.of("paywall.html"), "URL"));
+        entry.withFiles(originalLinks);
+        when(databaseContext.getFileDirectories(any())).thenReturn(List.of(tempFolder));
+
+        replacementAction(new JabRefUndoManager()).onSuccess(tempFolder, duplicate);
+
+        assertEquals(html, Files.readString(original));
+        assertFalse(Files.exists(duplicate));
+        assertEquals(originalLinks, entry.getFiles());
+    }
+
+    @Test
+    void replacementPreservesDescriptionAndCanBeUndone() {
+        LinkedFile missing = new LinkedFile("Article", Path.of("missing.pdf"), "PDF");
+        entry.withFiles(List.of(missing));
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        DownloadLinkedFileAction action = replacementAction(undoManager);
+
+        action.attachDownloadedFile(new LinkedFile(Path.of("downloaded.pdf")));
+
+        assertEquals(List.of(new LinkedFile("Article", Path.of("downloaded.pdf"), "")), entry.getFiles());
+        undoManager.undo();
+        assertEquals(List.of(new LinkedFile("Article", Path.of("missing.pdf"), "PDF")), entry.getFiles());
+    }
+
+    @Test
+    void replacementPreservesAttachmentEditedDuringDownload() {
+        entry.withFiles(List.of(new LinkedFile("Article", Path.of("missing.pdf"), "PDF")));
+        DownloadLinkedFileAction action = replacementAction(new JabRefUndoManager());
+        entry.withFiles(List.of(new LinkedFile("Edited description", Path.of("missing.pdf"), "PDF")));
+
+        action.attachDownloadedFile(new LinkedFile(Path.of("downloaded.pdf")));
+
+        assertEquals(List.of(new LinkedFile(Path.of("downloaded.pdf")),
+                new LinkedFile("Edited description", Path.of("missing.pdf"), "PDF")), entry.getFiles());
+    }
+
+    private DownloadLinkedFileAction replacementAction(JabRefUndoManager undoManager) {
+        LinkedFile online = new LinkedFile("", "https://example.org/article.pdf", "PDF");
+        return new DownloadLinkedFileAction(databaseContext, entry, online, online.getLink(), dialogService,
+                externalApplicationsPreferences, filePreferences, new CurrentThreadTaskExecutor(), "", false,
+                undoManager, "missing.pdf");
+    }
+
     @Test
     void replacesLinkedFiles(@TempDir Path tempFolder) throws MalformedURLException {
         String url = "http://arxiv.org/pdf/1207.0408v1";
@@ -90,7 +164,8 @@ class DownloadLinkedFileActionTest {
                 dialogService,
                 preferences.getExternalApplicationsPreferences(),
                 preferences.getFilePreferences(),
-                new CurrentThreadTaskExecutor());
+                new CurrentThreadTaskExecutor(),
+                new JabRefUndoManager());
         downloadLinkedFileAction.execute();
 
         assertEquals(List.of(new LinkedFile("", tempFolder.resolve("asdf.pdf"), "PDF", url)), entry.getFiles());
@@ -115,7 +190,8 @@ class DownloadLinkedFileActionTest {
                 dialogService,
                 preferences.getExternalApplicationsPreferences(),
                 preferences.getFilePreferences(),
-                new CurrentThreadTaskExecutor());
+                new CurrentThreadTaskExecutor(),
+                new JabRefUndoManager());
         downloadLinkedFileAction.execute();
 
         assertEquals(List.of(new LinkedFile("", tempFolder.resolve("asdf.pdf"), "PDF", url)), entry.getFiles());
@@ -137,7 +213,8 @@ class DownloadLinkedFileActionTest {
                 preferences.getFilePreferences(),
                 new CurrentThreadTaskExecutor(),
                 Path.of(linkedFile.getLink()).getFileName().toString(),
-                keepHtml);
+                keepHtml,
+                new JabRefUndoManager());
         downloadLinkedFileAction2.execute();
 
         assertEquals(List.of(new LinkedFile("", tempFolder.resolve("asdf.pdf"), "PDF", url)), entry.getFiles());

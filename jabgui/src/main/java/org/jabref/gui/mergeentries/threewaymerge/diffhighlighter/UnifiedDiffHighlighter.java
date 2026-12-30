@@ -8,13 +8,14 @@ import org.jabref.gui.mergeentries.threewaymerge.DiffMethod;
 
 import com.github.difflib.DiffUtils;
 import com.github.difflib.patch.AbstractDelta;
-import org.fxmisc.richtext.StyleClassedTextArea;
+import jfx.incubator.scene.control.richtext.TextPos;
+import jfx.incubator.scene.control.richtext.model.StyleAttributeMap;
 
-/// A diff highlighter in which differences of type {@link com.github.difflib.patch.DeltaType#CHANGE} are unified and represented by an insertion
+/// A diff highlighter in which differences of type [com.github.difflib.patch.DeltaType#CHANGE] are unified and represented by an insertion
 /// and deletion in the target text view. Normal addition and deletion are kept as they are.
 public final class UnifiedDiffHighlighter extends DiffHighlighter {
 
-    public UnifiedDiffHighlighter(StyleClassedTextArea sourceTextview, StyleClassedTextArea targetTextview, DiffMethod diffMethod) {
+    public UnifiedDiffHighlighter(DiffTextArea sourceTextview, DiffTextArea targetTextview, DiffMethod diffMethod) {
         super(sourceTextview, targetTextview, diffMethod);
     }
 
@@ -70,43 +71,43 @@ public final class UnifiedDiffHighlighter extends DiffHighlighter {
             String word = unifiedWords.get(position);
             Optional<Change> changeAtPosition = findChange(position, changeList);
             if (changeAtPosition.isEmpty()) {
-                appendToTextArea(targetTextview, getSeparator() + word, "unchanged");
+                appendToTextArea(targetTextview, getSeparator() + word, StyleAttributeMap.EMPTY);
             } else {
                 Change change = changeAtPosition.get();
                 List<String> changeWords = unifiedWords.subList(change.position(), change.position() + change.spanSize());
 
                 if (change.type() == ChangeType.DELETION) {
-                    appendToTextArea(targetTextview, getSeparator() + join(changeWords), "deletion");
+                    appendToTextArea(targetTextview, getSeparator() + join(changeWords), DiffTextArea.DELETION);
                 } else if (change.type() == ChangeType.ADDITION) {
                     if (changeInProgress) {
-                        appendToTextArea(targetTextview, join(changeWords), "addition");
+                        appendToTextArea(targetTextview, join(changeWords), DiffTextArea.ADDITION);
                         changeInProgress = false;
                     } else {
-                        appendToTextArea(targetTextview, getSeparator() + join(changeWords), "addition");
+                        appendToTextArea(targetTextview, getSeparator() + join(changeWords), DiffTextArea.ADDITION);
                     }
                 } else if (change.type() == ChangeType.CHANGE_DELETION) {
-                    appendToTextArea(targetTextview, getSeparator() + join(changeWords), "deletion");
+                    appendToTextArea(targetTextview, getSeparator() + join(changeWords), DiffTextArea.DELETION);
                     changeInProgress = true;
                 }
                 position = (position + changeWords.size()) - 1;
             }
         }
-        if (targetTextview.getLength() >= getSeparator().length()) {
-            // There always going to be an extra separator at the start
-            targetTextview.deleteText(0, getSeparator().length());
+        if (!getSeparator().isEmpty() && !targetTextview.getPlainText(0).isEmpty()) {
+            // Unified rendering prepends a separator to the first token.
+            targetTextview.replaceText(TextPos.ZERO, TextPos.ofLeading(0, getSeparator().length()), "");
         }
     }
 
-    private void appendToTextArea(StyleClassedTextArea textArea, String text, String styleClass) {
+    private void appendToTextArea(DiffTextArea textArea, String text, StyleAttributeMap style) {
         if (text.isEmpty()) {
             return;
         }
         // Append separator without styling it
         if (text.startsWith(getSeparator())) {
-            textArea.append(getSeparator(), "unchanged");
-            textArea.append(text.substring(getSeparator().length()), styleClass);
+            textArea.appendText(getSeparator(), StyleAttributeMap.EMPTY);
+            textArea.appendText(text.substring(getSeparator().length()), style);
         } else {
-            textArea.append(text, styleClass);
+            textArea.appendText(text, style);
         }
     }
 

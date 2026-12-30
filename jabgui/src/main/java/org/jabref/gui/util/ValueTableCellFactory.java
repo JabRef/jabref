@@ -1,6 +1,8 @@
 package org.jabref.gui.util;
 
+import java.util.Locale;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import javafx.beans.binding.BooleanExpression;
@@ -18,7 +20,7 @@ import javafx.util.Callback;
 
 import org.jabref.logic.util.strings.StringUtil;
 
-/// Constructs a {@link TableCell} based on the value of the cell and a bunch of specified converter methods.
+/// Constructs a [TableCell] based on the value of the cell and a bunch of specified converter methods.
 ///
 /// @param <S> view model of table row
 /// @param <T> cell value
@@ -27,11 +29,11 @@ public class ValueTableCellFactory<S, T> implements Callback<TableColumn<S, T>, 
     private Function<T, String> toText;
     private BiFunction<S, T, Node> toGraphic;
     private BiFunction<S, T, EventHandler<? super MouseEvent>> toOnMouseClickedEvent;
-    private BiFunction<S, T, EventHandler<? super MouseEvent>> toOnMouseEnterEvent;
     private Function<T, BooleanExpression> toDisableExpression;
     private Function<T, BooleanExpression> toVisibleExpression;
     private BiFunction<S, T, String> toTooltip;
     private BiFunction<S, T, Tooltip> tooltip;
+    private BooleanSupplier showTooltipRegardlessOfTruncation;
     private Function<T, ContextMenu> contextMenuFactory;
     private BiFunction<S, T, ContextMenu> menuFactory;
     private Pos alignment;
@@ -42,7 +44,7 @@ public class ValueTableCellFactory<S, T> implements Callback<TableColumn<S, T>, 
     }
 
     public ValueTableCellFactory<S, T> withGraphic(Function<T, Node> toGraphic) {
-        this.toGraphic = (rowItem, value) -> toGraphic.apply(value);
+        this.toGraphic = (_, value) -> toGraphic.apply(value);
         return this;
     }
 
@@ -61,8 +63,13 @@ public class ValueTableCellFactory<S, T> implements Callback<TableColumn<S, T>, 
         return this;
     }
 
+    public ValueTableCellFactory<S, T> showTooltipRegardlessOfTruncation(BooleanSupplier condition) {
+        this.showTooltipRegardlessOfTruncation = condition;
+        return this;
+    }
+
     public ValueTableCellFactory<S, T> withTooltip(Function<T, String> toTooltip) {
-        this.toTooltip = (rowItem, value) -> toTooltip.apply(value);
+        this.toTooltip = (_, value) -> toTooltip.apply(value);
         return this;
     }
 
@@ -72,7 +79,7 @@ public class ValueTableCellFactory<S, T> implements Callback<TableColumn<S, T>, 
     }
 
     public ValueTableCellFactory<S, T> withOnMouseClickedEvent(Function<T, EventHandler<? super MouseEvent>> toOnMouseClickedEvent) {
-        this.toOnMouseClickedEvent = (rowItem, value) -> toOnMouseClickedEvent.apply(value);
+        this.toOnMouseClickedEvent = (_, value) -> toOnMouseClickedEvent.apply(value);
         return this;
     }
 
@@ -123,7 +130,8 @@ public class ValueTableCellFactory<S, T> implements Callback<TableColumn<S, T>, 
                         setGraphic(toGraphic.apply(rowItem, item));
                     }
                     if (alignment != null) {
-                        setAlignment(alignment);
+                        // Inline style, because the theme's `-fx-alignment` of table cells would override `setAlignment`
+                        setStyle("-fx-alignment: " + alignment.name().toLowerCase(Locale.ROOT).replace('_', '-'));
                     }
                     if (toTooltip != null) {
                         String tooltipText = toTooltip.apply(rowItem, item);
@@ -149,12 +157,18 @@ public class ValueTableCellFactory<S, T> implements Callback<TableColumn<S, T>, 
                         });
                     }
 
-                    setOnMouseEntered(event -> {
+                    setOnMouseEntered(_ -> {
                         int rowIndex = getTableRow().getIndex();
                         int totalItems = getTableView().getItems().size();
-                        // tooltip is != null even for empty lines. Not easy to fix, therefore, there is a check if the current line is a real entry
-                        if (tooltip != null && rowIndex < totalItems) {
+                        boolean forceShow = showTooltipRegardlessOfTruncation != null && showTooltipRegardlessOfTruncation.getAsBoolean();
+                        // tooltip is != null even for empty lines. Not easy to fix, therefore, there is a check if the current line is a real entry.
+                        // The tooltip is shown when the cell's text is truncated, or when the caller says it should always be shown
+                        // (e.g. the "show entry preview in tooltip" preference is enabled, in which case the tooltip is the only
+                        // place the preview is ever visible — it must show even when the title itself isn't cut off).
+                        if (tooltip != null && rowIndex < totalItems && (isTextTruncated() || forceShow)) {
                             setTooltip(tooltip.apply(rowItem, item));
+                        } else if (tooltip != null) {
+                            setTooltip(null);
                         }
                     });
 

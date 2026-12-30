@@ -30,6 +30,7 @@ import org.jabref.logic.importer.fileformat.medline.PersonalNameSubject;
 import org.jabref.logic.importer.util.MathMLParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.Date;
@@ -41,6 +42,7 @@ import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,18 +55,15 @@ public class MedlineImporter extends Importer implements Parser {
     private static final String KEYWORD_SEPARATOR = "; ";
 
     private static final Locale ENGLISH = Locale.ENGLISH;
-    private final XMLInputFactory xmlInputFactory;
+
+    private final @Nullable XMLInputFactory xmlInputFactory;
 
     public MedlineImporter() {
-        this.xmlInputFactory = XMLInputFactory.newInstance();
-        // prevent xxe (https://rules.sonarsource.com/java/RSPEC-2755)
-        // Not supported by aalto-xml
-        // xmlInputFactory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-        // required for reading Unicode characters such as &#xf6;
-        xmlInputFactory.setProperty(XMLInputFactory.IS_COALESCING, true);
-        // TODO: decide if necessary, if disabled MedlineImporterTestNbib fails
-        xmlInputFactory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
-        xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, true);
+        xmlInputFactory = XmlParserFactory.tryCreateInputFactory(factory -> {
+            factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+            // Required for the NBIB XML fixture.
+            factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
+        });
     }
 
     @Override
@@ -114,8 +113,9 @@ public class MedlineImporter extends Importer implements Parser {
     public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
 
+        // [impl->req~import.xml-input-resources~1]
         try {
-            XMLStreamReader reader = xmlInputFactory.createXMLStreamReader(input);
+            XMLStreamReader reader = XmlParserFactory.createStreamReader(xmlInputFactory, input);
 
             while (reader.hasNext()) {
                 reader.next();
@@ -874,9 +874,9 @@ public class MedlineImporter extends Importer implements Parser {
         articleIdList.forEach(id -> {
             if (!id.idType().isBlank() && !"url".equals(id.idType())) {
                 if ("pubmed".equals(id.idType())) {
-                    fields.computeIfAbsent(StandardField.PMID, k -> id.content());
+                    fields.computeIfAbsent(StandardField.PMID, _ -> id.content());
                 } else {
-                    fields.computeIfAbsent(FieldFactory.parseField(StandardEntryType.Article, id.idType()), k -> id.content());
+                    fields.computeIfAbsent(FieldFactory.parseField(StandardEntryType.Article, id.idType()), _ -> id.content());
                 }
             }
         });
@@ -1055,7 +1055,7 @@ public class MedlineImporter extends Importer implements Parser {
         }
     }
 
-    /// Handles text entities that can have inner tags such as {@literal <}i{@literal >}, {@literal <}b{@literal >} etc.
+    /// Handles text entities that can have inner tags such as `<i>`, `<b>` etc.
     /// We ignore the tags and return only the characters present in the enclosing parent element.
     ///
     private void handleTextElement(XMLStreamReader reader, List<String> textList, String startElement)
@@ -1064,7 +1064,7 @@ public class MedlineImporter extends Importer implements Parser {
         handleText(reader, textList, startElement, result);
     }
 
-    /// Handles text entities of abstracts that can have inner tags such as {@literal <}i{@literal >}, {@literal <}b{@literal >} etc.
+    /// Handles text entities of abstracts that can have inner tags such as `<i>`, `<b>` etc.
     /// We ignore the tags and return only the characters present in the enclosing parent element.
     ///
     private void handleAbstractTextElement(XMLStreamReader reader, List<String> textList, String startElement)

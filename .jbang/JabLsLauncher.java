@@ -6,27 +6,25 @@
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
 // mavenlocal is listed first so a locally built jablib (./gradlew :jablib:publishToMavenLocal)
-// takes precedence over the published 6.0-SNAPSHOT - needed when testing unreleased jablib changes.
+// takes precedence over the published 6.1-SNAPSHOT - needed when testing unreleased jablib changes.
 // raw is for https://github.com/unicode-org/icu/pull/2127
 //REPOS mavenlocal,mavencentral,mavencentralsnapshots=https://central.sonatype.com/repository/maven-snapshots/,raw=https://raw.githubusercontent.com/JabRef/jabref/refs/heads/main/jablib/lib/
 
-//DEPS org.jabref:jablib:6.0-SNAPSHOT
-// see  https://github.com/gradlex-org/extra-java-module-info/issues/237 why we include e-adr here
-//DEPS io.github.adr:e-adr:2.0.0
+//DEPS org.jabref:jablib:6.1-SNAPSHOT
 
 // from jabls-cli
 //DEPS info.picocli:picocli:4.7.7
 
 // from jabls
-//DEPS com.fasterxml.jackson.core:jackson-annotations:2.22
+//DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS info.picocli:picocli:4.7.7
-//DEPS org.apache.commons:commons-lang3:3.20.0
-//DEPS org.apache.logging.log4j:log4j-to-slf4j:2.26.0
+//DEPS org.apache.commons:commons-lang3:3.22.0
+//DEPS org.apache.logging.log4j:log4j-to-slf4j:2.26.1
 //DEPS org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0
-//DEPS org.slf4j:jul-to-slf4j:2.0.18
-//DEPS org.slf4j:slf4j-api:2.0.18
-//DEPS org.tinylog:slf4j-tinylog:2.7.0
-//DEPS org.tinylog:tinylog-impl:2.7.0
+//DEPS org.slf4j:jul-to-slf4j:2.0.20
+//DEPS org.slf4j:slf4j-api:2.0.20
+//DEPS org.tinylog:slf4j-tinylog:2.8.1
+//DEPS org.tinylog:tinylog-impl:2.8.1
 
 //SOURCES ../jabls/src/main/java/org/jabref/languageserver/BibtexTextDocumentService.java
 //SOURCES ../jabls/src/main/java/org/jabref/languageserver/BibtexWorkspaceService.java

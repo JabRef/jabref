@@ -6,9 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.StringTokenizer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,7 +21,6 @@ import org.jabref.model.strings.UnicodeToReadableCharMap;
 import com.google.common.base.CharMatcher;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 @SuppressWarnings("checkstyle:NoMultipleClosingBracesAtEndOfLine")
@@ -63,10 +60,6 @@ public class StringUtil {
     /// @param quoteChar The quoting character.
     /// @return A String with every special character (including the quoting character itself) quoted.
     public static String quote(String toQuote, String specials, char quoteChar) {
-        if (toQuote == null) {
-            return "";
-        }
-
         StringBuilder result = new StringBuilder();
         char c;
         boolean isSpecial;
@@ -74,8 +67,7 @@ public class StringUtil {
             c = toQuote.charAt(i);
 
             isSpecial = c == quoteChar;
-            // If non-null specials performs logic-or with specials.indexOf(c) >= 0
-            isSpecial |= (specials != null) && (specials.indexOf(c) >= 0);
+            isSpecial |= specials.indexOf(c) >= 0;
 
             if (isSpecial) {
                 result.append(quoteChar);
@@ -105,6 +97,12 @@ public class StringUtil {
                 // end argument and leave whitespace for further processing
                 break;
             }
+            if ((c == '\\') && ((index + 1) < text.length())) {
+                // Keep escaped characters together, so that `\{` and `\}` do not count as grouping
+                part.append(c).append(text.charAt(index + 1));
+                index += 2;
+                continue;
+            }
             if ((c == '}') && (--count < 0)) {
                 break;
             } else if (c == '{') {
@@ -119,7 +117,7 @@ public class StringUtil {
     /// Returns the string, after shaving off whitespace at the beginning and end,
     /// and removing (at most) one pair of braces or " surrounding it.
     public static String shaveString(String toShave) {
-        if ((toShave == null) || (toShave.isEmpty())) {
+        if (toShave.isEmpty()) {
             return "";
         }
         String shaved = toShave.trim();
@@ -159,25 +157,6 @@ public class StringUtil {
             return toStrip.substring(1, toStrip.length() - 1);
         }
         return toStrip;
-    }
-
-    /// extends the filename with a default Extension, if no Extension '.x' could
-    /// be found
-    public static String getCorrectFileName(String orgName, String defaultExtension) {
-        if (orgName == null) {
-            return "";
-        }
-
-        if (orgName.toLowerCase(Locale.ROOT).endsWith("." + defaultExtension.toLowerCase(Locale.ROOT))) {
-            return orgName;
-        }
-
-        int hiddenChar = orgName.indexOf('.', 1); // hidden files Linux/Unix (?)
-        if (hiddenChar < 1) {
-            return orgName + "." + defaultExtension;
-        }
-
-        return orgName;
     }
 
     /// Formats field contents for output. Must be "symmetric" with the parse method above, so stored and reloaded fields
@@ -379,17 +358,18 @@ public class StringUtil {
     /// We do NOT use UNIX line breaks as the user explicitly configures its linebreaks and this method is used in bibtex field writing
     ///
     /// <h4>Example</h4>
-    /// <pre>{@code
+    /// ```text
     /// Legacy Macintosh \r -> OS.NEWLINE
     /// Windows \r\n -> OS.NEWLINE
-    /// }</pre>
+    /// ```
     ///
     /// @return a String with only OS.NEWLINE as line breaks
     public static String unifyLineBreaks(String s, String newline) {
         return LINE_BREAKS.matcher(s).replaceAll(newline);
     }
 
-    /// Checks if the given String has exactly one pair of surrounding curly braces <br>
+    /// Checks if the given String has exactly one pair of surrounding curly braces
+    ///
     /// Strings with escaped characters in curly braces at the beginning and end are respected, too
     ///
     /// @param toCheck The string to check
@@ -397,7 +377,7 @@ public class StringUtil {
     public static boolean isInCurlyBrackets(String toCheck) {
         int count = 0;
         int brackets = 0;
-        if ((toCheck == null) || toCheck.isEmpty()) {
+        if (toCheck.isEmpty()) {
             return false;
         } else {
             if ((toCheck.charAt(0) == '{') && (toCheck.charAt(toCheck.length() - 1) == '}')) {
@@ -419,16 +399,16 @@ public class StringUtil {
     }
 
     public static boolean isInSquareBrackets(String toCheck) {
-        if ((toCheck == null) || toCheck.isEmpty()) {
-            return false; // In case of null or empty string
+        if (toCheck.isEmpty()) {
+            return false;
         } else {
             return (toCheck.charAt(0) == '[') && (toCheck.charAt(toCheck.length() - 1) == ']');
         }
     }
 
     public static boolean isInCitationMarks(String toCheck) {
-        if ((toCheck == null) || (toCheck.length() <= 1)) {
-            return false; // In case of null, empty string, or a single citation mark
+        if (toCheck.length() <= 1) {
+            return false; // In case of empty string or a single citation mark
         } else {
             return (toCheck.charAt(0) == '"') && (toCheck.charAt(toCheck.length() - 1) == '"');
         }
@@ -441,7 +421,7 @@ public class StringUtil {
     /// @param str the String holding an Integer value
     /// @return the int value of str
     /// @throws NumberFormatException if str cannot be parsed to an int
-    public static int intValueOf(String str) {
+    public static int intValueOf(@Nullable String str) {
         int idx = 0;
         int end;
         boolean sign = false;
@@ -463,47 +443,19 @@ public class StringUtil {
         }
     }
 
-    /// Optimized method for converting a String into an Integer
-    ///
-    /// From http://stackoverflow.com/questions/1030479/most-efficient-way-of-converting-string-to-integer-in-java
-    ///
-    /// @param str the String holding an Integer value
-    /// @return the int value of str or Optional.empty() if not possible
-    public static Optional<Integer> intValueOfOptional(String str) {
-        int idx = 0;
-        int end;
-        boolean sign = false;
-        char ch;
-
-        if ((str == null) || ((end = str.length()) == 0) || ((((ch = str.charAt(0)) < '0') || (ch > '9')) && (!(sign = ch == '-') || (++idx == end) || ((ch = str.charAt(idx)) < '0') || (ch > '9')))) {
-            return Optional.empty();
-        }
-
-        int ival = 0;
-        for (; ; ival *= 10) {
-            ival += '0' - ch;
-            if (++idx == end) {
-                return Optional.of(sign ? ival : -ival);
-            }
-            if (((ch = str.charAt(idx)) < '0') || (ch > '9')) {
-                return Optional.empty();
-            }
-        }
-    }
-
     /// This method ensures that the output String has only
     /// valid XML unicode characters as specified by the
     /// XML 1.0 standard. For reference, please see
     /// <a href="http://www.w3.org/TR/2000/REC-xml-20001006#NT-Char">the
     /// standard</a>. This method will return an empty
-    /// String if the input is null or empty.
+    /// String if the input is empty.
     ///
     /// URL: http://cse-mjmcl.cse.bris.ac.uk/blog/2007/02/14/1171465494443.html
     ///
     /// @param in The String whose non-valid characters we want to remove.
     /// @return The in String, stripped of non-valid characters.
     public static String stripNonValidXMLCharacters(String in) {
-        if ((in == null) || in.isEmpty()) {
+        if (in.isEmpty()) {
             return ""; // vacancy test.
         }
         StringBuilder out = new StringBuilder(); // Used to hold the output.
@@ -519,22 +471,16 @@ public class StringUtil {
         return out.toString();
     }
 
-    /*
-     * @param  buf       String to be tokenized
-     * @param  delimstr  Delimiter string
-     * @return list      {@link java.util.List} of <tt>String</tt>
-     */
-    public static List<String> tokenizeToList(String buf, String delimstr) {
-        List<String> list = new ArrayList<>();
-        String buffer = buf + '\n';
-
-        StringTokenizer st = new StringTokenizer(buffer, delimstr);
-
-        while (st.hasMoreTokens()) {
-            list.add(st.nextToken());
-        }
-
-        return list;
+    /// @param buffer    String to be tokenized
+    /// @param delimiter Delimiter string
+    /// @return list      [java.util.List] of `String`
+    public static List<String> tokenizeToList(String buffer, String delimiter) {
+        // delimiter is a set of characters, so it is turned into a character class.
+        // \Q...\E keeps any regex metacharacter inside the class literal.
+        return Pattern.compile("[\\Q" + delimiter + "\\E]")
+                      .splitAsStream(buffer + '\n')
+                      .filter(token -> !token.isEmpty())
+                      .toList();
     }
 
     /// Limits the length of a string to a maximum length.
@@ -543,10 +489,6 @@ public class StringUtil {
     ///
     /// @param maxLength the maximum length of the string - <= 0 means no limit
     public static String limitStringLength(String s, int maxLength) {
-        if (s == null) {
-            return "";
-        }
-
         if (maxLength <= 0 || s.length() <= maxLength) {
             return s;
         }
@@ -577,7 +519,7 @@ public class StringUtil {
         return (string == null) || string.isBlank();
     }
 
-    public static boolean isBlank(@NonNull Optional<String> string) {
+    public static boolean isBlank(Optional<String> string) {
         return string.isEmpty() || isBlank(string.get());
     }
 
@@ -588,19 +530,6 @@ public class StringUtil {
 
     public static boolean isNotBlank(Optional<String> string) {
         return string.isPresent() && isNotBlank(string.get());
-    }
-
-    /// Return string enclosed in HTML bold tags
-    public static String boldHTML(String input) {
-        return "<b>" + input + "</b>";
-    }
-
-    /// Return string enclosed in HTML bold tags  if not null, otherwise return alternative text in HTML bold tags
-    public static String boldHTML(String input, String alternative) {
-        if (input == null) {
-            return "<b>" + alternative + "</b>";
-        }
-        return "<b>" + input + "</b>";
     }
 
     /// Unquote special characters.
@@ -674,8 +603,9 @@ public class StringUtil {
                 StringUtil.unifyLineBreaks(stringTwo.get(), OS.NEWLINE));
     }
 
-    public static String substringBetween(String str, String open, String close) {
-        return StringUtils.substringBetween(str, open, close);
+    /// Returns the text between the first `open` and the next `close`, or empty if one of them is missing.
+    public static Optional<String> substringBetween(String str, String open, String close) {
+        return Optional.ofNullable(StringUtils.substringBetween(str, open, close));
     }
 
     public static String ignoreCurlyBracket(String title) {
@@ -716,7 +646,7 @@ public class StringUtil {
         StringBuilder sb = new StringBuilder();
 
         int maxLength = table.stream()
-                             .mapToInt(pair -> Objects.requireNonNullElse(pair.getKey(), "").length())
+                             .mapToInt(pair -> pair.getKey().length())
                              .max().orElse(0);
 
         for (Pair<String, String> pair : table) {
@@ -736,7 +666,7 @@ public class StringUtil {
 
     /// Splits a string by whitespace, treating backslash-escaped spaces as part of the same token.
     ///
-    /// Example: {@code ""C:\Current Python\python.exe" -m ocrmypdf"} -> {@code [""C:\Current Python\python.exe"", "-m", "ocrmypdf"]}
+    /// Example: `""C:\Current Python\python.exe" -m ocrmypdf"` -> `[""C:\Current Python\python.exe"", "-m", "ocrmypdf"]`
     ///
     /// @param path the string to split
     /// @return a list of tokens

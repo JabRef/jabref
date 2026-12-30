@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 /// To avoid confusion at the caller, we offer ORIGINAL and SPECIFIED only. Not TABLE.
 public class SelfContainedSaveOrder extends SaveOrder {
 
-    public static final Logger LOGGER = LoggerFactory.getLogger(SelfContainedSaveOrder.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(SelfContainedSaveOrder.class);
 
     public SelfContainedSaveOrder(OrderType orderType, List<SortCriterion> sortCriteria) {
         super(orderType, sortCriteria);
@@ -22,7 +22,7 @@ public class SelfContainedSaveOrder extends SaveOrder {
 
     /// Converts a SaveOrder to a SelfContainedSaveOrder
     ///
-    /// @throws IllegalArgumentException if `saveOrder` has {@link OrderType#TABLE}
+    /// @throws IllegalArgumentException if `saveOrder` has [OrderType#TABLE]
     public static SelfContainedSaveOrder of(SaveOrder saveOrder) {
         if (saveOrder instanceof SelfContainedSaveOrder order) {
             return order;

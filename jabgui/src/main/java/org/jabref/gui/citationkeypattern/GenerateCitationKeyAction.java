@@ -1,27 +1,29 @@
 package org.jabref.gui.citationkeypattern;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
-
-import javax.swing.undo.UndoManager;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionHelper;
 import org.jabref.gui.actions.SimpleCommand;
-import org.jabref.gui.undo.NamedCompoundEdit;
-import org.jabref.gui.undo.UndoableKeyChange;
+import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.citationkeypattern.CitationKeyGenerator;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
+import org.jabref.logic.undo.UndoManager;
+import org.jabref.logic.undo.UndoSuspension;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.FieldChange;
+import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.undo.CompoundEdit;
+import org.jabref.model.undo.UndoableFieldChange;
 
 public class GenerateCitationKeyAction extends SimpleCommand {
 
@@ -29,33 +31,30 @@ public class GenerateCitationKeyAction extends SimpleCommand {
     private final DialogService dialogService;
     private final StateManager stateManager;
 
-    private List<BibEntry> entries;
-    private boolean isCanceled;
-
     private final TaskExecutor taskExecutor;
     private final CliPreferences preferences;
-    private final UndoManager undoManager;
 
     public GenerateCitationKeyAction(Supplier<LibraryTab> tabSupplier,
                                      DialogService dialogService,
                                      StateManager stateManager,
                                      TaskExecutor taskExecutor,
-                                     CliPreferences preferences,
-                                     UndoManager undoManager) {
+                                     CliPreferences preferences) {
         this.tabSupplier = tabSupplier;
         this.dialogService = dialogService;
         this.stateManager = stateManager;
         this.taskExecutor = taskExecutor;
         this.preferences = preferences;
-        this.undoManager = undoManager;
 
         this.executable.bind(ActionHelper.needsEntriesSelected(stateManager));
     }
 
     @Override
     public void execute() {
-        entries = stateManager.getSelectedEntries();
+        List<BibEntry> entries = new ArrayList<>(stateManager.getSelectedEntries());
+        stateManager.getActiveDatabase().ifPresent(databaseContext -> generateKeysIn(databaseContext, entries));
+    }
 
+    private void generateKeysIn(BibDatabaseContext databaseContext, List<BibEntry> entries) {
         if (entries.isEmpty()) {
             dialogService.showWarningDialogAndWait(Localization.lang("Autogenerate citation keys"),
                     Localization.lang("First select the entries you want keys to be generated for."));
@@ -63,16 +62,16 @@ public class GenerateCitationKeyAction extends SimpleCommand {
         }
         dialogService.notify(formatOutputMessage(Localization.lang("Generating citation key for"), entries.size()));
 
-        checkOverwriteKeysChosen();
-
-        if (!this.isCanceled) {
-            BackgroundTask<Void> backgroundTask = this.generateKeysInBackground();
-            backgroundTask.showToUser(true);
-            backgroundTask.titleProperty().set(Localization.lang("Autogenerate citation keys"));
-            backgroundTask.messageProperty().set(Localization.lang("%0/%1 entries", 0, entries.size()));
-
-            backgroundTask.executeWith(this.taskExecutor);
+        if (hasUserCanceledOverwrite(entries)) {
+            return;
         }
+
+        BackgroundTask<Void> backgroundTask = this.generateKeysInBackground(databaseContext, entries);
+        backgroundTask.showToUser(true);
+        backgroundTask.titleProperty().set(Localization.lang("Autogenerate citation keys"));
+        backgroundTask.messageProperty().set(Localization.lang("%0/%1 entries", 0, entries.size()));
+
+        backgroundTask.executeWith(this.taskExecutor);
     }
 
     public static boolean confirmOverwriteKeys(DialogService dialogService, CliPreferences preferences) {
@@ -90,71 +89,71 @@ public class GenerateCitationKeyAction extends SimpleCommand {
         }
     }
 
-    private void checkOverwriteKeysChosen() {
+    private boolean hasUserCanceledOverwrite(List<BibEntry> entries) {
         // We don't want to generate keys for entries which already have one thus remove the entries
         if (this.preferences.getCitationKeyPatternPreferences().shouldAvoidOverwriteCiteKey()) {
             entries.removeIf(BibEntry::hasCitationKey);
+            return false;
             // if we're going to override some citation keys warn the user about it
         } else if (entries.parallelStream().anyMatch(BibEntry::hasCitationKey)) {
             boolean overwriteKeys = confirmOverwriteKeys(dialogService, this.preferences);
 
             // The user doesn't want to override citation keys
-            if (!overwriteKeys) {
-                isCanceled = true;
-            }
+            return !overwriteKeys;
         }
+        return false;
     }
 
-    private BackgroundTask<Void> generateKeysInBackground() {
-        return new BackgroundTask<>() {
-            private NamedCompoundEdit compound;
+    private BackgroundTask<Void> generateKeysInBackground(BibDatabaseContext databaseContext, List<BibEntry> entries) {
+        UndoManager undoManager = stateManager.getUndoManager(databaseContext);
+        CompoundEdit compound = new CompoundEdit(StandardActions.GENERATE_CITE_KEYS.getText());
+        // The keys are written entry by entry in call(), which is also where they are handed over
+        // and the library released: cancelling the task reaches neither the success nor the failure
+        // handler, and the keys written before it still have to be undoable.
+        UndoSuspension suspended = undoManager.suspendUndo(StandardActions.GENERATE_CITE_KEYS.getText());
 
+        BackgroundTask<Void> backgroundTask = new BackgroundTask<>() {
             @Override
             public Void call() {
-                if (isCanceled) {
-                    return null;
+                try {
+                    return generateKeys();
+                } finally {
+                    if (compound.hasEdits()) {
+                        undoManager.addEdit(compound.toChangeSet());
+                    }
+                    suspended.close();
                 }
+            }
+
+            private Void generateKeys() {
                 UiTaskExecutor.runInJavaFXThread(() -> {
                     updateProgress(0, entries.size());
                     messageProperty().set(Localization.lang("%0/%1 entries", 0, entries.size()));
                 });
-                stateManager.getActiveDatabase().ifPresent(databaseContext -> {
-                    // generate the new citation keys for each entry
-                    compound = new NamedCompoundEdit(Localization.lang("Autogenerate citation keys"));
-                    CitationKeyGenerator keyGenerator =
-                            new CitationKeyGenerator(databaseContext, preferences.getCitationKeyPatternPreferences());
-                    int entriesDone = 0;
-                    for (BibEntry entry : entries) {
-                        String newKey = keyGenerator.generateKey(entry);
-                        // Set the key on the FX thread, since BibEntry uses ObservableMap which fires FX listeners
-                        Optional<FieldChange> fieldChange = UiTaskExecutor.runInJavaFXThread(() -> entry.setCitationKey(newKey));
-                        if (fieldChange != null) {
-                            fieldChange.ifPresent(change -> compound.addEdit(new UndoableKeyChange(change)));
-                        }
-                        entriesDone++;
-                        int finalEntriesDone = entriesDone;
-                        UiTaskExecutor.runInJavaFXThread(() -> {
-                            updateProgress(finalEntriesDone, entries.size());
-                            messageProperty().set(Localization.lang("%0/%1 entries", finalEntriesDone, entries.size()));
-                        });
+                // generate the new citation keys for each entry
+                CitationKeyGenerator keyGenerator =
+                        new CitationKeyGenerator(databaseContext, preferences.getCitationKeyPatternPreferences());
+                int entriesDone = 0;
+                for (BibEntry entry : entries) {
+                    String newKey = keyGenerator.generateKey(entry);
+                    // Set the key on the FX thread, since BibEntry uses ObservableMap which fires FX listeners
+                    Optional<FieldChange> fieldChange = UiTaskExecutor.runInJavaFXThread(() -> entry.setCitationKey(newKey));
+                    if (fieldChange != null) {
+                        fieldChange.ifPresent(change -> compound.addEdit(new UndoableFieldChange(change)));
                     }
-                    compound.end();
-                });
+                    entriesDone++;
+                    int finalEntriesDone = entriesDone;
+                    UiTaskExecutor.runInJavaFXThread(() -> {
+                        updateProgress(finalEntriesDone, entries.size());
+                        messageProperty().set(Localization.lang("%0/%1 entries", finalEntriesDone, entries.size()));
+                    });
+                }
                 return null;
             }
-
-            @Override
-            public BackgroundTask<Void> onSuccess(Consumer<Void> onSuccess) {
-                // register the undo event only if new citation keys were generated
-                if (compound.hasEdits()) {
-                    undoManager.addEdit(compound);
-                }
-
-                tabSupplier.get().markBaseChanged();
-                dialogService.notify(formatOutputMessage(Localization.lang("Generated citation key for"), entries.size()));
-                return super.onSuccess(onSuccess);
-            }
         };
+
+        return backgroundTask.onSuccess(_ ->
+                dialogService.notify(formatOutputMessage(Localization.lang("Generated citation key for"), entries.size())));
     }
 
     private String formatOutputMessage(String start, int count) {

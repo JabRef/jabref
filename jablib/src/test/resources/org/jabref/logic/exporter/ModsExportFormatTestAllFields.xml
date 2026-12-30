@@ -9,11 +9,17 @@
         <mods:name type="personal">
             <mods:namePart type="family">Don't</mods:namePart>
             <mods:namePart type="given">know</mods:namePart>
+            <mods:role>
+                <mods:roleTerm type="code" authority="marcrelator">aut</mods:roleTerm>
+            </mods:role>
         </mods:name>
         <mods:name type="personal">
-            <mods:namePart type="family"> Realy</mods:namePart>
+            <mods:namePart type="family">Realy</mods:namePart>
             <mods:namePart type="given">don't</mods:namePart>
             <mods:namePart type="given">know</mods:namePart>
+            <mods:role>
+                <mods:roleTerm type="code" authority="marcrelator">aut</mods:roleTerm>
+            </mods:role>
         </mods:name>
         <mods:identifier type="doi">someDoi</mods:identifier>
         <mods:subject>
@@ -54,7 +60,6 @@
             <mods:dateCreated keyDate="yes">2000-11-10</mods:dateCreated>
             <mods:dateCaptured keyDate="yes">2000-11-11</mods:dateCaptured>
             <mods:edition>2</mods:edition>
-            <mods:issuance>monographic</mods:issuance>
             <mods:dateModified keyDate="yes">2000-12-10</mods:dateModified>
             <mods:publisher xsi:type="mods:stringPlusLanguagePlusSupplied">Verlag verlag</mods:publisher>
             <mods:dateIssued keyDate="yes">2000</mods:dateIssued>

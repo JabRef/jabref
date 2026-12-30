@@ -2,6 +2,7 @@ package org.jabref.model.ai.chatting;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,7 +24,7 @@ public record ChatMessage(String id, Instant timestamp, Role role, String conten
         ERROR;
 
         public boolean canRegenerate() {
-            return this == AI || this == ERROR;
+            return this == USER || this == AI || this == ERROR;
         }
     }
 
@@ -66,7 +67,7 @@ public record ChatMessage(String id, Instant timestamp, Role role, String conten
     }
 
     public static ChatMessage errorMessage(Throwable throwable) {
-        return dummyChatMessage(Role.ERROR, throwable.getMessage(), Instant.now(), List.of());
+        return dummyChatMessage(Role.ERROR, Objects.requireNonNullElseGet(throwable.getMessage(), throwable::toString), Instant.now(), List.of());
     }
 
     private static ChatMessage dummyChatMessage(
