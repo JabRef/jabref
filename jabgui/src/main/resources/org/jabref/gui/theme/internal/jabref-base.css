@@ -1344,13 +1344,13 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background: -color-bg-sidepane;
 }
 
-.group-tree > .virtual-flow > .clipped-container > .sheet > .tree-table-row-cell > .tree-table-cell {
+.group-tree > .virtual-flow > .clipped-container > .sheet > .tree-table-row-cell > .tree-table-cell:not(.numberColumn) {
     -fx-padding: 0;
 }
 
 .group-tree .tree-table-row-cell > .numberColumn {
     -fx-alignment: center-right;
-    -fx-padding: 0 0.2em 0 0;
+    
 }
 
 .group-tree .numberColumn > .hits {
