@@ -15,6 +15,8 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,6 +72,32 @@ class MsBibImporterTest {
         assertEquals(List.of(new BibEntry(StandardEntryType.Book)
                         .withField(StandardField.TITLE, "Example")
                         .withField(StandardField.LANGUAGE, "german")),
+                result.getDatabase().getEntries());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Gabriel | José | García Márquez | García Márquez, Gabriel José
+            Jan     | ''   | van der Berg   | van der Berg, Jan
+            Martin  | ''   | King, Jr.      | King, Jr., Martin
+            Johann  | S.   | Bach           | Bach, Johann S.
+            ''      | ''   | Plato          | Plato
+            Plato   | ''   | ''             | Plato
+            """)
+    void importKeepsNamePartsOfAuthor(String first, String middle, String last, String expectedAuthor) throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType>
+                    <b:Author><b:Author><b:NameList><b:Person>
+                      <b:Last>%s</b:Last><b:First>%s</b:First><b:Middle>%s</b:Middle>
+                    </b:Person></b:NameList></b:Author></b:Author>
+                  </b:Source>
+                </b:Sources>
+                """.formatted(last, first, middle);
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Book).withField(StandardField.AUTHOR, expectedAuthor)),
                 result.getDatabase().getEntries());
     }
 

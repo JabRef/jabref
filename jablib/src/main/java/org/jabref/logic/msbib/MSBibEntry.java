@@ -183,25 +183,15 @@ class MSBibEntry {
 
         List<MsBibAuthor> result = new ArrayList<>();
         for (int i = 0; i < person.getLength(); i++) {
-            NodeList firstName = ((Element) person.item(i)).getElementsByTagNameNS("*", "First");
-            NodeList lastName = ((Element) person.item(i)).getElementsByTagNameNS("*", "Last");
-            NodeList middleName = ((Element) person.item(i)).getElementsByTagNameNS("*", "Middle");
+            Element personElement = (Element) person.item(i);
+            String firstName = getXmlElementTextContent("First", personElement).orElse("");
+            String middleName = getXmlElementTextContent("Middle", personElement).orElse("");
+            String lastName = getXmlElementTextContent("Last", personElement).orElse("").trim();
+            String givenName = (firstName + " " + middleName).trim();
 
-            StringBuilder sb = new StringBuilder();
-
-            if (firstName.getLength() > 0) {
-                sb.append(firstName.item(0).getTextContent());
-                sb.append(" ");
-            }
-            if (middleName.getLength() > 0) {
-                sb.append(middleName.item(0).getTextContent());
-                sb.append(" ");
-            }
-            if (lastName.getLength() > 0) {
-                sb.append(lastName.item(0).getTextContent());
-            }
-
-            AuthorList authorList = AuthorList.parse(sb.toString());
+            // The comma keeps last names consisting of several words together
+            String separator = lastName.isEmpty() || givenName.isEmpty() ? "" : ", ";
+            AuthorList authorList = AuthorList.parse(lastName + separator + givenName);
             for (Author author : authorList.getAuthors()) {
                 result.add(new MsBibAuthor(author));
             }
