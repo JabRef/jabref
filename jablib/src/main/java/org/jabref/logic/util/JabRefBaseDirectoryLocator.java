@@ -1,7 +1,9 @@
 package org.jabref.logic.util;
 
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.jabref.logic.os.OS;
 
@@ -10,15 +12,12 @@ import org.jabref.logic.os.OS;
 public class JabRefBaseDirectoryLocator {
 
     private static Optional<Path> getMacAppBundle(Path path) {
-        for (Path current = path; current != null; current = current.getParent()) {
-            Path fileName = current.getFileName();
-
-            if (fileName != null && fileName.toString().endsWith(".app")) {
-                return Optional.of(current);
-            }
-        }
-
-        return Optional.empty();
+        return Stream.iterate(path, Objects::nonNull, Path::getParent)
+                     .filter(candidate -> {
+                         Path fileName = candidate.getFileName();
+                         return fileName != null && fileName.toString().endsWith(".app");
+                     })
+                     .findFirst();
     }
 
     public static Path getBaseDirectoryPath() {
