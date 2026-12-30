@@ -104,6 +104,21 @@ class BibEntryWriterTest {
     }
 
     @Test
+    void unchangedEntryWithoutSourceIsWritten() throws IOException {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.AUTHOR, "Foo Bar");
+
+        bibEntryWriter.write(entry, bibWriter, BibDatabaseMode.BIBTEX);
+
+        String expected = """
+                @Article{,
+                  author = {Foo Bar},
+                }
+                """.replace("\n", OS.NEWLINE);
+        assertEquals(expected, stringWriter.toString());
+    }
+
+    @Test
     void bibEntryTwoSpacesBeforeAndAfterKept() throws IOException {
         BibEntry entry = new BibEntry(StandardEntryType.Article)
                 .withField(StandardField.AUTHOR, "  two spaces before and after (before)  ")

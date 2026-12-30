@@ -1498,8 +1498,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 dialogService.showErrorDialogAndWait(exception);
             }
             BibEntry fallBack = new BibEntry(StandardEntryType.Misc)
-                    .withField(StandardField.COMMENT, data)
-                    .withChanged(true);
+                    .withField(StandardField.COMMENT, data);
             return List.of(fallBack);
         }
     }
