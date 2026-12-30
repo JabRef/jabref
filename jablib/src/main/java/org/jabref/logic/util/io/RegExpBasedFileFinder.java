@@ -211,6 +211,7 @@ class RegExpBasedFileFinder implements FileFinder {
                     // Stay in current directory
                 }
                 case ".." -> {
+                    // getParent() only removes the last name and returns null for paths such as "." or "C:/"
                     currentDirectory = currentDirectory.resolve("..").normalize();
                 }
                 case "*",
