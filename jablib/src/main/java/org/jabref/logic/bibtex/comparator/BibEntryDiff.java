@@ -1,18 +1,19 @@
 package org.jabref.logic.bibtex.comparator;
 
-import java.util.StringJoiner;
-
 import org.jabref.model.entry.BibEntry;
 
-public record BibEntryDiff(
-        BibEntry originalEntry,
-        BibEntry newEntry) {
+/// The difference of one entry between an original and a new library.
+public sealed interface BibEntryDiff {
 
-    @Override
-    public String toString() {
-        return new StringJoiner(",\n", BibEntryDiff.class.getSimpleName() + "[", "]")
-                .add("originalEntry=" + originalEntry)
-                .add("newEntry=" + newEntry)
-                .toString();
+    /// The entry exists in the new library only.
+    record Added(BibEntry newEntry) implements BibEntryDiff {
+    }
+
+    /// The entry exists in the original library only.
+    record Deleted(BibEntry originalEntry) implements BibEntryDiff {
+    }
+
+    /// The entry exists in both libraries, but with different contents.
+    record Modified(BibEntry originalEntry, BibEntry newEntry) implements BibEntryDiff {
     }
 }
