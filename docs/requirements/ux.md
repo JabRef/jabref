@@ -178,6 +178,16 @@ Needs: impl, utest
 When a `combobox` or drop-down list (such as a `CheckComboBox`, `ComboBox`, or `ChoiceBox`) is open within a dialog and the user presses Escape, only the drop-down popup must be closed.
 The enclosing dialog must remain open ([#16596](https://github.com/JabRef/jabref/issues/16596)).
 
+## Accepted external entry change must update the existing entry in place when its citation key is unchanged
+`req~ux.external-library-changes.entry-in-place~1`
+
+When an external change to an entry is accepted and the citation key stays the same, the entry in the open library keeps its identity, so an open entry editor shows the accepted content and the main table keeps its selection.
+Undoing the change restores the previous content.
+A change of the citation key replaces the entry instead (`req~ux.external-library-changes.preserve-entry-links~1`), and so does any accepted change in a shared library (`req~shared-database.atomic-entry-replacement~1`).
+Origin: <https://github.com/JabRef/jabref/issues/8901>
+
+Needs: impl, utest
+
 ## Library save must maintain filesystem change detection after completion
 `req~ux.external-library-changes.after-save~1`
 
@@ -448,6 +458,15 @@ See <https://github.com/JabRef/jabref/pull/17012>.
 
 Needs: impl, utest
 
+## Preferences side pane must list the tabs in collapsible groups
+`req~ux.preferences.grouped-navigation~1`
+
+The side pane lists every tab under the heading of its group. A group heading is no page of its own: clicking it, or pressing Enter or Space while it is selected, opens or closes the group; while it is selected, the tab shown before stays shown.
+Closing the group of the shown tab keeps that tab shown.
+While a search filters the side pane, all groups holding a match are open; once the search is cleared, the groups the user closed are closed again.
+
+Needs: impl, utest
+
 ## API-key test results must apply only to the tested key
 `req~ux.preferences.api-key-test-result~1`
 
@@ -518,6 +537,20 @@ A task notification never keeps a running progress bar after its task ended:
 - A failed task whose own error message is already shown to the user loses its notification.
 - Any other failed task turns into an error notification, without the exception text.
 - A cancelled task, and a finished task without a title, loses its notification.
+
+Needs: impl, utest
+
+## The default failure handler must log each failed UI background task once
+`req~ux.background-tasks.default-failure-logging~1`
+
+When a UI background task has no custom failure handler, the executor must leave logging to the default handler.
+
+Needs: impl, utest
+
+## The UI task executor must log the original stack trace for tasks with a custom failure handler
+`req~ux.background-tasks.custom-failure-logging~1`
+
+The stack trace must be available in the event log even when the custom handler only displays a dialog.
 
 Needs: impl, utest
 

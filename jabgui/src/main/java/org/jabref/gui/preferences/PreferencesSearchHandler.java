@@ -63,7 +63,7 @@ class PreferencesSearchHandler {
         List<SearchableElement> matches = searchableElements.get(tab).stream()
                                                             .filter(element -> element.text().toLowerCase(Locale.ROOT).contains(query))
                                                             .toList();
-        matches.forEach(element -> element.node().pseudoClassStateChanged(SEARCH_HIGHLIGHT, true));
+        matches.forEach(element -> element.highlighted().pseudoClassStateChanged(SEARCH_HIGHLIGHT, true));
         matchedNodes.put(tab, matches.stream().map(SearchableElement::node).toList());
 
         return keywordMatches || !matches.isEmpty();
@@ -72,7 +72,7 @@ class PreferencesSearchHandler {
     private void clearHighlights() {
         searchableElements.values().stream()
                           .flatMap(List::stream)
-                          .forEach(element -> element.node().pseudoClassStateChanged(SEARCH_HIGHLIGHT, false));
+                          .forEach(element -> element.highlighted().pseudoClassStateChanged(SEARCH_HIGHLIGHT, false));
     }
 
     /// A node in a region hidden by `visibleWhen` (e.g. the AI tab's connection test details) is not laid
