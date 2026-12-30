@@ -26,6 +26,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed the theme selection in the preferences to a gallery of screenshots. [#16029](https://github.com/JabRef/jabref/issues/16029)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
 - We changed the preferences dialog to list its pages in collapsible groups. [#18239](https://github.com/JabRef/jabref/pull/18239)
+- We changed regular expression file search to match expanded values, such as `July.pdf` when `[month]` refers to `jul`. [#18267](https://github.com/JabRef/jabref/issues/18267)
 
 ### Fixed
 
@@ -66,7 +67,10 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
 - We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
 - We fixed an issue where clicking "Ignore this update" in the new version dialog did not ignore the update. [#9095](https://github.com/JabRef/jabref/issues/9095)
+- We fixed stale union counts and kept the interface responsive when moving or sorting subgroups or saving search groups. [#10245](https://github.com/JabRef/jabref/issues/10245)
 - We fixed the hint in the "Jump to field" dialog being covered, misleading, and pushing the buttons out of view. [#17060](https://github.com/JabRef/jabref/issues/17060)
+- We fixed the regular expression file search ignoring BibTeX strings, such as months, and inherited fields. [#18267](https://github.com/JabRef/jabref/issues/18267)
+- We fixed the regular expression file search missing files when a field contains characters not allowed in file names. [#18269](https://github.com/JabRef/jabref/pull/18269)
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)fix/doi-from-pdf-browser-extension-16306
 - We fixed an issue where PDFs imported via CLI or browser extension were parsed as BibTeX. [#16306](https://github.com/JabRef/jabref/issues/16306)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185) main

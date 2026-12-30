@@ -63,6 +63,7 @@ import org.jabref.model.entry.event.FieldChangedEvent;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.groups.AllEntriesGroup;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.groups.SearchGroup;
@@ -820,6 +821,79 @@ class MainTableDataModelTest {
         if (onSuccess != null) {
             // BackgroundTask invokes completion callbacks on the JavaFX thread in production.
             JavaFxExtension.invokeAndWait(() -> onSuccess.accept(result));
+        }
+    }
+
+    @Test
+    void selectedIncludingGroupUpdatesTableWhenSubgroupMoves() {
+        BibDatabaseContext context = new BibDatabaseContext();
+
+        BibEntry alphaEntry = new BibEntry()
+                .withCitationKey("Alpha")
+                .withField(StandardField.KEYWORDS, "alpha");
+        BibEntry betaEntry = new BibEntry()
+                .withCitationKey("Beta")
+                .withField(StandardField.KEYWORDS, "beta");
+
+        context.getDatabase().insertEntries(List.of(alphaEntry, betaEntry));
+
+        GuiPreferences preferences = mock(GuiPreferences.class);
+        when(preferences.getGroupsPreferences()).thenReturn(GroupsPreferences.getDefault());
+        when(preferences.getSearchPreferences()).thenReturn(
+                new SearchPreferences(SearchDisplayMode.FILTER, false, false, false, false, false, false, 0, 0, 0));
+        when(preferences.getNameDisplayPreferences()).thenReturn(NameDisplayPreferences.getDefault());
+
+        CurrentThreadTaskExecutor executor = new CurrentThreadTaskExecutor();
+
+        SimpleListProperty<GroupTreeNode> selectedGroups = new SimpleListProperty<>(FXCollections.observableArrayList());
+
+        StateManager stateManager = mock(StateManager.class);
+        when(stateManager.getSelectedEntries()).thenReturn(FXCollections.emptyObservableList());
+        when(stateManager.getSelectedGroups(context)).thenReturn(selectedGroups);
+
+        GroupTreeNode rootNode = new GroupTreeNode(
+                new AllEntriesGroup("All entries"));
+
+        GroupTreeNode parentNode = rootNode.addSubgroup(
+                new WordKeywordGroup("Alpha", GroupHierarchyType.INCLUDING,
+                        StandardField.KEYWORDS, "alpha", true, ',', false));
+
+        GroupTreeNode childNode = parentNode.addSubgroup(
+                new WordKeywordGroup("Beta", GroupHierarchyType.INDEPENDENT,
+                        StandardField.KEYWORDS, "beta", true, ',', false));
+
+        GroupNodeViewModel rootVm = new GroupNodeViewModel(
+                context, stateManager, executor, rootNode, new CustomLocalDragboard(), preferences);
+
+        GroupNodeViewModel parentVm = rootVm.findGroupNodeViewModel(parentNode).orElseThrow();
+
+        MainTableDataModel model = new MainTableDataModel(
+                context, preferences, executor, null,
+                selectedGroups, OptionalObjectProperty.empty(), new SimpleIntegerProperty());
+
+        try {
+            selectedGroups.add(parentNode);
+
+            BibEntryTableViewModel alphaVm = model.getViewModelByCitationKey("Alpha").orElseThrow();
+            BibEntryTableViewModel betaVm = model.getViewModelByCitationKey("Beta").orElseThrow();
+
+            assertTrue(alphaVm.isMatchedByGroup());
+            assertTrue(betaVm.isMatchedByGroup());
+
+            rootVm.findGroupNodeViewModel(childNode).orElseThrow().moveTo(rootVm);
+
+            assertSame(parentNode, selectedGroups.getFirst());
+            assertTrue(alphaVm.isMatchedByGroup());
+            assertFalse(betaVm.isMatchedByGroup());
+            assertFalse(betaVm.isVisibleByGroup());
+
+            rootVm.findGroupNodeViewModel(childNode).orElseThrow().moveTo(parentVm);
+
+            assertSame(parentNode, selectedGroups.getFirst());
+            assertTrue(betaVm.isMatchedByGroup());
+            assertTrue(betaVm.isVisibleByGroup());
+        } finally {
+            model.unbind();
         }
     }
 }
