@@ -1,7 +1,5 @@
 package org.jabref.logic.l10n;
 
-import org.jspecify.annotations.NonNull;
-
 /// Model for a localization to translate. The key is the English text.
 public class LocalizationKey {
 
@@ -23,11 +21,11 @@ public class LocalizationKey {
     }
 
     /// @param key plain key - no escaping. E.g., "Copy \cite{key}" or "Newline follows\nsecond line" are valid parameters.
-    public static LocalizationKey fromKey(@NonNull String key) {
+    public static LocalizationKey fromKey(String key) {
         return new LocalizationKey(key);
     }
 
-    public static LocalizationKey fromEscapedJavaString(@NonNull String key) {
+    public static LocalizationKey fromEscapedJavaString(String key) {
         // "\n" in the string is an escaped newline. That needs to be kept.
         // "\\" in the string can stay --> needs to be kept
         return new LocalizationKey(key);

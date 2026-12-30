@@ -11,7 +11,6 @@ import org.jabref.logic.git.merge.planning.util.EntryTriples;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// Three-way merge of the entry properties the field-level merge does not look at: the rules of
@@ -20,7 +19,6 @@ import org.jspecify.annotations.Nullable;
 /// comment above an entry follow the same rules here: a value changed in `other` alone is taken
 /// over, a value changed differently on both sides is a conflict, and so is deleting an entry
 /// on one side while changing a property on the other.
-@NullMarked
 final class EntryPropertyMerge {
 
     private static final List<EntryProperty<?>> PROPERTIES = List.of(
@@ -41,9 +39,9 @@ final class EntryPropertyMerge {
             if (keptAsIs.contains(key)) {
                 continue;
             }
-            @Nullable BibEntry baseEntry = triples.baseMap.get(key);
-            @Nullable BibEntry currentEntry = triples.localMap.get(key);
-            @Nullable BibEntry otherEntry = triples.remoteMap.get(key);
+            BibEntry baseEntry = triples.baseMap.get(key);
+            BibEntry currentEntry = triples.localMap.get(key);
+            BibEntry otherEntry = triples.remoteMap.get(key);
             if (isConflict(baseEntry, currentEntry, otherEntry)) {
                 conflicts.add(new ThreeWayEntryConflict(baseEntry, currentEntry, otherEntry));
             } else if ((baseEntry != null) && (currentEntry != null) && (otherEntry != null)) {

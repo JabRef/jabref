@@ -1,7 +1,6 @@
 package org.jabref.logic.util.io;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -27,8 +26,7 @@ public class DatabaseFileLookup {
 
     /// Creates an instance by passing a [org.jabref.model.database.BibDatabase] which will be used for the searches.
     public DatabaseFileLookup(@NonNull BibDatabaseContext databaseContext, FilePreferences filePreferences) {
-        possibleFilePaths = Optional.ofNullable(databaseContext.getFileDirectories(filePreferences))
-                                    .orElse(new ArrayList<>());
+        possibleFilePaths = databaseContext.getFileDirectories(filePreferences);
 
         for (BibEntry entry : databaseContext.getDatabase().getEntries()) {
             fileCache.addAll(parseFileField(entry));
