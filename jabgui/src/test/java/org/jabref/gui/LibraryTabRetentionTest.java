@@ -99,6 +99,7 @@ import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -599,20 +600,24 @@ class LibraryTabRetentionTest {
     }
 
     @Test
-    void closingAConnectingTabNeitherAsksNorConnects() {
-        AtomicBoolean connected = new AtomicBoolean();
+    void closingAConnectingTabClosesTheConnectionWithoutAsking() {
+        DatabaseSynchronizer synchronizer = mock(DatabaseSynchronizer.class);
+        BibDatabaseContext connectedContext = new BibDatabaseContext();
+        connectedContext.convertToSharedDatabase(synchronizer);
         setUpTabPane();
+        AtomicReference<LibraryTab> connectingTab = new AtomicReference<>();
         LibraryTab tab = openConnectingTab(() -> {
-            connected.set(true);
-            return new BibDatabaseContext();
+            // The user closes the tab while the connection attempt is still running
+            assertTrue(connectingTab.get().requestClose());
+            return connectedContext;
         });
+        connectingTab.set(tab);
 
-        assertTrue(tab.requestClose());
-        closeTab(tab);
         JavaFxExtension.invokeAndWait(tab::startDataLoadingTask);
-        JavaFxExtension.awaitEvents();
+        closeTab(tab);
 
-        assertFalse(connected.get());
+        assertNotSame(connectedContext, tab.getBibDatabaseContext());
+        Mockito.verify(synchronizer).closeSharedDatabase();
         Mockito.verifyNoInteractions(dialogService);
     }
 

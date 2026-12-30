@@ -8,7 +8,6 @@ import org.jabref.logic.preferences.LastFilesOpenedPreferences;
 import org.jabref.logic.shared.prefs.SharedDatabasePreferences;
 import org.jabref.model.database.BibDatabaseContext;
 
-
 /// Manages the persisted state of shared databases between application sessions.
 public class SharedDatabaseSessionService {
 
