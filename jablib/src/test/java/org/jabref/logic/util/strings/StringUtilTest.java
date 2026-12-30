@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import javafx.util.Pair;
@@ -406,5 +407,15 @@ class StringUtilTest {
                 """.replace("\n", OS.NEWLINE);
 
         assertEquals(expected, StringUtil.alignStringTable(given));
+    }
+
+    @Test
+    void substringBetweenReturnsTextBetweenDelimiters() {
+        assertEquals(Optional.of("b"), StringUtil.substringBetween("a<b>c", "<", ">"));
+    }
+
+    @Test
+    void substringBetweenIsEmptyIfDelimiterIsMissing() {
+        assertEquals(Optional.empty(), StringUtil.substringBetween("a<b", "<", ">"));
     }
 }

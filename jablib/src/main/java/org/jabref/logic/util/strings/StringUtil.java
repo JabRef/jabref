@@ -603,8 +603,9 @@ public class StringUtil {
                 StringUtil.unifyLineBreaks(stringTwo.get(), OS.NEWLINE));
     }
 
-    public static String substringBetween(String str, String open, String close) {
-        return StringUtils.substringBetween(str, open, close);
+    /// Returns the text between the first `open` and the next `close`, or empty if one of them is missing.
+    public static Optional<String> substringBetween(String str, String open, String close) {
+        return Optional.ofNullable(StringUtils.substringBetween(str, open, close));
     }
 
     public static String ignoreCurlyBracket(String title) {
