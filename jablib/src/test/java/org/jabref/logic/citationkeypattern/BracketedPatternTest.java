@@ -564,6 +564,20 @@ class BracketedPatternTest {
     }
 
     @Test
+    void expansionWithoutDatabaseResolvesOnlyBuiltInStrings() {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.MONTH, "#jul#")
+                .withField(StandardField.JOURNAL, "#venue#");
+        BracketedPattern pattern = new BracketedPattern("[month] [journal]");
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("venue", "#journalname#"));
+        database.addString(new BibtexString("journalname", "Software Engineering"));
+
+        assertEquals("July #venue#", pattern.expand(entry));
+        assertEquals("July Software Engineering", pattern.expand(entry, database));
+    }
+
+    @Test
     void databaseWithStringsExpansionTest() {
         BibDatabase another_database = new BibDatabase();
         BibtexString string = new BibtexString("sgr", "Saulius Gražulis");
