@@ -17,7 +17,8 @@ public class FallbackExceptionHandler implements Thread.UncaughtExceptionHandler
     }
 
     public FallbackExceptionHandler() {
-        this(null);
+        this((_, _) -> {
+        });
     }
 
     public static void installExceptionHandler(BiConsumer<Throwable, Thread> onException) {
@@ -33,9 +34,7 @@ public class FallbackExceptionHandler implements Thread.UncaughtExceptionHandler
             return;
         }
         LOGGER.error("Uncaught exception occurred in {}", thread, exception);
-        if (this.onException != null) {
-            this.onException.accept(exception, thread);
-        }
+        this.onException.accept(exception, thread);
     }
 
     private static boolean isSshdExecutorShutdown(Throwable exception) {

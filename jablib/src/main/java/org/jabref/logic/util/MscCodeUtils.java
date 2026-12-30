@@ -10,7 +10,6 @@ import org.jabref.logic.msc.MscCodeLoader;
 import org.jabref.logic.msc.MscCodeRepository;
 import org.jabref.logic.shared.exception.MscCodeLoadingException;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +25,6 @@ public class MscCodeUtils {
     /// @param resourceUrl URL to the CSV resource containing MSC codes
     /// @return repository with MSC codes as keys and descriptions as values
     /// @throws MscCodeLoadingException if there is an issue loading or parsing the CSV
-    @NonNull
     public static Optional<MscCodeRepository> loadMscCodeRepositoryFromCsv(URL resourceUrl) throws MscCodeLoadingException {
         try {
             MscCodeRepository repository = new MscCodeRepository(MscCodeLoader.readMscCodesFromCsvUrl(resourceUrl));
@@ -40,7 +38,6 @@ public class MscCodeUtils {
         }
     }
 
-    @NonNull
     public static Optional<MscCodeRepository> loadMscCodeRepositoryFromMvStore(Path mvStoreFile) {
         try {
             if (MscCodeLoader.isMvStoreAvailableWithData(mvStoreFile)) {
@@ -52,7 +49,6 @@ public class MscCodeUtils {
         return Optional.empty();
     }
 
-    @NonNull
     public static Optional<MscCodeRepository> getMscCodeRepository() {
         MscCodeRepository localCodes = mscCodes;
         if (localCodes == null) {

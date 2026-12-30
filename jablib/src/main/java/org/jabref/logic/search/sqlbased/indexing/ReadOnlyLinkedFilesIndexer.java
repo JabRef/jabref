@@ -12,13 +12,14 @@ import org.jabref.model.entry.BibEntry;
 import org.apache.lucene.search.SearcherManager;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ReadOnlyLinkedFilesIndexer implements LuceneIndexer {
     private static final Logger LOGGER = LoggerFactory.getLogger(ReadOnlyLinkedFilesIndexer.class);
-    private Directory indexDirectory;
-    private SearcherManager searcherManager;
+    private @Nullable Directory indexDirectory;
+    private @Nullable SearcherManager searcherManager;
 
     public ReadOnlyLinkedFilesIndexer(BibDatabaseContext databaseContext) {
         try {
@@ -54,7 +55,7 @@ public class ReadOnlyLinkedFilesIndexer implements LuceneIndexer {
     }
 
     @Override
-    public SearcherManager getSearcherManager() {
+    public @Nullable SearcherManager getSearcherManager() {
         return searcherManager;
     }
 

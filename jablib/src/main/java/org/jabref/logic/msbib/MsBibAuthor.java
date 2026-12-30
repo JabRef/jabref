@@ -7,25 +7,17 @@ public class MsBibAuthor {
 
     private static final RemoveEnclosingBracesFormatter REMOVE_BRACES_FORMATTER = new RemoveEnclosingBracesFormatter();
 
-    private String firstName;
-    private String middleName;
+    private final String firstName;
+    private final String middleName;
     private final Author author;
     private boolean isCorporate;
 
     public MsBibAuthor(Author author) {
         this.author = author;
 
-        StringBuilder sb = new StringBuilder();
-        author.getGivenName().ifPresent(firstNames -> {
-
-            String[] names = firstNames.split(" ");
-            for (int i = 1; i < names.length; i++) {
-                sb.append(names[i]);
-                sb.append(" ");
-            }
-            this.middleName = sb.toString().trim();
-            this.firstName = names[0];
-        });
+        String[] names = author.getGivenName().orElse("").trim().split(" ", 2);
+        this.firstName = names[0];
+        this.middleName = names.length > 1 ? names[1].trim() : "";
     }
 
     public MsBibAuthor(Author author, boolean isCorporate) {
@@ -34,21 +26,17 @@ public class MsBibAuthor {
     }
 
     public String getFirstName() {
-        if (!"".equals(firstName)) {
-            return firstName;
-        }
-        return author.getGivenName().orElse(null);
+        return firstName;
     }
 
     public String getMiddleName() {
-        if ("".equals(middleName)) {
-            return null;
-        }
         return middleName;
     }
 
+    /// The Office format has no element for the name suffix. Thus, it is part of the last name, as in `King, Jr.`.
     public String getLastName() {
-        return REMOVE_BRACES_FORMATTER.format(author.getNamePrefixAndFamilyName());
+        String lastName = REMOVE_BRACES_FORMATTER.format(author.getNamePrefixAndFamilyName());
+        return author.getNameSuffix().map(suffix -> lastName + ", " + suffix).orElse(lastName);
     }
 
     public String getFirstLast() {
