@@ -31,6 +31,36 @@ Rationale: Users frequently move or organize files on disk outside of JabRef, le
 
 Needs: impl, utest
 
+## Regular expression file search must match resolved field values
+`req~logic.externalfiles.regex.resolved-fields~1`
+
+Expand field placeholders using the entry's library, including standard month strings, nested library-defined strings, and fields inherited through `crossref` or `xdata`.
+For example, for an entry with `month = jul`, a filename pattern of `[month]` with the PDF extension matches `July.pdf`.
+
+Related issue: [JabRef/jabref#18267](https://github.com/JabRef/jabref/issues/18267)
+
+Needs: impl, utest
+
+## Regular expression file search must normalize month strings in dates built from separate fields
+`req~logic.externalfiles.regex.date-month-normalization~1`
+
+When `[date]` derives a date from separate year, month, and day fields, resolve the month string before converting the day and a recognized month to two digits.
+For `[date]`, standard month strings such as `#jul#` take precedence over library-defined strings of the same name, so the date stays numeric even if the library redefines them.
+For an inherited month, the library-defined string is tried first.
+`[month]` uses the library-defined string.
+Use the separate fields when the explicit date is absent or expands to an empty value.
+
+Needs: impl, utest
+
+## Regular expression file search must prefer the most specific matching date across search roots
+`req~logic.externalfiles.regex.date-specificity~1`
+
+For `[date]`, prefer a full date, then a year and month, then a year alone.
+Return matches from every search root at the best matching specificity.
+For a date range, use its start date to generate these candidates.
+
+Needs: impl, utest
+
 ## Unlinked-files search must display results without blocking tree scrolling
 `req~jabgui.externalfiles.unlinked-files.search.non-blocking-results~1`
 
