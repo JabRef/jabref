@@ -174,6 +174,7 @@ class SaveDatabaseActionTest {
         verify(dialogService).notify(Localization.lang("No changes to save"));
         verify(dialogService, never()).notify(Localization.lang("Library saved"));
         verify(libraryTab, never()).suspendChangeMonitor();
+        verify(libraryTab, never()).getAutosaveFileState();
     }
 
     @Test
@@ -226,15 +227,17 @@ class SaveDatabaseActionTest {
         when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
         when(undoManager.hasChanged()).thenReturn(false);
         when(metaData.isGitAutoCommit()).thenReturn(true);
+        GitHandler gitHandler = mock(GitHandler.class);
+        when(gitHandlerRegistry.fromAnyPath(file)).thenReturn(Optional.of(gitHandler));
         Files.writeString(file, "external content");
 
         assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
         assertEquals("external content", Files.readString(file));
-        verifyNoInteractions(gitHandlerRegistry);
+        verifyNoInteractions(gitHandler);
     }
 
     @Test
-    void gitRetryChecksTheFileAgainWhenTheCommitRuns() throws IOException {
+    void gitRetryChecksTheFileWhenTheCommitRuns() throws IOException {
         saveDatabaseAction = createSaveDatabaseActionForBibDatabase(new BibDatabase());
         when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
         when(undoManager.hasChanged()).thenReturn(false);

@@ -84,18 +84,22 @@ public class GitAutoSync {
     }
 
     private void commit(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState, boolean pushAfterCommit) {
-        gitHandlerRegistry.fromAnyPath(bibFilePath).ifPresent(gitHandler ->
-                BackgroundTask.wrap(() -> (expectedState == null || expectedState.matches(bibFilePath)) && doCommit(gitHandler, bibFilePath))
-                              .onSuccess(committed -> {
-                                  if (committed && pushAfterCommit) {
-                                      pullThenPush(bibFilePath, databaseContext);
-                                  }
-                              })
-                              .onFailure(this::showCommitError)
-                              .executeWith(taskExecutor));
+        BackgroundTask.wrap(() -> doCommit(bibFilePath, expectedState))
+                      .onSuccess(committed -> {
+                          if (committed && pushAfterCommit) {
+                              pullThenPush(bibFilePath, databaseContext);
+                          }
+                      })
+                      .onFailure(this::showCommitError)
+                      .executeWith(taskExecutor);
     }
 
-    private boolean doCommit(GitHandler gitHandler, Path bibFilePath) throws JabRefException, GitAPIException, IOException {
+    private boolean doCommit(Path bibFilePath, @Nullable FileSnapshot expectedState) throws JabRefException, GitAPIException, IOException {
+        Optional<GitHandler> handler = gitHandlerRegistry.fromAnyPath(bibFilePath);
+        if (handler.isEmpty() || (expectedState != null && !expectedState.matches(bibFilePath))) {
+            return false;
+        }
+        GitHandler gitHandler = handler.orElseThrow();
         if (GitStatusChecker.checkStatus(gitHandler).conflict()) {
             throw new JabRefException(Localization.lang("Commit aborted: Local repository has unresolved merge conflicts."));
         }

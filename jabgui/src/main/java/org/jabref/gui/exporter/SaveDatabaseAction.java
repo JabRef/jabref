@@ -293,10 +293,9 @@ public class SaveDatabaseAction {
         if (unchanged && !writesUnmodifiedLibraryDifferently(bibDatabaseContext, targetPath)) {
             // A previous save may have written the file without committing it. Retry only for the disk version
             // the change monitor has accepted, including when a file watcher event has not arrived yet.
-            if (mayAutoCommit) {
+            if (mayAutoCommit && bibDatabaseContext.getMetaData().isGitAutoCommit()) {
                 libraryTab.getAutosaveFileState()
                           .filter(FileSnapshot::exists)
-                          .filter(state -> state.matches(targetPath))
                           .ifPresent(state -> commitToGit(targetPath, state));
             }
             if (mode == SaveDatabaseMode.NORMAL) {
