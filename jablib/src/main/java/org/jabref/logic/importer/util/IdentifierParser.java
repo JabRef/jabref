@@ -13,7 +13,6 @@ import org.jabref.model.entry.identifier.ISBN;
 import org.jabref.model.entry.identifier.Identifier;
 import org.jabref.model.entry.identifier.MathSciNetId;
 
-
 public class IdentifierParser {
     private final BibEntry entry;
 
