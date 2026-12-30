@@ -73,10 +73,8 @@ public class BibEntryWriter {
     /// @param bibDatabaseMode The database mode (bibtex or biblatex)
     /// @param reformat        Should the entry be in any case, even if no change occurred?
     public void write(BibEntry entry, BibWriter out, BibDatabaseMode bibDatabaseMode, boolean reformat) throws IOException {
-        // An entry that was not read from BibTeX has no source to write back, even if it is marked as unchanged
-        boolean hasSource = !entry.getParsedSerialization().isBlank();
         // if the entry has not been modified, write it as it was
-        if (!reformat && !entry.hasChanged() && hasSource) {
+        if (!reformat && entry.hasReusableSource()) {
             out.write(entry.getParsedSerialization());
             out.finishBlock();
             return;
