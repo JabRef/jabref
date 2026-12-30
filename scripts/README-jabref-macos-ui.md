@@ -39,3 +39,24 @@ The `notifications` command always returns JSON. It lists visible cards with the
 ```
 
 To reveal actions in a collapsed notification group, `click` the card's `path` once and run `notifications` again. Use `press` with a returned action path, such as the path for **Delete copy**. Refresh the list after expanding a group or running an action because paths can move. Clicking a card that's already expanded can dismiss it or run its default action.
+
+## Right-click helper
+
+The main helper does not support right-click. Use [`jabref-rightclick.swift`](jabref-rightclick.swift) to open context menus at screen coordinates obtained from `point`. The helper activates the target application before posting the click, so the event lands in the correct app:
+
+```sh
+swiftc scripts/jabref-rightclick.swift -o /tmp/jabref-rightclick
+COORDS=$(/tmp/jabref-ui "$jabref_pid" point 0.2.8.20)
+X=$(echo "$COORDS" | sed -E 's/^\(([0-9.]+),.*/\1/')
+Y=$(echo "$COORDS" | sed -E 's/^\([0-9.]+, ([0-9.]+)\).*/\1/')
+/tmp/jabref-rightclick "$jabref_pid" "$X" "$Y"
+```
+
+## Accessibility element inspector
+
+Use [`jabref-ax-at.swift`](jabref-ax-at.swift) to inspect the accessibility element at screen coordinates and dump its hierarchy:
+
+```sh
+swiftc scripts/jabref-ax-at.swift -o /tmp/jabref-ax-at
+/tmp/jabref-ax-at 240.75 312.85
+```
