@@ -5,6 +5,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 
 import org.jabref.logic.auxparser.DefaultAuxParser;
 import org.jabref.logic.groups.GroupsFactory;
@@ -51,11 +52,12 @@ public class GroupsParser {
     private GroupsParser() {
     }
 
-    public static GroupTreeNode importGroups(List<String> orderedData,
-                                             Character keywordSeparator,
-                                             FileUpdateMonitor fileMonitor,
-                                             MetaData metaData,
-                                             String userAndHost)
+    /// @return the root of the group tree, or empty if the data contains no group of a known type
+    public static Optional<GroupTreeNode> importGroups(List<String> orderedData,
+                                                       Character keywordSeparator,
+                                                       FileUpdateMonitor fileMonitor,
+                                                       MetaData metaData,
+                                                       String userAndHost)
             throws ParseException {
         try {
             GroupTreeNode cursor = null;
@@ -72,10 +74,11 @@ public class GroupsParser {
                     throw new ParseException("Expected \"" + string + "\" to contain whitespace");
                 }
                 int level = Integer.parseInt(string.substring(0, spaceIndex));
-                AbstractGroup group = GroupsParser.fromString(string.substring(spaceIndex + 1), keywordSeparator, fileMonitor, metaData, userAndHost);
-                if (group == null) {
+                Optional<AbstractGroup> parsedGroup = GroupsParser.fromString(string.substring(spaceIndex + 1), keywordSeparator, fileMonitor, metaData, userAndHost);
+                if (parsedGroup.isEmpty()) {
                     continue;
                 }
+                AbstractGroup group = parsedGroup.get();
                 containsSearchGroups |= group instanceof SearchGroup;
                 GroupTreeNode newNode = GroupTreeNode.fromGroup(group);
                 if (cursor == null) {
@@ -90,7 +93,7 @@ public class GroupsParser {
                 }
             }
             metaData.setContainsSearchGroups(containsSearchGroups);
-            return root;
+            return Optional.ofNullable(root);
         } catch (ParseException e) {
             throw new ParseException(Localization
                     .lang("Group tree could not be parsed. If you save the BibTeX library, all groups will be lost."),
@@ -101,47 +104,47 @@ public class GroupsParser {
     /// Re-create a group instance from a textual representation.
     ///
     /// @param input The result from the group's toString() method.
-    /// @return New instance of the encoded group.
+    /// @return New instance of the encoded group, or empty if the group type is unknown.
     /// @throws ParseException If an error occurred and a group could not be created, e.g. due to a malformed regular expression.
-    public static AbstractGroup fromString(String input, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
+    public static Optional<AbstractGroup> fromString(String input, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
             throws ParseException {
         if (input.startsWith(MetadataSerializationConfiguration.KEYWORD_GROUP_ID)) {
-            return keywordGroupFromString(input, keywordSeparator);
+            return Optional.of(keywordGroupFromString(input, keywordSeparator));
         }
         if (input.startsWith(MetadataSerializationConfiguration.ALL_ENTRIES_GROUP_ID)) {
-            return allEntriesGroupFromString(input);
+            return Optional.of(allEntriesGroupFromString(input));
         }
         if (input.startsWith(SMART_GROUP_ID_FOR_MIGRATION)) {
             // Migration: SmartGroup is replaced by ExplicitGroup
-            return smartGroupFromString(input, keywordSeparator);
+            return Optional.of(smartGroupFromString(input, keywordSeparator));
         }
         if (input.startsWith(MetadataSerializationConfiguration.SEARCH_GROUP_ID)) {
-            return searchGroupFromString(input);
+            return Optional.of(searchGroupFromString(input));
         }
         if (input.startsWith(MetadataSerializationConfiguration.EXPLICIT_GROUP_ID)) {
-            return explicitGroupFromString(input, keywordSeparator);
+            return Optional.of(explicitGroupFromString(input, keywordSeparator));
         }
         if (input.startsWith(MetadataSerializationConfiguration.LEGACY_EXPLICIT_GROUP_ID)) {
-            return legacyExplicitGroupFromString(input, keywordSeparator);
+            return Optional.of(legacyExplicitGroupFromString(input, keywordSeparator));
         }
         if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_PERSONS_GROUP_ID)) {
-            return automaticPersonsGroupFromString(input);
+            return Optional.of(automaticPersonsGroupFromString(input));
         }
         if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_KEYWORD_GROUP_ID)) {
-            return automaticKeywordGroupFromString(input);
+            return Optional.of(automaticKeywordGroupFromString(input));
         }
         if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_ENTRY_TYPE_GROUP_ID)) {
-            return automaticEntryTypeGroupFromString(input);
+            return Optional.of(automaticEntryTypeGroupFromString(input));
         }
         if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_DATE_GROUP_ID)) {
-            return automaticDateGroupFromString(input);
+            return Optional.of(automaticDateGroupFromString(input));
         }
         if (input.startsWith(MetadataSerializationConfiguration.TEX_GROUP_ID)) {
-            return texGroupFromString(input, fileMonitor, metaData, userAndHost);
+            return Optional.of(texGroupFromString(input, fileMonitor, metaData, userAndHost));
         }
 
         LOGGER.warn("Unknown group type, skipping: {}", input);
-        return null;
+        return Optional.empty();
     }
 
     private static AbstractGroup texGroupFromString(String input, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost) throws ParseException {
@@ -316,7 +319,7 @@ public class GroupsParser {
 
     /// Parses s and recreates the SearchGroup from it.
     ///
-    /// @param input The String representation obtained from SearchGroup.toString(), or null if incompatible
+    /// @param input The String representation obtained from SearchGroup.toString()
     private static AbstractGroup searchGroupFromString(String input) {
         assert input.startsWith(MetadataSerializationConfiguration.SEARCH_GROUP_ID);
         QuotedStringTokenizer token = new QuotedStringTokenizer(input.substring(MetadataSerializationConfiguration.SEARCH_GROUP_ID.length()),

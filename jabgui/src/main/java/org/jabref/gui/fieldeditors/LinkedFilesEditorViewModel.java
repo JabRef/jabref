@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -147,7 +148,8 @@ public class LinkedFilesEditorViewModel extends AbstractEditorViewModel {
     }
 
     private List<LinkedFileViewModel> parseToFileViewModel(String stringValue) {
-        return FileFieldParser.parse(stringValue).stream()
+        // The text is null while the bound entry does not have the field
+        return FileFieldParser.parse(Objects.toString(stringValue, "")).stream()
                               .map(linkedFile -> new LinkedFileViewModel(
                                       linkedFile,
                                       entry,

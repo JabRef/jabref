@@ -2,6 +2,8 @@ package org.jabref.logic.importer.fetcher.citation.semanticscholar;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.jabref.model.entry.BibEntry;
@@ -9,55 +11,57 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import com.google.gson.annotations.SerializedName;
+import org.jspecify.annotations.Nullable;
 
 public class PaperDetails {
-    private String paperId;
-    private String title;
-    private String year;
+    // Gson sets the fields directly, and the API may omit a value or send it as null
+    private @Nullable String paperId;
+    private @Nullable String title;
+    private @Nullable String year;
 
     @SerializedName("abstract")
-    private String abstr;
-    private String url;
+    private @Nullable String abstr;
+    private @Nullable String url;
     private int citationCount;
     private int referenceCount;
-    private List<AuthorResponse> authors;
-    private List<String> publicationTypes;
-    private Map<String, String> externalIds;
+    private @Nullable List<AuthorResponse> authors;
+    private @Nullable List<String> publicationTypes;
+    private @Nullable Map<String, String> externalIds;
 
-    public String getPaperId() {
-        return paperId;
+    public Optional<String> getPaperId() {
+        return Optional.ofNullable(paperId);
     }
 
     public void setPaperId(String paperId) {
         this.paperId = paperId;
     }
 
-    public String getTitle() {
-        return title;
+    public Optional<String> getTitle() {
+        return Optional.ofNullable(title);
     }
 
     public void setTitle(String title) {
         this.title = title;
     }
 
-    public String getYear() {
-        return year;
+    public Optional<String> getYear() {
+        return Optional.ofNullable(year);
     }
 
     public void setYear(String year) {
         this.year = year;
     }
 
-    public String getAbstract() {
-        return abstr;
+    public Optional<String> getAbstract() {
+        return Optional.ofNullable(abstr);
     }
 
     public void setAbstract(String abstr) {
         this.abstr = abstr;
     }
 
-    public String getURL() {
-        return url;
+    public Optional<String> getURL() {
+        return Optional.ofNullable(url);
     }
 
     public void setURL(String url) {
@@ -81,7 +85,7 @@ public class PaperDetails {
     }
 
     public List<AuthorResponse> getAuthors() {
-        return authors;
+        return Objects.requireNonNullElse(authors, List.of());
     }
 
     public String getPublicationType() {
@@ -122,43 +126,32 @@ public class PaperDetails {
         }
     }
 
-    public String getDOI() {
-        if (externalIds != null) {
-            if (externalIds.containsKey("DOI")) {
-                return externalIds.get("DOI");
-            } else if (externalIds.containsKey("ArXiv")) {
-                // Some ArXiv articles don't return the DOI, even though it's easy to obtain from the ArXiv ID
-                return "10.48550/arXiv." + externalIds.get("ArXiv");
-            }
-        }
-        return "";
+    public Optional<String> getDOI() {
+        // Some ArXiv articles don't return the DOI, even though it's easy to obtain from the ArXiv ID
+        return getExternalId("DOI")
+                .or(() -> getExternalId("ArXiv").map(arXivId -> "10.48550/arXiv." + arXivId));
+    }
+
+    private Optional<String> getExternalId(String type) {
+        return Optional.ofNullable(externalIds).map(ids -> ids.get(type));
     }
 
     public BibEntry toBibEntry() {
         BibEntry bibEntry = new BibEntry();
-        bibEntry.setField(StandardField.TITLE, getTitle());
-        if (getYear() != null) {
-            bibEntry.setField(StandardField.YEAR, getYear());
-        }
+        getTitle().ifPresent(title -> bibEntry.setField(StandardField.TITLE, title));
+        getYear().ifPresent(year -> bibEntry.setField(StandardField.YEAR, year));
 
         String authors = getAuthors().stream()
                                      .map(AuthorResponse::getName)
+                                     .flatMap(Optional::stream)
                                      .collect(Collectors.joining(" and "));
         bibEntry.setField(StandardField.AUTHOR, authors);
 
         bibEntry.setType(StandardEntryType.valueOf(getPublicationType()));
 
-        if (getDOI() != null) {
-            bibEntry.setField(StandardField.DOI, getDOI());
-        }
-
-        if (getURL() != null) {
-            bibEntry.setField(StandardField.URL, getURL());
-        }
-
-        if (getAbstract() != null) {
-            bibEntry.setField(StandardField.ABSTRACT, getAbstract());
-        }
+        getDOI().ifPresent(doi -> bibEntry.setField(StandardField.DOI, doi));
+        getURL().ifPresent(url -> bibEntry.setField(StandardField.URL, url));
+        getAbstract().ifPresent(abstr -> bibEntry.setField(StandardField.ABSTRACT, abstr));
 
         return bibEntry;
     }

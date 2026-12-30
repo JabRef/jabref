@@ -1,12 +1,17 @@
 package org.jabref.logic.importer.fetcher.citation.semanticscholar;
 
 import java.util.List;
+import java.util.Objects;
+
+import org.jspecify.annotations.Nullable;
 
 /// Used for GSON
 public class CitationsResponse {
     private int offset;
     private int next;
-    private List<CitationDataItem> data;
+
+    // Gson sets the fields directly, and the API may omit a value or send it as null
+    private @Nullable List<CitationDataItem> data;
 
     public int getOffset() {
         return offset;
@@ -25,7 +30,7 @@ public class CitationsResponse {
     }
 
     public List<CitationDataItem> getData() {
-        return data;
+        return Objects.requireNonNullElse(data, List.of());
     }
 
     public void setData(List<CitationDataItem> data) {

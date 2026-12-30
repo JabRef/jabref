@@ -13,12 +13,11 @@ import org.jabref.model.entry.identifier.ISBN;
 import org.jabref.model.entry.identifier.Identifier;
 import org.jabref.model.entry.identifier.MathSciNetId;
 
-import org.jspecify.annotations.NonNull;
 
 public class IdentifierParser {
     private final BibEntry entry;
 
-    public IdentifierParser(@NonNull BibEntry entry) {
+    public IdentifierParser(BibEntry entry) {
         this.entry = entry;
     }
 
