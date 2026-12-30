@@ -207,12 +207,12 @@ Origin: <https://github.com/JabRef/jabref/pull/17851#issuecomment-6973013062>
 
 Needs: impl, utest
 
-## PDF book detection must exclude conference article pages with grouped article evidence
+## PDF book detection must exclude article pages with abstract and keywords headings
 `req~import.pdf.conference-article-exclusion~1`
 
-For the book-import work in [JabRef issue #12874](https://github.com/JabRef/jabref/issues/12874), an abstract heading, a keywords heading, and an ACM reference-format citation identifying a contribution to a conference or proceedings together disqualify that page as a book imprint candidate. An ISBN on such a page can belong to the proceedings.
+For the book-import work in [JabRef issue #12874](https://github.com/JabRef/jabref/issues/12874), an abstract heading and a keywords heading on the same page together disqualify that page as a book imprint candidate, because the page presents an article rather than a book's imprint data. An ISBN on such a page can belong to the article's own publication rather than to the book.
 
-The individual terms are insufficient for exclusion. This rule recognizes a specific article format, not all research papers.
+Either heading alone is insufficient for exclusion. Headings are recognized in English, Ukrainian, and Russian.
 
 Needs: impl, utest
 
@@ -227,6 +227,31 @@ On first startup, the existing web search setting initializes the dialog prefere
 Later changes to the web search setting must not change the initialized dialog preference, even after restarting.
 
 See [JabRef issue #16332](https://github.com/JabRef/jabref/issues/16332).
+
+Needs: impl, utest
+
+## PDF book imports must extract publication metadata
+`req~import.pdf.book-citation-publication~1`
+
+JabRef extracts the publisher and publication year from supported citations on the book's bibliographic page.
+
+See [JabRef issue #12874](https://github.com/JabRef/jabref/issues/12874).
+
+Needs: impl, utest
+
+## PDF book imports must resolve ISBN ambiguity when several ISBNs were found in the text
+`req~import.pdf.book-isbn-resolution~1`
+
+Equivalent ISBN-10 and ISBN-13 forms count as one candidate. If the multiple valid ISBNs are found, merged PDF import selects one only when lookup results and extracted book metadata identify a unique match and the other options are ruled out. Otherwise, keep any extracted book metadata, leave the ISBN unset, and show a warning.
+
+Needs: impl, utest
+
+## PDF book imports must let the selected ISBN control the merged lookup results
+`req~import.pdf.book-isbn-selection-controls-merge~1`
+
+When the ISBN resolver selects one ISBN among several candidates, lookup results for the rejected ISBNs stay out of the merge, even when another importer such as XMP metadata carries a rejected ISBN. The selected ISBN determines which ISBN lookup result is merged.
+
+See [JabRef issue #12874](https://github.com/JabRef/jabref/issues/12874).
 
 Needs: impl, utest
 

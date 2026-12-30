@@ -2,6 +2,7 @@ package org.jabref.logic.importer.fileformat.pdf;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.NullMarked;
@@ -15,8 +16,8 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// Reference lists and publisher catalogues show several signals too, but they describe other books.
 /// They are recognised by a reference-list heading or by printing more ISBNs than one book has editions.
-/// Conference articles with abstract and keywords headings plus an ACM conference citation are excluded:
-/// their ISBN can identify the proceedings rather than the article itself.
+/// Article pages with abstract and keywords headings are excluded:
+/// they present an article rather than a book's imprint data, and any ISBN can belong to the article's publication.
 @NullMarked
 final class BibliographicPageDetector {
 
@@ -41,14 +42,13 @@ final class BibliographicPageDetector {
     private static final List<Pattern> SIGNALS = List.of(ISBN, UDC, BBK, COPYRIGHT, RIGHTS_RESERVED, PUBLISHER, PRINT_DETAILS);
 
     private static final Pattern REFERENCE_LIST_HEADING = Pattern.compile(
-            "\\A\\s*(references|bibliography|literature|works cited|література|литература|список .*(джерел|літератури|литературы))\\s*$",
+            "^\\h*(references|bibliography|literature|works cited|література|литература|список .*(джерел|літератури|литературы))\\h*$",
             FLAGS | Pattern.MULTILINE);
 
-    private static final Pattern ABSTRACT_HEADING = Pattern.compile("^\\h*abstract\\h*$", FLAGS | Pattern.MULTILINE);
-    private static final Pattern KEYWORDS_HEADING = Pattern.compile("^\\h*keywords\\h*$", FLAGS | Pattern.MULTILINE);
-    private static final Pattern ACM_CONFERENCE_CITATION = Pattern.compile(
-            "^\\h*ACM\\h+Reference\\h+Format\\h*:[\\s\\S]*?\\bIn\\s+[^.]*\\b(conference|proceedings)\\b",
-            FLAGS | Pattern.MULTILINE);
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+
+    private static final Pattern ABSTRACT_HEADING = Pattern.compile("^\\h*(abstract|анотація|аннотация)\\h*$", FLAGS | Pattern.MULTILINE);
+    private static final Pattern KEYWORDS_HEADING = Pattern.compile("^\\h*(keywords|ключові слова|ключевые слова)\\h*$", FLAGS | Pattern.MULTILINE);
 
     private BibliographicPageDetector() {
     }
@@ -64,9 +64,9 @@ final class BibliographicPageDetector {
     }
 
     private static int score(String pageText) {
-        if (REFERENCE_LIST_HEADING.matcher(pageText).find()
+        if (isReferenceList(pageText)
                 || ISBN.matcher(pageText).results().count() > MAX_ISBNS
-                || isConferenceArticle(pageText)) {
+                || isArticlePage(pageText)) {
             return 0;
         }
         return (int) SIGNALS.stream()
@@ -74,10 +74,26 @@ final class BibliographicPageDetector {
                             .count();
     }
 
+    private static boolean isReferenceList(String pageText) {
+        String text = LINE_BREAK.matcher(pageText).replaceAll("\n");
+        List<MatchResult> headings = REFERENCE_LIST_HEADING.matcher(text).results().toList();
+        if (headings.isEmpty()) {
+            return false;
+        }
+        Optional<String> citation = BookCitationBlock.find(text);
+        if (citation.isEmpty()) {
+            return true;
+        }
+        // A supported wrapped book title can itself be "Література".
+        String citationText = citation.orElseThrow();
+        int citationStart = text.indexOf(citationText);
+        int citationEnd = citationStart + citationText.length();
+        return headings.stream().anyMatch(heading -> heading.start() < citationStart || heading.end() > citationEnd);
+    }
+
     // [impl->req~import.pdf.conference-article-exclusion~1]
-    private static boolean isConferenceArticle(String pageText) {
+    private static boolean isArticlePage(String pageText) {
         return ABSTRACT_HEADING.matcher(pageText).find()
-                && KEYWORDS_HEADING.matcher(pageText).find()
-                && ACM_CONFERENCE_CITATION.matcher(pageText).find();
+                && KEYWORDS_HEADING.matcher(pageText).find();
     }
 }

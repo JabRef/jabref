@@ -66,10 +66,40 @@ class BibliographicPageDetectorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ABSTRACT", "KEYWORDS", "ACM Reference Format:", "International Conference"})
-    void doesNotExcludeCandidateWithIncompleteArticleEvidence(String missingEvidence) {
-        String page = CONFERENCE_ARTICLE.replace(missingEvidence, "Other information");
+    @ValueSource(strings = {"ABSTRACT", "KEYWORDS"})
+    void doesNotExcludeCandidateWithSingleArticleHeading(String missingHeading) {
+        String page = CONFERENCE_ARTICLE.replace(missingHeading, "Other information");
         assertEquals(Optional.of(page), BibliographicPageDetector.findBibliographicPage(List.of(page)));
+    }
+
+    // [utest->req~import.pdf.conference-article-exclusion~1]
+    @Test
+    void rejectsArticleWithAbstractAndKeywordsHeadingsOnly() {
+        String article = """
+                УДК 373.5:53
+                Дослідження синтетичного прикладу
+                Abstract
+                We study a synthetic example of metadata extraction.
+                Keywords
+                metadata, extraction
+                © Іванов І. І., 2024
+                For further reading see Коваль О. П. К56 Збірник задач / О. П. Коваль. — Харків : Ранок, 2010.
+                """;
+        assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(article)));
+    }
+
+    // [utest->req~import.pdf.conference-article-exclusion~1]
+    @Test
+    void rejectsUkrainianArticleWithAbstractAndKeywordsHeadings() {
+        String article = """
+                УДК 373.5:53
+                Анотація
+                Дослідження синтетичного прикладу.
+                Ключові слова
+                фізика, метадані
+                © Іванов І. І., 2024
+                """;
+        assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(article)));
     }
 
     @Test
@@ -115,6 +145,46 @@ class BibliographicPageDetectorTest {
                 Knuth, D. E. The Art of Computer Programming. Addison-Wesley Publishing, 1997. ISBN 978-0-201-89683-1
                 """;
         assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(references)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"})
+    void rejectsReferenceHeadingAfterRunningHeader(String lineBreak) {
+        String page = "Journal of Examples, page 12" + lineBreak + "References" + lineBreak
+                + "Knuth, D. E. The Art of Computer Programming. Addison-Wesley Publishing, 1997. ISBN 978-0-201-89683-1";
+
+        assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(page)));
+    }
+
+    @Test
+    void acceptsImprintWithReferenceWordsInOrdinaryText() {
+        String page = ENGLISH_COPYRIGHT_PAGE + "This book includes references and a bibliography.\n";
+
+        assertEquals(Optional.of(page), BibliographicPageDetector.findBibliographicPage(List.of(page)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n", "\u2028"})
+    void acceptsReferenceWordAsWrappedCitationTitle(String lineBreak) {
+        String page = "УДК 82" + lineBreak + "Коваль О. П." + lineBreak + "Література" + lineBreak
+                + "/" + lineBreak + "О. П. Коваль. — Харків : Ранок, 2010." + lineBreak
+                + "ISBN 978-966-08-0000-7";
+
+        assertEquals(Optional.of(page), BibliographicPageDetector.findBibliographicPage(List.of(page)));
+    }
+
+    @Test
+    void rejectsReferenceHeadingOutsideLocatedCitation() {
+        String page = """
+                References
+                Коваль О. П.
+                Література
+                /
+                О. П. Коваль. — Харків : Видавництво Ранок, 2010.
+                ISBN 978-966-08-0000-7
+                """;
+
+        assertEquals(Optional.empty(), BibliographicPageDetector.findBibliographicPage(List.of(page)));
     }
 
     @Test
