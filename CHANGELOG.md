@@ -72,7 +72,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the hint in the "Jump to field" dialog being covered, misleading, and pushing the buttons out of view. [#17060](https://github.com/JabRef/jabref/issues/17060)
 - We fixed the regular expression file search ignoring BibTeX strings, such as months, and inherited fields. [#18267](https://github.com/JabRef/jabref/issues/18267)
 - We fixed the regular expression file search missing files when a field contains characters not allowed in file names. [#18269](https://github.com/JabRef/jabref/pull/18269)
-- We fixed crashes of the regular expression file search with `..` or when searching the root directory of a drive. [#TODO](https://github.com/JabRef/jabref/pull/TODO)
+- We fixed crashes of the regular expression file search with `..` or when searching the root directory of a drive. [#18291](https://github.com/JabRef/jabref/pull/18291)
 
 ### Removed
 
