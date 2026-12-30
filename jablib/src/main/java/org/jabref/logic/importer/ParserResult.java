@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabases;
@@ -22,6 +23,7 @@ import org.jabref.model.metadata.MetaData;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 public class ParserResult {
     private final Set<BibEntryType> entryTypes;
@@ -33,7 +35,9 @@ public class ParserResult {
     /// [impl->req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1]
     @NonNull private BibDatabaseContext databaseContext;
     private boolean invalid;
+    private boolean skippedEntries;
     private boolean changedOnMigration = false;
+    @Nullable private FileSnapshot loadedFileState;
 
     private final Map<BibEntry, Range> articleRanges = new IdentityHashMap<>();
     private final Map<BibEntry, Map<Field, Range>> fieldRanges = new IdentityHashMap<>();
@@ -132,6 +136,15 @@ public class ParserResult {
         return warnings;
     }
 
+    public void addSkippedEntryWarning(Range range, String message) {
+        addWarning(range, message);
+        skippedEntries = true;
+    }
+
+    public boolean hasSkippedEntries() {
+        return skippedEntries;
+    }
+
     public boolean isInvalid() {
         return invalid;
     }
@@ -165,6 +178,15 @@ public class ParserResult {
 
     public void setChangedOnMigration(boolean wasChangedOnMigration) {
         this.changedOnMigration = wasChangedOnMigration;
+    }
+
+    /// @return the state of the file just before it was parsed; empty if the result was not read from a file or the state is unknown
+    public Optional<FileSnapshot> getLoadedFileState() {
+        return Optional.ofNullable(loadedFileState);
+    }
+
+    public void setLoadedFileState(@Nullable FileSnapshot loadedFileState) {
+        this.loadedFileState = loadedFileState;
     }
 
     public Map<BibEntry, Map<Field, Range>> getFieldRanges() {

@@ -91,44 +91,27 @@ public class Layout {
         return layoutEntries.stream().map(LayoutEntry::getText).collect(Collectors.joining("\n"));
     }
 
-    /// Returns the processed bibtex entry. If the database argument is
-    /// null, no string references will be resolved. Otherwise all valid
+    /// Returns the processed bibtex entry. All valid
     /// string references will be replaced by the strings' contents. Even
     /// recursive string references are resolved.
     public String doLayout(BibEntry bibtex, BibDatabase database) {
         StringBuilder builder = new StringBuilder(100);
 
         for (LayoutEntry layoutEntry : layoutEntries) {
-            String fieldText = layoutEntry.doLayout(bibtex, database);
-
-            // The following change means we treat null fields as "". This is to fix the
-            // problem of whitespace disappearing after missing fields.
-            if (fieldText == null) {
-                fieldText = "";
-            }
-
-            builder.append(fieldText);
+            layoutEntry.doLayout(bibtex, database).ifPresent(builder::append);
         }
 
         return builder.toString();
     }
 
-    /// Returns the processed text. If the database argument is
-    /// null, no string references will be resolved. Otherwise, all valid
+    /// Returns the processed text. All valid
     /// string references will be replaced by the strings' contents. Even
     /// recursive string references are resolved.
     public String doLayout(BibDatabaseContext databaseContext, Charset encoding) {
         StringBuilder sb = new StringBuilder(100);
-        String fieldText;
 
         for (LayoutEntry layoutEntry : layoutEntries) {
-            fieldText = layoutEntry.doLayout(databaseContext, encoding);
-
-            if (fieldText == null) {
-                fieldText = "";
-            }
-
-            sb.append(fieldText);
+            sb.append(layoutEntry.doLayout(databaseContext, encoding));
         }
 
         return sb.toString();

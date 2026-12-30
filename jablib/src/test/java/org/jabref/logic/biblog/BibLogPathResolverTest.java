@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class BibLogPathResolverTest {
+class BibLogPathResolverTest {
     private static final String TEST_USER = "testUser";
 
     @Test
@@ -37,6 +37,12 @@ public class BibLogPathResolverTest {
     void returnsEmptyWhenNoUserPathAndNoBibPath() {
         MetaData metaData = new MetaData();
         Optional<Path> result = BibLogPathResolver.resolve(metaData, Optional.empty(), TEST_USER);
+        assertEquals(Optional.empty(), result);
+    }
+
+    @Test
+    void returnsEmptyWhenUserIsUnknown() {
+        Optional<Path> result = BibLogPathResolver.resolve(new MetaData(), Optional.of(Path.of("/home/user/MyLibrary.bib")), null);
         assertEquals(Optional.empty(), result);
     }
 }

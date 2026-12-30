@@ -1,9 +1,13 @@
 package org.jabref.model;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+
+import javafx.collections.ListChangeListener;
 
 import org.jabref.support.TreeNodeTestData;
 
@@ -13,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -541,6 +546,26 @@ class TreeNodeTest {
     }
 
     @Test
+    void reorderChildrenReportsAPermutationOnly() {
+        TreeNodeTestData.TreeNodeMock root = new TreeNodeTestData.TreeNodeMock();
+        TreeNodeTestData.TreeNodeMock child1 = new TreeNodeTestData.TreeNodeMock("a");
+        TreeNodeTestData.TreeNodeMock child2 = new TreeNodeTestData.TreeNodeMock("b");
+        root.addChild(child2);
+        root.addChild(child1);
+        List<Boolean> permutations = new ArrayList<>();
+        root.getChildren().addListener((ListChangeListener<TreeNodeTestData.TreeNodeMock>) change -> {
+            while (change.next()) {
+                permutations.add(change.wasPermutated());
+            }
+        });
+
+        root.reorderChildren(Comparator.comparing(TreeNodeTestData.TreeNodeMock::getName));
+
+        assertEquals(List.of(child1, child2), root.getChildren());
+        assertEquals(List.of(true), permutations);
+    }
+
+    @Test
     void sortChildrenRecursiveSortsInDeeperLevel() {
         TreeNodeTestData.TreeNodeMock root = new TreeNodeTestData.TreeNodeMock();
         TreeNodeTestData.TreeNodeMock node = TreeNodeTestData.getNodeInSimpleTree(root);
@@ -551,8 +576,17 @@ class TreeNodeTest {
         node.addChild(child3);
         node.addChild(child1);
 
-        root.sortChildren((o1, o2) -> o1.getName().compareToIgnoreCase(o2.getName()), true);
-        assertEquals(Arrays.asList(child1, child2, child3), node.getChildren());
+        List<Boolean> permutations = new ArrayList<>();
+        node.getChildren().addListener((ListChangeListener<TreeNodeTestData.TreeNodeMock>) change -> {
+            while (change.next()) {
+                permutations.add(change.wasPermutated());
+            }
+        });
+
+        root.sortChildren(Comparator.comparing(TreeNodeTestData.TreeNodeMock::getName), true);
+        assertEquals(List.of(child1, child2, child3), node.getChildren());
+        assertEquals(List.of(true), permutations);
+        assertSame(node, child1.getParent().orElseThrow());
     }
 
     @Test

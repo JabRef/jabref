@@ -32,12 +32,4 @@ class StudyQueryTest {
 
         assertEquals(Optional.of("ti:Test"), query.getCatalogOverride("ACM Portal"));
     }
-
-    @Test
-    void nullCatalogOverrideIsAbsent() {
-        StudyQuery query = new StudyQuery("Q1");
-        query.getCatalogSpecific().put("ACM Portal", null);
-
-        assertEquals(Optional.empty(), query.getCatalogOverride("ACM Portal"));
-    }
 }

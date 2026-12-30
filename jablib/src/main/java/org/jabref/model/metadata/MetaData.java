@@ -4,10 +4,12 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.SortedSet;
 
 import javafx.beans.property.ObjectProperty;
@@ -39,10 +41,31 @@ import org.jspecify.annotations.Nullable;
 public class MetaData {
 
     public static final String META_FLAG = "jabref-meta: ";
+
+    /// Opens the `@Comment` that holds everything JabRef stores as one embedded JSON object, rather
+    /// than as one `jabref-meta:` item per setting. The version is the format's, not JabRef's: a
+    /// reader knows from it what the object may contain.
+    public static final String META_FLAG_V1 = "jabref-meta-0.1.0";
     public static final String ENTRYTYPE_FLAG = "jabref-entrytype: ";
     public static final String ENTRYTYPE_FLAG_V2 = "jabref-entrytype-v2: ";
     public static final String SAVE_ORDER_CONFIG = "saveOrderConfig"; // ToDo: Rename in next major version to saveOrder, adapt testbibs
     public static final String SAVE_ACTIONS = "saveActions";
+
+    /// What the library asks JabFix to do, inside the embedded JSON metadata. Named after what it
+    /// asks for and not after what does it, so that the name survives the component being renamed.
+    public static final String FORMATTING = "formatting";
+
+    /// The mode inside that block: the key of a named set of rules JabFix ships, which the rules
+    /// beside it are laid over.
+    public static final String FORMATTING_MODE = "mode";
+
+    /// The rules inside that block. They are one key of it rather than the block itself, so that
+    /// the mode can stand beside them without a reader having to know which keys are rule ids.
+    public static final String FORMATTING_RULES = "rules";
+
+    /// The mode of a rule whose entry opens into an object, where it stands beside the values the
+    /// rule takes.
+    public static final String FORMATTING_RULE_MODE = "mode";
     public static final String LIBRARY_ABBREVIATION_TYPE = "libraryAbbreviationType";
     public static final String KEYWORD_SEPARATOR = "keywordSeparator";
     public static final String PREFIX_KEYPATTERN = "keypattern_";
@@ -65,6 +88,10 @@ public class MetaData {
     public static final String BLG_FILE_PATH = "blgFilePath";
     public static final String AI_LIBRARY_ID = "aiLibraryId";
 
+    public static final String SYNCHRONIZE_WITH_FILE = "synchronizeWithFile";
+    public static final String MERGE_CONFLICTED_COPIES = "mergeConflictedCopies";
+    public static final String DELETED_COPY_ITEMS = "deletedCopyItems";
+    public static final String MERGED_CONFLICTED_COPY_VERSIONS = "mergedConflictedCopyVersions";
     public static final String GIT_AUTO_PULL = "gitAutoPull";
     public static final String GIT_AUTO_COMMIT = "gitAutoCommit";
     public static final String GIT_AUTO_PUSH = "gitAutoPush";
@@ -83,8 +110,13 @@ public class MetaData {
     @Nullable private SaveOrder saveOrder;
     @Nullable private String defaultCiteKeyPattern;
     @Nullable private FieldFormatterCleanupActions saveActions;
+    @Nullable private LintSettings formatting;
     @Nullable private BibDatabaseMode mode;
     @Nullable private AbbreviationType libraryAbbreviationType;
+    /// Absent when the library follows the global preference
+    @Nullable private Boolean synchronizeWithFile;
+    /// Absent when the library follows the global preference
+    @Nullable private Boolean mergeConflictedCopies;
     @Nullable private Character keywordSeparator;
     private boolean isProtected;
     @Nullable private String librarySpecificFileDirectory;
@@ -92,6 +124,7 @@ public class MetaData {
     private final ContentSelectors contentSelectors = new ContentSelectors();
 
     private final Map<String, List<String>> unknownMetaData = new HashMap<>();
+    private final SequencedMap<String, String> unknownJsonMetaData = new LinkedHashMap<>();
     private boolean isEventPropagationEnabled = true;
     private boolean encodingExplicitlySupplied;
     private boolean groupsInLegacyFormat;
@@ -283,6 +316,21 @@ public class MetaData {
         postChange();
     }
 
+    /// What the library itself asks JabFix to do, which is what is written back to the `.bib` file.
+    ///
+    /// This is the library's own configuration, so only reading the file and configuring the
+    /// library set it -- not a command that merely wants different rules applied once, which hands
+    /// them to the writer instead. Configuring a library is `JabFixConfiguration#configure`, which
+    /// moves its Save Actions into the configuration as well.
+    public Optional<LintSettings> getFormatting() {
+        return Optional.ofNullable(formatting);
+    }
+
+    public void setFormatting(LintSettings formatting) {
+        this.formatting = formatting;
+        postChange();
+    }
+
     public Optional<BibDatabaseMode> getMode() {
         return Optional.ofNullable(mode);
     }
@@ -314,6 +362,50 @@ public class MetaData {
             return;
         }
         this.libraryAbbreviationType = null;
+        postChange();
+    }
+
+    /// Whether external changes of the library file are merged into the library without asking; absent if the
+    /// library does not decide this itself (then the global preference applies)
+    public Optional<Boolean> getSynchronizeWithFile() {
+        return Optional.ofNullable(synchronizeWithFile);
+    }
+
+    public void setSynchronizeWithFile(boolean synchronizeWithFile) {
+        if (Objects.equals(this.synchronizeWithFile, synchronizeWithFile)) {
+            return;
+        }
+        this.synchronizeWithFile = synchronizeWithFile;
+        postChange();
+    }
+
+    public void clearSynchronizeWithFile() {
+        if (this.synchronizeWithFile == null) {
+            return;
+        }
+        this.synchronizeWithFile = null;
+        postChange();
+    }
+
+    /// Whether conflicted copies left by a sync client next to the library file are merged into the library; absent
+    /// if the library does not decide this itself (then the global preference applies)
+    public Optional<Boolean> getMergeConflictedCopies() {
+        return Optional.ofNullable(mergeConflictedCopies);
+    }
+
+    public void setMergeConflictedCopies(boolean mergeConflictedCopies) {
+        if (Objects.equals(this.mergeConflictedCopies, mergeConflictedCopies)) {
+            return;
+        }
+        this.mergeConflictedCopies = mergeConflictedCopies;
+        postChange();
+    }
+
+    public void clearMergeConflictedCopies() {
+        if (this.mergeConflictedCopies == null) {
+            return;
+        }
+        this.mergeConflictedCopies = null;
         postChange();
     }
 
@@ -439,6 +531,11 @@ public class MetaData {
         postChange();
     }
 
+    public void clearFormatting() {
+        formatting = null;
+        postChange();
+    }
+
     public void clearSaveOrder() {
         saveOrder = null;
         postChange();
@@ -470,8 +567,20 @@ public class MetaData {
         latexFileDirectory.putAll(other.latexFileDirectory);
         blgFilePathMap.clear();
         blgFilePathMap.putAll(other.blgFilePathMap);
+        // Metadata reviews and undo cannot move the record of which copies have been handled.
+        MetaData copyState = source == MetaDataChangeSource.JOURNAL ? this : other;
+        List<String> mergedCopyVersions = copyState.getMergedConflictedCopyVersions();
+        List<String> deletedCopyItems = copyState.getDeletedCopyItems();
         unknownMetaData.clear();
         unknownMetaData.putAll(other.unknownMetaData);
+        setMergedConflictedCopyVersions(mergedCopyVersions);
+        if (!deletedCopyItems.isEmpty()) {
+            unknownMetaData.put(DELETED_COPY_ITEMS, deletedCopyItems);
+        } else {
+            unknownMetaData.remove(DELETED_COPY_ITEMS);
+        }
+        unknownJsonMetaData.clear();
+        unknownJsonMetaData.putAll(other.unknownJsonMetaData);
 
         contentSelectors.setAll(other.contentSelectors.getContentSelectors());
 
@@ -481,8 +590,11 @@ public class MetaData {
         saveOrder = other.saveOrder;
         defaultCiteKeyPattern = other.defaultCiteKeyPattern;
         saveActions = other.saveActions;
+        formatting = other.formatting;
         mode = other.mode;
         libraryAbbreviationType = other.libraryAbbreviationType;
+        synchronizeWithFile = other.synchronizeWithFile;
+        mergeConflictedCopies = other.mergeConflictedCopies;
         keywordSeparator = other.keywordSeparator;
         isProtected = other.isProtected;
         librarySpecificFileDirectory = other.librarySpecificFileDirectory;
@@ -495,11 +607,30 @@ public class MetaData {
         groupsInLegacyFormat = other.groupsInLegacyFormat;
         skippedMigrations = other.skippedMigrations;
 
-        other.getGroups()
-             .map(GroupTreeNode::copySubtree)
-             .ifPresentOrElse(root -> setGroups(root, source), () -> clearGroups(source));
+        // Installing a copy of the tree already held would make the group panel rebuild it, which reruns the query of every search group
+        if (!holdsSameGroups(groupsRoot.getValue(), other.groupsRoot.getValue())) {
+            other.getGroups()
+                 .map(GroupTreeNode::copySubtree)
+                 .ifPresentOrElse(root -> setGroups(root, source), () -> clearGroups(source));
+        }
 
         postChange(source);
+    }
+
+    /// Whether both trees have the same structure and share the very same groups, as a tree and its copy do.
+    /// Equality of the groups is not enough, because it leaves out details such as the color.
+    private static boolean holdsSameGroups(@Nullable GroupTreeNode one, @Nullable GroupTreeNode other) {
+        if (one == null || other == null
+                || one.getGroup() != other.getGroup()
+                || one.getNumberOfChildren() != other.getNumberOfChildren()) {
+            return false;
+        }
+        for (int i = 0; i < one.getNumberOfChildren(); i++) {
+            if (!holdsSameGroups(one.getChildren().get(i), other.getChildren().get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Posts a new [MetaDataChangedEvent] on the [EventBus].
@@ -575,12 +706,43 @@ public class MetaData {
         return Collections.unmodifiableMap(latexFileDirectory);
     }
 
+    public List<String> getDeletedCopyItems() {
+        return List.copyOf(unknownMetaData.getOrDefault(DELETED_COPY_ITEMS, List.of()));
+    }
+
+    /// Version receipts are written with the bibliographic changes they describe.
+    public List<String> getMergedConflictedCopyVersions() {
+        return List.copyOf(unknownMetaData.getOrDefault(MERGED_CONFLICTED_COPY_VERSIONS, List.of()));
+    }
+
+    public void setMergedConflictedCopyVersions(List<String> versions) {
+        if (versions.isEmpty()) {
+            unknownMetaData.remove(MERGED_CONFLICTED_COPY_VERSIONS);
+        } else {
+            unknownMetaData.put(MERGED_CONFLICTED_COPY_VERSIONS, List.copyOf(versions));
+        }
+    }
+
     public Map<String, List<String>> getUnknownMetaData() {
         return Collections.unmodifiableMap(unknownMetaData);
     }
 
     public void putUnknownMetaDataItem(String key, List<String> value) {
         unknownMetaData.put(key, value);
+    }
+
+    /// What the embedded JSON metadata said that this JabRef does not model, by key, each as the
+    /// JSON text of its value, in the order the file had them.
+    ///
+    /// A library written by a newer JabRef is opened, saved and handed back with everything it
+    /// arrived with, rather than with the parts this one happens to understand. This is the same
+    /// promise [#getUnknownMetaData()] makes for the `jabref-meta:` items, kept the same way.
+    public SequencedMap<String, String> getUnknownJsonMetaData() {
+        return Collections.unmodifiableSequencedMap(unknownJsonMetaData);
+    }
+
+    public void putUnknownJsonMetaDataItem(String key, String json) {
+        unknownJsonMetaData.put(key, json);
     }
 
     @Override
@@ -601,8 +763,11 @@ public class MetaData {
                 && Objects.equals(latexFileDirectory, that.latexFileDirectory)
                 && Objects.equals(defaultCiteKeyPattern, that.defaultCiteKeyPattern)
                 && Objects.equals(saveActions, that.saveActions)
+                && Objects.equals(formatting, that.formatting)
                 && (mode == that.mode)
                 && (libraryAbbreviationType == that.libraryAbbreviationType)
+                && Objects.equals(synchronizeWithFile, that.synchronizeWithFile)
+                && Objects.equals(mergeConflictedCopies, that.mergeConflictedCopies)
                 && Objects.equals(keywordSeparator, that.keywordSeparator)
                 && Objects.equals(librarySpecificFileDirectory, that.librarySpecificFileDirectory)
                 && Objects.equals(contentSelectors, that.contentSelectors)
@@ -617,12 +782,12 @@ public class MetaData {
     @Override
     public int hashCode() {
         return Objects.hash(isProtected, groupsRoot.getValue(), encoding, encodingExplicitlySupplied, saveOrder, citeKeyPatterns, userFileDirectory,
-                latexFileDirectory, defaultCiteKeyPattern, saveActions, mode, keywordSeparator, librarySpecificFileDirectory, contentSelectors, versionDBStructure, aiLibraryId, skippedMigrations, gitAutoPull, gitAutoCommit, gitAutoPush);
+                latexFileDirectory, defaultCiteKeyPattern, saveActions, formatting, mode, keywordSeparator, librarySpecificFileDirectory, contentSelectors, versionDBStructure, aiLibraryId, skippedMigrations, gitAutoPull, gitAutoCommit, gitAutoPush);
     }
 
     @Override
     public String toString() {
-        return "MetaData [citeKeyPatterns=" + citeKeyPatterns + ", userFileDirectory=" + userFileDirectory + ", laTexFileDirectory=" + latexFileDirectory + ", groupsRoot=" + groupsRoot + ", encoding=" + encoding + ", saveOrderConfig=" + saveOrder + ", defaultCiteKeyPattern=" + defaultCiteKeyPattern + ", saveActions=" + saveActions + ", mode=" + mode + ", keywordSeparator=" + keywordSeparator + ", isProtected=" + isProtected + ", librarySpecificFileDirectory=" + librarySpecificFileDirectory + ", contentSelectors=" + contentSelectors + ", encodingExplicitlySupplied=" + encodingExplicitlySupplied + ", VersionDBStructure=" + versionDBStructure + ", aiLibraryId=" + aiLibraryId + ", skippedMigrations=" + skippedMigrations + ", gitAutoPull=" + gitAutoPull + ", gitAutoCommit=" + gitAutoCommit + ", gitAutoPush=" + gitAutoPush + "]";
+        return "MetaData [citeKeyPatterns=" + citeKeyPatterns + ", userFileDirectory=" + userFileDirectory + ", laTexFileDirectory=" + latexFileDirectory + ", groupsRoot=" + groupsRoot + ", encoding=" + encoding + ", saveOrderConfig=" + saveOrder + ", defaultCiteKeyPattern=" + defaultCiteKeyPattern + ", saveActions=" + saveActions + ", formatting=" + formatting + ", mode=" + mode + ", keywordSeparator=" + keywordSeparator + ", isProtected=" + isProtected + ", librarySpecificFileDirectory=" + librarySpecificFileDirectory + ", contentSelectors=" + contentSelectors + ", encodingExplicitlySupplied=" + encodingExplicitlySupplied + ", VersionDBStructure=" + versionDBStructure + ", aiLibraryId=" + aiLibraryId + ", skippedMigrations=" + skippedMigrations + ", gitAutoPull=" + gitAutoPull + ", gitAutoCommit=" + gitAutoCommit + ", gitAutoPush=" + gitAutoPush + "]";
     }
 
     public Optional<Path> getBlgFilePath(String user) {

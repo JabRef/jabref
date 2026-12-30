@@ -9,9 +9,6 @@ public class RisKeywords implements LayoutFormatter {
 
     @Override
     public String format(String s) {
-        if (s == null) {
-            return "";
-        }
         StringBuilder sb = new StringBuilder();
         KeywordList keywords = KeywordList.parse(s, ',');
         int i = 0;

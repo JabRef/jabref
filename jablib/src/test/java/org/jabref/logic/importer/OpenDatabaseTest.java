@@ -4,23 +4,28 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Optional;
 
 import org.jabref.logic.LibraryPreferences;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryPreferences;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateMonitor;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class OpenDatabaseTest {
 
@@ -100,6 +105,26 @@ class OpenDatabaseTest {
         // Entry
         assertEquals(1, db.getEntryCount());
         assertEquals(Optional.of("2014"), db.getEntryByCitationKey("1").get().getField(StandardField.YEAR));
+    }
+
+    @Test
+    void resultKnowsTheFileStateFromBeforeParsing(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("library.bib");
+        Files.writeString(file, "@article{Key, title = {Original}}");
+        FileSnapshot stateBeforeParsing = FileSnapshot.read(file);
+        String externalEdit = "@article{Key, title = {Edited during parsing}}";
+        BibEntryPreferences bibEntryPreferences = mock(BibEntryPreferences.class);
+        when(bibEntryPreferences.getKeywordSeparator()).thenReturn(',');
+        // The preference is read while the importer works on the file
+        when(importFormatPreferences.bibEntryPreferences()).thenAnswer(_ -> {
+            Files.writeString(file, externalEdit);
+            return bibEntryPreferences;
+        });
+
+        ParserResult result = OpenDatabase.loadDatabase(file, importFormatPreferences, fileMonitor);
+
+        assertEquals(externalEdit, Files.readString(file));
+        assertEquals(Optional.ofNullable(stateBeforeParsing), result.getLoadedFileState());
     }
 
     /// Test for #669
