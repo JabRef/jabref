@@ -2,6 +2,7 @@ package org.jabref.logic.msbib;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.InternalField;
@@ -181,11 +182,11 @@ public class MSBibMapping {
         return LANG_TO_LCID.inverse().getOrDefault(LCID, "english");
     }
 
-    public static String getMSBibField(Field field) {
-        return BIBLATEX_TO_MS_BIB.get(field);
+    public static Optional<String> getMSBibField(Field field) {
+        return Optional.ofNullable(BIBLATEX_TO_MS_BIB.get(field));
     }
 
-    public static Field getBibTeXField(String msbibFieldName) {
-        return BIBLATEX_TO_MS_BIB.inverse().get(msbibFieldName);
+    public static Optional<Field> getBibTeXField(String msbibFieldName) {
+        return Optional.ofNullable(BIBLATEX_TO_MS_BIB.inverse().get(msbibFieldName));
     }
 }

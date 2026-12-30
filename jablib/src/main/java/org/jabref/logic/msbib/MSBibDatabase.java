@@ -17,7 +17,6 @@ import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -37,17 +36,10 @@ public class MSBibDatabase {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibDatabase.class);
 
-    private final @Nullable DocumentBuilderFactory factory;
-
-    private Set<MSBibEntry> entriesForExport;
+    private final Set<MSBibEntry> entriesForExport = new HashSet<>();
 
     /// Creates a [MSBibDatabase] for **import**
     public MSBibDatabase() {
-        entriesForExport = new HashSet<>();
-        factory = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
-        if (factory != null) {
-            factory.setNamespaceAware(true);
-        }
     }
 
     /// Creates a new [MSBibDatabase] for **export**.
@@ -56,21 +48,20 @@ public class MSBibDatabase {
     /// @param database The bib database
     /// @param entries  List of [BibEntry]
     public MSBibDatabase(BibDatabase database, List<BibEntry> entries) {
-        factory = null;
-        List<BibEntry> resolvedEntries;
-        if (entries == null) {
-            resolvedEntries = database.resolveForStrings(database.getEntries(), false);
-        } else {
-            resolvedEntries = database.resolveForStrings(entries, false);
+        for (BibEntry entry : database.resolveForStrings(entries, false)) {
+            entriesForExport.add(MSBibConverter.convert(entry));
         }
-        setEntriesForExport(resolvedEntries);
     }
 
     /// Imports entries from an office XML file
     ///
     /// @return List of [BibEntry]
     public List<BibEntry> importEntriesFromXml(BufferedReader reader) throws IOException {
-        entriesForExport = new HashSet<>();
+        entriesForExport.clear();
+        DocumentBuilderFactory factory = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
+        if (factory != null) {
+            factory.setNamespaceAware(true);
+        }
         Document inputDocument;
         try {
             DocumentBuilder documentBuilder = XmlParserFactory.createDocumentBuilder(factory);
@@ -96,14 +87,6 @@ public class MSBibDatabase {
         }
 
         return bibitems;
-    }
-
-    private void setEntriesForExport(List<BibEntry> entriesToAdd) {
-        entriesForExport = new HashSet<>();
-        for (BibEntry entry : entriesToAdd) {
-            MSBibEntry newMods = MSBibConverter.convert(entry);
-            entriesForExport.add(newMods);
-        }
     }
 
     public Document getDomForExport() throws ParserConfigurationException {

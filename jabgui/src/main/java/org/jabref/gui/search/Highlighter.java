@@ -72,11 +72,7 @@ public class Highlighter {
                     "<mark style=\"background: orange\">$1</mark>"
             );
         }
-        if (connection == null) {
-            connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
-        }
-
-        try (PreparedStatement preparedStatement = connection.prepareStatement(REGEXP_MARK)) {
+        try (PreparedStatement preparedStatement = getConnection().prepareStatement(REGEXP_MARK)) {
             preparedStatement.setString(1, text);
             preparedStatement.setString(2, searchPattern);
 
@@ -100,12 +96,8 @@ public class Highlighter {
             }
             return positions;
         }
-        if (connection == null) {
-            connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
-        }
-
         try {
-            return findPostgresMatchPositions(connection, text, pattern);
+            return findPostgresMatchPositions(getConnection(), text, pattern);
         } catch (SQLException e) {
             LOGGER.error("Error getting match positions in text", e);
             return List.of();
@@ -169,10 +161,19 @@ public class Highlighter {
         return terms.isEmpty() ? Optional.empty() : Optional.of(String.join("|", terms));
     }
 
+    private static Connection getConnection() throws SQLException {
+        if (connection == null) {
+            connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
+        }
+        return connection;
+    }
+
+    /// Also returns `false` if Postgres is enabled, but could not be started. The search then runs in memory, too.
     public static boolean shouldUsePostgresSearch() {
         if (guiPreferences == null) {
             guiPreferences = Injector.instantiateModelOrService(GuiPreferences.class);
         }
-        return guiPreferences.getSearchPreferences().shouldUsePostgresSearch();
+        return guiPreferences.getSearchPreferences().shouldUsePostgresSearch()
+                && Injector.instantiateModelOrService(PostgresServer.class).isRunning();
     }
 }

@@ -11,6 +11,8 @@ import java.util.List;
 import org.jabref.logic.importer.Importer;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +41,20 @@ class MsBibImporterTest {
         assertTrue(result.isInvalid());
         assertTrue(result.hasWarnings());
         assertEquals(List.of(), result.getDatabase().getEntries());
+    }
+
+    @Test
+    void importSourceWithoutSourceType() throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:Title>Example</b:Title></b:Source>
+                </b:Sources>
+                """;
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Misc).withField(StandardField.TITLE, "Example")),
+                result.getDatabase().getEntries());
     }
 
     @Test
