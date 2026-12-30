@@ -1,12 +1,15 @@
 package org.jabref.logic.msbib;
 
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.Author;
@@ -37,44 +40,48 @@ class MSBibEntry {
     /// tested using http://www.regexpal.com/
     private static final Pattern ADDRESS_PATTERN = Pattern.compile("\\b(\\w+)\\s?[,]?\\s?(\\w*)\\s?[,]?\\s?(\\w*)\\b");
 
+    /// A single name of several words, in contrast to a list of persons or a name already split by a comma
+    private static final Pattern MULTI_WORD_NAME = Pattern.compile("(?!.*\\sand\\s)[^,;{}]+\\s[^,;{}]+");
+
+    /// The Office schema allows `Corporate` for these roles only. All others have to be a list of persons.
+    private static final Set<String> ROLES_ALLOWING_CORPORATE = Set.of("Author", "Performer");
+
     public Map<String, String> fields = new HashMap<>();
 
-    public List<MsBibAuthor> authors;
-    public List<MsBibAuthor> bookAuthors;
-    public List<MsBibAuthor> editors;
-    public List<MsBibAuthor> translators;
-    public List<MsBibAuthor> producerNames;
-    public List<MsBibAuthor> composers;
-    public List<MsBibAuthor> conductors;
-    public List<MsBibAuthor> performers;
-    public List<MsBibAuthor> writers;
-    public List<MsBibAuthor> directors;
-    public List<MsBibAuthor> compilers;
-    public List<MsBibAuthor> interviewers;
-    public List<MsBibAuthor> interviewees;
-    public List<MsBibAuthor> inventors;
+    public List<MsBibAuthor> authors = List.of();
+    public List<MsBibAuthor> bookAuthors = List.of();
+    public List<MsBibAuthor> editors = List.of();
+    public List<MsBibAuthor> translators = List.of();
+    public List<MsBibAuthor> producerNames = List.of();
+    public List<MsBibAuthor> composers = List.of();
+    public List<MsBibAuthor> conductors = List.of();
+    public List<MsBibAuthor> performers = List.of();
+    public List<MsBibAuthor> writers = List.of();
+    public List<MsBibAuthor> directors = List.of();
+    public List<MsBibAuthor> compilers = List.of();
+    public List<MsBibAuthor> interviewers = List.of();
+    public List<MsBibAuthor> interviewees = List.of();
+    public List<MsBibAuthor> inventors = List.of();
 
-    public List<MsBibAuthor> counsels;
+    public List<MsBibAuthor> counsels = List.of();
 
-    public PageNumbers pages;
-    public String standardNumber;
-    public String address;
-    public String conferenceName;
-    public String thesisType;
-    public String internetSiteTitle;
-    public String dateAccessed;
-    public String publicationTitle;
-    public String albumTitle;
-    public String broadcastTitle;
-    public String year;
-    public String month;
-    public String day;
-    public String number;
-    public String patentNumber;
+    public PageNumbers pages = new PageNumbers("");
+    public String standardNumber = "";
+    public String address = "";
+    public String conferenceName = "";
+    public String thesisType = "";
+    public String internetSiteTitle = "";
+    public String dateAccessed = "";
+    public String publicationTitle = "";
+    public String albumTitle = "";
+    public String broadcastTitle = "";
+    public String year = "";
+    public String month = "";
+    public String day = "";
+    public String number = "";
+    public String patentNumber = "";
 
-    public String journalName;
-
-    private String bibtexEntryType;
+    public String journalName = "";
 
     public MSBibEntry() {
         // empty
@@ -86,79 +93,53 @@ class MSBibEntry {
     }
 
     public String getType() {
-        return fields.get("SourceType");
+        return fields.getOrDefault("SourceType", "");
     }
 
     public String getCiteKey() {
-        return fields.get("Tag");
+        return fields.getOrDefault("Tag", "");
     }
 
-    private String getXmlElementTextContent(String name, Element entry) {
-        String value = null;
+    private Optional<String> getXmlElementTextContent(String name, Element entry) {
         NodeList nodeLst = entry.getElementsByTagNameNS("*", name);
-        if (nodeLst.getLength() > 0) {
-            value = nodeLst.item(0).getTextContent();
+        if (nodeLst.getLength() == 0) {
+            return Optional.empty();
         }
-        return value;
+        return Optional.of(nodeLst.item(0).getTextContent());
     }
 
     private void populateFromXml(Element entry) {
         for (int i = 0; i < entry.getChildNodes().getLength(); i++) {
             Node node = entry.getChildNodes().item(i);
             if (node.getNodeType() == Node.ELEMENT_NODE) {
-                String key = node.getLocalName();
-                String value = node.getTextContent();
-
-                if ("SourceType".equals(key)) {
-                    this.bibtexEntryType = value;
-                }
-                fields.put(key, value);
+                fields.put(node.getLocalName(), node.getTextContent());
             }
         }
 
-        String temp = getXmlElementTextContent("Pages", entry);
-        if (temp != null) {
-            pages = new PageNumbers(temp);
-        }
+        getXmlElementTextContent("Pages", entry).ifPresent(text -> pages = new PageNumbers(text));
 
-        standardNumber = getXmlElementTextContent("StandardNumber", entry);
-        conferenceName = getXmlElementTextContent("ConferenceName", entry);
+        standardNumber = getXmlElementTextContent("StandardNumber", entry).orElse("");
+        conferenceName = getXmlElementTextContent("ConferenceName", entry).orElse("");
 
-        String city = getXmlElementTextContent("City", entry);
-        String state = getXmlElementTextContent("StateProvince", entry);
-        String country = getXmlElementTextContent("CountryRegion", entry);
+        String city = getXmlElementTextContent("City", entry).orElse("");
+        String state = getXmlElementTextContent("StateProvince", entry).orElse("");
+        String country = getXmlElementTextContent("CountryRegion", entry).orElse("");
 
-        StringBuilder addressBuffer = new StringBuilder();
-        if (city != null) {
-            addressBuffer.append(city);
-        }
-        if (((state != null) && !state.isEmpty()) && ((city != null) && !city.isEmpty())) {
-            addressBuffer.append(",").append(' ');
-            addressBuffer.append(state);
-        }
-        if ((country != null) && !country.isEmpty()) {
-            addressBuffer.append(",").append(' ');
-            addressBuffer.append(country);
-        }
-        address = addressBuffer.toString().trim();
-        if (address.isEmpty() || ",".equals(address)) {
-            address = null;
-        }
+        address = Stream.of(city, state, country)
+                        .map(String::trim)
+                        .filter(part -> !part.isEmpty())
+                        .collect(Collectors.joining(", "));
 
-        if ("Patent".equalsIgnoreCase(bibtexEntryType)) {
-            number = getXmlElementTextContent("PatentNumber", entry);
+        if ("Patent".equalsIgnoreCase(getType())) {
+            number = getXmlElementTextContent("PatentNumber", entry).orElse("");
         }
-        journalName = getXmlElementTextContent("JournalName", entry);
-        month = getXmlElementTextContent("Month", entry);
-        internetSiteTitle = getXmlElementTextContent("InternetSiteTitle", entry);
+        journalName = getXmlElementTextContent("JournalName", entry).orElse("");
+        month = getXmlElementTextContent("Month", entry).orElse("");
+        internetSiteTitle = getXmlElementTextContent("InternetSiteTitle", entry).orElse("");
 
-        String monthAccessed = getXmlElementTextContent("MonthAccessed", entry);
-        String dayAccessed = getXmlElementTextContent("DayAccessed", entry);
-        String yearAccessed = getXmlElementTextContent("YearAccessed", entry);
-
-        Optional<Date> parsedDateAccessed = Date.parse(Optional.ofNullable(yearAccessed),
-                Optional.ofNullable(monthAccessed),
-                Optional.ofNullable(dayAccessed));
+        Optional<Date> parsedDateAccessed = Date.parse(getXmlElementTextContent("YearAccessed", entry),
+                getXmlElementTextContent("MonthAccessed", entry),
+                getXmlElementTextContent("DayAccessed", entry));
 
         parsedDateAccessed.map(Date::getNormalized).ifPresent(date -> dateAccessed = date);
 
@@ -187,41 +168,41 @@ class MSBibEntry {
     }
 
     private List<MsBibAuthor> getSpecificAuthors(String type, Element authors) {
-        List<MsBibAuthor> result = null;
         NodeList nodeLst = authors.getElementsByTagNameNS("*", type);
         if (nodeLst.getLength() <= 0) {
-            return result;
+            return List.of();
         }
-        nodeLst = ((Element) nodeLst.item(0)).getElementsByTagNameNS("*", "NameList");
+        Element role = (Element) nodeLst.item(0);
+        String corporate = getXmlElementTextContent("Corporate", role).orElse("").trim();
+        if (!corporate.isEmpty()) {
+            return List.of(new MsBibAuthor(new Author(null, null, null, "{" + corporate + "}", null), true));
+        }
+        nodeLst = role.getElementsByTagNameNS("*", "NameList");
         if (nodeLst.getLength() <= 0) {
-            return result;
+            return List.of();
         }
         NodeList person = ((Element) nodeLst.item(0)).getElementsByTagNameNS("*", "Person");
         if (person.getLength() <= 0) {
-            return result;
+            return List.of();
         }
 
-        result = new LinkedList<>();
+        List<MsBibAuthor> result = new ArrayList<>();
         for (int i = 0; i < person.getLength(); i++) {
-            NodeList firstName = ((Element) person.item(i)).getElementsByTagNameNS("*", "First");
-            NodeList lastName = ((Element) person.item(i)).getElementsByTagNameNS("*", "Last");
-            NodeList middleName = ((Element) person.item(i)).getElementsByTagNameNS("*", "Middle");
+            Element personElement = (Element) person.item(i);
+            String firstName = getXmlElementTextContent("First", personElement).orElse("");
+            String middleName = getXmlElementTextContent("Middle", personElement).orElse("");
+            String lastName = getXmlElementTextContent("Last", personElement).orElse("").trim();
+            String givenName = (firstName + " " + middleName).trim();
 
-            StringBuilder sb = new StringBuilder();
-
-            if (firstName.getLength() > 0) {
-                sb.append(firstName.item(0).getTextContent());
-                sb.append(" ");
+            // Without a given name, only braces keep the words together. BibTeX cannot distinguish such a person from an
+            // organization. Thus, a single author is exported as `Corporate` afterwards, which keeps the name itself.
+            // A trailing comma ("García Márquez,") is no alternative, because it gets lost when names are normalized.
+            if (givenName.isEmpty() && MULTI_WORD_NAME.matcher(lastName).matches()) {
+                lastName = "{" + lastName + "}";
             }
-            if (middleName.getLength() > 0) {
-                sb.append(middleName.item(0).getTextContent());
-                sb.append(" ");
-            }
-            if (lastName.getLength() > 0) {
-                sb.append(lastName.item(0).getTextContent());
-            }
-
-            AuthorList authorList = AuthorList.parse(sb.toString());
+            // The comma keeps last names consisting of several words together
+            String separator = lastName.isEmpty() || givenName.isEmpty() ? "" : ", ";
+            AuthorList authorList = AuthorList.parse(lastName + separator + givenName);
             for (Author author : authorList.getAuthors()) {
                 result.add(new MsBibAuthor(author));
             }
@@ -241,7 +222,7 @@ class MSBibEntry {
             addField(document, rootNode, entry.getKey(), entry.getValue());
         }
 
-        Optional.ofNullable(dateAccessed).ifPresent(_ -> addDateAccessedFields(document, rootNode));
+        addDateAccessedFields(document, rootNode);
 
         Element allAuthors = document.createElementNS(MSBibDatabase.NAMESPACE, MSBibDatabase.PREFIX + "Author");
 
@@ -263,45 +244,46 @@ class MSBibEntry {
 
         rootNode.appendChild(allAuthors);
 
-        if (pages != null) {
-            addField(document, rootNode, "Pages", pages.toString("-"));
-        }
-        addField(document, rootNode, "Year", year);
-        addField(document, rootNode, "Month", month);
-        addField(document, rootNode, "Day", day);
+        addNonEmptyField(document, rootNode, "Pages", pages.toString("-"));
+        addNonEmptyField(document, rootNode, "Year", year);
+        addNonEmptyField(document, rootNode, "Month", month);
+        addNonEmptyField(document, rootNode, "Day", day);
 
-        addField(document, rootNode, "JournalName", journalName);
-        addField(document, rootNode, "PatentNumber", patentNumber);
+        addNonEmptyField(document, rootNode, "JournalName", journalName);
+        addNonEmptyField(document, rootNode, "PatentNumber", patentNumber);
 
-        addField(document, rootNode, "Number", number);
+        addNonEmptyField(document, rootNode, "Number", number);
 
-        addField(document, rootNode, "StandardNumber", standardNumber);
-        addField(document, rootNode, "ConferenceName", conferenceName);
+        addNonEmptyField(document, rootNode, "StandardNumber", standardNumber);
+        addNonEmptyField(document, rootNode, "ConferenceName", conferenceName);
 
         addAddress(document, rootNode, address);
 
-        addField(document, rootNode, "ThesisType", thesisType);
-        addField(document, rootNode, "InternetSiteTitle", internetSiteTitle);
+        addNonEmptyField(document, rootNode, "ThesisType", thesisType);
+        addNonEmptyField(document, rootNode, "InternetSiteTitle", internetSiteTitle);
 
-        addField(document, rootNode, "PublicationTitle", publicationTitle);
-        addField(document, rootNode, "AlbumTitle", albumTitle);
-        addField(document, rootNode, "BroadcastTitle", broadcastTitle);
+        addNonEmptyField(document, rootNode, "PublicationTitle", publicationTitle);
+        addNonEmptyField(document, rootNode, "AlbumTitle", albumTitle);
+        addNonEmptyField(document, rootNode, "BroadcastTitle", broadcastTitle);
 
         return rootNode;
     }
 
     private void addField(Document document, Element parent, String name, String value) {
-        if (value == null) {
-            return;
-        }
         Element elem = document.createElementNS(MSBibDatabase.NAMESPACE, MSBibDatabase.PREFIX + name);
         elem.appendChild(document.createTextNode(StringUtil.stripNonValidXMLCharacters(value)));
         parent.appendChild(elem);
     }
 
+    private void addNonEmptyField(Document document, Element parent, String name, String value) {
+        if (!value.isEmpty()) {
+            addField(document, parent, name, value);
+        }
+    }
+
     // Add authors for export
     private void addAuthor(Document document, Element allAuthors, String entryName, List<MsBibAuthor> authorsLst) {
-        if (authorsLst == null) {
+        if (authorsLst.isEmpty()) {
             return;
         }
         Element authorTop = document.createElementNS(MSBibDatabase.NAMESPACE, MSBibDatabase.PREFIX + entryName);
@@ -309,7 +291,7 @@ class MSBibEntry {
         Optional<MsBibAuthor> personName = authorsLst.stream()
                                                      .filter(MsBibAuthor::isCorporate)
                                                      .findFirst();
-        if (personName.isPresent()) {
+        if (personName.isPresent() && ROLES_ALLOWING_CORPORATE.contains(entryName)) {
             MsBibAuthor person = personName.get();
             Element corporate = document.createElementNS(MSBibDatabase.NAMESPACE,
                     MSBibDatabase.PREFIX + "Corporate");
@@ -320,8 +302,8 @@ class MSBibEntry {
             for (MsBibAuthor name : authorsLst) {
                 Element person = document.createElementNS(MSBibDatabase.NAMESPACE, MSBibDatabase.PREFIX + "Person");
                 addField(document, person, "Last", name.getLastName());
-                addField(document, person, "Middle", name.getMiddleName());
-                addField(document, person, "First", name.getFirstName());
+                addNonEmptyField(document, person, "First", name.getFirstName());
+                addNonEmptyField(document, person, "Middle", name.getMiddleName());
                 nameList.appendChild(person);
             }
             authorTop.appendChild(nameList);
@@ -344,7 +326,7 @@ class MSBibEntry {
     }
 
     private void addAddress(Document document, Element parent, String addressToSplit) {
-        if (addressToSplit == null) {
+        if (addressToSplit.isEmpty()) {
             return;
         }
 

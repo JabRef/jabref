@@ -6,14 +6,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Serializes tasks that share a resource and invalidates queued tasks when cancelled.
 /// Cancellation is cooperative; a running task retains exclusive access until its call returns.
-@NullMarked
 public class SerialBackgroundTaskGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger(SerialBackgroundTaskGroup.class);
     private final TaskExecutor executor;

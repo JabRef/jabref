@@ -71,6 +71,9 @@ public class FieldComparator implements Comparator<BibEntry> {
     }
 
     private Optional<String> getFieldValue(BibEntry entry) {
+        if (fieldType == FieldType.TYPE) {
+            return Optional.of(entry.getType().getDisplayName());
+        }
         return fields.getFields().stream()
                      .map(field -> fieldType == FieldType.NAME ? entry.getField(field) : entry.getFieldOrAliasLatexFree(field))
                      .flatMap(Optional::stream)
@@ -79,28 +82,13 @@ public class FieldComparator implements Comparator<BibEntry> {
 
     @Override
     public int compare(BibEntry e1, BibEntry e2) {
-        String f1;
-        String f2;
+        Optional<String> value1 = getFieldValue(e1);
+        Optional<String> value2 = getFieldValue(e2);
+        return value1.map(one -> value2.map(two -> compareValues(one, two)).orElse(multiplier))
+                     .orElseGet(() -> value2.isPresent() ? -multiplier : 0);
+    }
 
-        if (fieldType == FieldType.TYPE) {
-            // Sort by type.
-            f1 = e1.getType().getDisplayName();
-            f2 = e2.getType().getDisplayName();
-        } else {
-            f1 = getFieldValue(e1).orElse(null);
-            f2 = getFieldValue(e2).orElse(null);
-        }
-
-        // Catch all cases involving null:
-        if ((f1 == null) && (f2 == null)) {
-            return 0;
-        } else if (f1 == null) {
-            return -multiplier;
-        } else if (f2 == null) {
-            return +multiplier;
-        }
-
-        // Now we know that both f1 and f2 are != null
+    private int compareValues(String f1, String f2) {
         if (fieldType == FieldType.NAME) {
             // Keep the save order for conventional names, including ties on given-name initials.
             f1 = AuthorList.fixAuthorForAlphabetization(f1);

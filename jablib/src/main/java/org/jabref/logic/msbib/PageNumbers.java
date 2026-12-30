@@ -5,51 +5,38 @@ import java.util.regex.Pattern;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 
 public class PageNumbers {
     private static final Pattern PAGE_PATTERN = Pattern.compile("\\s*(\\d+)\\s*-{1,2}\\s*(\\d+)\\s*");
-    private String freeform;
-    private int start;
-
-    private int end;
+    private final String pages;
 
     public PageNumbers(String pages) {
-        parsePageNums(pages);
-    }
-
-    private void parsePageNums(String pages) {
-        Matcher matcher = PAGE_PATTERN.matcher(pages);
-        if (matcher.matches()) {
-            start = Integer.parseInt(matcher.group(1));
-            end = Integer.parseInt(matcher.group(2));
-        } else {
-            freeform = pages;
-        }
+        this.pages = pages;
     }
 
     public Element getDOMrepresentation(Document document) {
         Element result = document.createElement("extent");
         result.setAttribute("unit", "page");
-        if (freeform == null) {
-            Element tmpStart = document.createElement("start");
-            Element tmpEnd = document.createElement("end");
-            tmpStart.appendChild(document.createTextNode(String.valueOf(this.start)));
-            tmpEnd.appendChild(document.createTextNode(String.valueOf(this.end)));
-            result.appendChild(tmpStart);
-            result.appendChild(tmpEnd);
+        Matcher matcher = PAGE_PATTERN.matcher(pages);
+        if (matcher.matches()) {
+            Element start = document.createElement("start");
+            Element end = document.createElement("end");
+            start.appendChild(document.createTextNode(String.valueOf(Integer.parseInt(matcher.group(1)))));
+            end.appendChild(document.createTextNode(String.valueOf(Integer.parseInt(matcher.group(2)))));
+            result.appendChild(start);
+            result.appendChild(end);
         } else {
-            Node textNode = document.createTextNode(freeform);
-            result.appendChild(textNode);
+            result.appendChild(document.createTextNode(pages));
         }
         return result;
     }
 
     public String toString(String separator) {
-        if (freeform != null) {
-            return freeform;
+        Matcher matcher = PAGE_PATTERN.matcher(pages);
+        if (matcher.matches()) {
+            return Integer.parseInt(matcher.group(1)) + separator + Integer.parseInt(matcher.group(2));
         }
-        return start + separator + end;
+        return pages;
     }
 
     @Override

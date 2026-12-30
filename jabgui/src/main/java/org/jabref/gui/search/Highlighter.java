@@ -66,50 +66,40 @@ public class Highlighter {
     }
 
     private static String highlightNode(String text, String searchPattern) {
-        if (!shouldUsePostgresSearch()) {
-            return text.replaceAll(
-                    "(?i)(" + searchPattern + ")",
-                    "<mark style=\"background: orange\">$1</mark>"
-            );
-        }
-        if (connection == null) {
-            connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
-        }
+        if (shouldUsePostgresSearch()) {
+            try (PreparedStatement preparedStatement = getConnection().prepareStatement(REGEXP_MARK)) {
+                preparedStatement.setString(1, text);
+                preparedStatement.setString(2, searchPattern);
 
-        try (PreparedStatement preparedStatement = connection.prepareStatement(REGEXP_MARK)) {
-            preparedStatement.setString(1, text);
-            preparedStatement.setString(2, searchPattern);
-
-            try (ResultSet resultSet = preparedStatement.executeQuery()) {
-                if (resultSet.next()) {
-                    return resultSet.getString(1);
+                try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                    if (resultSet.next()) {
+                        return resultSet.getString(1);
+                    }
                 }
+            } catch (SQLException e) {
+                LOGGER.error("Postgres could not highlight search terms, highlighting in memory instead", e);
             }
-        } catch (SQLException e) {
-            LOGGER.error("Error highlighting search terms in text", e);
         }
-        return text;
+        return text.replaceAll(
+                "(?i)(" + searchPattern + ")",
+                "<mark style=\"background: orange\">$1</mark>"
+        );
     }
 
     public static List<Range> findMatchPositions(String text, String pattern) {
-        if (!shouldUsePostgresSearch()) {
-            List<Range> positions = new ArrayList<>();
-            Matcher matcher = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(text);
-            while (matcher.find()) {
-                positions.add(new Range(matcher.start() + 1, matcher.end())); // +1 for 1-based like Postgres
+        if (shouldUsePostgresSearch()) {
+            try {
+                return findPostgresMatchPositions(getConnection(), text, pattern);
+            } catch (SQLException e) {
+                LOGGER.error("Postgres could not find match positions, searching in memory instead", e);
             }
-            return positions;
         }
-        if (connection == null) {
-            connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
+        List<Range> positions = new ArrayList<>();
+        Matcher matcher = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(text);
+        while (matcher.find()) {
+            positions.add(new Range(matcher.start() + 1, matcher.end())); // +1 for 1-based like Postgres
         }
-
-        try {
-            return findPostgresMatchPositions(connection, text, pattern);
-        } catch (SQLException e) {
-            LOGGER.error("Error getting match positions in text", e);
-            return List.of();
-        }
+        return positions;
     }
 
     // [impl->req~entry-editor.source-tab.postgres-match-positions~1]
@@ -169,10 +159,19 @@ public class Highlighter {
         return terms.isEmpty() ? Optional.empty() : Optional.of(String.join("|", terms));
     }
 
+    private static Connection getConnection() throws SQLException {
+        if (connection == null) {
+            connection = Injector.instantiateModelOrService(PostgresServer.class).getConnection();
+        }
+        return connection;
+    }
+
+    /// Also returns `false` if Postgres is enabled, but could not be started. The search then runs in memory, too.
     public static boolean shouldUsePostgresSearch() {
         if (guiPreferences == null) {
             guiPreferences = Injector.instantiateModelOrService(GuiPreferences.class);
         }
-        return guiPreferences.getSearchPreferences().shouldUsePostgresSearch();
+        return guiPreferences.getSearchPreferences().shouldUsePostgresSearch()
+                && Injector.instantiateModelOrService(PostgresServer.class).isRunning();
     }
 }
