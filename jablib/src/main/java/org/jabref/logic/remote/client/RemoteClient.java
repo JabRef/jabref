@@ -11,6 +11,7 @@ import org.jabref.logic.remote.Protocol;
 import org.jabref.logic.remote.RemoteMessage;
 import org.jabref.logic.remote.RemotePreferences;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +31,7 @@ public class RemoteClient {
     public boolean ping() {
         try (Protocol protocol = openNewConnection()) {
             protocol.sendMessage(RemoteMessage.PING);
-            Pair<RemoteMessage, Object> response = protocol.receiveMessage();
+            Pair<RemoteMessage, @Nullable Object> response = protocol.receiveMessage();
 
             if ((response.getKey() == RemoteMessage.PONG) && Protocol.IDENTIFIER.equals(response.getValue())) {
                 return true;
@@ -53,7 +54,7 @@ public class RemoteClient {
     public boolean sendCommandLineArguments(String[] args) {
         try (Protocol protocol = openNewConnection()) {
             protocol.sendMessage(RemoteMessage.SEND_COMMAND_LINE_ARGUMENTS, args);
-            Pair<RemoteMessage, Object> response = protocol.receiveMessage();
+            Pair<RemoteMessage, @Nullable Object> response = protocol.receiveMessage();
             return response.getKey() == RemoteMessage.OK;
         } catch (IOException e) {
             LOGGER.debug("Could not send args {} to the server at port {}", String.join(", ", args), port, e);
@@ -67,7 +68,7 @@ public class RemoteClient {
     public boolean sendFocus() {
         try (Protocol protocol = openNewConnection()) {
             protocol.sendMessage(RemoteMessage.FOCUS);
-            Pair<RemoteMessage, Object> response = protocol.receiveMessage();
+            Pair<RemoteMessage, @Nullable Object> response = protocol.receiveMessage();
             return response.getKey() == RemoteMessage.OK;
         } catch (IOException e) {
             LOGGER.debug("Could not send focus command to the server at port {}", port, e);

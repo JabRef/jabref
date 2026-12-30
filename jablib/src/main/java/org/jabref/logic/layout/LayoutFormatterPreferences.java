@@ -40,8 +40,8 @@ public class LayoutFormatterPreferences {
         return nameFormatterPreferences;
     }
 
-    public Path getMainFileDirectory() {
-        return mainFileDirectoryProperty.get();
+    public Optional<Path> getMainFileDirectory() {
+        return Optional.ofNullable(mainFileDirectoryProperty.get());
     }
 
     public Optional<String> getCustomExportNameFormatter(String formatterName) {

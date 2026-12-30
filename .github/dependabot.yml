@@ -41,6 +41,9 @@ updates:
       day: wednesday
     labels: [ ]
     groups:
+      # "setup" and "execute" have to support the same GitVersion major version
+      gittools:
+        patterns: ["gittools/actions/*"]
       github-actions:
         patterns: ["*"]
         update-types: [minor, patch]
@@ -66,3 +69,5 @@ updates:
     groups:
       maven:
         patterns: ["*"]
+    ignore:
+      - dependency-name: org.jabref:jablib # Renovate groups this with the JBang snapshot pins.
