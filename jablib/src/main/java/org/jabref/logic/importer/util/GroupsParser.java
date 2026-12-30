@@ -108,43 +108,36 @@ public class GroupsParser {
     /// @throws ParseException If an error occurred and a group could not be created, e.g. due to a malformed regular expression.
     public static Optional<AbstractGroup> fromString(String input, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
             throws ParseException {
-        if (input.startsWith(MetadataSerializationConfiguration.KEYWORD_GROUP_ID)) {
-            return Optional.of(keywordGroupFromString(input, keywordSeparator));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.ALL_ENTRIES_GROUP_ID)) {
-            return Optional.of(allEntriesGroupFromString(input));
-        }
-        if (input.startsWith(SMART_GROUP_ID_FOR_MIGRATION)) {
+        String groupId = input.substring(0, input.indexOf(MetadataSerializationConfiguration.GROUP_TYPE_SUFFIX) + 1);
+        return switch (groupId) {
+            case MetadataSerializationConfiguration.KEYWORD_GROUP_ID ->
+                    Optional.of(keywordGroupFromString(input, keywordSeparator));
+            case MetadataSerializationConfiguration.ALL_ENTRIES_GROUP_ID ->
+                    Optional.of(allEntriesGroupFromString(input));
             // Migration: SmartGroup is replaced by ExplicitGroup
-            return Optional.of(smartGroupFromString(input, keywordSeparator));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.SEARCH_GROUP_ID)) {
-            return Optional.of(searchGroupFromString(input));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.EXPLICIT_GROUP_ID)) {
-            return Optional.of(explicitGroupFromString(input, keywordSeparator));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.LEGACY_EXPLICIT_GROUP_ID)) {
-            return Optional.of(legacyExplicitGroupFromString(input, keywordSeparator));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_PERSONS_GROUP_ID)) {
-            return Optional.of(automaticPersonsGroupFromString(input));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_KEYWORD_GROUP_ID)) {
-            return Optional.of(automaticKeywordGroupFromString(input));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_ENTRY_TYPE_GROUP_ID)) {
-            return Optional.of(automaticEntryTypeGroupFromString(input));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.AUTOMATIC_DATE_GROUP_ID)) {
-            return Optional.of(automaticDateGroupFromString(input));
-        }
-        if (input.startsWith(MetadataSerializationConfiguration.TEX_GROUP_ID)) {
-            return Optional.of(texGroupFromString(input, fileMonitor, metaData, userAndHost));
-        }
-
-        LOGGER.warn("Unknown group type, skipping: {}", input);
-        return Optional.empty();
+            case SMART_GROUP_ID_FOR_MIGRATION ->
+                    Optional.of(smartGroupFromString(input, keywordSeparator));
+            case MetadataSerializationConfiguration.SEARCH_GROUP_ID ->
+                    Optional.of(searchGroupFromString(input));
+            case MetadataSerializationConfiguration.EXPLICIT_GROUP_ID ->
+                    Optional.of(explicitGroupFromString(input, keywordSeparator));
+            case MetadataSerializationConfiguration.LEGACY_EXPLICIT_GROUP_ID ->
+                    Optional.of(legacyExplicitGroupFromString(input, keywordSeparator));
+            case MetadataSerializationConfiguration.AUTOMATIC_PERSONS_GROUP_ID ->
+                    Optional.of(automaticPersonsGroupFromString(input));
+            case MetadataSerializationConfiguration.AUTOMATIC_KEYWORD_GROUP_ID ->
+                    Optional.of(automaticKeywordGroupFromString(input));
+            case MetadataSerializationConfiguration.AUTOMATIC_ENTRY_TYPE_GROUP_ID ->
+                    Optional.of(automaticEntryTypeGroupFromString(input));
+            case MetadataSerializationConfiguration.AUTOMATIC_DATE_GROUP_ID ->
+                    Optional.of(automaticDateGroupFromString(input));
+            case MetadataSerializationConfiguration.TEX_GROUP_ID ->
+                    Optional.of(texGroupFromString(input, fileMonitor, metaData, userAndHost));
+            default -> {
+                LOGGER.warn("Unknown group type, skipping: {}", input);
+                yield Optional.empty();
+            }
+        };
     }
 
     private static AbstractGroup texGroupFromString(String input, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost) throws ParseException {
