@@ -10,12 +10,10 @@ import org.jabref.logic.pdf.InterruptiblePDFTextStripper;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 // [impl->req~ai.ingestion.pdf-handling~1]
-@NullMarked
 public class PdfContentParser implements FileContentParser {
     private static final Logger LOGGER = LoggerFactory.getLogger(PdfContentParser.class);
 
