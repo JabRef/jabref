@@ -2,6 +2,7 @@ package org.jabref.logic.bst.util;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
@@ -11,6 +12,11 @@ import org.slf4j.LoggerFactory;
 public final class BstCaseChanger {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BstCaseChanger.class);
+
+    private static final Set<String> SPECIAL_CHARS = Set.of(
+            "oe", "OE", "ae", "AE", "ss", "AA", "aa",
+            "i", "j", "o", "O", "l", "L"
+    );
 
     // stores whether the char before the current char was a colon
     private boolean prevColon = true;
@@ -264,35 +270,16 @@ public final class BstCaseChanger {
     /// @param pos the position
     /// @return the special LaTeX character or null
     public static Optional<String> findSpecialChar(char[] c, int pos) {
-        if (pos >= c.length) {
-            return Optional.empty();
+        int end = pos;
+        while ((end < c.length) && Character.isLetter(c[end])) {
+            end++;
         }
-        if ((pos + 1) < c.length) {
-            boolean followedByLetter = ((pos + 2) < c.length) && Character.isLetter(c[pos + 2]);
-            if ((c[pos] == 'o') && (c[pos + 1] == 'e')) {
-                return followedByLetter ? Optional.empty() : Optional.of("oe");
+        int length = end - pos;
+        if ((length == 1) || (length == 2)) {
+            String candidate = new String(c, pos, length);
+            if (SPECIAL_CHARS.contains(candidate)) {
+                return Optional.of(candidate);
             }
-            if ((c[pos] == 'O') && (c[pos + 1] == 'E')) {
-                return followedByLetter ? Optional.empty() : Optional.of("OE");
-            }
-            if ((c[pos] == 'a') && (c[pos + 1] == 'e')) {
-                return followedByLetter ? Optional.empty() : Optional.of("ae");
-            }
-            if ((c[pos] == 'A') && (c[pos + 1] == 'E')) {
-                return followedByLetter ? Optional.empty() : Optional.of("AE");
-            }
-            if ((c[pos] == 's') && (c[pos + 1] == 's')) {
-                return followedByLetter ? Optional.empty() : Optional.of("ss");
-            }
-            if ((c[pos] == 'A') && (c[pos + 1] == 'A')) {
-                return followedByLetter ? Optional.empty() : Optional.of("AA");
-            }
-            if ((c[pos] == 'a') && (c[pos + 1] == 'a')) {
-                return followedByLetter ? Optional.empty() : Optional.of("aa");
-            }
-        }
-        if (("ijoOlL".indexOf(c[pos]) >= 0) && (((pos + 1) >= c.length) || !Character.isLetter(c[pos + 1]))) {
-            return Optional.of(String.valueOf(c[pos]));
         }
         return Optional.empty();
     }
