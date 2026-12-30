@@ -66,7 +66,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed LibreOffice citations showing "null" between year letters when a custom JStyle has no `UniquefierSeparator`. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed an issue where some AI chat errors were shown without any text. [#18246](https://github.com/JabRef/jabref/pull/18246)
 - We fixed an issue where `jabkit convert` failed when `--input-format` was not given. [#18264](https://github.com/JabRef/jabref/pull/18264)
-- We fixed an issue where entries imported from BIBFRAME were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275)
+- We fixed an issue where some imported or fetched entries, such as from BIBFRAME, were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275). [#18281](https://github.com/JabRef/jabref/pull/18281)
 - We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)
 - We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
 - We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
@@ -86,6 +86,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the MS Office 2007 export dropping name suffixes such as "Jr.". [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed the MS Office 2007 export writing organizations as editors or translators in an invalid format. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed a crash when the experimental Postgres search is enabled but Postgres cannot start. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed crashes of the regular expression file search with `..` or when searching the root directory of a drive. [#18291](https://github.com/JabRef/jabref/pull/18291)
 - We fixed an issue where importing a BibTeX file dropped its string constants, so entries silently used a different string definition. [#17895](https://github.com/JabRef/jabref/issues/17895)
 - (other people's lines stay below)
 
