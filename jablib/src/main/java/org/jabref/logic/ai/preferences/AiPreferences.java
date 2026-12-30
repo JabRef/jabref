@@ -99,23 +99,6 @@ public class AiPreferences {
     private final IntegerProperty followUpQuestionsCount;
     private final StringProperty followUpQuestionsTemplate;
 
-    private static PredefinedChatModel getDefaultChatModel(AiProvider aiProvider) {
-        return switch (aiProvider) {
-            case OPEN_AI ->
-                    PredefinedChatModel.GPT_6_2_SOL;
-            case MISTRAL_AI ->
-                    PredefinedChatModel.MISTRAL_MEDIUM_LATEST;
-            case GEMINI ->
-                    PredefinedChatModel.GEMINI_3_5_FLASH;
-            case ANTHROPIC ->
-                    PredefinedChatModel.CLAUDE_SONNET_5_6;
-            case HUGGING_FACE ->
-                    PredefinedChatModel.BLANK_HUGGING_FACE;
-            case DEBUG ->
-                    PredefinedChatModel.DEBUG;
-        };
-    }
-
     private AiPreferences() {
         this(
                 false,                                                                       // AI disabled
@@ -270,6 +253,23 @@ public class AiPreferences {
                 this.aiFeaturesEnabledInitially.set(false);
             }
         });
+    }
+
+    private static PredefinedChatModel getDefaultChatModel(AiProvider aiProvider) {
+        return switch (aiProvider) {
+            case OPEN_AI ->
+                    PredefinedChatModel.GPT_6_2_SOL;
+            case MISTRAL_AI ->
+                    PredefinedChatModel.MISTRAL_MEDIUM_LATEST;
+            case GEMINI ->
+                    PredefinedChatModel.GEMINI_3_5_FLASH;
+            case ANTHROPIC ->
+                    PredefinedChatModel.CLAUDE_SONNET_5_6;
+            case HUGGING_FACE ->
+                    PredefinedChatModel.BLANK_HUGGING_FACE;
+            case DEBUG ->
+                    PredefinedChatModel.DEBUG;
+        };
     }
 
     public static AiPreferences getDefault() {
