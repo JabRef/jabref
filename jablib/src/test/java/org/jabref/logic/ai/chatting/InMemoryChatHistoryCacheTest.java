@@ -101,6 +101,20 @@ class InMemoryChatHistoryCacheTest {
     }
 
     @Test
+    void getForEntrySkipsStoredSystemMessages() {
+        BibEntry entry = new BibEntry().withCitationKey("Legacy2024");
+        databaseContext.getDatabase().insertEntry(entry);
+        ChatIdentifier id = new ChatIdentifier(LIBRARY_ID, ChatType.WITH_ENTRY, "Legacy2024");
+        ChatMessage question = ChatMessage.userMessage("Question");
+        ChatMessage answer = ChatMessage.aiMessage("Answer", List.of());
+        fakeRepository.addMessage(id, question);
+        fakeRepository.addMessage(id, answer);
+        fakeRepository.addMessage(id, ChatMessage.systemMessage("Old prompt"));
+
+        assertEquals(List.of(question, answer), cache.getForEntry(databaseContext, entry));
+    }
+
+    @Test
     void closeFlushesEntryChatsToRepository() {
         BibEntry entry = new BibEntry().withCitationKey("Flush2024");
         databaseContext.getDatabase().insertEntry(entry);

@@ -40,16 +40,11 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class AiChatViewModelTest extends JavaFxTest {
-    @Test
-    void addingFileToSelectedEntryUpdatesChatState() {
-        AiPreferences aiPreferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledProperty();
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledCurrentlyProperty();
-
+    private AiChatViewModel createViewModel(AiPreferences aiPreferences) {
         EmbeddingModelCache embeddingModelCache = mock(EmbeddingModelCache.class);
         when(embeddingModelCache.getOrCreate(aiPreferences.getEmbeddingModel())).thenReturn(mock(AsyncEmbeddingModel.class));
 
-        AiChatViewModel viewModel = new AiChatViewModel(
+        return new AiChatViewModel(
                 aiPreferences,
                 mock(FilePreferences.class),
                 mock(DialogService.class),
@@ -59,6 +54,28 @@ class AiChatViewModelTest extends JavaFxTest {
                 embeddingModelCache,
                 mock(TaskExecutor.class)
         );
+    }
+
+    @Test
+    void changingSystemMessageTemplateLeavesChatHistoryUnchanged() {
+        AiPreferences preferences = AiPreferences.getDefault();
+        preferences.setEnableAiDebugProvider(true);
+        AiChatViewModel viewModel = createViewModel(preferences);
+        List<ChatMessage> messages = List.of(ChatMessage.userMessage("Question"), ChatMessage.aiMessage("Answer", List.of()));
+        viewModel.chatHistoryProperty().setAll(messages);
+
+        preferences.setChattingSystemMessageTemplate("Keep the answer concise.");
+
+        assertEquals(messages, viewModel.chatHistoryProperty().get());
+    }
+
+    @Test
+    void addingFileToSelectedEntryUpdatesChatState() {
+        AiPreferences aiPreferences = spy(AiPreferences.getDefault());
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledCurrentlyProperty();
+
+        AiChatViewModel viewModel = createViewModel(aiPreferences);
         BibEntry entry = new BibEntry();
         var observableEntries = FXCollections.<FullBibEntry>observableArrayList(
                 identifier -> identifier.entry().getObservables()
