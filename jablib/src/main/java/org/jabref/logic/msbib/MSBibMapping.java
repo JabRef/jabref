@@ -1,6 +1,7 @@
 package org.jabref.logic.msbib;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -14,10 +15,14 @@ import org.jabref.model.entry.types.StandardEntryType;
 
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Mapping between Msbib and biblatex All Fields: <a href = "https://msdn.microsoft.com/de-de/library/office/documentformat.openxml.bibliography">List
 /// of all MSBib fields</a>
 public class MSBibMapping {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(MSBibMapping.class);
 
     private static final String BIBTEX_PREFIX = "BIBTEX_";
     private static final String MSBIB_PREFIX = "msbib-";
@@ -180,6 +185,20 @@ public class MSBibMapping {
     /// @return "english" as default. Corresponding language from BiMap otherwise.
     public static String getLanguage(int LCID) {
         return LANG_TO_LCID.inverse().getOrDefault(LCID, "english");
+    }
+
+    /// The Office schema defines the LCID as a string, which may also be a language tag such as `de-DE`.
+    ///
+    /// @param lcid The numeric LCID or the language tag to transform
+    /// @return "english" as default. Corresponding language otherwise.
+    public static String getLanguage(String lcid) {
+        try {
+            return getLanguage(Integer.parseInt(lcid.trim()));
+        } catch (NumberFormatException e) {
+            LOGGER.debug("LCID '{}' is not a number, reading it as language tag", lcid, e);
+        }
+        String language = Locale.forLanguageTag(lcid.trim()).getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.ROOT);
+        return LANG_TO_LCID.containsKey(language) ? language : "english";
     }
 
     public static Optional<String> getMSBibField(Field field) {

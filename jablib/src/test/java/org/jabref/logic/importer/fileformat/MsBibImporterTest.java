@@ -58,6 +58,22 @@ class MsBibImporterTest {
     }
 
     @Test
+    void importSourceWithLanguageTagAsLcid() throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType><b:Title>Example</b:Title><b:LCID>de-DE</b:LCID></b:Source>
+                </b:Sources>
+                """;
+
+        ParserResult result = importer.importDatabase(new BufferedReader(Reader.of(xml)));
+
+        assertEquals(List.of(new BibEntry(StandardEntryType.Book)
+                        .withField(StandardField.TITLE, "Example")
+                        .withField(StandardField.LANGUAGE, "german")),
+                result.getDatabase().getEntries());
+    }
+
+    @Test
     final void isNotRecognizedFormat() throws IOException, URISyntaxException {
         List<String> notAccepted = Arrays.asList("CopacImporterTest1.txt", "IsiImporterTest1.isi",
                 "IsiImporterTestInspec.isi", "emptyFile.xml", "IsiImporterTestWOS.isi");

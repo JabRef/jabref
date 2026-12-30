@@ -34,10 +34,7 @@ public class BibTeXConverter {
                 MSBibMapping.getBibTeXField(msField).ifPresent(field -> fieldValues.put(field, value)));
 
         // Value must be converted
-        if (fieldValues.containsKey(StandardField.LANGUAGE)) {
-            int lcid = Integer.parseInt(fieldValues.get(StandardField.LANGUAGE));
-            fieldValues.put(StandardField.LANGUAGE, MSBibMapping.getLanguage(lcid));
-        }
+        fieldValues.computeIfPresent(StandardField.LANGUAGE, (_, lcid) -> MSBibMapping.getLanguage(lcid));
 
         addAuthor(fieldValues, StandardField.AUTHOR, entry.authors);
         addAuthor(fieldValues, StandardField.BOOKAUTHOR, entry.bookAuthors);
