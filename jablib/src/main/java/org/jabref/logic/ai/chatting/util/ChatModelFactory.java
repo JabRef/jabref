@@ -26,7 +26,6 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import dev.langchain4j.model.mistralai.MistralAiChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +34,6 @@ import org.slf4j.LoggerFactory;
 ///
 /// The underlying LangChain4j model and API key lookup are initialized lazily on the first `chat(...)` call
 /// so creating a [ChatModel] does not access the keyring or allocate connection resources upfront.
-@NullMarked
 public final class ChatModelFactory {
     private static final Logger LOGGER = LoggerFactory.getLogger(ChatModelFactory.class);
     private static final Duration CONNECTION_TIMEOUT = Duration.ofSeconds(5);
