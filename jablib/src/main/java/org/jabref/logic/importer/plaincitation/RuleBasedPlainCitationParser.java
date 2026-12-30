@@ -73,16 +73,16 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
             "(p.)?\\s?\\d+(-\\d+)?",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL);
 
-    private List<String> urls;
-    private List<String> authors;
-    private String year;
-    private String pages;
-    private String volume;
-    private String number;
-    private String title;
-    private String doi;
+    private List<String> urls = List.of();
+    private List<String> authors = List.of();
+    private String year = "";
+    private String pages = "";
+    private String volume = "";
+    private String number = "";
+    private String title = "";
+    private String doi = "";
     private boolean isArticle;
-    private String journalOrPublisher;
+    private String journalOrPublisher = "";
 
     @Override
     public Optional<BibEntry> parsePlainCitation(String text) {

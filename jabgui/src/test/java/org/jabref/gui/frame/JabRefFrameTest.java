@@ -87,6 +87,27 @@ class JabRefFrameTest {
     }
 
     @Test
+    void selectingNextTabReportsChangedSelection() {
+        Tab welcomeTab = new Tab("Welcome");
+        Tab remainingLibrary = new Tab("Remaining library");
+        TabPane tabbedPane = new TabPane(welcomeTab, remainingLibrary);
+        tabbedPane.getSelectionModel().select(welcomeTab);
+
+        assertTrue(JabRefFrame.selectNextTab(tabbedPane));
+        assertEquals(remainingLibrary, tabbedPane.getSelectionModel().getSelectedItem());
+    }
+
+    @Test
+    void selectingNextTabReportsUnchangedSelectionOnLastTab() {
+        Tab welcomeTab = new Tab("Welcome");
+        TabPane tabbedPane = new TabPane(welcomeTab);
+        tabbedPane.getSelectionModel().select(welcomeTab);
+
+        assertFalse(JabRefFrame.selectNextTab(tabbedPane));
+        assertEquals(welcomeTab, tabbedPane.getSelectionModel().getSelectedItem());
+    }
+
+    @Test
     void keepsTabVetoingItsClose() {
         Tab vetoingTab = new Tab("Vetoing");
         vetoingTab.setOnCloseRequest(Event::consume);

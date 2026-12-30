@@ -133,9 +133,11 @@ class GroupTreeSharedDatabaseProfileTest {
 
             @Override
             public java.sql.Connection getConnection() {
-                java.sql.Connection connection = postgres.getConnection();
-                assertNotNull(connection);
-                return connection;
+                try {
+                    return postgres.getConnection();
+                } catch (SQLException e) {
+                    throw new AssertionError("Could not connect to Postgres", e);
+                }
             }
 
             @Override
