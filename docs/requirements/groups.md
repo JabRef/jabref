@@ -3,6 +3,59 @@ parent: Requirements
 ---
 # Groups
 
+## Search groups must reflect entry changes with in-memory search
+`req~groups.search-membership-updates~1`
+
+Editing, adding, or removing entries updates Search group membership and the entry table filtered by a Search group.
+This also applies to changes merged from a library file.
+
+Needs: impl, utest
+
+## Moving a search group must preserve its membership
+`req~groups.search-moves.preserve-membership~1`
+
+A move within the library tree reuses existing search membership and preserves membership updates in progress.
+Counts and selections that depend on the group hierarchy are evaluated in the new location.
+
+Needs: impl, utest
+
+## Full search group refreshes must evaluate queries in the background
+`req~groups.search-refresh.background~1`
+
+Loading search groups or rebuilding the search index must leave the JavaFX thread free while queries run.
+Publishing the results must preserve newer updates to individual entries.
+
+Needs: impl, utest
+
+## Union counts must use the same hierarchy rules as table filters
+`req~groups.union-count.hierarchy~1`
+
+A refining subgroup contributes its own matches when evaluated as part of a union.
+When selected directly, it still intersects with its parent.
+
+Needs: impl, utest
+
+## Union counts must follow search subgroup membership changes
+`req~groups.union-count.search-updates~1`
+
+When an entry changes search subgroup membership, the union count includes it if any of the union's groups still match it.
+
+Needs: impl, utest
+
+## Saving a search group must evaluate its query once in the background
+`req~groups.search-save.single-query~1`
+
+The dialog saves the group definition, and the displayed group requests the initial membership calculation.
+
+Needs: impl, utest
+
+## Sorting subgroups must preserve group membership
+`req~groups.sorting.preserves-membership~1`
+
+Sorting a selected union must only change subgroup order, without refreshing sidebar counts or reevaluating table membership.
+
+Needs: impl, utest
+
 ## Automatic keyword group must offer subgroup for entries without value
 `req~groups.automatic-keyword.missing-value-subgroup~1`
 

@@ -129,6 +129,30 @@ class RowValueUpdatesListTest {
         assertEquals(List.of(List.of(2)), batches);
     }
 
+    /// A sorted list sorts once per reported range, so many scattered rows must not arrive as a range each.
+    @Test
+    void scatteredUpdatesAreReportedAsOneRange() {
+        List<Integer> rangesPerBatch = new ArrayList<>();
+        JavaFxExtension.invokeAndWait(() -> {
+            ObservableList<BibEntryTableViewModel> source = FXCollections.observableArrayList();
+            IntStream.range(0, 100).forEach(index -> source.add(row("Title " + index)));
+            source.forEach(row -> row.getFields(FieldFactory.parseOrFields("title")).getValue());
+            var updates = observe(source);
+            updates.addListener((ListChangeListener<BibEntryTableViewModel>) change -> {
+                int ranges = 0;
+                while (change.next()) {
+                    ranges++;
+                }
+                rangesPerBatch.add(ranges);
+            });
+
+            IntStream.iterate(2, index -> index <= 92, index -> index + 3).forEach(index -> source.get(index).getEntry().setField(StandardField.TITLE, "Changed"));
+        });
+        JavaFxExtension.awaitEvents();
+        assertEquals(List.of(1), rangesPerBatch);
+        assertEquals(List.of(IntStream.rangeClosed(2, 92).boxed().toList()), batches);
+    }
+
     @Test
     void sparseUpdateDoesNotReadTheSource() {
         List<Integer> reads = new ArrayList<>();

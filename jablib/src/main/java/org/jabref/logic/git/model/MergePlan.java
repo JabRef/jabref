@@ -8,6 +8,8 @@ import java.util.Set;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 
+import org.jspecify.annotations.Nullable;
+
 /// A data structure representing the result of semantic diffing between base and remote entries.
 ///
 /// The idea is: library A and then this patch leads to library B (if this patch is calculated between A and B)
@@ -18,7 +20,7 @@ import org.jabref.model.entry.field.Field;
 /// @param fieldPatches contains field-level modifications per citation key. citationKey -> field -> newValue (null = delete)
 /// @param newEntries   entries present in remote but not in base/local
 public record MergePlan(
-        Map<String, Map<Field, String>> fieldPatches,
+        Map<String, Map<Field, @Nullable String>> fieldPatches,
         List<BibEntry> newEntries,
         List<String> deletedEntryKeys
 ) {
@@ -32,7 +34,7 @@ public record MergePlan(
 
     /// This plan without the entries of the given citation keys, which are then left as they are.
     public MergePlan without(Set<String> citationKeys) {
-        Map<String, Map<Field, String>> remainingPatches = new LinkedHashMap<>(fieldPatches);
+        Map<String, Map<Field, @Nullable String>> remainingPatches = new LinkedHashMap<>(fieldPatches);
         remainingPatches.keySet().removeAll(citationKeys);
         return new MergePlan(
                 remainingPatches,

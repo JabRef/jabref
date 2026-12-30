@@ -6,11 +6,15 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
@@ -18,6 +22,8 @@ import javafx.scene.control.Label;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.collab.DatabaseChange;
+import org.jabref.gui.collab.DatabaseChangeList;
 import org.jabref.gui.maintable.BibEntryTableViewModel;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
@@ -32,6 +38,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.search.NoOpSearchBackend;
 import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.search.inmemory.InMemorySearchBackend;
+import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.logic.util.TaskExecutor;
@@ -58,6 +65,8 @@ import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangeSource;
 import org.jabref.model.metadata.event.MetaDataChangedEvent;
 import org.jabref.model.search.SearchFlags;
+import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.search.query.SearchResults;
 import org.jabref.model.undo.CompoundEdit;
 
 import com.google.common.eventbus.Subscribe;
@@ -75,14 +84,18 @@ import org.mockito.MockedConstruction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -121,13 +134,7 @@ class GroupTreeViewModelTest {
         preferences = mock(GuiPreferences.class);
         dialogService = mock(DialogService.class, Answers.RETURNS_DEEP_STUBS);
 
-        when(preferences.getLibraryPreferences()).thenReturn(new LibraryPreferences(
-                databaseContext.getMode(),
-                false,
-                false,
-                false,
-                "Imported entries"
-        ));
+        when(preferences.getLibraryPreferences()).thenReturn(mock(LibraryPreferences.class));
         when(preferences.getGroupsPreferences()).thenReturn(new GroupsPreferences(
                 EnumSet.noneOf(GroupViewMode.class),
                 true,
@@ -199,6 +206,40 @@ class GroupTreeViewModelTest {
         });
 
         assertEquals(List.of("a"), childNames());
+    }
+
+    /// An external edit of one group definition must not rerun the queries of the others.
+    @Test
+    void externalChangeOfOneSearchGroupRerunsOnlyItsQuery() {
+        SearchContext searchContext = mock(SearchContext.class);
+        when(searchContext.search(any())).thenReturn(new SearchResults());
+        when(stateManager.getSearchContext(databaseContext)).thenReturn(searchContext);
+        BibDatabaseContext onDisk = new BibDatabaseContext();
+        onDisk.getMetaData().setGroups(searchGroups("year = 2025"));
+        JavaFxExtension.invokeAndWait(() -> databaseContext.getMetaData().setGroups(searchGroups("year = 1995")));
+        // Lets the queued rebuild of the group panel finish
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+        clearInvocations(searchContext);
+
+        JavaFxExtension.invokeAndWait(() -> {
+            List<DatabaseChange> changes = DatabaseChangeList.compareAndGetChanges(databaseContext, onDisk, new BibEntryTypesManager(), null);
+            changes.forEach(DatabaseChange::accept);
+            DatabaseChange.applyAcceptedChanges(changes, journal);
+        });
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        verify(searchContext).search(any());
+        verify(searchContext).search(new SearchQuery("year = 2025", EnumSet.noneOf(SearchFlags.class)));
+        assertEquals(List.of("changed", "unchanged"), childNames());
+    }
+
+    private static GroupTreeNode searchGroups(String changedQuery) {
+        GroupTreeNode root = new GroupTreeNode(GroupsFactory.createAllEntriesGroup());
+        root.addSubgroup(new SearchGroup("changed", GroupHierarchyType.INDEPENDENT, changedQuery, EnumSet.noneOf(SearchFlags.class)));
+        root.addSubgroup(new SearchGroup("unchanged", GroupHierarchyType.INDEPENDENT, "title = any", EnumSet.noneOf(SearchFlags.class)));
+        return root;
     }
 
     @Test
@@ -287,6 +328,25 @@ class GroupTreeViewModelTest {
 
         assertEquals(Optional.of("biology"), entry.getField(StandardField.KEYWORDS));
         assertEquals(Optional.of("2"), entry.getField(StandardField.GROUPS));
+    }
+
+    @Test
+    void editingSearchGroupTransfersMatchedEntriesToNewGroup() {
+        BibEntry matchingEntry = new BibEntry().withCitationKey("matching");
+        BibEntry nonMatchingEntry = new BibEntry().withCitationKey("nonMatching");
+        databaseContext.getDatabase().insertEntries(List.of(matchingEntry, nonMatchingEntry));
+
+        SearchContext searchContext = mock(SearchContext.class);
+        SearchResults searchResults = mock(SearchResults.class);
+        when(searchResults.getMatchedEntries()).thenReturn(Set.of(matchingEntry.getId()));
+        when(searchContext.search(any())).thenReturn(searchResults);
+        when(stateManager.getSearchContext(databaseContext)).thenReturn(searchContext);
+
+        SearchGroup original = new SearchGroup("1", GroupHierarchyType.INDEPENDENT, "title = any", EnumSet.noneOf(SearchFlags.class));
+        editGroup(original, new ExplicitGroup("2", GroupHierarchyType.INDEPENDENT, ','), ButtonType.YES);
+
+        assertEquals(Optional.of("2"), matchingEntry.getField(StandardField.GROUPS));
+        assertEquals(Optional.empty(), nonMatchingEntry.getField(StandardField.GROUPS));
     }
 
     @Test
@@ -419,6 +479,51 @@ class GroupTreeViewModelTest {
         assertTrue(journal.canUndo(), "what the failed operation changed was not recorded");
         journal.undo();
         assertEquals(List.of(), childNames());
+    }
+
+    // [utest->req~groups.sorting.preserves-membership~1]
+    @Test
+    void sortingSelectedUnionPreservesCountsAndTableSelection() {
+        taskExecutor = spy(new CurrentThreadTaskExecutor());
+        databaseContext.getDatabase().insertEntries(
+                new BibEntry().withField(StandardField.GROUPS, "A"),
+                new BibEntry().withField(StandardField.GROUPS, "B"),
+                new BibEntry().withField(StandardField.GROUPS, "B"));
+        GroupTreeNode root = new GroupTreeNode(new AllEntriesGroup("All entries"));
+        GroupTreeNode union = root.addSubgroup(new ExplicitGroup("Union", GroupHierarchyType.INCLUDING, ','));
+        GroupTreeNode second = union.addSubgroup(new ExplicitGroup("B", GroupHierarchyType.INDEPENDENT, ','));
+        GroupTreeNode first = union.addSubgroup(new ExplicitGroup("A", GroupHierarchyType.INDEPENDENT, ','));
+        ObservableList<GroupTreeNode> selection = FXCollections.observableArrayList(union);
+        when(stateManager.getSelectedGroups(databaseContext)).thenReturn(selection);
+        databaseContext.getMetaData().setGroups(root);
+        groupTree = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences,
+                dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
+
+        GroupNodeViewModel unionView = groupTree.rootGroupProperty().get().findGroupNodeViewModel(union).orElseThrow();
+        GroupNodeViewModel firstView = unionView.getChildren().getLast();
+        JavaFxExtension.invokeAndWait(unionView::ensureMatchedEntriesLoaded);
+        List<List<GroupTreeNode>> selectionChanges = new ArrayList<>();
+        selection.addListener((ListChangeListener<GroupTreeNode>) change -> selectionChanges.add(List.copyOf(change.getList())));
+        clearInvocations(taskExecutor, stateManager);
+
+        JavaFxExtension.invokeAndWait(() -> {
+            groupTree.sortAlphabeticallyRecursive(union);
+            assertEquals(List.of(first, second), union.getChildren());
+            groupTree.sortEntriesRecursive(union);
+            assertEquals(List.of(second, first), union.getChildren());
+            groupTree.sortReverseEntriesRecursive(union);
+            assertEquals(List.of(first, second), union.getChildren());
+            groupTree.sortReverseAlphabeticallyRecursive(union);
+            assertEquals(List.of(second, first), union.getChildren());
+        });
+        JavaFxExtension.awaitEvents();
+
+        assertSame(firstView, unionView.getChildren().getLast());
+        assertEquals(3, unionView.getHits().get());
+        assertEquals(List.of(union), selection);
+        assertEquals(List.of(), selectionChanges);
+        verify(stateManager, never()).setSelectedGroups(any(), any());
+        verify(taskExecutor, never()).schedule(any(BackgroundTask.class), anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     /// Sorting a group that is already sorted changes nothing, and an undo step that does nothing
@@ -628,7 +733,7 @@ class GroupTreeViewModelTest {
 
     @Test
     void shouldNotCreateImportedEntriesGroupWhenEnabled() {
-        preferences.getLibraryPreferences().setAddImportedEntries(true);
+        when(preferences.getLibraryPreferences().shouldAddImportedEntries()).thenReturn(true);
 
         GroupTreeViewModel model = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
         List<GroupNodeViewModel> groups = model.rootGroupProperty().getValue().getChildren();
@@ -638,8 +743,8 @@ class GroupTreeViewModelTest {
 
     @Test
     void shouldNotCreateImportedEntriesGroupWhenCustomNameIsSet() {
-        preferences.getLibraryPreferences().setAddImportedEntries(true);
-        preferences.getLibraryPreferences().setAddImportedEntriesGroupName("Review list");
+        when(preferences.getLibraryPreferences().shouldAddImportedEntries()).thenReturn(true);
+        when(preferences.getLibraryPreferences().getAddImportedEntriesGroupName()).thenReturn("Review list");
 
         GroupTreeViewModel model = new GroupTreeViewModel(stateManager, mock(BibEntryTypesManager.class), preferences, dialogService, mock(AiService.class), new CustomLocalDragboard(), taskExecutor);
         List<GroupNodeViewModel> groups = model.rootGroupProperty().getValue().getChildren();
@@ -690,6 +795,23 @@ class GroupTreeViewModelTest {
         assertEquals(List.of(selectedGroup), storedSelection);
         assertEquals(List.of("A"), selectedGroupNodes().stream().map(GroupTreeNode::getName).toList());
         verify(stateManager, never()).clearSelectedGroups(databaseContext);
+    }
+
+    /// As after an external change replaced the node of the selected group: the group at its place is stored as selected.
+    @Test
+    void storedSelectionChangedFromOutsideIsShownAfterAGroupUpdate() {
+        GroupTreeNode selectedGroup = setUpLibraryWithGroup(databaseContext, "A");
+        GroupTreeNode root = selectedGroup.getRoot();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            selectedGroup.removeFromParent();
+            GroupTreeNode replacement = root.addSubgroup(new ExplicitGroup("A", GroupHierarchyType.INCLUDING, ','));
+            stateManager.getSelectedGroups(databaseContext).setAll(replacement);
+        });
+        JavaFxExtension.invokeAndWait(() -> {
+        });
+
+        assertEquals(List.of(root.getChildren().getFirst()), selectedGroupNodes());
     }
 
     private GroupTreeNode setUpLibraryWithGroup(BibDatabaseContext library, String name) {
