@@ -142,8 +142,8 @@ public class BibDatabaseWriter {
         FieldFormatterCleanup trimWhiteSpaces = new FieldFormatterCleanup(InternalField.INTERNAL_ALL_FIELD, new TrimWhitespaceFormatter());
         NormalizeWhitespacesCleanup normalizeWhitespacesCleanup = new NormalizeWhitespacesCleanup(fieldPreferences);
         for (BibEntry entry : toChange) {
-            // Only apply the trimming if the entry itself has other changes (e.g., by the user or by save actions)
-            if (entry.hasChanged()) {
+            // Only apply the trimming if the entry is written anew (e.g., because of changes by the user or by save actions)
+            if (!entry.hasReusableSource()) {
                 changes.addAll(trimWhiteSpaces.cleanup(entry, mutationScheduler));
                 changes.addAll(normalizeWhitespacesCleanup.cleanup(entry, mutationScheduler));
             }
