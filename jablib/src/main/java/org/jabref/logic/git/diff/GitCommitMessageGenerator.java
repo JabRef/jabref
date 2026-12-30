@@ -14,15 +14,12 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.InternalField;
 
-import org.jspecify.annotations.NullMarked;
-
 /// This class is to generate a commit message that summarizes how the library has
 /// changed since the last commit
 /// Only entry changes are described. If only the group tree,
 /// the preamble or `@String`s changed, there is no message
 ///
 /// The message is always in English
-@NullMarked
 public final class GitCommitMessageGenerator {
     private GitCommitMessageGenerator() {
     }
