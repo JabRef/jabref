@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -38,11 +39,13 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
             "\\d{4}",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL);
 
+    /// e.g, Smith, J.
     private static final Pattern AUTHOR_PATTERN = Pattern.compile(
             "(?<" + LASTNAME_GROUP + ">\\p{Lu}\\w+),?\\s(?<" + INITIALS_GROUP + ">(\\p{Lu}\\.\\s){1,2})" +
                     "\\s*(and|,|\\.)*",
             Pattern.MULTILINE | Pattern.DOTALL);
 
+    /// e.g, J., Smith
     private static final Pattern AUTHOR_PATTERN_2 = Pattern.compile(
             "(?<" + INITIALS_GROUP + ">(\\p{Lu}\\.\\s){1,2})(?<" + LASTNAME_GROUP + ">\\p{Lu}\\w+)" +
                     "\\s*(and|,|\\.)*",
@@ -70,8 +73,26 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private static final Pattern PAGE_RANGE_PATTERN = Pattern.compile("\\b(\\d+)\\s?[-‐‑–—]+\\s?(\\d+)\\b");
 
     private static final Pattern PAGES_PATTERN = Pattern.compile(
-            "(p.)?\\s?\\d+(-\\d+)?",
+            "\\b(p.)?\\s?\\d+(-\\d+)?\\b",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL);
+
+    private static final Pattern STARTS_WITH_INITIALS_PATTERN = Pattern.compile(
+            "^\\p{Lu}\\.");
+
+    private static final String FULL_NAME_AUTHOR = "\\p{Lu}\\p{L}*,\\s+\\p{Lu}\\p{L}*";
+
+    private static final Pattern FULL_NAME_AUTHOR_PATTERN = Pattern.compile(
+            "(?<" + LASTNAME_GROUP + ">\\p{Lu}\\p{L}*),\\s+(?<" + INITIALS_GROUP + ">\\p{Lu}\\p{L}*)");
+
+    private static final Pattern FULL_NAME_AUTHOR_LIST_PATTERN = Pattern.compile(
+            "^\\s*" + FULL_NAME_AUTHOR + "(?:(?:\\s*&\\s*|\\s+and\\s+)" + FULL_NAME_AUTHOR + "){0,99}");
+
+    private static final Pattern STANDALONE_NUMBER_PATTERN = Pattern.compile(
+            "\\b\\d+\\b");
+
+    private static final Pattern PROCEEDINGS_PATTERN = Pattern.compile(
+            "\\b(?:Conference|Proceedings|Symposium|Workshop)\\b",
+            Pattern.CASE_INSENSITIVE);
 
     private List<String> urls;
     private List<String> authors;
@@ -82,6 +103,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     private String title;
     private String doi;
     private boolean isArticle;
+    private boolean isProceedings;
     private String journalOrPublisher;
 
     @Override
@@ -95,6 +117,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         title = "";
         doi = "";
         isArticle = true;
+        isProceedings = false;
         journalOrPublisher = "";
 
         // DOI is extracted first so a "doi.org" link is recorded as a DOI
@@ -110,7 +133,12 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     }
 
     private Optional<BibEntry> generateEntity(String input) {
-        EntryType type = isArticle ? StandardEntryType.Article : StandardEntryType.Book;
+        EntryType type;
+        if (isProceedings) {
+            type = StandardEntryType.InProceedings;
+        } else {
+            type = isArticle ? StandardEntryType.Article : StandardEntryType.Book;
+        }
         BibEntry extractedEntity = new BibEntry(type);
         extractedEntity.setField(StandardField.AUTHOR, String.join(" and ", authors));
         extractedEntity.setField(StandardField.URL, String.join(", ", urls));
@@ -122,7 +150,9 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         if (!doi.isEmpty()) {
             extractedEntity.setField(StandardField.DOI, doi);
         }
-        if (isArticle) {
+        if (isProceedings) {
+            extractedEntity.setField(StandardField.BOOKTITLE, journalOrPublisher);
+        } else if (isArticle) {
             extractedEntity.setField(StandardField.JOURNAL, journalOrPublisher);
         } else {
             extractedEntity.setField(StandardField.PUBLISHER, journalOrPublisher);
@@ -141,7 +171,7 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
 
     /// Extracts the first DOI found in `input`, stores its canonical form in [#doi],
     /// and returns `input` with the matched DOI (including any leading `doi:` or
-    /// `https://doi.org/` prefix) removed so the remaining rules do not re-parse it as a
+    /// `https://doi.org/` prefix) removed so the remaining rules do not reparse it as a
     /// URL or title.
     ///
     /// The DOI is replaced with an empty string rather than a placeholder token: [#findParts]
@@ -184,10 +214,24 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
     }
 
     private String findAuthors(String input) {
-        String currentInput = findAuthorsByPattern(input, AUTHOR_PATTERN);
-        currentInput = findAuthorsByPattern(currentInput, AUTHOR_PATTERN_2);
+        Matcher startsWithInitials = STARTS_WITH_INITIALS_PATTERN.matcher(input);
+        String currentInput;
+        if (startsWithInitials.find()) {
+            currentInput = findAuthorsByPattern(input, AUTHOR_PATTERN_2);
+        } else {
+            currentInput = findAuthorsByPattern(input, AUTHOR_PATTERN);
+            currentInput = findAuthorsByPattern(currentInput, AUTHOR_PATTERN_2);
+        }
         if (!authors.isEmpty()) {
             return currentInput;
+        }
+        Matcher fullNameList = FULL_NAME_AUTHOR_LIST_PATTERN.matcher(input);
+        if (fullNameList.find()) {
+            Matcher author = FULL_NAME_AUTHOR_PATTERN.matcher(fullNameList.group());
+            while (author.find()) {
+                authors.add(GenerateAuthor(author.group(LASTNAME_GROUP), author.group(INITIALS_GROUP)));
+            }
+            return fixSpaces(AUTHOR_TAG + " " + input.substring(fullNameList.end()));
         }
         Matcher list = UNDOTTED_AUTHOR_LIST_PATTERN.matcher(input);
         if (!list.find() || list.end() == 0) {
@@ -264,16 +308,17 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         lastParts.removeIf(String::isEmpty);
         int nonDigitParts = 0;
         for (String part : lastParts) {
-            if (containsDigit(part)) {
+            if (STANDALONE_NUMBER_PATTERN.matcher(part).find()) {
                 break;
             }
             nonDigitParts++;
         }
         if (nonDigitParts > 0) {
-            title = lastParts.getFirst();
+            title = stripSurroundingQuotes(lastParts.getFirst());
         }
         if (nonDigitParts > 1) {
-            journalOrPublisher = lastParts.get(1);
+            journalOrPublisher = stripLeadingIn(lastParts.get(1));
+            isProceedings = PROCEEDINGS_PATTERN.matcher(journalOrPublisher).find();
         }
         if (nonDigitParts > 2) {
             isArticle = false;
@@ -289,10 +334,20 @@ public class RuleBasedPlainCitationParser implements PlainCitationParser {
         return TAG_PATTERN.matcher(input).replaceAll("").replaceAll("\\s+", " ").trim();
     }
 
-    /// Checks whether `input` contains at least one digit. Used instead of a
-    /// `".*\\d.*"` regex on user-provided text: a direct scan is linear time and
-    /// not susceptible to regex backtracking on adversarial input.
-    private static boolean containsDigit(String input) {
-        return input.codePoints().anyMatch(Character::isDigit);
+    private static String stripSurroundingQuotes(String input) {
+        boolean quoted = input.length() >= 2
+                && ((input.startsWith("\"") && input.endsWith("\""))
+                || (input.startsWith("“") && input.endsWith("”")));
+        if (quoted) {
+            return input.substring(1, input.length() - 1).trim();
+        }
+        return input;
+    }
+
+    private static String stripLeadingIn(String input) {
+        if (input.toLowerCase(Locale.ROOT).startsWith("in ")) {
+            return input.substring(3).trim();
+        }
+        return input;
     }
 }
