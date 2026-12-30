@@ -95,24 +95,20 @@ public class LtwaListMvGenerator {
             MVMap<String, List<LtwaEntry>> suffixMap = store.openMap("Suffixes");
             String inflection = Character.toString(PrefixTree.WILD_CARD).repeat(3) + " ";
 
-            entries.forEach(entry ->
-                    NormalizeUtils.normalize(entry.word())
-                                  .map(String::toLowerCase)
-                                  .map(word -> word.replace(" ", inflection))
-                                  .ifPresent(word -> {
-                                      if (word.startsWith("-")) {
-                                          String key = word.substring(1);
-                                          suffixMap.computeIfAbsent(key, _ ->
-                                                  Stream.<LtwaEntry>builder().build().collect(Collectors.toList())
-                                          ).add(entry);
-                                      } else {
-                                          String key = word.endsWith("-") ? word.substring(0, word.length() - 1) : word;
-                                          prefixMap.computeIfAbsent(key, _ ->
-                                                  Stream.<LtwaEntry>builder().build().collect(Collectors.toList())
-                                          ).add(entry);
-                                      }
-                                  })
-            );
+            entries.forEach(entry -> {
+                String word = NormalizeUtils.normalize(entry.word()).toLowerCase().replace(" ", inflection);
+                if (word.startsWith("-")) {
+                    String key = word.substring(1);
+                    suffixMap.computeIfAbsent(key, _ ->
+                            Stream.<LtwaEntry>builder().build().collect(Collectors.toList())
+                    ).add(entry);
+                } else {
+                    String key = word.endsWith("-") ? word.substring(0, word.length() - 1) : word;
+                    prefixMap.computeIfAbsent(key, _ ->
+                            Stream.<LtwaEntry>builder().build().collect(Collectors.toList())
+                    ).add(entry);
+                }
+            });
 
             LOGGER.info("Stored {} prefixes and {} suffixes", prefixMap.size(), suffixMap.size());
         }
