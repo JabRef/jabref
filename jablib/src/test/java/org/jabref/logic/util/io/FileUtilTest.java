@@ -36,7 +36,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.jabref.logic.util.io.FileUtil.getPatternFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -778,7 +777,7 @@ class FileUtilTest {
         Map<EntryType, String> patterns = Map.of(StandardEntryType.Book, "[year] - [title]");
 
         assertEquals("[year] - [title]",
-                getPatternFor(StandardEntryType.Book, patterns, "[citationkey]"));
+                FileUtil.getPatternFor(StandardEntryType.Book, patterns, "[citationkey]"));
     }
 
     @Test
@@ -786,6 +785,6 @@ class FileUtilTest {
         Map<EntryType, String> patterns = Map.of(StandardEntryType.Article, "[year] - [title]");
 
         assertEquals("[citationkey]",
-                getPatternFor(StandardEntryType.Book, patterns, "[citationkey]"));
+                FileUtil.getPatternFor(StandardEntryType.Book, patterns, "[citationkey]"));
     }
 }
