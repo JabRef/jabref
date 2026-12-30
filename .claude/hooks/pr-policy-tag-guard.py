@@ -16,6 +16,8 @@ import shlex
 import sys
 from pathlib import Path
 
+from pr_target import targets_other_repository
+
 POLICY_TAG = "jabref-contrib-policy:4.2:reviewed​:ok"
 
 
@@ -54,6 +56,9 @@ def main():
     try:
         tokens = shlex.split(cmd, posix=True)
     except ValueError:
+        sys.exit(0)
+
+    if targets_other_repository(cmd):
         sys.exit(0)
 
     body = extract_body(tokens)

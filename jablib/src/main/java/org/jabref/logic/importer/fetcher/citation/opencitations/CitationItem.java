@@ -8,10 +8,8 @@ import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.StandardField;
 
 import com.google.gson.annotations.SerializedName;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-@NullMarked
 class CitationItem {
     @Nullable String oci;
     @Nullable String citing;

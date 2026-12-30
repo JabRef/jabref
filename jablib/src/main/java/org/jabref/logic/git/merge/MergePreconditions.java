@@ -19,11 +19,8 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryType;
 import org.jabref.model.entry.types.EntryType;
 
-import org.jspecify.annotations.NullMarked;
-
 /// The checks a merge has to pass before `current` is rewritten. [Reason] documents what each
 /// check protects.
-@NullMarked
 final class MergePreconditions {
 
     private static final Pattern UNATTACHED_COMMENT = Pattern.compile(

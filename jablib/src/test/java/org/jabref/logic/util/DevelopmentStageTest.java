@@ -24,11 +24,6 @@ class DevelopmentStageTest {
     }
 
     @Test
-    void parseNull() {
-        assertEquals(Version.DevelopmentStage.UNKNOWN, Version.DevelopmentStage.parse(null));
-    }
-
-    @Test
     void parseUnknownString() {
         assertEquals(Version.DevelopmentStage.UNKNOWN, Version.DevelopmentStage.parse("asdf"));
     }

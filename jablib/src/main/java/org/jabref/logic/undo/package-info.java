@@ -21,5 +21,7 @@
 /// step, ending it with `endStep()` when it moves on. Everything else is a step of its own.
 ///
 /// @see <a href="https://devdocs.jabref.org/decisions/0070-split-the-undo-manager-into-recording-and-gui-layers.html">ADR-0070</a>
-
+@NullMarked
 package org.jabref.logic.undo;
+
+import org.jspecify.annotations.NullMarked;
