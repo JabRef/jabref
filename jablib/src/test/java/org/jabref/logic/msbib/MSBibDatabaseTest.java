@@ -1,10 +1,15 @@
 package org.jabref.logic.msbib;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.Reader;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.jabref.logic.importer.fileformat.MsBibImporter;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
@@ -72,6 +77,45 @@ class MSBibDatabaseTest {
                 .item(0);
 
         assertEquals(entry, BibTeXConverter.convert(new MSBibEntry(source)));
+    }
+
+    /// BibTeX cannot distinguish a person having only a last name of several words from an organization
+    @Test
+    void singlePersonWithMultiWordLastNameOnlyIsExportedAsCorporateAuthor() throws ParserConfigurationException, IOException {
+        BibEntry entry = importAuthors("<b:Person><b:Last>García Márquez</b:Last></b:Person>");
+
+        assertEquals(Optional.of("{García Márquez}"), entry.getField(StandardField.AUTHOR));
+        assertEquals(List.of("b:Corporate=García Márquez"), getChildren(entry, "Author", 1));
+    }
+
+    @Test
+    void multiWordLastNameOnlyInListIsExportedAsPerson() throws ParserConfigurationException, IOException {
+        BibEntry entry = importAuthors("""
+                <b:Person><b:Last>García Márquez</b:Last></b:Person>
+                <b:Person><b:Last>Smith</b:Last><b:First>John</b:First></b:Person>
+                """);
+
+        assertEquals(Optional.of("{García Márquez} and Smith, John"), entry.getField(StandardField.AUTHOR));
+        assertEquals(List.of("b:Last=García Márquez"), getChildren(entry, "Person", 0));
+        assertEquals(List.of("b:Last=Smith", "b:First=John"), getChildren(entry, "Person", 1));
+    }
+
+    @Test
+    void exportConvertsLatexInNames() throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.Book).withField(StandardField.AUTHOR, "Garc{\\'i}a M{\\'a}rquez, Jos{\\'e}");
+
+        assertEquals(List.of("b:Last=García Márquez", "b:First=José"), getChildren(entry, "Person"));
+    }
+
+    private BibEntry importAuthors(String persons) throws IOException {
+        String xml = """
+                <b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">
+                  <b:Source><b:SourceType>Book</b:SourceType>
+                    <b:Author><b:Author><b:NameList>%s</b:NameList></b:Author></b:Author>
+                  </b:Source>
+                </b:Sources>
+                """.formatted(persons);
+        return new MsBibImporter().importDatabase(new BufferedReader(Reader.of(xml))).getDatabase().getEntries().getFirst();
     }
 
     private List<String> getChildren(BibEntry entry, String elementName) throws ParserConfigurationException {

@@ -1,8 +1,6 @@
 package org.jabref.logic.msbib;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import org.jabref.logic.formatter.bibtexfields.RemoveEnclosingBracesFormatter;
 import org.jabref.model.entry.AuthorList;
@@ -118,27 +116,25 @@ public class MSBibConverter {
     }
 
     private static List<MsBibAuthor> getAuthors(BibEntry entry, String authors, Field field) {
-        List<MsBibAuthor> result = new ArrayList<>();
-
         // Only one corporate author is supported
         // Heuristics: If the author is surrounded by curly braces, it is a corporate author
         boolean corporate = !REMOVE_BRACES_FORMATTER.format(authors).equals(authors);
 
-        Optional<String> authorLatexFreeOpt = entry.getFieldLatexFree(field);
-        if (authorLatexFreeOpt.isEmpty()) {
-            return result;
+        if (!corporate) {
+            // Parse before removing LaTeX, because braces keep the words of a single name in the list together
+            return AuthorList.parse(authors).latexFree().getAuthors()
+                             .stream()
+                             .map(MsBibAuthor::new)
+                             .toList();
         }
-        String authorLatexFree = authorLatexFreeOpt.get();
 
         // We re-add the curly braces to keep the corporate author as is.
         // See https://github.com/JabRef/jabref-issue-melting-pot/issues/386 for details
-        if (corporate) {
-            authorLatexFree = "{" + authorLatexFree + "}";
-        }
-
-        return AuthorList.parse(authorLatexFree).getAuthors()
-                         .stream()
-                         .map(author -> new MsBibAuthor(author, corporate))
-                         .toList();
+        return entry.getFieldLatexFree(field)
+                    .map(authorLatexFree -> AuthorList.parse("{" + authorLatexFree + "}").getAuthors()
+                                                      .stream()
+                                                      .map(author -> new MsBibAuthor(author, true))
+                                                      .toList())
+                    .orElse(List.of());
     }
 }

@@ -77,6 +77,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed a crash when importing an MS Office 2007 bibliography with a source that has no type. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed a crash when importing an MS Office 2007 bibliography with a language tag such as `de-DE`. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed the MS Office 2007 import splitting last names that consist of several words. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export splitting names in curly braces if there are several authors. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed the MS Office 2007 export writing the entries in random order. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed the MS Office 2007 import ignoring organizations as authors. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed the MS Office 2007 import adding a leading comma to locations without a city. [#18294](https://github.com/JabRef/jabref/pull/18294)

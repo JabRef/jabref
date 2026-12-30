@@ -194,7 +194,9 @@ class MSBibEntry {
             String lastName = getXmlElementTextContent("Last", personElement).orElse("").trim();
             String givenName = (firstName + " " + middleName).trim();
 
-            // Without a given name, only braces keep the words together, for example of an organization
+            // Without a given name, only braces keep the words together. BibTeX cannot distinguish such a person from an
+            // organization. Thus, a single author is exported as `Corporate` afterwards, which keeps the name itself.
+            // A trailing comma ("García Márquez,") is no alternative, because it gets lost when names are normalized.
             if (givenName.isEmpty() && MULTI_WORD_NAME.matcher(lastName).matches()) {
                 lastName = "{" + lastName + "}";
             }
