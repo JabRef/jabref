@@ -2,11 +2,8 @@ package org.jabref.logic.git.merge;
 
 import java.nio.file.Path;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Why [BibFileMerger] left the files untouched: `file` holds content that JabRef's parser or
 /// writer would silently drop, or that the entry-based merge cannot represent.
-@NullMarked
 public record Refusal(Path file, Reason reason) {
     public enum Reason {
         /// The merge is planned per citation key. With duplicates, the plan would be computed from one entry and applied to another.

@@ -38,14 +38,12 @@ import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.token.AccessToken;
 import com.nimbusds.oauth2.sdk.token.RefreshToken;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// OAuth 2.0 authorization code flow with PKCE against CiteDrive.
 ///
 /// The browser redirects back to JabRef's HTTP server ([org.jabref.logic.citedrive.OAuthSessionRegistry] receives the code).
-@NullMarked
 public class CiteDriveOAuthService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CiteDriveOAuthService.class);
@@ -275,17 +273,14 @@ public class CiteDriveOAuthService {
     }
 
     /// An access token can only be uploaded to the address captured with its authentication operation.
-    @NullMarked
     public record AuthorizedSession(AccessToken accessToken, URI pushEndpoint, URI importPage) {
     }
 
     @FunctionalInterface
-    @NullMarked
     interface TokenRequestSender {
         HTTPResponse send(HTTPRequest request) throws IOException;
     }
 
-    @NullMarked
     private record ServerConfiguration(long revision, URI authEndpoint, URI tokenEndpoint, URI callbackUri, URI pushEndpoint, URI importPage) {
         boolean isSecure() {
             return CiteDrivePreferences.isSecureUrl(authEndpoint.toString())
