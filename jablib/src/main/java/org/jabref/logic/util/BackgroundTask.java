@@ -43,12 +43,13 @@ import org.slf4j.LoggerFactory;
 public abstract class BackgroundTask<V> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BackgroundTask.class);
+    private static final Consumer<Exception> DEFAULT_FAILURE_HANDLER = exception -> LOGGER.error("Unhandled exception", exception);
 
     private Runnable onRunning = () -> {
     };
     private Consumer<V> onSuccess = _ -> {
     };
-    private Consumer<Exception> onException = exception -> LOGGER.error("Unhandled exception", exception);
+    private Consumer<Exception> onException = DEFAULT_FAILURE_HANDLER;
     private Runnable onFinished = () -> {
     };
     private final BooleanProperty isCancelled = new SimpleBooleanProperty(false);
@@ -217,6 +218,10 @@ public abstract class BackgroundTask<V> {
 
     public Consumer<Exception> getOnException() {
         return chain(onFinished, onException);
+    }
+
+    public boolean hasCustomFailureHandler() {
+        return onException != DEFAULT_FAILURE_HANDLER;
     }
 
     /// Sets the [Consumer] that is invoked after the task has failed with an exception.

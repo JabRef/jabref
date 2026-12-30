@@ -266,13 +266,21 @@ public class UiTaskExecutor implements TaskExecutor {
             }
         });
         Consumer<Exception> onException = task.getOnException();
-        javaTask.setOnFailed(_ -> onException.accept(convertToException(javaTask.getException())));
+        boolean hasCustomFailureHandler = task.hasCustomFailureHandler();
+        javaTask.setOnFailed(_ -> {
+            // [impl->req~ux.background-tasks.default-failure-logging~1]
+            // [impl->req~ux.background-tasks.custom-failure-logging~1]
+            Throwable failure = javaTask.getException();
+            if (hasCustomFailureHandler) {
+                // A custom handler may only report the error in the UI.
+                LOGGER.warn("Background task failed", failure);
+            }
+            onException.accept(convertToException(failure));
+        });
         return javaTask;
     }
 
     private static Exception convertToException(Throwable throwable) {
-        // LOGGER.warn here, because the exception silently disappears otherwise
-        LOGGER.warn("Converting throwable to Exception", throwable);
         if (throwable instanceof Exception exception) {
             return exception;
         } else {
