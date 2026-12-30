@@ -229,6 +229,7 @@ A save that writes nothing also runs no save actions and does not reformat the l
 The save writes nevertheless when writing could change the file: "Always reformat library on save and export" is enabled, or the library is saved in the order of the main table.
 When external changes of the file are not reviewed yet, the save asks how to proceed instead of reporting that there is nothing to save.
 Autosave determines whether there are unsaved changes from the undo journal, including while the modified indicator is waiting to refresh.
+A completed save clears the modified indicator when the undo journal can represent the saved state. The indicator stays visible if edits arrive during the write or another command is still applying edits.
 A save that skips writing may retry a Git auto-commit only for a file version already accounted for by the file change monitor.
 Git repository lookup and file-version validation for automatic commits run on a background worker.
 

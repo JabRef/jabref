@@ -830,8 +830,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return suggestionProviders;
     }
 
-    public void registerUndoableChanges(List<FieldChange> changes) {
-        getUndoManager().addEdit(Localization.lang("Save actions"), edit -> edit.addAll(changes));
+    public boolean registerUndoableChanges(List<FieldChange> changes) {
+        return getUndoManager().addEdit(Localization.lang("Save actions"), edit -> edit.addAll(changes));
     }
 
     private void createMainTable() {
@@ -1595,6 +1595,10 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         // The marker derives from the saved position, so stamping it is what clears the marker -
         // including a change the journal could not have taken back.
         journal().markUnchanged();
+        markConsistentWithDisk(diskState);
+    }
+
+    public void markConsistentWithDisk(@Nullable FileSnapshot diskState) {
         changeMonitor.ifPresent(monitor -> monitor.markConsistentWithDisk(diskState));
     }
 

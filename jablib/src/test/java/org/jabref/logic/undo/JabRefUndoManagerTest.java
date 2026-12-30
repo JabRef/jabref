@@ -156,6 +156,29 @@ class JabRefUndoManagerTest {
     }
 
     @Test
+    void completingSaveKeepsTheLibraryModifiedWhileAnotherCommandHoldsUndo() {
+        try (UndoSuspension command = undoRedoManager.suspendUndo("import")) {
+            undoRedoManager.addEdit(setAuthor("Bohr"));
+            try (UndoSuspension save = undoRedoManager.suspendUndo("save")) {
+                undoRedoManager.markSaved(save, undoRedoManager.getHistoryRevision());
+            }
+        }
+
+        assertTrue(undoRedoManager.hasChanged());
+    }
+
+    @Test
+    void completingSaveKeepsEditsMadeAfterTheWrittenRevision() {
+        try (UndoSuspension save = undoRedoManager.suspendUndo("save")) {
+            long writtenRevision = undoRedoManager.getHistoryRevision();
+            undoRedoManager.addEdit(setAuthor("Bohr"));
+            undoRedoManager.markSaved(save, writtenRevision);
+        }
+
+        assertTrue(undoRedoManager.hasChanged());
+    }
+
+    @Test
     void unrecordedChangeBreaksTheCallbackGroup() {
         Consumer<Runnable> group = undoRedoManager.groupEdits("import");
         try (UndoSuspension suspended = undoRedoManager.suspendUndo("import")) {
