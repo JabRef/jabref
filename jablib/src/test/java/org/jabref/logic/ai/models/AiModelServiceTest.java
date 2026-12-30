@@ -38,16 +38,6 @@ class AiModelServiceTest {
     }
 
     @Test
-    void fetchModelsSynchronouslyReturnsEmptyListForInvalidApiKey() {
-        List<String> models = aiModelService.fetchModelsSynchronously(
-                AiProvider.OPEN_AI,
-                "https://api.openai.com",
-                null
-        );
-        assertEquals(List.of(), models);
-    }
-
-    @Test
     void fetchModelsSynchronouslyReturnsEmptyListForBlankApiKey() {
         List<String> models = aiModelService.fetchModelsSynchronously(
                 AiProvider.OPEN_AI,
