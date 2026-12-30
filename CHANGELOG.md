@@ -11,16 +11,25 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Added
 
+- We added digital signatures to the JabRef Windows installer and the JabRef and JabKit portable launchers for Windows. [#1879](https://github.com/JabRef/jabref/issues/1879)
 - We added a [WorldCat](https://search.worldcat.org/) fetcher, which requires an OCLC WSKey entered as `key:secret` in the web search preferences. [#1065](https://github.com/JabRef/jabref/issues/1065)
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
+- We added an option to automatically merge changes made to the library file outside JabRef into the open library. [#8431](https://github.com/JabRef/jabref/issues/8431)
+- We added merging of conflicted copies left by sync clients, per library or as a global default (off by default). [#16827](https://github.com/JabRef/jabref/pull/16827)
+- We added support for Anthropic as an AI provider and made the AI temperature setting optional. [#18175](https://github.com/JabRef/jabref/pull/18175)
+- We added support for original-date in Zotero-compactability mode. [#18200](https://github.com/JabRef/jabref/pull/18200)
 
 ### Changed
 
+- We changed the preferences dialog to show each setting as a tile, with switches instead of checkboxes. [#17952](https://github.com/JabRef/jabref/pull/17952)
+- We changed the theme selection in the preferences to a gallery of screenshots. [#16029](https://github.com/JabRef/jabref/issues/16029)
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
+- We changed the preferences dialog to list its pages in collapsible groups. [#18239](https://github.com/JabRef/jabref/pull/18239)
 
 ### Fixed
 
+- We fixed the display of the license and privacy policy in macOS installers. [#18250](https://github.com/JabRef/jabref/pull/18250)
 - We fixed Ed25519 SSH authentication; pure and hybrid ML-DSA SSH keys remain unsupported. [#18134](https://github.com/JabRef/jabref/issues/18134). [apache/mina-sshd#928](https://github.com/apache/mina-sshd/issues/928)
 - We fixed an issue where clicking the current star rating of an entry did not clear its rank. [#9031](https://github.com/JabRef/jabref/issues/9031)
 - We fixed an issue where autosave could overwrite external edits before JabRef reviewed them. [#18210](https://github.com/JabRef/jabref/pull/18210)
@@ -32,14 +41,33 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed links to referenced entries disappearing when accepting external edits to those entries. [#18016](https://github.com/JabRef/jabref/pull/18016)
 - We fixed an issue where accepting external changes could overwrite edits made meanwhile in JabRef or by other users. [#18016](https://github.com/JabRef/jabref/pull/18016)
 - We fixed library searches to match equivalent LaTeX and Unicode spellings. [#18140](https://github.com/JabRef/jabref/issues/18140)
+- We fixed unsafe XML entity processing in bibliography imports, citation styles, PubMed searches, and Zotero document preferences. [#17967](https://github.com/JabRef/jabref/issues/17967)
 - We fixed an issue where messages garbled file names and URLs containing a percent sign followed by a digit. [#17948](https://github.com/JabRef/jabref/pull/17948)
 - We fixed an issue where undoing a preamble change or accepting an externally added preamble could fail. [#18185](https://github.com/JabRef/jabref/pull/18185)
 - We fixed the identifier lookup for uppercase RFC numbers and for SSRN links with too large numbers. [#18185](https://github.com/JabRef/jabref/pull/18185)
+- We fixed an issue where libraries opened or saved shortly before JabRef was killed were missing from recent libraries. [#18224](https://github.com/JabRef/jabref/pull/18224)
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
+- We fixed an issue where accepting an external change to an entry did not update the open entry editor. [#8901](https://github.com/JabRef/jabref/issues/8901)
 - We fixed missing warnings and incomplete error messages when importing multiple files. [#18160](https://github.com/JabRef/jabref/issues/18160)
 - We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
-
+- We fixed an issue where accepting an external change to an entry lost its table position, selection, and open entry editor. [#16813](https://github.com/JabRef/jabref/pull/16813)
+- We fixed an issue where saving a library silently overwrote external changes that were still waiting for review. [#16813](https://github.com/JabRef/jabref/pull/16813)
+- We fixed an issue where JabRef froze when another program added or deleted many entries of a large library. [#16813](https://github.com/JabRef/jabref/pull/16813)
+- We fixed exceptions in the LaTeX citations tab when LaTeX files disappeared while the directory was monitored. [#18201](https://github.com/JabRef/jabref/pull/18201)
+- We fixed errors caused by keys without a value in the `study.yml` file of a systematic literature review. [#18201](https://github.com/JabRef/jabref/pull/18201)
+- We fixed an issue where saving a systematic literature review in the dialog reset custom result limits. [#18244](https://github.com/JabRef/jabref/pull/18244)
+- We fixed an exception when cancelling a Git merge conflict of an entry that was deleted locally. [#18241](https://github.com/JabRef/jabref/pull/18241)
+- We fixed an issue where some failed DOI lookups did not show an error message. [#18241](https://github.com/JabRef/jabref/pull/18241)
+- We fixed LibreOffice citations showing "null" between year letters when a custom JStyle has no `UniquefierSeparator`. [#18241](https://github.com/JabRef/jabref/pull/18241)
+- We fixed an issue where some AI chat errors were shown without any text. [#18246](https://github.com/JabRef/jabref/pull/18246)
+- We fixed an issue where `jabkit convert` failed when `--input-format` was not given. [#18264](https://github.com/JabRef/jabref/pull/18264)
+- We fixed an issue where entries imported from BIBFRAME were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275)
 - We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)
+- We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
+- We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
+- We fixed an issue where clicking "Ignore this update" in the new version dialog did not ignore the update. [#9095](https://github.com/JabRef/jabref/issues/9095)
+- We fixed stale union counts and kept the interface responsive when moving or sorting subgroups or saving search groups. [#10245](https://github.com/JabRef/jabref/issues/10245)
+- We fixed the hint in the "Jump to field" dialog being covered, misleading, and pushing the buttons out of view. [#17060](https://github.com/JabRef/jabref/issues/17060)
 
 ### Removed
 

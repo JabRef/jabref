@@ -5,6 +5,8 @@ import org.jabref.model.entry.field.FieldTextMapper;
 import org.jabref.model.undo.BibChange;
 import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.UndoableChangeType;
+import org.jabref.model.undo.UndoableCommentsChange;
+import org.jabref.model.undo.UndoableConflictedCopyReceipt;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableGroupTreeChange;
 import org.jabref.model.undo.UndoableInsertEntries;
@@ -44,6 +46,8 @@ public class BibChangeDescriber {
                     Localization.lang("Change field %0", FieldTextMapper.getDisplayName(fieldChange.field()));
             case UndoableChangeType _ ->
                     Localization.lang("Change entry type");
+            case UndoableCommentsChange _ ->
+                    Localization.lang("Change entry comments");
             case UndoableInsertEntries insert ->
                     insert.entries().size() == 1 ? Localization.lang("Insert entry") : Localization.lang("Insert entries");
             case UndoableRemoveEntries remove ->
@@ -52,7 +56,8 @@ public class BibChangeDescriber {
                     Localization.lang("Replace entry");
             case UndoableGroupTreeChange _ ->
                     Localization.lang("Edit groups");
-            case UndoableMetaDataChange _ ->
+            case UndoableMetaDataChange _,
+                 UndoableConflictedCopyReceipt _ ->
                     Localization.lang("Change library settings");
             case UndoablePreambleChange _ ->
                     Localization.lang("Change preamble");

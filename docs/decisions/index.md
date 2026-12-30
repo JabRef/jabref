@@ -21,6 +21,10 @@ Keyring decisions:
 
 - [ADR-0085: Store custom API keys in one keyring item](0085-bundle-custom-api-keys.md).
 
+File synchronization decisions:
+
+- [ADR-0088: Merge sync conflicted copies without a known ancestor](0088-merge-sync-conflicted-copies-without-a-known-ancestor.md).
+
 AI decisions:
 
 - [ADR-0032: Store Chats in a Local User Folder](0032-store-chats-in-local-user-folder.md).
