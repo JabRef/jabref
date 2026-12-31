@@ -19,5 +19,6 @@
         <b:Month>July</b:Month>
         <b:Day>3</b:Day>
         <b:ThesisType>Tech. rep.</b:ThesisType>
+        <b:BIBTEX_ThesisTypeIsDefault>true</b:BIBTEX_ThesisTypeIsDefault>
     </b:Source>
 </b:Sources>
