@@ -144,4 +144,20 @@ class DiffHighlightingTest {
                 ),
                 DiffHighlighting.generateDiffHighlighting("a.b", "a.c", "."));
     }
+
+    @Test
+    void generateDiffHighlightingTrailingSpaceAddedAndRemoved() {
+        assertEquals(
+                List.of(
+                        DiffHighlighting.forUnchanged("a"),
+                        DiffHighlighting.forAdded(" ")
+                ),
+                DiffHighlighting.generateDiffHighlighting("a", "a ", " "));
+        assertEquals(
+                List.of(
+                        DiffHighlighting.forUnchanged("a"),
+                        DiffHighlighting.forRemoved(" ")
+                ),
+                DiffHighlighting.generateDiffHighlighting("a ", "a", " "));
+    }
 }

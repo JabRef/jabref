@@ -5,6 +5,8 @@ import java.util.stream.IntStream;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 
@@ -17,10 +19,16 @@ public class MergedFieldCell extends ThreeWayMergeCell {
     static final String DEFAULT_STYLE_CLASS = "merged-field";
 
     private final RichTextArea textArea = new RichTextArea(new BasicTextModel());
+    private final boolean singleLine;
     private boolean updatingTextArea;
 
     public MergedFieldCell(String text, int rowIndex) {
+        this(text, rowIndex, false);
+    }
+
+    public MergedFieldCell(String text, int rowIndex, boolean singleLine) {
         super(text, rowIndex);
+        this.singleLine = singleLine;
         initialize();
     }
 
@@ -32,29 +40,50 @@ public class MergedFieldCell extends ThreeWayMergeCell {
 
     private void initializeTextArea() {
         EasyBind.subscribe(textProperty(), this::updateTextArea);
+        if (singleLine) {
+            textArea.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+                if (event.getCode() == KeyCode.ENTER) {
+                    event.consume();
+                }
+            });
+        }
         textArea.getModel().addListener(change -> {
             if (change.isEdit() && !updatingTextArea) {
-                textProperty().set(getEditorText());
+                String currentText = getEditorText();
+                String normalized = singleLine ? stripLineBreaks(currentText) : currentText;
+                if (!normalized.equals(currentText)) {
+                    updateTextArea(normalized);
+                }
+                textProperty().set(normalized);
             }
         });
 
         setAlignment(Pos.CENTER);
-        textArea.setWrapText(true);
+        textArea.setWrapText(!singleLine);
         textArea.setUseContentHeight(true);
         textArea.setContentPadding(new Insets(6, 8, 6, 8));
         HBox.setHgrow(textArea, Priority.ALWAYS);
     }
 
     private void updateTextArea(String text) {
-        if (text.equals(getEditorText())) {
+        String normalized = singleLine ? stripLineBreaks(text) : text;
+        if (singleLine && !normalized.equals(text)) {
+            textProperty().set(normalized);
+            return;
+        }
+        if (normalized.equals(getEditorText())) {
             return;
         }
         updatingTextArea = true;
         try {
-            textArea.replaceText(TextPos.ZERO, textArea.getDocumentEnd(), text);
+            textArea.replaceText(TextPos.ZERO, textArea.getDocumentEnd(), normalized);
         } finally {
             updatingTextArea = false;
         }
+    }
+
+    private static String stripLineBreaks(String text) {
+        return text.replace("\r", "").replace("\n", "");
     }
 
     private String getEditorText() {

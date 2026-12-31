@@ -254,4 +254,59 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
             assertFalse(hasRemovedText, "Empty source cell must not render removed diff tokens");
         });
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void clearedMergedFieldHighlightsNonEmptySourceAsAdded() {
+        interact(() -> {
+            ComboBox<DiffMode> diffModeCombo = (ComboBox<DiffMode>) dialog.getDialogPane().lookup("#diffMode");
+            diffModeCombo.setValue(DiffMode.WORD);
+            dialog.addSource("A", new BibEntry().withField(StandardField.TITLE, "Title A"));
+        });
+
+        // Wait for Cell's runInJavaFXThread initialization
+        interact(() -> {
+        });
+
+        interact(() -> {
+            SplitPane splitPane = (SplitPane) dialog.getDialogPane().lookup(".split-pane");
+            VBox rightColumn = (VBox) splitPane.getItems().get(2);
+            VBox fieldEditor = (VBox) ((ScrollPane) rightColumn.getChildren().get(1)).getContent();
+            MergedFieldCell mergedCell = (MergedFieldCell) fieldEditor.getChildren().getFirst();
+            mergedCell.setText("");
+
+            dialog.getDialogPane().applyCss();
+            dialog.getDialogPane().layout();
+
+            VBox centerColumn = (VBox) splitPane.getItems().get(1);
+            GridPane optionsGrid = (GridPane) ((ScrollPane) centerColumn.getChildren().get(1)).getContent();
+            ToggleButton sourceButton = optionsGrid.getChildren().stream()
+                                                   .filter(HBox.class::isInstance)
+                                                   .map(cell -> (ToggleButton) ((HBox) cell).getChildren().getFirst())
+                                                   .findFirst()
+                                                   .orElseThrow();
+            DiffHighlightingEllipsingTextFlow flow = (DiffHighlightingEllipsingTextFlow) sourceButton.getUserData();
+            boolean hasAddedText = flow.getChildrenUnmodifiable().stream()
+                                       .anyMatch(node -> node.getStyleClass().contains("text-added"));
+            assertTrue(hasAddedText, "Non-empty source cell must highlight as added when merged field is cleared");
+        });
+    }
+
+    @Test
+    void singleLineMergedFieldStripsLineBreaks() {
+        interact(() -> dialog.addSource("A", new BibEntry().withField(StandardField.DOI, "10.1000/abc")));
+
+        // Wait for Cell's runInJavaFXThread initialization
+        interact(() -> {
+        });
+
+        interact(() -> {
+            SplitPane splitPane = (SplitPane) dialog.getDialogPane().lookup(".split-pane");
+            VBox rightColumn = (VBox) splitPane.getItems().get(2);
+            VBox fieldEditor = (VBox) ((ScrollPane) rightColumn.getChildren().get(1)).getContent();
+            MergedFieldCell doiCell = (MergedFieldCell) fieldEditor.getChildren().getFirst();
+            doiCell.setText("10.1000/abc\nline2");
+            assertEquals("10.1000/abcline2", doiCell.getText());
+        });
+    }
 }

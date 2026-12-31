@@ -76,7 +76,12 @@ public class DiffHighlighting {
         if (!separator.isEmpty()) {
             for (int i = 0; i < result.size() - 1; i++) {
                 Text node = result.get(i);
-                node.setText(node.getText() + separator);
+                Text next = result.get(i + 1);
+                if (i == result.size() - 2 && next.getText().isEmpty() && !next.getStyleClass().contains("text-unchanged")) {
+                    next.setText(separator);
+                } else {
+                    node.setText(node.getText() + separator);
+                }
             }
         }
 

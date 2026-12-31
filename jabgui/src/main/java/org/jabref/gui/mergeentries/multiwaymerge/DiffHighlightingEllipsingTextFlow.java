@@ -132,8 +132,8 @@ public class DiffHighlightingEllipsingTextFlow extends TextFlow {
 
     public void highlightDiff() {
         allChildren.clear();
-        String comparison = comparisonString.get();
-        if (comparison != null && !comparison.isEmpty() && !fullText.isEmpty() && !comparison.equals(fullText)) {
+        String comparison = comparisonString.get() == null ? "" : comparisonString.get();
+        if (!fullText.isEmpty() && !comparison.equals(fullText)) {
             final List<Text> highlightedText = switch (diffMode.getValue()) {
                 case PLAIN -> {
                     Text text = new Text(fullText);

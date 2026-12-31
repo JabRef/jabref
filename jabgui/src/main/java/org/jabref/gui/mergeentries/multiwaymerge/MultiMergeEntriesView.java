@@ -500,7 +500,7 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
         public FieldRow(Field field, int rowIndex) {
             this.rowIndex = rowIndex;
-            fieldEditorCell = MergeGridView.createMergedFieldCell("", rowIndex);
+            fieldEditorCell = MergeGridView.createMergedFieldCell("", rowIndex, !isMultilineField(field));
 
             addRow(field);
 

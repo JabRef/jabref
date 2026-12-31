@@ -9,7 +9,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.RowConstraints;
 
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldNameCell;
-import org.jabref.gui.mergeentries.threewaymerge.cell.HeaderCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.MergedFieldCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.ThreeWayMergeCell;
 
@@ -50,16 +49,12 @@ public final class MergeGridView {
         return constraints;
     }
 
-    public static HeaderCell createHeaderCell(String title) {
-        return new HeaderCell(title);
-    }
-
     public static FieldNameCell createFieldNameCell(String displayName, int rowIndex) {
         return new FieldNameCell(displayName, rowIndex);
     }
 
-    public static MergedFieldCell createMergedFieldCell(String initialValue, int rowIndex) {
-        return new MergedFieldCell(initialValue, rowIndex);
+    public static MergedFieldCell createMergedFieldCell(String initialValue, int rowIndex, boolean singleLine) {
+        return new MergedFieldCell(initialValue, rowIndex, singleLine);
     }
 
     public static void addEntryRow(GridPane grid, int rowIndex, Node fieldNameCell, Node mergedCell, Node... sourceCells) {
