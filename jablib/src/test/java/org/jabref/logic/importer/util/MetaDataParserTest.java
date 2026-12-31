@@ -208,4 +208,12 @@ public class MetaDataParserTest {
 
         assertEquals(Optional.of(Path.of("C:\\Path\\To\\Latex")), parsed.getLatexFileDirectory(userHost));
     }
+
+    @Test
+    void ignoresInvalidDatabaseType() throws ParseException {
+        MetaDataParser parser = new MetaDataParser(new DummyFileUpdateMonitor());
+        MetaData parsed = parser.parse(Map.of(MetaData.DATABASE_TYPE, "foobar;"), ',', "userAndHost");
+
+        assertEquals(Optional.empty(), parsed.getMode());
+    }
 }

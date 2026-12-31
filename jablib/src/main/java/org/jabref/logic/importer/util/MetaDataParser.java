@@ -133,7 +133,12 @@ public class MetaDataParser {
             } else if (MetaData.SAVE_ACTIONS.equals(entry.getKey())) {
                 metaData.setSaveActions(fieldFormatterCleanupsParse(values));
             } else if (MetaData.DATABASE_TYPE.equals(entry.getKey())) {
-                metaData.setMode(BibDatabaseMode.parse(getSingleItem(values)));
+                String mode = getSingleItem(values);
+                try {
+                    metaData.setMode(BibDatabaseMode.parse(mode));
+                } catch (IllegalArgumentException e) {
+                    LOGGER.warn("Ignoring unknown database type: {}", mode, e);
+                }
             } else if (MetaData.KEYWORD_SEPARATOR.equals(entry.getKey())) {
                 String separator = getSingleItem(values);
                 if (separator.length() == 1) {
