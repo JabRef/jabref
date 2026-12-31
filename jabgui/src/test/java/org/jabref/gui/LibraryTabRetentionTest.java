@@ -608,13 +608,16 @@ class LibraryTabRetentionTest {
         AtomicReference<LibraryTab> connectingTab = new AtomicReference<>();
         LibraryTab tab = openConnectingTab(() -> {
             // The user closes the tab while the connection attempt is still running
-            assertTrue(connectingTab.get().requestClose());
+            LibraryTab closingTab = connectingTab.get();
+            assertTrue(closingTab.requestClose());
+            tabPane.getTabs().remove(closingTab);
+            Event.fireEvent(closingTab, new Event(tabPane, closingTab, Tab.CLOSED_EVENT));
             return connectedContext;
         });
         connectingTab.set(tab);
 
         JavaFxExtension.invokeAndWait(tab::startDataLoadingTask);
-        closeTab(tab);
+        JavaFxExtension.awaitEvents();
 
         assertNotSame(connectedContext, tab.getBibDatabaseContext());
         Mockito.verify(synchronizer).closeSharedDatabase();

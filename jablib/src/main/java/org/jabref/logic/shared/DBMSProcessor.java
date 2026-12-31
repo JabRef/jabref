@@ -563,13 +563,12 @@ public class DBMSProcessor {
             }
 
             try (ResultSet selectEntryResultSet = preparedStatement.executeQuery()) {
-                int lastId = -1;
                 while (selectEntryResultSet.next()) {
                     // We get a list of field values of bib entries "grouped" by bib entries
-                    // Thus, the first change in the shared id leads to a new BibEntry
+                    // Thus, each change in the shared id leads to a new BibEntry
                     // [impl->req~shared-database.missing-entry-type~1]
-                    if (selectEntryResultSet.getInt("SHARED_ID") > lastId) {
-                        int sharedId = selectEntryResultSet.getInt("shared_id");
+                    int sharedId = selectEntryResultSet.getInt("shared_id");
+                    if (sharedEntries.isEmpty() || sharedEntries.getLast().getSharedBibEntryData().getSharedIdAsInt() != sharedId) {
                         int version = selectEntryResultSet.getInt("version");
                         String entryTypeName = selectEntryResultSet.getString("entrytype");
                         EntryType entryType = Optional.ofNullable(entryTypeName)
@@ -585,7 +584,6 @@ public class DBMSProcessor {
                         bibEntry.getSharedBibEntryData().setVersion(version);
 
                         sharedEntries.add(bibEntry);
-                        lastId = sharedId;
                     }
 
                     // In all cases, we set the field value of the most recently created BibEntry object

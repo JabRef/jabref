@@ -126,6 +126,24 @@ class DBMSConnectionPropertiesTest {
     }
 
     @Test
+    void hostsDifferingInCaseAreEqualAndHashAlike() {
+        DBMSConnectionProperties properties = new DBMSConnectionPropertiesBuilder().setHost("Db.Example.org").createDBMSConnectionProperties();
+        DBMSConnectionProperties otherProperties = new DBMSConnectionPropertiesBuilder().setHost("db.example.org").createDBMSConnectionProperties();
+
+        assertEquals(properties, otherProperties);
+        assertEquals(properties.hashCode(), otherProperties.hashCode());
+    }
+
+    /// `equalsIgnoreCase` would treat both hosts as equal, although their lower case forms used for the hash differ
+    @Test
+    void hostsWithDifferentLowerCaseFormsAreNotEqual() {
+        DBMSConnectionProperties properties = new DBMSConnectionPropertiesBuilder().setHost("\u0131").createDBMSConnectionProperties();
+        DBMSConnectionProperties otherProperties = new DBMSConnectionPropertiesBuilder().setHost("I").createDBMSConnectionProperties();
+
+        assertNotEquals(properties, otherProperties);
+    }
+
+    @Test
     void sameDatabaseRegardlessOfEntryMode() {
         DBMSConnectionProperties fields = new DBMSConnectionPropertiesBuilder()
                 .setType(DBMSType.POSTGRESQL).setHost("Db.Example.org").setPort(5432).setDatabase("jabref").setUser("alice").setPassword("x")

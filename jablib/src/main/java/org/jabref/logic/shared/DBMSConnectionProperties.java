@@ -161,7 +161,7 @@ public class DBMSConnectionProperties implements DatabaseConnectionProperties {
         }
         return Objects.equals(type, properties.type)
                 && typeSupported == properties.typeSupported
-                && host.equalsIgnoreCase(properties.getHost())
+                && host.toLowerCase(Locale.ROOT).equals(properties.getHost().toLowerCase(Locale.ROOT))
                 && Objects.equals(port, properties.getPort())
                 && Objects.equals(database, properties.getDatabase())
                 && Objects.equals(user, properties.getUser())
