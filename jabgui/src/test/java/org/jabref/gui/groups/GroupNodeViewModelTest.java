@@ -42,6 +42,7 @@ import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.groups.SearchGroup;
+import org.jabref.model.groups.UnknownGroup;
 import org.jabref.model.groups.WordKeywordGroup;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.event.IndexAddedOrUpdatedEvent;
@@ -1129,5 +1130,16 @@ class GroupNodeViewModelTest {
                 new BibEntry().withField(StandardField.KEYWORDS, "alpha, beta"));
 
         assertEquals(2, childVm.getHits().getValue().intValue());
+    }
+
+    @Test
+    void unknownGroupCanOnlyBeMovedOrRemoved() {
+        GroupNodeViewModel unknownGroup = getViewModelForGroup(new UnknownGroup("From the future", "FutureGroup:From the future;0;"));
+
+        assertTrue(unknownGroup.canBeDragged());
+        assertTrue(unknownGroup.canRemove());
+        assertFalse(unknownGroup.isEditable());
+        assertFalse(unknownGroup.canAddEntriesIn());
+        assertFalse(unknownGroup.canAddGroupsIn());
     }
 }

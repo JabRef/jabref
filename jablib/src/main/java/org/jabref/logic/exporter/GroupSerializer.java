@@ -19,6 +19,7 @@ import org.jabref.model.groups.KeywordGroup;
 import org.jabref.model.groups.RegexKeywordGroup;
 import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.groups.TexGroup;
+import org.jabref.model.groups.UnknownGroup;
 import org.jabref.model.search.SearchFlags;
 
 public class GroupSerializer {
@@ -131,6 +132,8 @@ public class GroupSerializer {
                     serializeAutomaticEntryTypeGroup(entryTypeGroup);
             case TexGroup texGroup ->
                     serializeTexGroup(texGroup);
+            case UnknownGroup unknownGroup ->
+                    unknownGroup.getSerializedGroup();
             case null ->
                     throw new IllegalArgumentException("Group cannot be null");
             default ->

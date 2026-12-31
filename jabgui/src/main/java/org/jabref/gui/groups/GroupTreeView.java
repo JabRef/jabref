@@ -90,6 +90,7 @@ public class GroupTreeView extends BorderPane {
     private static final PseudoClass PSEUDOCLASS_ALLSELECTED = PseudoClass.getPseudoClass("all-selected");
     private static final PseudoClass PSEUDOCLASS_ROOTELEMENT = PseudoClass.getPseudoClass("root");
     private static final PseudoClass PSEUDOCLASS_SUBELEMENT = PseudoClass.getPseudoClass("sub"); // > 1 deep
+    private static final PseudoClass PSEUDOCLASS_UNKNOWN = PseudoClass.getPseudoClass("unknown");
 
     private static final double NUMBER_COL_WIDTH = 60D;
     private static final double EXPANSION_COL_WIDTH = 20D;
@@ -182,7 +183,7 @@ public class GroupTreeView extends BorderPane {
         groupTree.setOnKeyPressed(event -> {
             if (event.getCode().toString().equals(KeyBinding.GROUP_RENAME.getDefaultKeyBinding())) {
                 TreeItem<GroupNodeViewModel> selectedItem = groupTree.getSelectionModel().getSelectedItem();
-                if (selectedItem != null && selectedItem.getParent() != null) {
+                if (selectedItem != null && selectedItem.getParent() != null && selectedItem.getValue().isEditable()) {
                     viewModel.editGroup(selectedItem.getValue());
                 }
             }
@@ -344,6 +345,8 @@ public class GroupTreeView extends BorderPane {
                         () -> (row != null) && (groupTree.getRoot() != null) && (row.getItem() == groupTree.getRoot().getValue()), row.treeItemProperty()))
                 .withPseudoClass(PSEUDOCLASS_SUBELEMENT, row -> Bindings.createBooleanBinding(
                         () -> (row != null) && (groupTree.getTreeItemLevel(row.getTreeItem()) > 1), row.treeItemProperty()))
+                .withPseudoClass(PSEUDOCLASS_UNKNOWN, row -> Bindings.createBooleanBinding(
+                        () -> (row != null) && (row.getItem() != null) && row.getItem().isUnknownGroup(), row.itemProperty()))
                 .install(groupTree);
 
         setupDragScrolling();
@@ -641,7 +644,7 @@ public class GroupTreeView extends BorderPane {
         ActionFactory factory = new ActionFactory();
 
         MenuItem removeGroup;
-        if (group.hasSubgroups() && group.canAddGroupsIn() && !group.isRoot()) {
+        if (group.hasSubgroups() && (group.canAddGroupsIn() || group.isUnknownGroup()) && !group.isRoot()) {
             removeGroup = new Menu(Localization.lang("Remove group"), null,
                     factory.createMenuItem(StandardActions.GROUP_REMOVE_KEEP_SUBGROUPS,
                             new GroupTreeView.ContextAction(StandardActions.GROUP_REMOVE_KEEP_SUBGROUPS, group)),
@@ -769,7 +772,7 @@ public class GroupTreeView extends BorderPane {
                         case GROUP_REMOVE,
                              GROUP_REMOVE_WITH_SUBGROUPS,
                              GROUP_REMOVE_KEEP_SUBGROUPS ->
-                                group.isEditable() && group.canRemove();
+                                (group.isEditable() || group.isUnknownGroup()) && group.canRemove();
                         case GROUP_SUGGESTED_GROUPS_ADD ->
                                 !group.hasAllSuggestedGroups();
                         case GROUP_SUBGROUP_ADD ->

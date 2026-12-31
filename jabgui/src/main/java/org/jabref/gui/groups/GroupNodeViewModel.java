@@ -69,6 +69,7 @@ import org.jabref.model.groups.MissingKeywordGroup;
 import org.jabref.model.groups.RegexKeywordGroup;
 import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.groups.TexGroup;
+import org.jabref.model.groups.UnknownGroup;
 import org.jabref.model.search.event.IndexAddedOrUpdatedEvent;
 import org.jabref.model.search.event.IndexRemovedEvent;
 import org.jabref.model.search.event.IndexStartedEvent;
@@ -294,6 +295,9 @@ public class GroupNodeViewModel {
     }
 
     public String getDescription() {
+        if (isUnknownGroup()) {
+            return Localization.lang("This version of JabRef does not support this type of group.");
+        }
         return groupNode.getGroup().getDescription().orElse("");
     }
 
@@ -802,6 +806,10 @@ public class GroupNodeViewModel {
         return groupNode.getGroup() instanceof AllEntriesGroup;
     }
 
+    public boolean isUnknownGroup() {
+        return groupNode.getGroup() instanceof UnknownGroup;
+    }
+
     public boolean hasSimilarSearchGroup(SearchGroup searchGroup) {
         return getChildren().stream()
                             .filter(child -> child.getGroupNode().getGroup() instanceof SearchGroup)
@@ -826,7 +834,8 @@ public class GroupNodeViewModel {
                  AutomaticEntryTypeGroup _,
                  EntryTypeGroup _,
                  TexGroup _,
-                 MissingKeywordGroup _ ->
+                 MissingKeywordGroup _,
+                 UnknownGroup _ ->
                     false;
             case ExplicitGroup _ ->
                     true;
@@ -858,7 +867,8 @@ public class GroupNodeViewModel {
                  AutomaticDateGroup _,
                  AutomaticEntryTypeGroup _,
                  EntryTypeGroup _,
-                 TexGroup _ ->
+                 TexGroup _,
+                 UnknownGroup _ ->
                     true;
             case KeywordGroup _ ->
                 // KeywordGroup is parent of LastNameGroup, RegexKeywordGroup and WordKeywordGroup
@@ -888,7 +898,8 @@ public class GroupNodeViewModel {
                  AutomaticDateGroup _,
                  DateGroup _,
                  AutomaticEntryTypeGroup _,
-                 EntryTypeGroup _ ->
+                 EntryTypeGroup _,
+                 UnknownGroup _ ->
                     false;
             case KeywordGroup _ ->
                 // KeywordGroup is parent of LastNameGroup, RegexKeywordGroup and WordKeywordGroup
@@ -916,7 +927,8 @@ public class GroupNodeViewModel {
                  AutomaticEntryTypeGroup _,
                  DateGroup _,
                  EntryTypeGroup _,
-                 TexGroup _ ->
+                 TexGroup _,
+                 UnknownGroup _ ->
                     true;
             case KeywordGroup _ ->
                 // KeywordGroup is parent of LastNameGroup, RegexKeywordGroup and WordKeywordGroup
@@ -936,7 +948,8 @@ public class GroupNodeViewModel {
         return switch (group) {
             case AllEntriesGroup _,
                  DateGroup _,
-                 EntryTypeGroup _ ->
+                 EntryTypeGroup _,
+                 UnknownGroup _ ->
                     false;
             case ExplicitGroup _,
                  SearchGroup _,

@@ -30,6 +30,7 @@ import org.jabref.model.groups.KeywordGroup;
 import org.jabref.model.groups.RegexKeywordGroup;
 import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.groups.TexGroup;
+import org.jabref.model.groups.UnknownGroup;
 import org.jabref.model.groups.WordKeywordGroup;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.search.SearchFlags;
@@ -52,7 +53,7 @@ public class GroupsParser {
     private GroupsParser() {
     }
 
-    /// @return the root of the group tree, or empty if the data contains no group of a known type
+    /// @return the root of the group tree, or empty if the data contains no group
     public static Optional<GroupTreeNode> importGroups(List<String> orderedData,
                                                        Character keywordSeparator,
                                                        FileUpdateMonitor fileMonitor,
@@ -74,11 +75,7 @@ public class GroupsParser {
                     throw new ParseException("Expected \"" + string + "\" to contain whitespace");
                 }
                 int level = Integer.parseInt(string.substring(0, spaceIndex));
-                Optional<AbstractGroup> parsedGroup = GroupsParser.fromString(string.substring(spaceIndex + 1), keywordSeparator, fileMonitor, metaData, userAndHost);
-                if (parsedGroup.isEmpty()) {
-                    continue;
-                }
-                AbstractGroup group = parsedGroup.get();
+                AbstractGroup group = GroupsParser.fromString(string.substring(spaceIndex + 1), keywordSeparator, fileMonitor, metaData, userAndHost);
                 containsSearchGroups |= group instanceof SearchGroup;
                 GroupTreeNode newNode = GroupTreeNode.fromGroup(group);
                 if (cursor == null) {
@@ -104,40 +101,49 @@ public class GroupsParser {
     /// Re-create a group instance from a textual representation.
     ///
     /// @param input The result from the group's toString() method.
-    /// @return New instance of the encoded group, or empty if the group type is unknown.
+    /// @return New instance of the encoded group; an [UnknownGroup] if this version of JabRef does not know the group type.
     /// @throws ParseException If an error occurred and a group could not be created, e.g. due to a malformed regular expression.
-    public static Optional<AbstractGroup> fromString(String input, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
+    public static AbstractGroup fromString(String input, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
             throws ParseException {
         String groupId = input.substring(0, input.indexOf(MetadataSerializationConfiguration.GROUP_TYPE_SUFFIX) + 1);
         return switch (groupId) {
             case MetadataSerializationConfiguration.KEYWORD_GROUP_ID ->
-                    Optional.of(keywordGroupFromString(input, keywordSeparator));
+                    keywordGroupFromString(input, keywordSeparator);
             case MetadataSerializationConfiguration.ALL_ENTRIES_GROUP_ID ->
-                    Optional.of(allEntriesGroupFromString(input));
+                    allEntriesGroupFromString(input);
             // Migration: SmartGroup is replaced by ExplicitGroup
             case SMART_GROUP_ID_FOR_MIGRATION ->
-                    Optional.of(smartGroupFromString(input, keywordSeparator));
+                    smartGroupFromString(input, keywordSeparator);
             case MetadataSerializationConfiguration.SEARCH_GROUP_ID ->
-                    Optional.of(searchGroupFromString(input));
+                    searchGroupFromString(input);
             case MetadataSerializationConfiguration.EXPLICIT_GROUP_ID ->
-                    Optional.of(explicitGroupFromString(input, keywordSeparator));
+                    explicitGroupFromString(input, keywordSeparator);
             case MetadataSerializationConfiguration.LEGACY_EXPLICIT_GROUP_ID ->
-                    Optional.of(legacyExplicitGroupFromString(input, keywordSeparator));
+                    legacyExplicitGroupFromString(input, keywordSeparator);
             case MetadataSerializationConfiguration.AUTOMATIC_PERSONS_GROUP_ID ->
-                    Optional.of(automaticPersonsGroupFromString(input));
+                    automaticPersonsGroupFromString(input);
             case MetadataSerializationConfiguration.AUTOMATIC_KEYWORD_GROUP_ID ->
-                    Optional.of(automaticKeywordGroupFromString(input));
+                    automaticKeywordGroupFromString(input);
             case MetadataSerializationConfiguration.AUTOMATIC_ENTRY_TYPE_GROUP_ID ->
-                    Optional.of(automaticEntryTypeGroupFromString(input));
+                    automaticEntryTypeGroupFromString(input);
             case MetadataSerializationConfiguration.AUTOMATIC_DATE_GROUP_ID ->
-                    Optional.of(automaticDateGroupFromString(input));
+                    automaticDateGroupFromString(input);
             case MetadataSerializationConfiguration.TEX_GROUP_ID ->
-                    Optional.of(texGroupFromString(input, fileMonitor, metaData, userAndHost));
+                    texGroupFromString(input, fileMonitor, metaData, userAndHost);
             default -> {
-                LOGGER.warn("Unknown group type, skipping: {}", input);
-                yield Optional.empty();
+                LOGGER.warn("Unknown group type, keeping it unchanged: {}", input);
+                yield unknownGroupFromString(input, groupId);
             }
         };
+    }
+
+    // [impl->req~groups.unknown-types.preserved~1]
+    private static AbstractGroup unknownGroupFromString(String input, String groupId) {
+        // All known types with a name store it as their first unit
+        QuotedStringTokenizer token = new QuotedStringTokenizer(input.substring(groupId.length()),
+                MetadataSerializationConfiguration.GROUP_UNIT_SEPARATOR, MetadataSerializationConfiguration.GROUP_QUOTE_CHAR);
+        String name = StringUtil.unquote(token.nextToken(), MetadataSerializationConfiguration.GROUP_QUOTE_CHAR);
+        return new UnknownGroup(name.isBlank() ? input : name, input);
     }
 
     private static AbstractGroup texGroupFromString(String input, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost) throws ParseException {
