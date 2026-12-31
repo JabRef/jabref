@@ -20,6 +20,7 @@ class KeyBindingTest {
     void defaultKeyBindingUsesMacSpecificDefaultOnMacOs() {
         assertEquals("shortcut+alt+F", KeyBinding.LOOKUP_DOC_IDENTIFIER.getDefaultKeyBinding());
         assertEquals("shortcut+alt+G", KeyBinding.FOCUS_GROUP_LIST.getDefaultKeyBinding());
+        assertEquals("shortcut+shift+Z", KeyBinding.REDO.getDefaultKeyBinding());
     }
 
     @Test
@@ -27,6 +28,7 @@ class KeyBindingTest {
     void defaultKeyBindingUsesCrossPlatformDefaultOnOtherPlatforms() {
         assertEquals("alt+F", KeyBinding.LOOKUP_DOC_IDENTIFIER.getDefaultKeyBinding());
         assertEquals("alt+s", KeyBinding.FOCUS_GROUP_LIST.getDefaultKeyBinding());
+        assertEquals("shortcut+Y", KeyBinding.REDO.getDefaultKeyBinding());
     }
 
     @Test
@@ -41,6 +43,16 @@ class KeyBindingTest {
     void macSpecificDefaultsDoNotChangeOtherPlatforms() {
         assertEquals("alt+F", KeyBinding.LOOKUP_DOC_IDENTIFIER.getDefaultNonMacKeyBinding());
         assertEquals("alt+s", KeyBinding.FOCUS_GROUP_LIST.getDefaultNonMacKeyBinding());
+    }
+
+    @Test
+    void macOsRedoDefaultUsesCmdShiftZWithoutChangingOtherPlatforms() {
+        assertEquals("shortcut+shift+Z", KeyBinding.REDO.getDefaultMacKeyBinding());
+        assertEquals("shortcut+Y", KeyBinding.REDO.getDefaultNonMacKeyBinding());
+        assertEquals(List.of(), Arrays.stream(KeyBinding.values())
+                                      .filter(other -> other != KeyBinding.REDO)
+                                      .filter(other -> other.getDefaultMacKeyBinding().equalsIgnoreCase(KeyBinding.REDO.getDefaultMacKeyBinding()))
+                                      .toList());
     }
 
     @Test

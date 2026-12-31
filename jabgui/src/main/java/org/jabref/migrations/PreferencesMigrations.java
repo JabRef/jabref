@@ -90,6 +90,7 @@ public class PreferencesMigrations {
         upgradeKeyBindingsToJavaFX(preferences);
         upgradeMacKeyBindingDefaults(preferences, OS.OS_X);
         upgradeMacTextEditingKeyBindingDefaults(preferences, OS.OS_X);
+        upgradeMacRedoKeyBindingDefault(preferences, OS.OS_X);
         addCrossRefRelatedFieldsForAutoComplete(preferences);
         upgradePreviewStyle(preferences);
         upgradeBuiltinPreviewName(preferences);
@@ -431,8 +432,10 @@ public class PreferencesMigrations {
             String bindingName = bindNames.get(i);
             String persistedBinding = bindings.get(i);
             for (KeyBinding keyBinding : KeyBinding.values()) {
-                // Editor bindings are migrated by upgradeMacTextEditingKeyBindingDefaults, which also checks for conflicts
-                if (keyBinding.getConstant().equals(bindingName) && keyBinding.getCategory() != KeyBindingCategory.EDITOR) {
+                // Editor bindings and REDO are migrated separately, which also checks for conflicts
+                if (keyBinding.getConstant().equals(bindingName)
+                        && keyBinding.getCategory() != KeyBindingCategory.EDITOR
+                        && keyBinding != KeyBinding.REDO) {
                     int index = i;
                     keyBinding.getMacDefaultReplacement(persistedBinding)
                               .ifPresent(replacement -> migratedBindings.set(index, replacement));
@@ -474,6 +477,29 @@ public class PreferencesMigrations {
             prefs.putStringList(JabRefGuiPreferences.BINDINGS, migratedBindings);
         }
         prefs.putBoolean(JabRefGuiPreferences.MACOS_TEXT_EDITING_KEY_BINDING_DEFAULTS_MIGRATED, true);
+    }
+
+    /// Updates the unchanged default Redo binding (`shortcut+Y`) to `shortcut+shift+Z` once on macOS if unused.
+    static void upgradeMacRedoKeyBindingDefault(JabRefCliPreferences prefs, boolean isMacOs) {
+        if (!isMacOs || prefs.getBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, false)) {
+            return;
+        }
+
+        List<String> bindNames = prefs.getStringList(JabRefGuiPreferences.BIND_NAMES);
+        List<String> bindings = prefs.getStringList(JabRefGuiPreferences.BINDINGS);
+        if (!bindNames.isEmpty() && (bindNames.size() == bindings.size())) {
+            int index = bindNames.indexOf(KeyBinding.REDO.getConstant());
+            if (index != -1) {
+                KeyBinding.REDO.getMacDefaultReplacement(bindings.get(index))
+                               .filter(replacement -> !isKeyCombinationInUse(replacement, bindings))
+                               .ifPresent(replacement -> {
+                                   List<String> migratedBindings = new ArrayList<>(bindings);
+                                   migratedBindings.set(index, replacement);
+                                   prefs.putStringList(JabRefGuiPreferences.BINDINGS, migratedBindings);
+                               });
+            }
+        }
+        prefs.putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
     }
 
     private static void migrateMacTextEditingKeyBinding(KeyBinding keyBinding, List<String> bindNames, List<String> bindings) {
