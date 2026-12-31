@@ -35,6 +35,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -146,6 +148,16 @@ class BibTeXHighlighterTest {
         assertDoesNotThrow(() -> highlighter.createRichParagraph(model, 4));
     }
 
+    // [utest->req~search.unaccented-highlighting~1]
+    @Test
+    void fieldSearchHighlightsAccentedSourceText() {
+        String source = "@Article{key,\n  author = {📚 Ke\u0301pes},\n}";
+        loadSource(source, Map.of(StandardField.AUTHOR, valueRange(source, "{📚 Ke\u0301pes}")));
+        setSearchQuery("author=Kepes");
+
+        assertEquals(List.of("Ke\u0301pes"), highlightedTextOnLine(1));
+    }
+
     @Test
     void fieldSearchDoesNotHighlightDelimitersOrTrailingComma() {
         String doiLine = "  doi = {10.1000/xyz},";
@@ -202,11 +214,11 @@ class BibTeXHighlighterTest {
         try (var matcher = mockStatic(Highlighter.class, CALLS_REAL_METHODS)) {
             assertEquals(List.of(), searchMatchesOnLine(0));
             assertEquals(List.of(), searchMatchesOnLine(3));
-            matcher.verify(() -> Highlighter.findMatchPositions(content, "."), never());
+            matcher.verify(() -> Highlighter.findMatchPositions(eq(content), any(Highlighter.InMemoryPattern.class)), never());
 
             assertEquals(List.of("b", "a", "r"), highlightedTextOnLine(2));
             assertEquals(List.of("f", "o", "o"), highlightedTextOnLine(1));
-            matcher.verify(() -> Highlighter.findMatchPositions(content, "."), times(1));
+            matcher.verify(() -> Highlighter.findMatchPositions(eq(content), any(Highlighter.InMemoryPattern.class)), times(1));
         }
     }
 
