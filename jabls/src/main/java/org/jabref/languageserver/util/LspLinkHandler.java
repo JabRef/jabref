@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-import org.jabref.languageserver.LspClientHandler;
 import org.jabref.languageserver.util.definition.DefinitionProvider;
 import org.jabref.languageserver.util.definition.DefinitionProviderFactory;
 import org.jabref.logic.FilePreferences;
@@ -24,14 +23,14 @@ public class LspLinkHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LspLinkHandler.class);
 
-    private final LspClientHandler clientHandler;
+    private final boolean standalone;
     private final LspParserHandler parserHandler;
     private final FilePreferences preferences;
     private final ImportFormatPreferences importFormatPreferences;
     private final DefinitionProviderFactory definitionProviderFactory;
 
-    public LspLinkHandler(LspClientHandler clientHandler, LspParserHandler parserHandler, FilePreferences preferences, ImportFormatPreferences importFormatPreferences) {
-        this.clientHandler = clientHandler;
+    public LspLinkHandler(boolean standalone, LspParserHandler parserHandler, FilePreferences preferences, ImportFormatPreferences importFormatPreferences) {
+        this.standalone = standalone;
         this.parserHandler = parserHandler;
         this.preferences = preferences;
         this.importFormatPreferences = importFormatPreferences;
@@ -54,7 +53,7 @@ public class LspLinkHandler {
     }
 
     public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> provideDefinition(String languageId, String uri, String content, Position position) {
-        if (!clientHandler.isStandalone() && !"bibtex".equals(languageId)) {
+        if (!standalone && !"bibtex".equals(languageId)) {
             return CompletableFuture.completedFuture(Either.forLeft(List.of()));
         }
 
@@ -68,7 +67,7 @@ public class LspLinkHandler {
     }
 
     public CompletableFuture<List<DocumentLink>> provideDocumentLinks(String fileUri, String languageId, String content) {
-        if (clientHandler.isStandalone()) {
+        if (standalone) {
             return CompletableFuture.completedFuture(List.of());
         }
         List<DocumentLink> documentLinks = List.of();

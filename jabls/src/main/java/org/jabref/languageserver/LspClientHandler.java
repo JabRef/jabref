@@ -38,23 +38,23 @@ public class LspClientHandler implements LanguageServer, LanguageClientAware {
     private final BibtexTextDocumentService textDocumentService;
     private final ExtensionSettings settings;
     private final RemoteMessageHandler messageHandler;
+    private final boolean standalone;
 
     private LanguageClient client;
-    private boolean standalone = false;
 
     public LspClientHandler(RemoteMessageHandler messageHandler, CliPreferences cliPreferences, JournalAbbreviationRepository abbreviationRepository, BibEntryTypesManager bibEntryTypesManager) {
-        this.settings = ExtensionSettings.getDefaultSettings();
-        this.parserHandler = new LspParserHandler();
-        this.diagnosticHandler = new LspDiagnosticHandler(this, parserHandler, cliPreferences, abbreviationRepository, bibEntryTypesManager);
-        this.linkHandler = new LspLinkHandler(this, parserHandler, cliPreferences.getFilePreferences(), cliPreferences.getImportFormatPreferences());
-        this.workspaceService = new BibtexWorkspaceService(this, diagnosticHandler);
-        this.textDocumentService = new BibtexTextDocumentService(messageHandler, this, diagnosticHandler, linkHandler);
-        this.messageHandler = messageHandler;
+        this(messageHandler, cliPreferences, abbreviationRepository, bibEntryTypesManager, false);
     }
 
     public LspClientHandler(RemoteMessageHandler messageHandler, CliPreferences cliPreferences, JournalAbbreviationRepository abbreviationRepository, BibEntryTypesManager bibEntryTypesManager, boolean standalone) {
-        this(messageHandler, cliPreferences, abbreviationRepository, bibEntryTypesManager);
         this.standalone = standalone;
+        this.settings = ExtensionSettings.getDefaultSettings();
+        this.parserHandler = new LspParserHandler();
+        this.diagnosticHandler = new LspDiagnosticHandler(settings, parserHandler, cliPreferences, abbreviationRepository, bibEntryTypesManager);
+        this.linkHandler = new LspLinkHandler(standalone, parserHandler, cliPreferences.getFilePreferences(), cliPreferences.getImportFormatPreferences());
+        this.workspaceService = new BibtexWorkspaceService(settings, diagnosticHandler);
+        this.textDocumentService = new BibtexTextDocumentService(messageHandler, standalone, diagnosticHandler, linkHandler);
+        this.messageHandler = messageHandler;
     }
 
     @Override
@@ -84,7 +84,7 @@ public class LspClientHandler implements LanguageServer, LanguageClientAware {
     }
 
     /// When running in JabGui: NOOP, because the JabGui has the lifecycle control.
-    /// When running standalone: immediately exits. We accept issues if mutlitple clients are connected.
+    /// When running standalone: immediately exits. We accept issues if multiple clients are connected.
     @Override
     public void exit() {
         if (standalone) {
@@ -102,19 +102,11 @@ public class LspClientHandler implements LanguageServer, LanguageClientAware {
         return this.workspaceService;
     }
 
-    public ExtensionSettings getSettings() {
-        return settings;
-    }
-
     @Override
     public void connect(LanguageClient client) {
         this.client = client;
         workspaceService.setClient(client);
         textDocumentService.setClient(client);
         client.logMessage(new MessageParams(MessageType.Warning, "BibtexLSPServer connected."));
-    }
-
-    public boolean isStandalone() {
-        return standalone;
     }
 }

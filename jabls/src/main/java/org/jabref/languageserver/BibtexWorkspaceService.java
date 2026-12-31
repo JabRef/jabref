@@ -14,13 +14,13 @@ public class BibtexWorkspaceService implements WorkspaceService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexWorkspaceService.class);
 
-    private final LspClientHandler clientHandler;
+    private final ExtensionSettings extensionSettings;
     private final LspDiagnosticHandler diagnosticHandler;
 
     private LanguageClient client;
 
-    public BibtexWorkspaceService(LspClientHandler clientHandler, LspDiagnosticHandler diagnosticHandler) {
-        this.clientHandler = clientHandler;
+    public BibtexWorkspaceService(ExtensionSettings extensionSettings, LspDiagnosticHandler diagnosticHandler) {
+        this.extensionSettings = extensionSettings;
         this.diagnosticHandler = diagnosticHandler;
     }
 
@@ -28,8 +28,8 @@ public class BibtexWorkspaceService implements WorkspaceService {
     public void didChangeConfiguration(DidChangeConfigurationParams didChangeConfigurationParams) {
         if (didChangeConfigurationParams.getSettings() instanceof JsonObject settings) {
             LOGGER.debug("Received new settings: {}", settings);
-            clientHandler.getSettings().copyFromJsonObject(settings);
-            LOGGER.info("Updated settings to: {}", clientHandler.getSettings());
+            extensionSettings.copyFromJsonObject(settings);
+            LOGGER.info("Updated settings to: {}", extensionSettings);
             diagnosticHandler.refreshDiagnostics(client);
             LOGGER.debug("Refreshed diagnostics.");
         }
