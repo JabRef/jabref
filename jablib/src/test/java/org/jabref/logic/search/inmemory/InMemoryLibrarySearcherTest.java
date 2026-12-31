@@ -69,6 +69,15 @@ class InMemoryLibrarySearcherTest {
     }
 
     @Test
+    void keywordSearchDecodesQueryWhenKeywordIsAlreadyUnicode() {
+        BibEntry entry = new BibEntry().withField(StandardField.KEYWORDS, "Düsseldorf, Köln");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("anykeyword==D{\\\"{u}}sseldorf")));
+    }
+
+    @Test
     void regexSearchFoldsDecodedUnicodeAccordingToCaseMode() {
         BibEntry entry = new BibEntry().withField(StandardField.TITLE, "{\\\"{O}}ln");
         databaseContext.getDatabase().insertEntry(entry);

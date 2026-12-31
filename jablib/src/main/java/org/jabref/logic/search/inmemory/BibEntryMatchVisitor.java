@@ -207,7 +207,8 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
     /// @param decodedValue the LaTeX-free text, such as `Düsseldorf`. Plain Unicode text may be identical in both forms.
     /// @param matchKind    one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
     private static boolean matchDecodedValue(String value, String decodedValue, String term, SearchFlags matchKind, boolean caseSensitive) {
-        if (matchRawValue(decodedValue, term, matchKind, caseSensitive)) {
+        boolean valueChanged = !decodedValue.equals(value);
+        if (valueChanged && matchRawValue(decodedValue, term, matchKind, caseSensitive)) {
             return true;
         }
         if (matchKind == SearchFlags.REGULAR_EXPRESSION) {
@@ -217,7 +218,7 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
         String decodedTerm = LatexToUnicodeAdapter.format(term);
         return !decodedTerm.isEmpty() && !decodedTerm.equals(term)
                 && (matchRawValue(value, decodedTerm, matchKind, caseSensitive)
-                || matchRawValue(decodedValue, decodedTerm, matchKind, caseSensitive));
+                || (valueChanged && matchRawValue(decodedValue, decodedTerm, matchKind, caseSensitive)));
     }
 
     private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
