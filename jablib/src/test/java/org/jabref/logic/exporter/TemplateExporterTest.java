@@ -138,6 +138,20 @@ class TemplateExporterTest {
         }
     }
 
+    @Test
+    void entryTypeWithoutOwnLayoutUsesDefaultLayout() throws IOException {
+        Files.writeString(layoutDirectory.resolve("custom.layout"), "Default: \\title\n");
+        Files.writeString(layoutDirectory.resolve("custom.book.layout"), "Book: \\title\n");
+        List<BibEntry> mixedEntries = List.of(
+                new BibEntry(StandardEntryType.Article).withField(StandardField.TITLE, "First"),
+                new BibEntry(StandardEntryType.Book).withField(StandardField.TITLE, "Second"),
+                new BibEntry(StandardEntryType.Article).withField(StandardField.TITLE, "Third"));
+
+        exporter.export(new BibDatabaseContext(new BibDatabase(mixedEntries)), output, mixedEntries);
+
+        assertEquals("Default: First\nBook: Second\nDefault: Third\n", Files.readString(output));
+    }
+
     // RIS defines SP and EP as alphanumeric page numbers:
     // https://web.archive.org/web/20100726184637/http://www.refman.com/support/risformat_tags_06.asp
     @ParameterizedTest

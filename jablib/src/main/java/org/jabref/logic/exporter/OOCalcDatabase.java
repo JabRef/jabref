@@ -12,7 +12,6 @@ import org.jabref.logic.bibtex.comparator.FieldComparatorStack;
 import org.jabref.logic.layout.format.GetOpenOfficeType;
 import org.jabref.logic.layout.format.NonSpaceWhitespaceRemover;
 import org.jabref.logic.layout.format.RemoveBrackets;
-import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
@@ -21,15 +20,12 @@ import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Text;
 
 class OOCalcDatabase {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(OOCalcDatabase.class);
     private static final Field REPORT_TYPE_FIELD = new UnknownField("reporttype");
     private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
 
@@ -37,8 +33,8 @@ class OOCalcDatabase {
     private final List<Field> toExportFields = Stream.concat(FieldFactory.getStandardFieldsWithCitationKey().stream(), Stream.of(REPORT_TYPE_FIELD))
                                                      .toList();
 
-    public OOCalcDatabase(BibDatabase bibtex, List<BibEntry> entries) {
-        this.entries.addAll(entries != null ? entries : bibtex.getEntries());
+    public OOCalcDatabase(List<BibEntry> entries) {
+        this.entries.addAll(entries);
 
         List<FieldComparator> comparators = new ArrayList<>();
         comparators.add(new FieldComparator(StandardField.AUTHOR));
@@ -52,25 +48,20 @@ class OOCalcDatabase {
         return e.getField(field).orElse("");
     }
 
-    public Document getDOMrepresentation() {
-        Document document = null;
-        try {
-            document = DOCUMENT_BUILDER_FACTORY.newDocumentBuilder().newDocument();
-            Element root = createRootElement(document);
-            Element body = document.createElement("office:body");
-            Element table = createTableElement(document);
+    public Document getDOMrepresentation() throws ParserConfigurationException {
+        Document document = DOCUMENT_BUILDER_FACTORY.newDocumentBuilder().newDocument();
+        Element root = createRootElement(document);
+        Element body = document.createElement("office:body");
+        Element table = createTableElement(document);
 
-            body.appendChild(table);
-            root.appendChild(body);
-            document.appendChild(root);
+        body.appendChild(table);
+        root.appendChild(body);
+        document.appendChild(root);
 
-            addTableHeader(table, document);
+        addTableHeader(table, document);
 
-            for (BibEntry entry : entries) {
-                addEntryRow(entry, table, document);
-            }
-        } catch (ParserConfigurationException e) {
-            LOGGER.warn("Exception caught...", e);
+        for (BibEntry entry : entries) {
+            addEntryRow(entry, table, document);
         }
         return document;
     }

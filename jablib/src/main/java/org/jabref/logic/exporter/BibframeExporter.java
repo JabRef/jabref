@@ -30,14 +30,12 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.strings.LatexToUnicodeAdapter;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Exports the Work and Instance subset of BIBFRAME 2.0 as striped RDF/XML.
 /// See the [BIBFRAME ontology](https://github.com/lcnetdev/bibframe-ontology/blob/main/bibframe.rdf).
 // [impl->req~export.bibframe.rdfxml~1]
-@NullMarked
 public class BibframeExporter extends Exporter {
     private static final Logger LOGGER = LoggerFactory.getLogger(BibframeExporter.class);
     private static final String RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
