@@ -828,12 +828,13 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         SharedDatabaseUIManager manager = new SharedDatabaseUIManager(this, dialogService, preferences, aiService, stateManager, entryTypesManager, fileUpdateMonitor, clipBoardManager, taskExecutor, gitHandlerRegistry, nativeDesktop);
         // Connecting blocks on the network; on the JavaFX thread an unreachable server would stall the whole startup.
         // The callbacks check the stage so a connection that completes during shutdown is closed with its loading tab.
-        BibDatabaseContext dummyContext = manager.createDummyContext(reconnection.connectionProperties());
+        BibDatabaseContext placeholderContext = manager.createPlaceholderContext();
         // The id keeps the database remembered if JabRef quits while this tab is still loading
-        dummyContext.getDatabase().setSharedDatabaseID(reconnection.sharedDatabaseId());
+        placeholderContext.getDatabase().setSharedDatabaseID(reconnection.sharedDatabaseId());
         LibraryTab newTab = LibraryTab.createLibraryTab(
                 () -> manager.connect(reconnection.connectionProperties()),
-                dummyContext,
+                placeholderContext,
+                reconnection.connectionProperties().getDatabase(),
                 dialogService,
                 aiService,
                 preferences,

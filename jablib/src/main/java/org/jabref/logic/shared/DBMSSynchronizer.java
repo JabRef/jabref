@@ -59,7 +59,6 @@ import org.jabref.model.util.FileUpdateMonitor;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.eventbus.EventBus;
 import com.google.common.eventbus.Subscribe;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,9 +105,10 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     private DBMSProcessor dbmsProcessor;
     private Connection currentConnection;
     private Notifier notifier;
-    private String dbName;
-    private OfflineChanges offlineChanges;
+    private final String dbName;
+    private final OfflineChanges offlineChanges;
     private boolean sharedDatabaseOpen;
+    private final AtomicBoolean closeStarted = new AtomicBoolean();
 
     private MetaData metaData;
     private final BibDatabaseContext bibDatabaseContext;
@@ -120,10 +120,9 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     private final FieldPreferences fieldPreferences;
 
     private final FileUpdateMonitor fileMonitor;
-    private final Path offlineChangesDirectory;
 
     // Buffered micro-edits; set from EventBus dispatch threads, taken by the database worker
-    private final AtomicReference<BibEntry> entryWithPendingChanges = new AtomicReference<>();
+    private final AtomicReference<@Nullable BibEntry> entryWithPendingChanges = new AtomicReference<>();
     private final ReentrantLock pullLock = new ReentrantLock();
     // Metadata notifications arrive once per changed key. Keep one worker scheduled while retaining
     // the fact that another notification arrived during its current read.
@@ -161,37 +160,40 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
         void run() throws SQLException;
     }
 
-    public DBMSSynchronizer(@NonNull BibDatabaseContext bibDatabaseContext,
+    public DBMSSynchronizer(BibDatabaseContext bibDatabaseContext,
+                            DatabaseConnection dbmsConnection,
                             Character keywordSeparator,
                             FieldPreferences fieldPreferences,
-                            @NonNull GlobalCitationKeyPatterns globalCiteKeyPattern,
+                            GlobalCitationKeyPatterns globalCiteKeyPattern,
                             FileUpdateMonitor fileMonitor,
                             String userAndHost,
                             TaskExecutor taskExecutor) {
         // Direct executors keep everything synchronous - for tests and headless use
-        this(bibDatabaseContext, keywordSeparator, fieldPreferences, globalCiteKeyPattern, fileMonitor, userAndHost, taskExecutor,
+        this(bibDatabaseContext, dbmsConnection, keywordSeparator, fieldPreferences, globalCiteKeyPattern, fileMonitor, userAndHost, taskExecutor,
                 Runnable::run, Runnable::run, Directories.getSharedDatabaseDirectory());
     }
 
-    public DBMSSynchronizer(@NonNull BibDatabaseContext bibDatabaseContext,
+    public DBMSSynchronizer(BibDatabaseContext bibDatabaseContext,
+                            DatabaseConnection dbmsConnection,
                             Character keywordSeparator,
                             FieldPreferences fieldPreferences,
-                            @NonNull GlobalCitationKeyPatterns globalCiteKeyPattern,
+                            GlobalCitationKeyPatterns globalCiteKeyPattern,
                             FileUpdateMonitor fileMonitor,
                             String userAndHost,
                             TaskExecutor taskExecutor,
                             Executor remoteUpdateExecutor) {
         // One background worker so that typing never waits for the database (which may be remote)
-        this(bibDatabaseContext, keywordSeparator, fieldPreferences, globalCiteKeyPattern, fileMonitor, userAndHost, taskExecutor, remoteUpdateExecutor,
+        this(bibDatabaseContext, dbmsConnection, keywordSeparator, fieldPreferences, globalCiteKeyPattern, fileMonitor, userAndHost, taskExecutor, remoteUpdateExecutor,
                 Executors.newSingleThreadExecutor(runnable -> Thread.ofVirtual().name("JabRef - shared database writer").unstarted(runnable)),
                 Directories.getSharedDatabaseDirectory());
     }
 
     @VisibleForTesting
-    DBMSSynchronizer(@NonNull BibDatabaseContext bibDatabaseContext,
+    DBMSSynchronizer(BibDatabaseContext bibDatabaseContext,
+                     DatabaseConnection dbmsConnection,
                      Character keywordSeparator,
                      FieldPreferences fieldPreferences,
-                     @NonNull GlobalCitationKeyPatterns globalCiteKeyPattern,
+                     GlobalCitationKeyPatterns globalCiteKeyPattern,
                      FileUpdateMonitor fileMonitor,
                      String userAndHost,
                      TaskExecutor taskExecutor,
@@ -206,12 +208,17 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
         this.metaData = bibDatabaseContext.getMetaData();
         this.fieldPreferences = fieldPreferences;
         this.fileMonitor = fileMonitor;
-        this.offlineChangesDirectory = offlineChangesDirectory;
         this.eventBus = new EventBus();
         this.keywordSeparator = keywordSeparator;
         this.globalCiteKeyPattern = globalCiteKeyPattern;
         this.userAndHost = userAndHost;
         this.remoteUpdateExecutor = remoteUpdateExecutor;
+        this.dbmsConnection = dbmsConnection;
+        this.dbName = dbmsConnection.getProperties().getDatabase();
+        this.currentConnection = dbmsConnection.getConnection();
+        this.dbmsProcessor = new DBMSProcessor(dbmsConnection);
+        this.notifier = new Notifier(currentConnection, dbmsProcessor.getProcessorId());
+        this.offlineChanges = OfflineChanges.load(offlineChangesDirectory, dbmsConnection.getProperties());
     }
 
     /// Listening method. Inserts a new [BibEntry] into shared database.
@@ -1081,23 +1088,14 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     }
 
     @Override
-    public void openSharedDatabase(DatabaseConnection connection) throws DatabaseNotSupportedException, SQLException {
-        this.dbmsConnection = connection;
-        this.dbName = connection.getProperties().getDatabase();
-        this.currentConnection = connection.getConnection();
+    public void openSharedDatabase() throws DatabaseNotSupportedException, SQLException {
         boolean initialized = false;
         try {
-            this.dbmsProcessor = new DBMSProcessor(connection);
-            this.notifier = new Notifier(currentConnection, dbmsProcessor.getProcessorId());
-            this.offlineChanges = OfflineChanges.load(offlineChangesDirectory, connection.getProperties());
             initializeDatabases();
             initialized = true;
         } finally {
             if (!initialized) {
-                // closeSharedDatabase ignores a synchronizer that never finished opening, so a failed attempt has to
-                // release its connection and listener here; otherwise every retry leaves one of each behind
-                Optional.ofNullable(dbmsProcessor).ifPresent(DBMSProcessor::stopNotificationListener);
-                closeQuietly(currentConnection);
+                finishClose();
             }
         }
         sharedDatabaseOpen = true;
@@ -1120,7 +1118,16 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
 
     @Override
     public void finishClose() {
+        if (!closeStarted.compareAndSet(false, true)) {
+            return;
+        }
+        closed = true;
         if (!sharedDatabaseOpen) {
+            if (ownedSyncExecutor != null) {
+                ownedSyncExecutor.shutdownNow();
+            }
+            dbmsProcessor.stopNotificationListener();
+            closeQuietly(currentConnection);
             return;
         }
         sharedDatabaseOpen = false;
@@ -1166,11 +1173,6 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     @Override
     public String getDBName() {
         return dbName;
-    }
-
-    @Override
-    public void setDBName(String dbName) {
-        this.dbName = dbName;
     }
 
     @Override

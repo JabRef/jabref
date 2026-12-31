@@ -24,7 +24,6 @@ import com.google.common.hash.Hashing;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +35,6 @@ import static java.util.Objects.requireNonNullElse;
 /// synchronized on the next connect (see [DBMSSynchronizer]). The last shared metadata snapshot is
 /// persisted alongside them to distinguish a remote group deletion from a group that was never shared.
 // [impl->req~shared-database.offline-changes~1]
-@NullMarked
 public class OfflineChanges {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OfflineChanges.class);
