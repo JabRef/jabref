@@ -10,6 +10,8 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -44,6 +46,15 @@ class MSBibRoundTripTest {
                 .withField(StandardField.TITLE, "A Thesis");
 
         assertEquals(Optional.empty(), roundTrip(entry).getField(StandardField.TYPE));
+    }
+
+    @Test
+    void explicitThesisTypeEqualToDefaultIsKept() throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.MastersThesis)
+                .withField(StandardField.TITLE, "A Thesis")
+                .withField(StandardField.TYPE, "Master's thesis");
+
+        assertEquals(Optional.of("Master's thesis"), roundTrip(entry).getField(StandardField.TYPE));
     }
 
     @Test
@@ -92,6 +103,16 @@ class MSBibRoundTripTest {
 
         assertEquals(Optional.of("978-3-16-148410-0"), result.getField(StandardField.ISBN));
         assertEquals(Optional.of("1234-5678"), result.getField(StandardField.ISSN));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"S10--S20", "1--3, 7--9"})
+    void pagesThatAreNotASimpleRangeAreKept(String pages) throws ParserConfigurationException {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.TITLE, "An Article")
+                .withField(StandardField.PAGES, pages);
+
+        assertEquals(Optional.of(pages), roundTrip(entry).getField(StandardField.PAGES));
     }
 
     @Test

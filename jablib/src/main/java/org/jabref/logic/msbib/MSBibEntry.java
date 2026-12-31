@@ -116,8 +116,8 @@ class MSBibEntry {
             }
         }
 
-        // The export writes "--" as en dash, because it uses the LaTeX-free field content
-        getXmlElementTextContent("Pages", entry).ifPresent(text -> pages = new PageNumbers(text.replace('\u2013', '-').replace('\u2014', '-')));
+        // The export uses the LaTeX-free field content, which writes "--" as en dash and "---" as em dash
+        getXmlElementTextContent("Pages", entry).ifPresent(text -> pages = new PageNumbers(text.replace("\u2014", "---").replace("\u2013", "--")));
         standardNumber = getXmlElementTextContent("StandardNumber", entry).orElse("");
         conferenceName = getXmlElementTextContent("ConferenceName", entry).orElse("");
 

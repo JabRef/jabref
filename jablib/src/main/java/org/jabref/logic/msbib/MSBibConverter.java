@@ -1,6 +1,7 @@
 package org.jabref.logic.msbib;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.StringJoiner;
 
 import org.jabref.logic.formatter.bibtexfields.RemoveEnclosingBracesFormatter;
@@ -79,9 +80,13 @@ public class MSBibConverter {
 
         result.address = entry.getFieldOrAliasLatexFree(StandardField.ADDRESS).orElse("");
 
-        result.thesisType = entry.getFieldLatexFree(StandardField.TYPE)
-                                 .or(() -> MSBibMapping.getDefaultThesisType(entry.getType()))
-                                 .orElse("");
+        Optional<String> type = entry.getFieldLatexFree(StandardField.TYPE);
+        Optional<String> defaultThesisType = MSBibMapping.getDefaultThesisType(entry.getType());
+        result.thesisType = type.or(() -> defaultThesisType).orElse("");
+        if (type.isEmpty() && defaultThesisType.isPresent()) {
+            // Lets the import distinguish a default from a `type` the user set to the same value
+            result.fields.put(MSBibMapping.THESIS_TYPE_IS_DEFAULT, "true");
+        }
 
         // TODO: currently this can never happen
         if ("InternetSite".equals(msBibType) || "DocumentFromInternetSite".equals(msBibType)) {

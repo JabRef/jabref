@@ -96,9 +96,8 @@ public class BibTeXConverter {
         if (!entry.number.isEmpty()) {
             fieldValues.put(StandardField.NUMBER, entry.number);
         }
-        // The export writes a default thesis type for some entry types, which should not become a field
-        if (!entry.thesisType.isEmpty()
-                && !MSBibMapping.getDefaultThesisType(bibTexEntryType).map(entry.thesisType::equals).orElse(false)) {
+        // A thesis type the export filled in as default should not become a field
+        if (!entry.thesisType.isEmpty() && !entry.fields.containsKey(MSBibMapping.THESIS_TYPE_IS_DEFAULT)) {
             fieldValues.put(StandardField.TYPE, entry.thesisType);
         }
 

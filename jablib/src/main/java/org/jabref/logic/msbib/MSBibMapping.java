@@ -21,7 +21,8 @@ import org.slf4j.LoggerFactory;
 /// Mapping between Msbib and biblatex All Fields: <a href = "https://msdn.microsoft.com/de-de/library/office/documentformat.openxml.bibliography">List
 /// of all MSBib fields</a>
 public class MSBibMapping {
-
+    /// Marks that the export wrote a default thesis type because the entry has no `type` field
+    public static final String THESIS_TYPE_IS_DEFAULT = "BIBTEX_ThesisTypeIsDefault";
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibMapping.class);
 
     private static final String BIBTEX_PREFIX = "BIBTEX_";
