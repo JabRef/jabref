@@ -6,16 +6,17 @@ import org.jabref.model.ai.llm.LlmProviderType;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.jspecify.annotations.Nullable;
+import org.jspecify.annotations.NullMarked;
 
 /// Metadata about the AI model used to produce a particular result.
 ///
 /// This record is passed to all exporter implementations so that outputs can include
 /// provenance information (which provider type and model generated the content, and when).
-public record AiMetadata(@Nullable LlmProviderType llmProviderType, String model, Instant timestamp) {
+@NullMarked
+public record AiMetadata(LlmProviderType llmProviderType, String model, Instant timestamp) {
     @JsonCreator
     public AiMetadata(
-            @JsonProperty("llmProviderType") @Nullable LlmProviderType llmProviderType,
+            @JsonProperty("llmProviderType") LlmProviderType llmProviderType,
             @JsonProperty("model") String model,
             @JsonProperty("timestamp") Instant timestamp
     ) {

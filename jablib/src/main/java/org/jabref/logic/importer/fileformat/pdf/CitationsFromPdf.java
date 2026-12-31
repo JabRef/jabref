@@ -2,7 +2,6 @@ package org.jabref.logic.importer.fileformat.pdf;
 
 import java.nio.file.Path;
 
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.util.ChatModelFactory;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParserResult;
@@ -49,16 +48,14 @@ public class CitationsFromPdf {
     }
 
     public static ParserResult extractCitationsUsingLLM(CliPreferences preferences, NotificationService notificationService, Path path) {
-        ChatModel chatModel = ChatModelFactory.createDefault(preferences.getAiPreferences());
-        if (chatModel == null) {
-            return ParserResult.fromErrorMessage(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences."));
-        }
-        LlmPlainCitationParser importer = new LlmPlainCitationParser(
-                preferences.getImportFormatPreferences(),
-                preferences.getAiPreferences().getCitationParsingSystemMessageTemplate(),
-                chatModel
-        );
-
-        return importer.importDatabase(path);
+        return ChatModelFactory.createDefault(preferences.getAiPreferences())
+                               .map(chatModel -> new LlmPlainCitationParser(
+                                       preferences.getImportFormatPreferences(),
+                                       preferences.getAiPreferences().getCitationParsingSystemMessageTemplate(),
+                                       chatModel
+                               ).importDatabase(path))
+                               .orElseGet(() -> ParserResult.fromErrorMessage(
+                                       Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences.")
+                               ));
     }
 }

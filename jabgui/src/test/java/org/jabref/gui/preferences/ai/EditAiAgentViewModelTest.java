@@ -1,10 +1,16 @@
 package org.jabref.gui.preferences.ai;
 
+import java.util.List;
+import java.util.Optional;
+
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import org.jabref.logic.ai.chatting.PredefinedChatModelUtil;
 import org.jabref.logic.ai.models.AiModelService;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
+import org.jabref.logic.util.LocalizedNumbersUtils;
+import org.jabref.model.ai.AiAgent;
 import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.llm.PredefinedChatModel;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
@@ -15,9 +21,11 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @NullMarked
 class EditAiAgentViewModelTest {
@@ -58,7 +66,7 @@ class EditAiAgentViewModelTest {
 
         assertTrue(viewModel.validationStatus().isValid());
         viewModel.storeSettings();
-        assertNull(item.getTemperature());
+        assertEquals(Optional.empty(), item.getTemperature());
     }
 
     @Test
@@ -101,5 +109,61 @@ class EditAiAgentViewModelTest {
 
         assertTrue(viewModel.disableChatModelAndConnectionProperty().get());
         assertEquals(PredefinedChatModel.DEBUG.getName(), viewModel.chatModelProperty().get());
+    }
+
+    @Test
+    void defaultTemperatureAndRagMinScoreFormatCleanly() {
+        AiAgentItemViewModel item = new AiAgentItemViewModel("default prompt");
+        EditAiAgentViewModel viewModel = new EditAiAgentViewModel(
+                item,
+                providers,
+                existingAgents,
+                aiModelService,
+                new CurrentThreadTaskExecutor(),
+                "default prompt",
+                TokenEstimatorKind.AVERAGE
+        );
+
+        assertEquals(LocalizedNumbersUtils.doubleToString(0.7), viewModel.temperatureProperty().get());
+        assertEquals(LocalizedNumbersUtils.doubleToString(0.3), viewModel.ragMinScoreProperty().get());
+    }
+
+    @Test
+    void editingExistingAgentPreservesCustomContextWindowSizeUntilModelChanges() {
+        when(aiModelService.getStaticModels(LlmProviderType.OPEN_AI)).thenReturn(List.of("gpt-4o", "gpt-4o-mini"));
+        when(aiModelService.getAvailableModels(any(), anyString(), anyString())).thenReturn(List.of("gpt-4o", "gpt-4o-mini"));
+
+        LlmProviderItemViewModel openAi = providers.getFirst();
+        AiAgent existingAgent = new AiAgent(
+                "agent-1",
+                "Custom Context Agent",
+                openAi.getId(),
+                "gpt-4o",
+                "default prompt",
+                0.7,
+                16384,
+                5,
+                0.3
+        );
+        AiAgentItemViewModel item = new AiAgentItemViewModel(existingAgent, openAi.getLabel());
+
+        EditAiAgentViewModel viewModel = new EditAiAgentViewModel(
+                item,
+                providers,
+                existingAgents,
+                aiModelService,
+                new CurrentThreadTaskExecutor(),
+                "default prompt",
+                TokenEstimatorKind.AVERAGE
+        );
+
+        assertEquals(16384, viewModel.contextWindowSizeProperty().get());
+
+        viewModel.chatModelProperty().set("gpt-4o-mini");
+
+        assertEquals(
+                PredefinedChatModelUtil.getContextWindowSize(LlmProviderType.OPEN_AI, "gpt-4o-mini"),
+                viewModel.contextWindowSizeProperty().get()
+        );
     }
 }

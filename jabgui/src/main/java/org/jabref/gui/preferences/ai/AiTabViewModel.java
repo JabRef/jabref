@@ -35,13 +35,13 @@ import org.jabref.logic.ai.models.AiModelService;
 import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
 import org.jabref.logic.ai.preferences.AiDefaultTemplates;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.embeddings.EmbeddingProviderType;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.ai.summarization.SummarizatorKind;
@@ -84,8 +84,10 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final IntegerProperty followUpQuestionsCount = new SimpleIntegerProperty();
 
     private final ObservableList<LlmProviderItemViewModel> providers = FXCollections.observableArrayList();
-    private final ObservableList<AiAgentItemViewModel> agents = FXCollections.observableArrayList();
+    private final ListProperty<AiAgentItemViewModel> agents = new SimpleListProperty<>(FXCollections.observableArrayList());
+    private final ObjectProperty<@Nullable AiAgentItemViewModel> defaultAgent = new SimpleObjectProperty<>();
     private final BooleanBinding disableAddAgent;
+    private final BooleanBinding disableDefaultAgent;
 
     private final ListProperty<EmbeddingProviderType> embeddingProviderTypes =
             new SimpleListProperty<>(FXCollections.observableArrayList(EmbeddingProviderType.values()));
@@ -158,6 +160,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.aiEnabledProperty().bindBidirectional(enableAi);
 
         this.disableAddAgent = Bindings.createBooleanBinding(() -> !enableAi.get() || providers.isEmpty(), enableAi, providers);
+        this.disableDefaultAgent = Bindings.createBooleanBinding(() -> !enableAi.get() || agents.isEmpty(), enableAi, agents);
         this.disableEmbeddingConnectionFields = Bindings.createBooleanBinding(
                 () -> !enableAi.get() || selectedEmbeddingProviderType.get() == null || selectedEmbeddingProviderType.get() == EmbeddingProviderType.LOCAL,
                 enableAi,
@@ -230,10 +233,14 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 workingAiPreferences.getAgents().stream()
                                     .map(agent -> new AiAgentItemViewModel(
                                             agent,
-                                            agent.id().equals(defaultAgentId),
                                             resolveProviderLabel(agent.providerId())))
                                     .toList()
         );
+        AiAgentItemViewModel selectedDefault = agents.stream()
+                                                     .filter(agent -> agent.getId().equals(defaultAgentId))
+                                                     .findFirst()
+                                                     .orElse(agents.isEmpty() ? null : agents.getLast());
+        defaultAgent.set(selectedDefault);
 
         selectedEmbeddingProviderType.set(workingAiPreferences.getEmbeddingProviderType());
         selectedEmbeddingModel.set(workingAiPreferences.getEmbeddingModel());
@@ -267,22 +274,18 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setGenerateFollowUpQuestions(generateFollowUpQuestions.get());
         workingAiPreferences.setFollowUpQuestionsCount(followUpQuestionsCount.get());
 
-        List<StoredLlmProvider> storedProviders = providers.stream()
-                                                           .map(LlmProviderItemViewModel::toStored)
-                                                           .toList();
+        List<LlmProvider> storedProviders = providers.stream()
+                                                     .map(LlmProviderItemViewModel::toLlmProvider)
+                                                     .toList();
         workingAiPreferences.setProviders(storedProviders);
 
-        List<StoredAiAgent> storedAgents = agents.stream()
-                                                 .map(AiAgentItemViewModel::toStored)
-                                                 .toList();
+        List<AiAgent> storedAgents = agents.stream()
+                                           .map(AiAgentItemViewModel::toAiAgent)
+                                           .toList();
         workingAiPreferences.setAgents(storedAgents);
 
-        String defaultId = agents.stream()
-                                 .filter(AiAgentItemViewModel::isDefaultAgent)
-                                 .map(AiAgentItemViewModel::getId)
-                                 .findFirst()
-                                 .orElse("");
-        workingAiPreferences.setDefaultAgentId(defaultId);
+        AiAgentItemViewModel selectedDefault = defaultAgent.get();
+        workingAiPreferences.setDefaultAgentId(selectedDefault == null ? "" : selectedDefault.getId());
 
         workingAiPreferences.setApiKeys(collectApiKeys());
 
@@ -396,10 +399,11 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 tokenEstimationAlgorithmProperty.get()
         ));
         if (saved.orElse(false)) {
-            if (agents.isEmpty()) {
-                item.setDefaultAgent(true);
-            }
+            boolean wasEmpty = agents.isEmpty();
             agents.add(item);
+            if (wasEmpty || defaultAgent.get() == null) {
+                defaultAgent.set(item);
+            }
             return true;
         }
         return false;
@@ -416,21 +420,26 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 chattingSystemMessageTemplate.get(),
                 tokenEstimationAlgorithmProperty.get()
         ));
-        return saved.orElse(false);
+        if (saved.orElse(false)) {
+            int index = agents.indexOf(item);
+            if (index >= 0) {
+                boolean wasDefault = defaultAgent.get() == item;
+                agents.set(index, item);
+                if (wasDefault) {
+                    defaultAgent.set(item);
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     // [impl->req~ai.profiles.default-agent~1]
     public void removeAgent(AiAgentItemViewModel item) {
-        boolean wasDefault = item.isDefaultAgent();
+        boolean wasDefault = defaultAgent.get() == item;
         agents.remove(item);
-        if (wasDefault && !agents.isEmpty()) {
-            agents.getLast().setDefaultAgent(true);
-        }
-    }
-
-    public void setDefaultAgent(AiAgentItemViewModel target) {
-        for (AiAgentItemViewModel agent : agents) {
-            agent.setDefaultAgent(agent == target);
+        if (wasDefault) {
+            defaultAgent.set(agents.isEmpty() ? null : agents.getLast());
         }
     }
 
@@ -562,12 +571,20 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         return providers;
     }
 
-    public ObservableList<AiAgentItemViewModel> agentsProperty() {
+    public ListProperty<AiAgentItemViewModel> agentsProperty() {
         return agents;
+    }
+
+    public ObjectProperty<@Nullable AiAgentItemViewModel> defaultAgentProperty() {
+        return defaultAgent;
     }
 
     public BooleanExpression disableAddAgentProperty() {
         return disableAddAgent;
+    }
+
+    public BooleanExpression disableDefaultAgentProperty() {
+        return disableDefaultAgent;
     }
 
     public ListProperty<EmbeddingProviderType> embeddingProviderTypesProperty() {

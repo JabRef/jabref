@@ -66,11 +66,6 @@ public class GenerateEmbeddingsAiDatabaseListener implements AiDatabaseListener 
         context.getDatabase().registerListener(new EntriesChangedListener(context));
     }
 
-    @Override
-    public void close() {
-        // Nothing to close.
-    }
-
     private class EntriesChangedListener {
         private final BibDatabaseContext context;
 

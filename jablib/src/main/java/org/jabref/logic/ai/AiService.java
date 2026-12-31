@@ -1,8 +1,8 @@
 package org.jabref.logic.ai;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,8 +34,6 @@ import org.jabref.logic.ai.ingestion.repositories.MVStoreIngestedDocumentsReposi
 import org.jabref.logic.ai.ingestion.util.DocumentSplitterFactory;
 import org.jabref.logic.ai.models.AiModelService;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.logic.ai.summarization.InMemorySummaryCache;
 import org.jabref.logic.ai.summarization.SummarizationTaskAggregator;
 import org.jabref.logic.ai.summarization.listeners.GenerateSummaryAiDatabaseListener;
@@ -49,6 +47,7 @@ import org.jabref.logic.util.Directories;
 import org.jabref.logic.util.NotificationService;
 import org.jabref.logic.util.ObservablesHelper;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.model.ai.AiAgent;
 import org.jabref.model.database.BibDatabaseContext;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -80,6 +79,7 @@ public class AiService implements AutoCloseable {
     private final InMemoryChatHistoryCache inMemoryChatHistoryCache;
     private final ObservableList<AiAgent> agents = FXCollections.observableArrayList();
     private final ObjectProperty<@Nullable AiAgent> defaultAgent = new SimpleObjectProperty<>();
+    private final ObjectProperty<@Nullable ChatModel> defaultChatModel = new SimpleObjectProperty<>();
     private final AiModelService modelService;
 
     // Ingestion components
@@ -119,8 +119,9 @@ public class AiService implements AutoCloseable {
         );
         this.inMemoryChatHistoryCache = new InMemoryChatHistoryCache(mvStoreChatHistoryRepository);
         this.modelService = new AiModelService();
-        rebuildAgents();
-        ObservablesHelper.onChange(aiPreferences.getAgentsProperties(), this::rebuildAgents);
+        refreshAgents();
+        ObservablesHelper.onChange(aiPreferences.getAgentsProperties(), this::refreshAgents);
+        this.defaultChatModel.bind(ChatModelFactory.createBinding(aiPreferences, defaultAgent));
 
         // Ingestion components
         this.embeddingModelCache = new EmbeddingModelCache(aiPreferences, notificationService, taskExecutor, embeddingModelMetadataService);
@@ -166,9 +167,9 @@ public class AiService implements AutoCloseable {
         this.generateSummaryAiDatabaseListener = new GenerateSummaryAiDatabaseListener(
                 aiPreferences,
                 filePreferences,
-                summarizationTaskAggregator,
-                this.defaultAgent
+                summarizationTaskAggregator
         );
+        this.generateSummaryAiDatabaseListener.defaultAgentProperty().bind(this.defaultAgent);
         this.currentSummarizator.bind(ObservablesHelper.createObjectBinding(
                 () -> SummarizatorFactory.create(aiPreferences),
                 aiPreferences.getSummarizatorProperties()
@@ -181,41 +182,12 @@ public class AiService implements AutoCloseable {
         });
     }
 
-    private void rebuildAgents() {
-        List<AiAgent> built = new ArrayList<>();
-        for (StoredAiAgent storedAgent : aiPreferences.getAgents()) {
-            StoredLlmProvider provider = aiPreferences.getProvider(storedAgent.providerId()).orElse(null);
-            if (provider == null) {
-                continue;
-            }
-            ChatModel chatModel = ChatModelFactory.create(
-                    provider,
-                    storedAgent,
-                    aiPreferences.getApiKeyForProvider(provider.id()),
-                    aiPreferences.getTokenEstimatorKind()
-            );
-            built.add(new AiAgent(
-                    storedAgent.id(),
-                    storedAgent.name(),
-                    provider.label(),
-                    provider.type(),
-                    chatModel,
-                    storedAgent.systemPrompt(),
-                    storedAgent.temperature(),
-                    storedAgent.contextWindowSize(),
-                    storedAgent.ragMaxResultsCount(),
-                    storedAgent.ragMinScore()
-            ));
-        }
-
-        agents.setAll(built);
-
-        String defaultId = aiPreferences.getDefaultAgentId();
-        AiAgent resolvedDefault = built.stream()
-                                       .filter(agent -> agent.id().equals(defaultId))
-                                       .findFirst()
-                                       .orElse(built.isEmpty() ? null : built.getLast());
-        defaultAgent.set(resolvedDefault);
+    private void refreshAgents() {
+        List<AiAgent> validAgents = aiPreferences.getAgents().stream()
+                                                 .filter(agent -> aiPreferences.getProvider(agent.providerId()).isPresent())
+                                                 .toList();
+        agents.setAll(validAgents);
+        defaultAgent.set(aiPreferences.getDefaultAgent().orElse(null));
     }
 
     public void setupDatabase(BibDatabaseContext context, boolean isDummyContext) {
@@ -287,20 +259,22 @@ public class AiService implements AutoCloseable {
         return defaultAgent;
     }
 
-    public @Nullable AiAgent getDefaultAgent() {
-        return defaultAgent.get();
+    public Optional<AiAgent> getDefaultAgent() {
+        return Optional.ofNullable(defaultAgent.get());
     }
 
-    public @Nullable ChatModel getDefaultChatModel() {
-        AiAgent agent = defaultAgent.get();
-        return agent == null ? null : agent.chatModel();
+    public ReadOnlyObjectProperty<@Nullable ChatModel> defaultChatModelProperty() {
+        return defaultChatModel;
     }
 
-    public @Nullable AiAgent getAgentById(String agentId) {
+    public Optional<ChatModel> getDefaultChatModel() {
+        return Optional.ofNullable(defaultChatModel.get());
+    }
+
+    public Optional<AiAgent> getAgentById(String agentId) {
         return agents.stream()
                      .filter(agent -> agent.id().equals(agentId))
-                     .findFirst()
-                     .orElse(null);
+                     .findFirst();
     }
 
     public AiModelService getModelService() {
@@ -358,9 +332,6 @@ public class AiService implements AutoCloseable {
     @Override
     public void close() {
         // Each step is isolated so that one failure cannot skip the flush of the others
-        closeQuietly(generateSummaryAiDatabaseListener);
-        closeQuietly(generateEmbeddingsAiDatabaseListener);
-
         // Flush caches to repositories (chat history handles smart transfers)
         closeQuietly(inMemoryChatHistoryCache::close);
         closeQuietly(inMemorySummaryCache::close);

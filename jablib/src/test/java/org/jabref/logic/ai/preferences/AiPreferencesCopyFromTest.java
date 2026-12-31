@@ -8,6 +8,8 @@ import java.util.Map;
 
 import javafx.beans.property.Property;
 
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 
 import org.junit.jupiter.api.Test;
@@ -51,8 +53,8 @@ class AiPreferencesCopyFromTest {
     @Test
     void copyFromCopiesProvidersAgentsAndApiKeys() {
         AiPreferences source = AiPreferences.getDefault();
-        StoredLlmProvider provider = new StoredLlmProvider("OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
-        StoredAiAgent agent = new StoredAiAgent("Researcher", provider.id(), "gpt-4o", "prompt", 0.5, 8192, 5, 0.5);
+        LlmProvider provider = new LlmProvider("OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        AiAgent agent = new AiAgent("Researcher", provider.id(), "gpt-4o", "prompt", 0.5, 8192, 5, 0.5);
         source.setProviders(List.of(provider));
         source.setAgents(List.of(agent));
         source.setDefaultAgentId(agent.id());

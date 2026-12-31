@@ -4,11 +4,9 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 
 import javafx.beans.property.ObjectProperty;
 
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.bibtex.comparator.BibEntryByPublicationDateComparator;
@@ -29,7 +27,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 
 import com.google.common.annotations.VisibleForTesting;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,32 +46,6 @@ public class SearchCitationsRelationsService {
                                            CitationKeyPatternPreferences citationKeyPatternPreferences,
                                            GrobidPreferences grobidPreferences,
                                            AiPreferences aiPreferences,
-                                           ChatModel chatModel,
-                                           BibEntryTypesManager entryTypesManager,
-                                           NotificationService notificationService) {
-        this(
-                importerPreferences,
-                importFormatPreferences,
-                fieldPreferences,
-                citationFetcherTypeProperty,
-                citationCountFetcherTypeProperty,
-                citationKeyPatternPreferences,
-                grobidPreferences,
-                aiPreferences,
-                () -> chatModel,
-                entryTypesManager,
-                notificationService);
-    }
-
-    public SearchCitationsRelationsService(ImporterPreferences importerPreferences,
-                                           ImportFormatPreferences importFormatPreferences,
-                                           FieldPreferences fieldPreferences,
-                                           ObjectProperty<CitationFetcherType> citationFetcherTypeProperty,
-                                           ObjectProperty<CitationCountFetcherType> citationCountFetcherTypeProperty,
-                                           CitationKeyPatternPreferences citationKeyPatternPreferences,
-                                           GrobidPreferences grobidPreferences,
-                                           AiPreferences aiPreferences,
-                                           Supplier<@Nullable ChatModel> chatModelSupplier,
                                            BibEntryTypesManager entryTypesManager,
                                            NotificationService notificationService) {
         this.citationFetcher = CitationFetcherType.getCitationFetcher(
@@ -83,8 +54,7 @@ public class SearchCitationsRelationsService {
                 importFormatPreferences,
                 citationKeyPatternPreferences,
                 grobidPreferences,
-                aiPreferences,
-                chatModelSupplier);
+                aiPreferences);
 
         this.citationCountFetcher = CitationCountFetcherType.getCitationCountFetcher(
                 citationCountFetcherTypeProperty.get(),
@@ -97,8 +67,7 @@ public class SearchCitationsRelationsService {
                     importFormatPreferences,
                     citationKeyPatternPreferences,
                     grobidPreferences,
-                    aiPreferences,
-                    chatModelSupplier);
+                    aiPreferences);
         });
 
         citationCountFetcherTypeProperty.addListener((_, _, newValue) -> {

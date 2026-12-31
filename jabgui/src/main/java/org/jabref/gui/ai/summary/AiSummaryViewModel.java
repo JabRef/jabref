@@ -18,7 +18,6 @@ import org.jabref.gui.preferences.ai.AiTab;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.FilePreferences;
-import org.jabref.logic.ai.AiAgent;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.ingestion.logic.parsing.UniversalContentParser;
@@ -59,7 +58,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
     private final ObjectProperty<AiSummary> summary = new SimpleObjectProperty<>();
 
     private final ObjectProperty<FullBibEntry> entry = new SimpleObjectProperty<>();
-    private final ObjectProperty<ChatModel> chatModel = new SimpleObjectProperty<>();
+    private final ObjectProperty<@Nullable ChatModel> chatModel = new SimpleObjectProperty<>();
     private final ObjectProperty<Summarizator> summarizator = new SimpleObjectProperty<>();
 
     private final ObjectProperty<GenerateSummaryTask> currentTask = new SimpleObjectProperty<>();
@@ -157,7 +156,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
             }
         });
 
-        this.chatModel.bind(aiService.defaultAgentProperty().map(agent -> agent == null ? null : agent.chatModel()));
+        this.chatModel.bind(aiService.defaultChatModelProperty());
 
         setupSummarizatorBinding();
     }
@@ -326,25 +325,22 @@ public class AiSummaryViewModel extends AbstractViewModel {
             return;
         }
 
-        AiAgent agent = aiService.getDefaultAgent();
-        if (agent == null) {
-            return;
-        }
+        Optional.ofNullable(chatModel.get()).ifPresent(currentChatModel -> {
+            error.set(null);
+            GenerateSummaryTask task = summarizationTaskAggregator.start(
+                    new GenerateSummaryTaskRequest(
+                            filePreferences,
+                            currentChatModel,
+                            summarizator.get(),
+                            fullEntry,
+                            true
+                    )
+            );
 
-        error.set(null);
-        GenerateSummaryTask task = summarizationTaskAggregator.start(
-                new GenerateSummaryTaskRequest(
-                        filePreferences,
-                        agent.chatModel(),
-                        summarizator.get(),
-                        fullEntry,
-                        true
-                )
-        );
-
-        currentTask.set(task);
-        // The task may have finished before the status listener was attached
-        updateByTaskState(task, task.getStatus());
+            currentTask.set(task);
+            // The task may have finished before the status listener was attached
+            updateByTaskState(task, task.getStatus());
+        });
     }
 
     private void updateByTaskState(GenerateSummaryTask task, TrackedBackgroundTask.Status value) {

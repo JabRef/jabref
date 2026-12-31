@@ -11,10 +11,10 @@ import org.jabref.logic.ai.embedding.EmbeddingModelMetadata;
 import org.jabref.logic.ai.embedding.EmbeddingModelMetadataService;
 import org.jabref.logic.ai.models.AiModelService;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 
 import org.jspecify.annotations.NullMarked;
@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -67,9 +68,9 @@ class AiTabViewModelTest {
 
     @Test
     void setValuesPopulatesProvidersAgentsAndDefaultFlag() {
-        StoredLlmProvider provider = new StoredLlmProvider("prov-1", "Work OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
-        StoredAiAgent agent1 = new StoredAiAgent("ag-1", "Default Agent", "prov-1", "gpt-4o", "prompt1", 0.5, 8192, 5, 0.5);
-        StoredAiAgent agent2 = new StoredAiAgent("ag-2", "Second Agent", "prov-1", "gpt-4o-mini", "prompt2", null, 4096, 3, 0.4);
+        LlmProvider provider = new LlmProvider("prov-1", "Work OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        AiAgent agent1 = new AiAgent("ag-1", "Default Agent", "prov-1", "gpt-4o", "prompt1", 0.5, 8192, 5, 0.5);
+        AiAgent agent2 = new AiAgent("ag-2", "Second Agent", "prov-1", "gpt-4o-mini", "prompt2", null, 4096, 3, 0.4);
         workingAiPreferences.setAiEnabled(true);
         workingAiPreferences.setProviders(List.of(provider));
         workingAiPreferences.setAgents(List.of(agent1, agent2));
@@ -82,8 +83,7 @@ class AiTabViewModelTest {
         assertEquals(1, viewModel.providersProperty().size());
         assertEquals("secret-1", viewModel.providersProperty().getFirst().getApiKey());
         assertEquals(2, viewModel.agentsProperty().size());
-        assertFalse(viewModel.agentsProperty().getFirst().isDefaultAgent());
-        assertTrue(viewModel.agentsProperty().get(1).isDefaultAgent());
+        assertEquals(viewModel.agentsProperty().get(1), viewModel.defaultAgentProperty().get());
         assertEquals("Work OpenAI", viewModel.agentsProperty().getFirst().getProviderLabel());
     }
 
@@ -92,22 +92,22 @@ class AiTabViewModelTest {
         viewModel.setValues();
         viewModel.enableAi().set(true);
         LlmProviderItemViewModel provider = new LlmProviderItemViewModel(
-                new StoredLlmProvider("prov-1", "Anthropic", LlmProviderType.ANTHROPIC, LlmProviderType.ANTHROPIC.getApiUrl()),
+                new LlmProvider("prov-1", "Anthropic", LlmProviderType.ANTHROPIC, LlmProviderType.ANTHROPIC.getApiUrl()),
                 "ant-key"
         );
         AiAgentItemViewModel agent = new AiAgentItemViewModel(
-                new StoredAiAgent("ag-1", "Claude", "prov-1", "claude-sonnet-4-6", "sys", 0.3, 10000, 4, 0.6),
-                true,
+                new AiAgent("ag-1", "Claude", "prov-1", "claude-sonnet-4-6", "sys", 0.3, 10000, 4, 0.6),
                 "Anthropic"
         );
         viewModel.providersProperty().add(provider);
         viewModel.agentsProperty().add(agent);
+        viewModel.defaultAgentProperty().set(agent);
 
         viewModel.storeSettings();
 
         assertTrue(aiPreferences.getAiEnabled());
-        assertEquals(List.of(provider.toStored()), aiPreferences.getProviders());
-        assertEquals(List.of(agent.toStored()), aiPreferences.getAgents());
+        assertEquals(List.of(provider.toLlmProvider()), aiPreferences.getProviders());
+        assertEquals(List.of(agent.toAiAgent()), aiPreferences.getAgents());
         assertEquals("ag-1", aiPreferences.getDefaultAgentId());
         assertEquals("ant-key", aiPreferences.getApiKeyForProvider("prov-1"));
     }
@@ -116,7 +116,7 @@ class AiTabViewModelTest {
     void prepareCredentialSaveCollectsProviderAndEmbeddingApiKeys() {
         viewModel.setValues();
         LlmProviderItemViewModel provider = new LlmProviderItemViewModel(
-                new StoredLlmProvider("prov-1", "OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl()),
+                new LlmProvider("prov-1", "OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl()),
                 "key-1"
         );
         viewModel.providersProperty().add(provider);
@@ -136,18 +136,23 @@ class AiTabViewModelTest {
         viewModel.setValues();
         AiAgentItemViewModel first = new AiAgentItemViewModel("p1");
         first.setName("First");
-        first.setDefaultAgent(true);
         AiAgentItemViewModel second = new AiAgentItemViewModel("p2");
         second.setName("Second");
         AiAgentItemViewModel third = new AiAgentItemViewModel("p3");
         third.setName("Third");
         viewModel.agentsProperty().addAll(first, second, third);
+        viewModel.defaultAgentProperty().set(first);
 
         viewModel.removeAgent(first);
 
         assertEquals(2, viewModel.agentsProperty().size());
-        assertFalse(second.isDefaultAgent());
-        assertTrue(third.isDefaultAgent());
+        assertEquals(third, viewModel.defaultAgentProperty().get());
+
+        viewModel.removeAgent(third);
+        assertEquals(second, viewModel.defaultAgentProperty().get());
+
+        viewModel.removeAgent(second);
+        assertNull(viewModel.defaultAgentProperty().get());
     }
 
     @Test

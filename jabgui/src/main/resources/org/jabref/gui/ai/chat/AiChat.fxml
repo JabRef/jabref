@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressIndicator?>
 <?import javafx.scene.control.Tooltip?>
@@ -105,23 +106,28 @@
 
                 <BorderPane>
                     <left>
-                        <Button fx:id="infoButton"
-                                onAction="#showInfo"
-                                styleClass="icon-button,narrow"
-                                textAlignment="CENTER"
-                                BorderPane.alignment="CENTER">
-                            <graphic>
-                                <JabRefIconView
-                                        glyph="INTEGRITY_INFO"/>
-                            </graphic>
-                            <tooltip>
-                                <Tooltip
-                                        text="%View ingestion status"/>
-                            </tooltip>
+                        <HBox spacing="6"
+                              alignment="CENTER"
+                              BorderPane.alignment="CENTER">
                             <BorderPane.margin>
                                 <Insets right="10"/>
                             </BorderPane.margin>
-                        </Button>
+                            <Button fx:id="infoButton"
+                                    onAction="#showInfo"
+                                    styleClass="icon-button,narrow"
+                                    textAlignment="CENTER">
+                                <graphic>
+                                    <JabRefIconView
+                                            glyph="INTEGRITY_INFO"/>
+                                </graphic>
+                                <tooltip>
+                                    <Tooltip
+                                            text="%View ingestion status"/>
+                                </tooltip>
+                            </Button>
+                            <ComboBox fx:id="agentComboBox"
+                                      maxWidth="180"/>
+                        </HBox>
                     </left>
 
                     <center>
@@ -145,6 +151,7 @@
                 </BorderPane>
 
                 <Label fx:id="noticeText"
+                       text="%The AI may generate inaccurate or inappropriate responses. Please verify any information provided."
                        maxWidth="Infinity"
                        alignment="CENTER"
                        textAlignment="CENTER"

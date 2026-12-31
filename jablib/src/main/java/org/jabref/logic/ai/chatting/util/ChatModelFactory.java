@@ -5,18 +5,25 @@ import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.nio.channels.UnresolvedAddressException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+
+import javafx.beans.Observable;
+import javafx.beans.binding.ObjectBinding;
+import javafx.beans.value.ObservableValue;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.logic.ai.tokenization.logic.TokenEstimator;
 import org.jabref.logic.ai.tokenization.util.TokenEstimatorFactory;
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.ObservablesHelper;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
@@ -79,8 +86,8 @@ public final class ChatModelFactory {
     }
 
     public static ChatModel create(
-            StoredLlmProvider provider,
-            StoredAiAgent agent,
+            LlmProvider provider,
+            AiAgent agent,
             String apiKey,
             TokenEstimatorKind tokenEstimatorKind
     ) {
@@ -95,16 +102,35 @@ public final class ChatModelFactory {
         );
     }
 
-    public static @Nullable ChatModel createDefault(AiPreferences aiPreferences) {
+    public static Optional<ChatModel> create(AiPreferences aiPreferences, AiAgent agent) {
+        return aiPreferences.getProvider(agent.providerId())
+                            .map(provider -> create(
+                                    provider,
+                                    agent,
+                                    aiPreferences.getApiKeyForProvider(provider.id()),
+                                    aiPreferences.getTokenEstimatorKind()
+                            ));
+    }
+
+    public static Optional<ChatModel> createDefault(AiPreferences aiPreferences) {
         return aiPreferences.getDefaultAgent()
-                            .flatMap(agent -> aiPreferences.getProvider(agent.providerId())
-                                                           .map(provider -> create(
-                                                                   provider,
-                                                                   agent,
-                                                                   aiPreferences.getApiKeyForProvider(provider.id()),
-                                                                   aiPreferences.getTokenEstimatorKind()
-                                                           )))
-                            .orElse(null);
+                            .flatMap(agent -> create(aiPreferences, agent));
+    }
+
+    /// Creates a reactive [ChatModel] binding that recomputes only when `agentProperty` or its
+    /// underlying provider, API key, or token estimator in `aiPreferences` changes.
+    public static ObjectBinding<@Nullable ChatModel> createBinding(
+            AiPreferences aiPreferences,
+            ObservableValue<@Nullable AiAgent> agentProperty
+    ) {
+        List<Observable> dependencies = new ArrayList<>(aiPreferences.getChatModelProperties());
+        dependencies.add(agentProperty);
+        return ObservablesHelper.createObjectBinding(
+                () -> Optional.ofNullable(agentProperty.getValue())
+                              .flatMap(agent -> create(aiPreferences, agent))
+                              .orElse(null),
+                dependencies
+        );
     }
 
     private static dev.langchain4j.model.chat.ChatModel createOpenAiModel(

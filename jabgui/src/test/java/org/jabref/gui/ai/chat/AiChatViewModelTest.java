@@ -1,6 +1,7 @@
 package org.jabref.gui.ai.chat;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.beans.property.SimpleBooleanProperty;
@@ -12,16 +13,17 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.groups.GroupNodeViewModel;
 import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.logic.FilePreferences;
-import org.jabref.logic.ai.AiAgent;
 import org.jabref.logic.ai.AiService;
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.InMemoryChatHistoryCache;
 import org.jabref.logic.ai.embedding.AsyncEmbeddingModel;
 import org.jabref.logic.ai.embedding.EmbeddingModelCache;
 import org.jabref.logic.ai.ingestion.IngestionTaskAggregator;
 import org.jabref.logic.ai.ingestion.repositories.IngestedDocumentsRepository;
 import org.jabref.logic.ai.preferences.AiPreferences;
+import org.jabref.logic.ai.rag.logic.ResponseEngine;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
 import org.jabref.model.ai.llm.LlmProviderType;
@@ -36,8 +38,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -48,17 +52,18 @@ class AiChatViewModelTest extends JavaFxTest {
     void addingFileToSelectedEntryUpdatesChatState() {
         AiPreferences aiPreferences = spy(AiPreferences.getDefault());
         doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiEnabledProperty();
+        aiPreferences.setProviders(List.of(new LlmProvider("prov-1", "Debug", LlmProviderType.DEBUG, "")));
 
         EmbeddingModelCache embeddingModelCache = mock(EmbeddingModelCache.class);
         when(embeddingModelCache.getOrCreate(aiPreferences.getEmbeddingModel())).thenReturn(mock(AsyncEmbeddingModel.class));
 
-        AiAgent agent = new AiAgent("agent-1", "Test Agent", "OpenAI", LlmProviderType.OPEN_AI, mock(ChatModel.class), "prompt", 0.7, 4096, 5, 0.5);
+        AiAgent agent = new AiAgent("agent-1", "Test Agent", "prov-1", "debug", "prompt", 0.7, 4096, 5, 0.5);
         AiService aiService = mock(AiService.class);
         when(aiService.getIngestionTaskAggregator()).thenReturn(mock(IngestionTaskAggregator.class));
         when(aiService.getIngestedDocumentsRepository()).thenReturn(mock(IngestedDocumentsRepository.class));
         when(aiService.getEmbeddingsStore()).thenReturn(mock(EmbeddingStore.class));
         when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
-        when(aiService.getDefaultAgent()).thenReturn(agent);
+        when(aiService.getDefaultAgent()).thenReturn(Optional.of(agent));
         when(aiService.defaultAgentProperty()).thenReturn(new SimpleObjectProperty<>(agent));
         when(aiService.getAgents()).thenReturn(FXCollections.observableArrayList(agent));
 
@@ -194,5 +199,83 @@ class AiChatViewModelTest extends JavaFxTest {
             assertTrue(viewModel.historyLoadedProperty().get());
             assertEquals(List.of(new FullBibEntry(firstContext, firstEntry)), firstTaskEntries);
         });
+    }
+
+    @Test
+    void editingOrDeletingNonDefaultSelectedAgentUpdatesSelection() {
+        AiPreferences aiPreferences = spy(AiPreferences.getDefault());
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiEnabledProperty();
+        aiPreferences.setProviders(List.of(new LlmProvider("prov-1", "Debug", LlmProviderType.DEBUG, "")));
+
+        EmbeddingModelCache embeddingModelCache = mock(EmbeddingModelCache.class);
+        when(embeddingModelCache.getOrCreate(aiPreferences.getEmbeddingModel())).thenReturn(mock(AsyncEmbeddingModel.class));
+
+        AiAgent defaultAgent = new AiAgent("agent-1", "Default Agent", "prov-1", "debug", "prompt-1", 0.7, 4096, 5, 0.3);
+        AiAgent secondaryAgent = new AiAgent("agent-2", "Secondary Agent", "prov-1", "debug", "prompt-2", 0.5, 4096, 5, 0.3);
+        ObservableList<AiAgent> agentsList = FXCollections.observableArrayList(defaultAgent, secondaryAgent);
+
+        AiService aiService = mock(AiService.class);
+        when(aiService.getIngestionTaskAggregator()).thenReturn(mock(IngestionTaskAggregator.class));
+        when(aiService.getIngestedDocumentsRepository()).thenReturn(mock(IngestedDocumentsRepository.class));
+        when(aiService.getEmbeddingsStore()).thenReturn(mock(EmbeddingStore.class));
+        when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
+        when(aiService.getDefaultAgent()).thenReturn(Optional.of(defaultAgent));
+        when(aiService.defaultAgentProperty()).thenReturn(new SimpleObjectProperty<>(defaultAgent));
+        when(aiService.getAgents()).thenReturn(agentsList);
+        when(aiService.getAgentById(anyString())).thenAnswer(invocation -> {
+            String id = invocation.getArgument(0);
+            return agentsList.stream().filter(agent -> agent.id().equals(id)).findFirst();
+        });
+
+        AiChatViewModel viewModel = new AiChatViewModel(
+                aiPreferences,
+                mock(FilePreferences.class),
+                mock(DialogService.class),
+                aiService,
+                mock(TaskExecutor.class)
+        );
+
+        viewModel.selectedAgentProperty().set(secondaryAgent);
+        assertEquals(secondaryAgent, viewModel.selectedAgentProperty().get());
+
+        AiAgent updatedSecondaryAgent = new AiAgent("agent-2", "Updated Secondary", "prov-1", "debug", "updated-prompt", 0.2, 8192, 5, 0.3);
+        agentsList.set(1, updatedSecondaryAgent);
+        assertEquals(updatedSecondaryAgent, viewModel.selectedAgentProperty().get());
+
+        agentsList.remove(1);
+        assertEquals(defaultAgent, viewModel.selectedAgentProperty().get());
+    }
+
+    @Test
+    void changingEmbeddingModelRebuildsResponseEngine() {
+        AiPreferences aiPreferences = spy(AiPreferences.getDefault());
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiEnabledProperty();
+        aiPreferences.setProviders(List.of(new LlmProvider("prov-1", "Debug", LlmProviderType.DEBUG, "")));
+
+        EmbeddingModelCache embeddingModelCache = mock(EmbeddingModelCache.class);
+        when(embeddingModelCache.getOrCreate(anyString())).thenAnswer(_ -> mock(AsyncEmbeddingModel.class));
+
+        AiAgent agent = new AiAgent("agent-1", "Test Agent", "prov-1", "debug", "prompt", 0.7, 4096, 5, 0.3);
+        AiService aiService = mock(AiService.class);
+        when(aiService.getIngestionTaskAggregator()).thenReturn(mock(IngestionTaskAggregator.class));
+        when(aiService.getIngestedDocumentsRepository()).thenReturn(mock(IngestedDocumentsRepository.class));
+        when(aiService.getEmbeddingsStore()).thenReturn(mock(EmbeddingStore.class));
+        when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
+        when(aiService.getDefaultAgent()).thenReturn(Optional.of(agent));
+        when(aiService.defaultAgentProperty()).thenReturn(new SimpleObjectProperty<>(agent));
+        when(aiService.getAgents()).thenReturn(FXCollections.observableArrayList(agent));
+
+        AiChatViewModel viewModel = new AiChatViewModel(
+                aiPreferences,
+                mock(FilePreferences.class),
+                mock(DialogService.class),
+                aiService,
+                mock(TaskExecutor.class)
+        );
+
+        ResponseEngine initialEngine = viewModel.responseEngineProperty().get();
+        aiPreferences.setEmbeddingModel("other-embedding-model");
+
+        assertNotSame(initialEngine, viewModel.responseEngineProperty().get());
     }
 }

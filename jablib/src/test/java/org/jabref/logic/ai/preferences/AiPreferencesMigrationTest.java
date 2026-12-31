@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.jabref.logic.preferences.JabRefCliPreferences;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 
 import org.jspecify.annotations.NullMarked;
@@ -28,8 +30,8 @@ class AiPreferencesMigrationTest {
 
     private static JabRefCliPreferences inMemoryPreferences(
             Map<String, String> store,
-            List<StoredLlmProvider> savedProviders,
-            List<StoredAiAgent> savedAgents
+            List<LlmProvider> savedProviders,
+            List<AiAgent> savedAgents
     ) {
         JabRefCliPreferences prefs = mock(JabRefCliPreferences.class);
         when(prefs.hasKey(anyString())).thenAnswer(inv -> store.containsKey(inv.getArgument(0)));
@@ -78,8 +80,8 @@ class AiPreferencesMigrationTest {
     @Test
     void newUserStartsWithZeroProvidersAndZeroAgents() {
         Map<String, String> store = new HashMap<>();
-        List<StoredLlmProvider> savedProviders = new ArrayList<>();
-        List<StoredAiAgent> savedAgents = new ArrayList<>();
+        List<LlmProvider> savedProviders = new ArrayList<>();
+        List<AiAgent> savedAgents = new ArrayList<>();
         JabRefCliPreferences prefs = inMemoryPreferences(store, savedProviders, savedAgents);
         Map<String, String> migratedKeys = new HashMap<>();
         List<LlmProviderType> migratedLegacyTypes = new ArrayList<>();
@@ -113,8 +115,8 @@ class AiPreferencesMigrationTest {
         store.put(AiPreferencesMigration.LEGACY_AI_RAG_MAX_RESULTS_COUNT, "7");
         store.put(AiPreferencesMigration.LEGACY_AI_RAG_MIN_SCORE, "0.6");
 
-        List<StoredLlmProvider> savedProviders = new ArrayList<>();
-        List<StoredAiAgent> savedAgents = new ArrayList<>();
+        List<LlmProvider> savedProviders = new ArrayList<>();
+        List<AiAgent> savedAgents = new ArrayList<>();
         JabRefCliPreferences prefs = inMemoryPreferences(store, savedProviders, savedAgents);
         Map<String, String> migratedKeys = new HashMap<>();
         List<LlmProviderType> migratedLegacyTypes = new ArrayList<>();
@@ -129,13 +131,13 @@ class AiPreferencesMigrationTest {
         );
 
         assertEquals(1, savedProviders.size());
-        StoredLlmProvider provider = savedProviders.getFirst();
+        LlmProvider provider = savedProviders.getFirst();
         assertEquals(LlmProviderType.ANTHROPIC, provider.type());
         assertEquals("sk-ant-123", migratedKeys.get(provider.id()));
         assertEquals(List.of(LlmProviderType.ANTHROPIC), migratedLegacyTypes);
 
         assertEquals(1, savedAgents.size());
-        StoredAiAgent agent = savedAgents.getFirst();
+        AiAgent agent = savedAgents.getFirst();
         assertEquals(provider.id(), agent.providerId());
         assertEquals("claude-sonnet-4-6", agent.chatModel());
         assertEquals(0.4, agent.temperature());
@@ -148,5 +150,42 @@ class AiPreferencesMigrationTest {
         Map<String, String> secondKeys = new HashMap<>();
         AiPreferencesMigration.migrate(prefs, _ -> "should-not-run", (keys, _) -> secondKeys.putAll(keys));
         assertTrue(secondKeys.isEmpty());
+    }
+
+    @Test
+    void migratesLegacyResponseEngineAndEmbeddingModelNames() {
+        Map<String, String> store = new HashMap<>();
+        store.put(AiPreferencesMigration.LEGACY_AI_ANSWER_ENGINE_KIND, "FULL_DOCUMENT");
+        store.put(AiPreferencesMigration.LEGACY_AI_EMBEDDING_MODEL, "SENTENCE_TRANSFORMERS_ALL_MINILM_L12_V2");
+
+        JabRefCliPreferences prefs = inMemoryPreferences(store, new ArrayList<>(), new ArrayList<>());
+        AiPreferencesMigration.migrate(prefs, _ -> "", (_, _) -> {
+        });
+
+        assertEquals("FULL_DOCUMENT", store.get(AiPreferencesMigration.AI_RESPONSE_ENGINE_KIND));
+        assertEquals("sentence-transformers/all-MiniLM-L12-v2", store.get(AiPreferencesMigration.LEGACY_AI_EMBEDDING_MODEL));
+    }
+
+    @Test
+    void resetsDormantExpertSettingsWhenLegacyCustomizeExpertSettingsWasDisabled() {
+        Map<String, String> store = new HashMap<>();
+        store.put(AiPreferencesMigration.LEGACY_AI_CUSTOMIZE_SETTINGS, "false");
+        store.put(AiPreferencesMigration.LEGACY_AI_EMBEDDING_MODEL, "SENTENCE_TRANSFORMERS_ALL_MINILM_L12_V2");
+        store.put(AiPreferencesMigration.LEGACY_AI_DOCUMENT_SPLITTER_CHUNK_SIZE, "900");
+        store.put(AiPreferencesMigration.LEGACY_AI_DOCUMENT_SPLITTER_OVERLAP_SIZE, "250");
+
+        JabRefCliPreferences prefs = inMemoryPreferences(store, new ArrayList<>(), new ArrayList<>());
+        AiPreferencesMigration.migrate(prefs, _ -> "", (_, _) -> {
+        });
+
+        assertEquals(AiDefaultExpertSettings.EMBEDDING_MODEL, store.get(AiPreferencesMigration.LEGACY_AI_EMBEDDING_MODEL));
+        assertEquals(
+                Integer.toString(AiDefaultExpertSettings.DOCUMENT_SPLITTER_CHUNK_SIZE),
+                store.get(AiPreferencesMigration.LEGACY_AI_DOCUMENT_SPLITTER_CHUNK_SIZE)
+        );
+        assertEquals(
+                Integer.toString(AiDefaultExpertSettings.DOCUMENT_SPLITTER_OVERLAP_SIZE),
+                store.get(AiPreferencesMigration.LEGACY_AI_DOCUMENT_SPLITTER_OVERLAP_SIZE)
+        );
     }
 }

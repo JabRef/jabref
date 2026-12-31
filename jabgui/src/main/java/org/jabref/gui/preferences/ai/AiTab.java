@@ -8,11 +8,9 @@ import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
-import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -152,6 +150,11 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                                 key -> key.disableWhen(viewModel.disableEmbeddingConnectionFieldsProperty())))
 
                 .section(Localization.lang("AI agents"), agents -> agents
+                        .combo(Localization.lang("Default AI agent"),
+                                viewModel.agentsProperty(),
+                                viewModel.defaultAgentProperty(),
+                                agent -> agent != null ? agent.getName() : "",
+                                defaultCombo -> defaultCombo.disableWhen(viewModel.disableDefaultAgentProperty()))
                         .table(buildAgentsTable(), table -> table.disableWhen(aiDisabled))
                         .button(Localization.lang("Add"), this::addAgent,
                                 add -> add.disableWhen(viewModel.disableAddAgentProperty())))
@@ -232,35 +235,6 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         agentsTable.setPrefHeight(200);
         agentsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
-        TableColumn<AiAgentItemViewModel, Boolean> defaultColumn = new TableColumn<>(Localization.lang("Default"));
-        defaultColumn.setMinWidth(65.0);
-        defaultColumn.setMaxWidth(75.0);
-        defaultColumn.setCellValueFactory(cellData -> cellData.getValue().defaultAgentProperty());
-        defaultColumn.setCellFactory(_ -> new TableCell<>() {
-            private final RadioButton radioButton = new RadioButton();
-
-            {
-                radioButton.setOnAction(_ -> {
-                    AiAgentItemViewModel item = getTableRow().getItem();
-                    if (item != null) {
-                        viewModel.setDefaultAgent(item);
-                    }
-                });
-                setAlignment(Pos.CENTER);
-            }
-
-            @Override
-            protected void updateItem(Boolean isDefault, boolean empty) {
-                super.updateItem(isDefault, empty);
-                if (empty || getTableRow().getItem() == null) {
-                    setGraphic(null);
-                } else {
-                    radioButton.setSelected(Boolean.TRUE.equals(isDefault));
-                    setGraphic(radioButton);
-                }
-            }
-        });
-
         TableColumn<AiAgentItemViewModel, String> nameColumn = new TableColumn<>(Localization.lang("Name"));
         nameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
         new ValueTableCellFactory<AiAgentItemViewModel, String>()
@@ -297,7 +271,7 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                 .withOnMouseClickedEvent((agent, _) -> _ -> viewModel.removeAgent(agent))
                 .install(deleteColumn);
 
-        agentsTable.getColumns().addAll(List.of(defaultColumn, nameColumn, providerColumn, modelColumn, editColumn, deleteColumn));
+        agentsTable.getColumns().addAll(List.of(nameColumn, providerColumn, modelColumn, editColumn, deleteColumn));
         return agentsTable;
     }
 
@@ -348,7 +322,8 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         });
         value.addListener((_, _, newValue) -> {
             int newInt = newValue == null ? 0 : newValue.intValue();
-            if (field.getValue() == null || field.getValue() != newInt) {
+            Integer currentFieldVal = field.getValue();
+            if ((currentFieldVal == null && newInt != 0) || (currentFieldVal != null && currentFieldVal != newInt)) {
                 field.setValue(newInt);
             }
         });

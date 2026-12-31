@@ -1,10 +1,10 @@
 package org.jabref.gui.preferences.ai;
 
-import javafx.beans.property.BooleanProperty;
+import java.util.Optional;
+
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -12,7 +12,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 
 import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
+import org.jabref.model.ai.AiAgent;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -25,29 +25,27 @@ public class AiAgentItemViewModel {
     private final StringProperty providerLabel = new SimpleStringProperty("");
     private final StringProperty chatModel = new SimpleStringProperty("");
     private final StringProperty systemPrompt = new SimpleStringProperty("");
-    private final ObjectProperty<@Nullable Double> temperature = new SimpleObjectProperty<>((double) AiDefaultExpertSettings.TEMPERATURE);
+    private final ObjectProperty<@Nullable Double> temperature = new SimpleObjectProperty<>(AiDefaultExpertSettings.TEMPERATURE);
     private final IntegerProperty contextWindowSize = new SimpleIntegerProperty(AiDefaultExpertSettings.CONTEXT_WINDOW_SIZE);
     private final IntegerProperty ragMaxResultsCount = new SimpleIntegerProperty(AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT);
     private final DoubleProperty ragMinScore = new SimpleDoubleProperty(AiDefaultExpertSettings.RAG_MIN_SCORE);
-    private final BooleanProperty defaultAgent = new SimpleBooleanProperty(false);
 
     public AiAgentItemViewModel(String defaultSystemPrompt) {
-        this.id = StoredAiAgent.newId();
+        this.id = AiAgent.newId();
         this.systemPrompt.set(defaultSystemPrompt);
     }
 
-    public AiAgentItemViewModel(StoredAiAgent stored, boolean isDefault, String providerLabel) {
-        this.id = stored.id();
-        this.name.set(stored.name());
-        this.providerId.set(stored.providerId());
+    public AiAgentItemViewModel(AiAgent agent, String providerLabel) {
+        this.id = agent.id();
+        this.name.set(agent.name());
+        this.providerId.set(agent.providerId());
         this.providerLabel.set(providerLabel);
-        this.chatModel.set(stored.chatModel());
-        this.systemPrompt.set(stored.systemPrompt());
-        this.temperature.set(stored.temperature());
-        this.contextWindowSize.set(stored.contextWindowSize());
-        this.ragMaxResultsCount.set(stored.ragMaxResultsCount());
-        this.ragMinScore.set(stored.ragMinScore());
-        this.defaultAgent.set(isDefault);
+        this.chatModel.set(agent.chatModel());
+        this.systemPrompt.set(agent.systemPrompt());
+        this.temperature.set(agent.temperature());
+        this.contextWindowSize.set(agent.contextWindowSize());
+        this.ragMaxResultsCount.set(agent.ragMaxResultsCount());
+        this.ragMinScore.set(agent.ragMinScore());
     }
 
     public String getId() {
@@ -114,8 +112,8 @@ public class AiAgentItemViewModel {
         this.systemPrompt.set(systemPrompt);
     }
 
-    public @Nullable Double getTemperature() {
-        return temperature.get();
+    public Optional<Double> getTemperature() {
+        return Optional.ofNullable(temperature.get());
     }
 
     public ObjectProperty<@Nullable Double> temperatureProperty() {
@@ -162,20 +160,8 @@ public class AiAgentItemViewModel {
         this.ragMinScore.set(ragMinScore);
     }
 
-    public boolean isDefaultAgent() {
-        return defaultAgent.get();
-    }
-
-    public BooleanProperty defaultAgentProperty() {
-        return defaultAgent;
-    }
-
-    public void setDefaultAgent(boolean defaultAgent) {
-        this.defaultAgent.set(defaultAgent);
-    }
-
-    public StoredAiAgent toStored() {
-        return new StoredAiAgent(
+    public AiAgent toAiAgent() {
+        return new AiAgent(
                 id,
                 name.get(),
                 providerId.get(),
@@ -186,5 +172,10 @@ public class AiAgentItemViewModel {
                 ragMaxResultsCount.get(),
                 ragMinScore.get()
         );
+    }
+
+    @Override
+    public String toString() {
+        return name.get();
     }
 }

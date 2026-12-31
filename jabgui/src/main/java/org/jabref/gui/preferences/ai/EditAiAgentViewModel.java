@@ -69,6 +69,9 @@ public class EditAiAgentViewModel {
     private final ObjectProperty<ConnectionTestState> connectionTestState = new SimpleObjectProperty<>(ConnectionTestState.IDLE);
     private final StringProperty connectionTestDetails = new SimpleStringProperty("");
 
+    private String lastCommittedChatModel;
+    private boolean updatingAvailableModels;
+
     private final Validator nameValidator;
     private final Validator providerValidator;
     private final Validator chatModelValidator;
@@ -97,9 +100,10 @@ public class EditAiAgentViewModel {
         this.tokenEstimatorKind = tokenEstimatorKind;
 
         this.name.set(item.getName());
+        this.lastCommittedChatModel = item.getChatModel();
         this.chatModel.set(item.getChatModel());
         this.systemPrompt.set(item.getSystemPrompt());
-        this.temperature.set(item.getTemperature() == null ? "" : LocalizedNumbersUtils.doubleToString(item.getTemperature()));
+        this.temperature.set(item.getTemperature().map(LocalizedNumbersUtils::doubleToString).orElse(""));
         this.contextWindowSize.set(item.getContextWindowSize());
         this.ragMaxResultsCount.set(item.getRagMaxResultsCount());
         this.ragMinScore.set(LocalizedNumbersUtils.doubleToString(item.getRagMinScore()));
@@ -133,9 +137,17 @@ public class EditAiAgentViewModel {
 
         this.selectedProvider.addListener((_, _, newProvider) -> onProviderChanged(newProvider));
         this.chatModel.addListener((_, _, newModel) -> {
+            if (updatingAvailableModels) {
+                return;
+            }
+            String normalized = newModel == null ? "" : newModel;
+            if (normalized.equals(lastCommittedChatModel)) {
+                return;
+            }
+            lastCommittedChatModel = normalized;
             LlmProviderItemViewModel provider = selectedProvider.get();
-            if (provider != null && !StringUtil.isBlank(newModel)) {
-                contextWindowSize.set(PredefinedChatModelUtil.getContextWindowSize(provider.getType(), newModel));
+            if (provider != null && !StringUtil.isBlank(normalized)) {
+                contextWindowSize.set(PredefinedChatModelUtil.getContextWindowSize(provider.getType(), normalized));
             }
         });
 
@@ -230,15 +242,25 @@ public class EditAiAgentViewModel {
         }
 
         List<String> staticModels = aiModelService.getStaticModels(provider.getType());
-        availableChatModels.setAll(staticModels);
-        chatModel.set(previousModel);
+        updatingAvailableModels = true;
+        try {
+            availableChatModels.setAll(staticModels);
+            chatModel.set(previousModel);
+        } finally {
+            updatingAvailableModels = false;
+        }
 
         new FetchAiModelsBackgroundTask(aiModelService, provider.getType(), provider.getApiBaseUrl(), provider.getApiKey())
                 .onSuccess(models -> {
                     if (selectedProvider.get() == provider) {
                         String current = chatModel.get();
-                        availableChatModels.setAll(models);
-                        chatModel.set(current);
+                        updatingAvailableModels = true;
+                        try {
+                            availableChatModels.setAll(models);
+                            chatModel.set(current);
+                        } finally {
+                            updatingAvailableModels = false;
+                        }
                     }
                 })
                 .onFailure(e -> LOGGER.debug("Failed to fetch models for provider {}", provider.getLabel(), e))

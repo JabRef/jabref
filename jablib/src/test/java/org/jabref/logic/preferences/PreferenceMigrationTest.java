@@ -1,6 +1,7 @@
 package org.jabref.logic.preferences;
 
 import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
+import org.jabref.logic.ai.preferences.AiPreferencesMigration;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
 
 import org.jspecify.annotations.NullMarked;
@@ -29,11 +30,13 @@ class PreferenceMigrationTest {
     private boolean hasResponseEngineKindValue;
     private boolean hasCustomizeSettingsValue;
     private boolean hasEmbeddingModelValue;
+    private boolean hasProfilesMigratedValue;
     private boolean hasGrobidUrlValue;
     private String legacyResponseEngineKindValue;
     private String responseEngineKindValue;
     private String customizeSettingsValue;
     private String embeddingModelValue;
+    private String profilesMigratedValue;
     private String grobidUrlValue;
 
     @BeforeEach
@@ -44,17 +47,20 @@ class PreferenceMigrationTest {
         hasResponseEngineKindValue = preferences.hasKey(AI_RESPONSE_ENGINE_KIND);
         hasCustomizeSettingsValue = preferences.hasKey(AI_CUSTOMIZE_SETTINGS);
         hasEmbeddingModelValue = preferences.hasKey(AI_EMBEDDING_MODEL);
+        hasProfilesMigratedValue = preferences.hasKey(AiPreferencesMigration.AI_PROFILES_MIGRATED);
         hasGrobidUrlValue = preferences.hasKey(JabRefCliPreferences.GROBID_URL);
         legacyResponseEngineKindValue = preferences.get(AI_ANSWER_ENGINE_KIND, UNUSED_DEFAULT_VALUE);
         responseEngineKindValue = preferences.get(AI_RESPONSE_ENGINE_KIND, UNUSED_DEFAULT_VALUE);
         customizeSettingsValue = preferences.get(AI_CUSTOMIZE_SETTINGS, UNUSED_DEFAULT_VALUE);
         embeddingModelValue = preferences.get(AI_EMBEDDING_MODEL, UNUSED_DEFAULT_VALUE);
+        profilesMigratedValue = preferences.get(AiPreferencesMigration.AI_PROFILES_MIGRATED, UNUSED_DEFAULT_VALUE);
         grobidUrlValue = preferences.get(JabRefCliPreferences.GROBID_URL, UNUSED_DEFAULT_VALUE);
 
         preferences.remove(AI_ANSWER_ENGINE_KIND);
         preferences.remove(AI_RESPONSE_ENGINE_KIND);
         preferences.remove(AI_CUSTOMIZE_SETTINGS);
         preferences.remove(AI_EMBEDDING_MODEL);
+        preferences.putBoolean(AiPreferencesMigration.AI_PROFILES_MIGRATED, true);
         preferences.remove(JabRefCliPreferences.GROBID_URL);
     }
 
@@ -66,6 +72,7 @@ class PreferenceMigrationTest {
         restorePreference(preferences, AI_RESPONSE_ENGINE_KIND, hasResponseEngineKindValue, responseEngineKindValue);
         restorePreference(preferences, AI_CUSTOMIZE_SETTINGS, hasCustomizeSettingsValue, customizeSettingsValue);
         restorePreference(preferences, AI_EMBEDDING_MODEL, hasEmbeddingModelValue, embeddingModelValue);
+        restorePreference(preferences, AiPreferencesMigration.AI_PROFILES_MIGRATED, hasProfilesMigratedValue, profilesMigratedValue);
         restorePreference(preferences, JabRefCliPreferences.GROBID_URL, hasGrobidUrlValue, grobidUrlValue);
     }
 
@@ -99,8 +106,7 @@ class PreferenceMigrationTest {
 
         String embeddingModel = preferences.getAiPreferences().getEmbeddingModel();
 
-        // Without customized expert settings, the default model is used regardless of the stored value
-        assertEquals(AiDefaultExpertSettings.EMBEDDING_MODEL, embeddingModel);
+        assertEquals("sentence-transformers/all-MiniLM-L12-v2", embeddingModel);
         assertEquals("sentence-transformers/all-MiniLM-L12-v2", preferences.get(AI_EMBEDDING_MODEL, UNUSED_DEFAULT_VALUE));
     }
 

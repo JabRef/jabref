@@ -7,8 +7,8 @@ import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
 
 import org.jabref.logic.ai.AiNamingUtils;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.model.ai.AiDefaultEnums;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 
 import org.jspecify.annotations.NullMarked;
@@ -23,14 +23,14 @@ public class LlmProviderItemViewModel {
     private final ObservableValue<String> typeDisplayName = type.map(AiNamingUtils::getDisplayName);
 
     public LlmProviderItemViewModel() {
-        this.id = StoredLlmProvider.newId();
+        this.id = LlmProvider.newId();
     }
 
-    public LlmProviderItemViewModel(StoredLlmProvider stored, String apiKey) {
-        this.id = stored.id();
-        this.label.set(stored.label());
-        this.type.set(stored.type());
-        this.apiBaseUrl.set(stored.apiBaseUrl());
+    public LlmProviderItemViewModel(LlmProvider provider, String apiKey) {
+        this.id = provider.id();
+        this.label.set(provider.label());
+        this.type.set(provider.type());
+        this.apiBaseUrl.set(provider.apiBaseUrl());
         this.apiKey.set(apiKey);
     }
 
@@ -90,8 +90,8 @@ public class LlmProviderItemViewModel {
         this.apiKey.set(apiKey);
     }
 
-    public StoredLlmProvider toStored() {
-        return new StoredLlmProvider(id, label.get(), type.get(), apiBaseUrl.get());
+    public LlmProvider toLlmProvider() {
+        return new LlmProvider(id, label.get(), type.get(), apiBaseUrl.get());
     }
 
     @Override

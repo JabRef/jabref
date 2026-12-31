@@ -18,7 +18,9 @@ import javafx.collections.ObservableList;
 import javafx.collections.ObservableMap;
 
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
 import org.jabref.model.ai.AiDefaultEnums;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.embeddings.EmbeddingProviderType;
 import org.jabref.model.ai.pipeline.DocumentSplitterKind;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
@@ -27,7 +29,7 @@ import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
 /// Low-level persisted AI preferences.
 ///
-/// Stores scalar global preferences, persisted [StoredLlmProvider] and [StoredAiAgent] configurations,
+/// Stores scalar global preferences, persisted [LlmProvider] and [AiAgent] configurations,
 /// and in-memory/keyring-loaded API keys mapped by provider identifier (plus [#EMBEDDING_API_KEY_ID]).
 // [impl->feat~ai.profiles~1]
 public class AiPreferences {
@@ -37,8 +39,8 @@ public class AiPreferences {
     private final BooleanProperty autoGenerateEmbeddings;
     private final BooleanProperty autoGenerateSummaries;
 
-    private final ObservableList<StoredLlmProvider> providers;
-    private final ObservableList<StoredAiAgent> agents;
+    private final ObservableList<LlmProvider> providers;
+    private final ObservableList<AiAgent> agents;
     private final StringProperty defaultAgentId;
     private final ObservableMap<String, String> apiKeys;
 
@@ -103,8 +105,8 @@ public class AiPreferences {
             boolean aiEnabled,
             boolean autoGenerateEmbeddings,
             boolean autoGenerateSummaries,
-            List<StoredLlmProvider> providers,
-            List<StoredAiAgent> agents,
+            List<LlmProvider> providers,
+            List<AiAgent> agents,
             String defaultAgentId,
             Map<String, String> apiKeys,
             EmbeddingProviderType embeddingProviderType,
@@ -249,15 +251,15 @@ public class AiPreferences {
         this.autoGenerateSummaries.set(autoGenerateSummaries);
     }
 
-    public ObservableList<StoredLlmProvider> getProviders() {
+    public ObservableList<LlmProvider> getProviders() {
         return providers;
     }
 
-    public void setProviders(List<StoredLlmProvider> providers) {
+    public void setProviders(List<LlmProvider> providers) {
         this.providers.setAll(providers);
     }
 
-    public Optional<StoredLlmProvider> getProvider(String providerId) {
+    public Optional<LlmProvider> getProvider(String providerId) {
         if (StringUtil.isBlank(providerId)) {
             return Optional.empty();
         }
@@ -266,15 +268,15 @@ public class AiPreferences {
                         .findFirst();
     }
 
-    public ObservableList<StoredAiAgent> getAgents() {
+    public ObservableList<AiAgent> getAgents() {
         return agents;
     }
 
-    public void setAgents(List<StoredAiAgent> agents) {
+    public void setAgents(List<AiAgent> agents) {
         this.agents.setAll(agents);
     }
 
-    public Optional<StoredAiAgent> getAgent(String agentId) {
+    public Optional<AiAgent> getAgent(String agentId) {
         if (StringUtil.isBlank(agentId)) {
             return Optional.empty();
         }
@@ -295,12 +297,16 @@ public class AiPreferences {
         this.defaultAgentId.set(defaultAgentId);
     }
 
-    public Optional<StoredAiAgent> getDefaultAgent() {
-        Optional<StoredAiAgent> explicitDefault = getAgent(defaultAgentId.get());
+    public Optional<AiAgent> getDefaultAgent() {
+        Optional<AiAgent> explicitDefault = getAgent(defaultAgentId.get())
+                .filter(agent -> getProvider(agent.providerId()).isPresent());
         if (explicitDefault.isPresent()) {
             return explicitDefault;
         }
-        return agents.isEmpty() ? Optional.empty() : Optional.of(agents.getLast());
+        List<AiAgent> validAgents = agents.stream()
+                                          .filter(agent -> getProvider(agent.providerId()).isPresent())
+                                          .toList();
+        return validAgents.isEmpty() ? Optional.empty() : Optional.of(validAgents.getLast());
     }
 
     public ObservableMap<String, String> getApiKeys() {
@@ -474,6 +480,14 @@ public class AiPreferences {
                 providers,
                 agents,
                 defaultAgentId,
+                apiKeys,
+                tokenEstimatorKind
+        );
+    }
+
+    public List<Observable> getChatModelProperties() {
+        return List.of(
+                providers,
                 apiKeys,
                 tokenEstimatorKind
         );

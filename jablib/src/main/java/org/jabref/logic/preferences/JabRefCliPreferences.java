@@ -49,8 +49,6 @@ import org.jabref.logic.JabRefException;
 import org.jabref.logic.LibraryPreferences;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.preferences.AiPreferencesMigration;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPattern;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
@@ -106,6 +104,8 @@ import org.jabref.logic.util.io.AutoLinkPreferences;
 import org.jabref.logic.util.io.FileHistory;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.logic.xmp.XmpPreferences;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.embeddings.EmbeddingProviderType;
 import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.pipeline.DocumentSplitterKind;
@@ -436,7 +436,6 @@ public class JabRefCliPreferences implements CliPreferences {
     private static final String AI_DOCUMENT_SPLITTER_KIND = "aiDocumentSplitterKind";
     private static final String AI_DOCUMENT_SPLITTER_CHUNK_SIZE = "aiDocumentSplitterChunkSize";
     private static final String AI_DOCUMENT_SPLITTER_OVERLAP_SIZE = "aiDocumentSplitterOverlapSize";
-    private static final String AI_ANSWER_ENGINE_KIND = "aiAnswerEngineKind";
     private static final String AI_RESPONSE_ENGINE_KIND = "aiResponseEngineKind";
 
     private static final String AI_CHATTING_SYSTEM_MESSAGE_TEMPLATE = "aiChattingSystemMessageTemplate";
@@ -1204,8 +1203,9 @@ public class JabRefCliPreferences implements CliPreferences {
 
         allBindings.forEach(binding -> binding.resetToDefaults().run());
 
-        // CiteDrive preferences are not registered in allBindings (they persist via the keyring), so reset them explicitly.
+        // CiteDrive and AI API key maps are not registered in allBindings (they persist via the keyring), so reset them explicitly.
         getCiteDrivePreferences().setAll(CiteDrivePreferences.getDefault());
+        getAiPreferences().setApiKeys(Map.of());
     }
 
     /// Imports Preferences from an XML file.
@@ -1215,10 +1215,10 @@ public class JabRefCliPreferences implements CliPreferences {
     @Override
     public void importPreferences(Path path) throws JabRefException {
         // The bundle metadata describes the local keyring rather than the source of the XML file.
-        Optional<String> localBundleNames = Optional.ofNullable(preferencesNode.get(FETCHER_CUSTOM_KEY_BUNDLE_NAMES, null));
+        Optional<String> localFetcherBundleNames = Optional.ofNullable(preferencesNode.get(FETCHER_CUSTOM_KEY_BUNDLE_NAMES, null));
         Optional<String> localAiBundleIds = Optional.ofNullable(preferencesNode.get(AI_SAVED_API_KEY_IDS, null));
         importPreferencesToBackingStore(path);
-        localBundleNames.ifPresentOrElse(
+        localFetcherBundleNames.ifPresentOrElse(
                 value -> put(FETCHER_CUSTOM_KEY_BUNDLE_NAMES, value),
                 () -> remove(FETCHER_CUSTOM_KEY_BUNDLE_NAMES));
         localAiBundleIds.ifPresentOrElse(
@@ -1232,8 +1232,9 @@ public class JabRefCliPreferences implements CliPreferences {
         try {
             allBindings.forEach(binding -> binding.importFromStore().run());
 
-            // CiteDrive preferences are not registered in allBindings (the token lives in the keyring), so reload them explicitly.
+            // CiteDrive and AI API key maps are not registered in allBindings (they live in the keyring), so reload them explicitly.
             getCiteDrivePreferences().setAll(getCiteDrivePreferencesFromBackingStore(CiteDrivePreferences.getDefault()));
+            getAiPreferences().setApiKeys(getAiApiKeysFromKeyring());
         } finally {
             replayingImportedPreferences = false;
         }
@@ -2421,10 +2422,9 @@ public class JabRefCliPreferences implements CliPreferences {
         }
 
         AiPreferences defaultValues = AiPreferences.getDefault();
-        migrateLegacyAiResponseEngineKind(defaultValues);
-        migrateEmbeddingModelName(defaultValues);
         AiPreferencesMigration.migrate(
                 this,
+                defaultValues,
                 providerType -> resettingIsolatedNode ? "" : keyring().readLegacyAiApiKey(providerType),
                 this::storeMigratedAiApiKeys
         );
@@ -2501,8 +2501,8 @@ public class JabRefCliPreferences implements CliPreferences {
         return aiPreferences;
     }
 
-    public List<StoredLlmProvider> getAiProviders() {
-        List<StoredLlmProvider> result = new ArrayList<>();
+    public List<LlmProvider> getAiProviders() {
+        List<LlmProvider> result = new ArrayList<>();
         for (int i = 0; hasKey(AI_PROVIDER_ID + i); i++) {
             String id = get(AI_PROVIDER_ID + i, "");
             if (StringUtil.isBlank(id)) {
@@ -2511,14 +2511,14 @@ public class JabRefCliPreferences implements CliPreferences {
             LlmProviderType type = LlmProviderType.safeValueOf(get(AI_PROVIDER_TYPE + i, LlmProviderType.OPEN_AI.name()));
             String label = get(AI_PROVIDER_LABEL + i, "");
             String apiBaseUrl = get(AI_PROVIDER_API_BASE_URL + i, type.getApiUrl());
-            result.add(new StoredLlmProvider(id, label, type, apiBaseUrl));
+            result.add(new LlmProvider(id, label, type, apiBaseUrl));
         }
         return result;
     }
 
-    public void storeAiProviders(List<StoredLlmProvider> providers) {
+    public void storeAiProviders(List<LlmProvider> providers) {
         for (int i = 0; i < providers.size(); i++) {
-            StoredLlmProvider provider = providers.get(i);
+            LlmProvider provider = providers.get(i);
             put(AI_PROVIDER_ID + i, provider.id());
             put(AI_PROVIDER_LABEL + i, provider.label());
             put(AI_PROVIDER_TYPE + i, provider.type().name());
@@ -2530,8 +2530,8 @@ public class JabRefCliPreferences implements CliPreferences {
         purgeSeries(AI_PROVIDER_API_BASE_URL, providers.size());
     }
 
-    public List<StoredAiAgent> getAiAgents() {
-        List<StoredAiAgent> result = new ArrayList<>();
+    public List<AiAgent> getAiAgents() {
+        List<AiAgent> result = new ArrayList<>();
         for (int i = 0; hasKey(AI_AGENT_ID + i); i++) {
             String id = get(AI_AGENT_ID + i, "");
             if (StringUtil.isBlank(id)) {
@@ -2545,7 +2545,7 @@ public class JabRefCliPreferences implements CliPreferences {
             int contextWindowSize = getInt(AI_AGENT_CONTEXT_WINDOW_SIZE + i, 65536);
             int ragMaxResultsCount = getInt(AI_AGENT_RAG_MAX_RESULTS_COUNT + i, 10);
             double ragMinScore = getDouble(AI_AGENT_RAG_MIN_SCORE + i, 0.3);
-            result.add(new StoredAiAgent(
+            result.add(new AiAgent(
                     id,
                     name,
                     providerId,
@@ -2560,9 +2560,9 @@ public class JabRefCliPreferences implements CliPreferences {
         return result;
     }
 
-    public void storeAiAgents(List<StoredAiAgent> agents) {
+    public void storeAiAgents(List<AiAgent> agents) {
         for (int i = 0; i < agents.size(); i++) {
-            StoredAiAgent agent = agents.get(i);
+            AiAgent agent = agents.get(i);
             put(AI_AGENT_ID + i, agent.id());
             put(AI_AGENT_NAME + i, agent.name());
             put(AI_AGENT_PROVIDER_ID + i, agent.providerId());
@@ -2641,23 +2641,6 @@ public class JabRefCliPreferences implements CliPreferences {
             putStringList(AI_SAVED_API_KEY_IDS, List.of());
         } catch (PasswordAccessException ex) {
             LOGGER.warn("Could not clear saved AI API keys", ex);
-        }
-    }
-
-    private void migrateLegacyAiResponseEngineKind(AiPreferences defaultValues) {
-        if (!hasKey(AI_RESPONSE_ENGINE_KIND) && hasKey(AI_ANSWER_ENGINE_KIND)) {
-            put(AI_RESPONSE_ENGINE_KIND, get(AI_ANSWER_ENGINE_KIND, defaultValues.getResponseEngineKind().name()));
-        }
-    }
-
-    private void migrateEmbeddingModelName(AiPreferences defaultValues) {
-        String currentModel = get(AI_EMBEDDING_MODEL, "");
-        if ("SENTENCE_TRANSFORMERS_ALL_MINILM_L12_V2".equalsIgnoreCase(currentModel)) {
-            put(AI_EMBEDDING_MODEL, "sentence-transformers/all-MiniLM-L12-v2");
-        } else if ("SENTENCE_TRANSFORMERS_ALL_MINILM_L6_V2".equalsIgnoreCase(currentModel)) {
-            put(AI_EMBEDDING_MODEL, "sentence-transformers/all-MiniLM-L6-v2");
-        } else if (StringUtil.isNotBlank(currentModel) && !currentModel.contains("/")) {
-            put(AI_EMBEDDING_MODEL, defaultValues.getEmbeddingModel());
         }
     }
     // endregion

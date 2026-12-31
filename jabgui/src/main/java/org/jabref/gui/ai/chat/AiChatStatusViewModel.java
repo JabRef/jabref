@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
+import java.util.Optional;
 
 import javafx.beans.Observable;
 import javafx.beans.property.ListProperty;
@@ -25,36 +25,24 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.gui.util.UiTaskExecutor;
-import org.jabref.logic.FilePreferences;
-import org.jabref.logic.ai.AiAgent;
-import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.chatting.exporters.AiChatJsonExporter;
 import org.jabref.logic.ai.chatting.exporters.AiChatMarkdownExporter;
-import org.jabref.logic.ai.embedding.AsyncEmbeddingModel;
-import org.jabref.logic.ai.embedding.EmbeddingModelCache;
-import org.jabref.logic.ai.embedding.EmbeddingModelFactory;
 import org.jabref.logic.ai.ingestion.tasks.generateembeddings.GenerateEmbeddingsTask;
-import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
 import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.rag.logic.ResponseEngine;
-import org.jabref.logic.ai.rag.util.ResponseEngineFactory;
 import org.jabref.logic.ai.util.TrackedBackgroundTask;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.Directories;
-import org.jabref.logic.util.ObservablesHelper;
 import org.jabref.logic.util.StandardFileType;
+import org.jabref.model.ai.AiAgent;
 import org.jabref.model.ai.AiMetadata;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
-import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.LinkedFile;
 
-import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.store.embedding.EmbeddingStore;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,75 +75,26 @@ public class AiChatStatusViewModel extends AbstractViewModel {
             new Observable[] {row.statusProperty(), row.errorProperty()}
     );
 
-    private final ListProperty<ResponseEngineKind> responseEngineKinds = new SimpleListProperty<>(FXCollections.observableArrayList(ResponseEngineKind.values()));
-    private final ObjectProperty<ResponseEngineKind> selectedResponseEngineKind = new SimpleObjectProperty<>();
-
-    private final ObjectProperty<ResponseEngine> responseEngine = new SimpleObjectProperty<>();
     private final ObjectProperty<@Nullable AiAgent> selectedAgent = new SimpleObjectProperty<>();
-    private final ObjectProperty<AsyncEmbeddingModel> embeddingModel = new SimpleObjectProperty<>();
-
     private final ListProperty<ChatMessage> chatHistory = new SimpleListProperty<>(FXCollections.observableArrayList());
 
     private final AiPreferences aiPreferences;
-    private final FilePreferences filePreferences;
     private final FieldPreferences fieldPreferences;
     private final BibEntryTypesManager entryTypesManager;
     private final DialogService dialogService;
-    private final AiService aiService;
-    private final EmbeddingModelCache embeddingModelCache;
-    private final EmbeddingStore<TextSegment> embeddingStore;
 
     public AiChatStatusViewModel(
             AiPreferences aiPreferences,
-            FilePreferences filePreferences,
             FieldPreferences fieldPreferences,
             BibEntryTypesManager entryTypesManager,
-            DialogService dialogService,
-            AiService aiService
+            DialogService dialogService
     ) {
         this.aiPreferences = aiPreferences;
-        this.filePreferences = filePreferences;
         this.fieldPreferences = fieldPreferences;
         this.entryTypesManager = entryTypesManager;
         this.dialogService = dialogService;
-        this.aiService = aiService;
-        this.embeddingModelCache = aiService.getEmbeddingModelCache();
-        this.embeddingStore = aiService.getEmbeddingsStore();
 
-        setupValues();
-        setupBindings();
         setupListeners();
-    }
-
-    private void setupValues() {
-        selectedResponseEngineKind.set(aiPreferences.getResponseEngineKind());
-    }
-
-    private void setupBindings() {
-        this.embeddingModel.bind(ObservablesHelper.createObjectBinding(
-                () -> EmbeddingModelFactory.create(aiPreferences, embeddingModelCache),
-                aiPreferences.getEmbeddingsProperties()
-        ));
-
-        this.responseEngine.bind(ObservablesHelper.createObjectBinding(
-                () -> {
-                    AiAgent agent = selectedAgent.get();
-                    double minScore = agent != null ? agent.ragMinScore() : AiDefaultExpertSettings.RAG_MIN_SCORE;
-                    int maxResults = agent != null ? agent.ragMaxResultsCount() : AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT;
-                    return ResponseEngineFactory.create(
-                            selectedResponseEngineKind.get(),
-                            filePreferences,
-                            embeddingModel.get(),
-                            embeddingStore,
-                            minScore,
-                            maxResults
-                    );
-                },
-                Stream.concat(
-                        aiPreferences.getResponseEngineProperties().stream(),
-                        Stream.of(selectedResponseEngineKind, selectedAgent)
-                ).toList()
-        ));
     }
 
     private void setupListeners() {
@@ -229,24 +168,26 @@ public class AiChatStatusViewModel extends AbstractViewModel {
             return;
         }
 
-        FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
-                .addExtensionFilter(StandardFileType.MARKDOWN)
-                .withDefaultExtension(StandardFileType.MARKDOWN)
-                .withInitialDirectory(Directories.getUserDirectory())
-                .build();
+        buildMetadata().ifPresent(metadata -> {
+            FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
+                    .addExtensionFilter(StandardFileType.MARKDOWN)
+                    .withDefaultExtension(StandardFileType.MARKDOWN)
+                    .withInitialDirectory(Directories.getUserDirectory())
+                    .build();
 
-        dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
-                     .ifPresent(path -> {
-                         try {
-                             AiChatMarkdownExporter exporter = new AiChatMarkdownExporter(entryTypesManager, fieldPreferences, aiPreferences.getMarkdownChatExportTemplate());
-                             String content = exporter.export(buildMetadata(), getBibEntriesFromFullEntries(), getDatabaseModeOrDefault(), messages);
-                             Files.writeString(path, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-                             dialogService.notify(Localization.lang("Export operation finished successfully."));
-                         } catch (IOException e) {
-                             LOGGER.error("Problem occurred while writing the export file", e);
-                             dialogService.showErrorDialogAndWait(Localization.lang("Problem occurred while writing the export file"), e);
-                         }
-                     });
+            dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
+                         .ifPresent(path -> {
+                             try {
+                                 AiChatMarkdownExporter exporter = new AiChatMarkdownExporter(entryTypesManager, fieldPreferences, aiPreferences.getMarkdownChatExportTemplate());
+                                 String content = exporter.export(metadata, getBibEntriesFromFullEntries(), getDatabaseModeOrDefault(), messages);
+                                 Files.writeString(path, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                                 dialogService.notify(Localization.lang("Export operation finished successfully."));
+                             } catch (IOException e) {
+                                 LOGGER.error("Problem occurred while writing the export file", e);
+                                 dialogService.showErrorDialogAndWait(Localization.lang("Problem occurred while writing the export file"), e);
+                             }
+                         });
+        });
     }
 
     public void exportJson(Window owner) {
@@ -257,28 +198,26 @@ public class AiChatStatusViewModel extends AbstractViewModel {
             return;
         }
 
-        FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
-                .addExtensionFilter(StandardFileType.JSON)
-                .withDefaultExtension(StandardFileType.JSON)
-                .withInitialDirectory(Directories.getUserDirectory())
-                .build();
+        buildMetadata().ifPresent(metadata -> {
+            FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
+                    .addExtensionFilter(StandardFileType.JSON)
+                    .withDefaultExtension(StandardFileType.JSON)
+                    .withInitialDirectory(Directories.getUserDirectory())
+                    .build();
 
-        dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
-                     .ifPresent(path -> {
-                         try {
-                             AiChatJsonExporter exporter = new AiChatJsonExporter(entryTypesManager, fieldPreferences);
-                             String content = exporter.export(buildMetadata(), getBibEntriesFromFullEntries(), getDatabaseModeOrDefault(), messages);
-                             Files.writeString(path, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-                             dialogService.notify(Localization.lang("Export operation finished successfully."));
-                         } catch (IOException e) {
-                             LOGGER.error("Problem occurred while writing the export file", e);
-                             dialogService.showErrorDialogAndWait(Localization.lang("Problem occurred while writing the export file"), e);
-                         }
-                     });
-    }
-
-    public void setResponseEngine(ResponseEngine responseEngine) {
-        selectedResponseEngineKind.set(responseEngine.getKind());
+            dialogService.showFileSaveDialog(fileDialogConfiguration, owner)
+                         .ifPresent(path -> {
+                             try {
+                                 AiChatJsonExporter exporter = new AiChatJsonExporter(entryTypesManager, fieldPreferences);
+                                 String content = exporter.export(metadata, getBibEntriesFromFullEntries(), getDatabaseModeOrDefault(), messages);
+                                 Files.writeString(path, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                                 dialogService.notify(Localization.lang("Export operation finished successfully."));
+                             } catch (IOException e) {
+                                 LOGGER.error("Problem occurred while writing the export file", e);
+                                 dialogService.showErrorDialogAndWait(Localization.lang("Problem occurred while writing the export file"), e);
+                             }
+                         });
+        });
     }
 
     public void clearChatHistory() {
@@ -293,13 +232,10 @@ public class AiChatStatusViewModel extends AbstractViewModel {
         }
     }
 
-    private AiMetadata buildMetadata() {
-        AiAgent agent = selectedAgent.get();
-        if (agent == null) {
-            return new AiMetadata(null, "", Instant.now());
-        }
-
-        return new AiMetadata(agent.providerType(), agent.chatModel().getName(), Instant.now());
+    private Optional<AiMetadata> buildMetadata() {
+        return Optional.ofNullable(selectedAgent.get())
+                       .flatMap(agent -> aiPreferences.getProvider(agent.providerId())
+                                                      .map(provider -> new AiMetadata(provider.type(), agent.chatModel(), Instant.now())));
     }
 
     private List<BibEntry> getBibEntriesFromFullEntries() {
@@ -324,22 +260,6 @@ public class AiChatStatusViewModel extends AbstractViewModel {
 
     public ListProperty<FullBibEntry> entriesProperty() {
         return entries;
-    }
-
-    public ObjectProperty<ResponseEngine> responseEngineProperty() {
-        return responseEngine;
-    }
-
-    public ListProperty<ResponseEngineKind> responseEngineKindsProperty() {
-        return responseEngineKinds;
-    }
-
-    public ObjectProperty<ResponseEngineKind> selectedResponseEngineKindProperty() {
-        return selectedResponseEngineKind;
-    }
-
-    public ObservableList<AiAgent> getAvailableAgents() {
-        return aiService.getAgents();
     }
 
     public ObjectProperty<@Nullable AiAgent> selectedAgentProperty() {

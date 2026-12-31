@@ -11,7 +11,7 @@ public class AiDefaultExpertSettings {
     public static final TokenEstimatorKind TOKEN_ESTIMATOR_KIND = TokenEstimatorKind.MAX;
     public static final String EMBEDDING_MODEL = "intfloat/multilingual-e5-small";
     public static final int EMBEDDING_MAX_CHUNK_SIZE = 512;
-    public static final float TEMPERATURE = 0.7F;
+    public static final double TEMPERATURE = 0.7;
     /// Used for models JabRef does not know, e.g., local ones served by Ollama or Koboldcpp
     public static final int CONTEXT_WINDOW_SIZE = 64 * 1024;
 
@@ -21,5 +21,5 @@ public class AiDefaultExpertSettings {
 
     public static final ResponseEngineKind RESPONSE_ENGINE_KIND = ResponseEngineKind.EMBEDDINGS_SEARCH;
     public static final int RAG_MAX_RESULTS_COUNT = 10;
-    public static final float RAG_MIN_SCORE = 0.3F;
+    public static final double RAG_MIN_SCORE = 0.3;
 }

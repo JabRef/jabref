@@ -12,9 +12,6 @@ import java.util.Optional;
 import org.jabref.http.SrvStateManager;
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.util.ChatModelFactory;
-import org.jabref.logic.ai.preferences.AiPreferences;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.fileformat.BibtexImporter;
@@ -91,20 +88,11 @@ public class ServerUtils {
     public static Optional<BibEntry> parsePlainCitation(CliPreferences preferences, String citationText) throws FetcherException {
         PlainCitationParserChoice choice = preferences.getImporterPreferences().getDefaultPlainCitationParser();
         if (choice == PlainCitationParserChoice.LLM) {
-            AiPreferences aiPreferences = preferences.getAiPreferences();
-            StoredAiAgent agent = aiPreferences.getDefaultAgent()
-                                               .orElseThrow(() -> new FetcherException(Localization.lang("No AI agent configured")));
-            StoredLlmProvider provider = aiPreferences.getProvider(agent.providerId())
-                                                      .orElseThrow(() -> new FetcherException(Localization.lang("No AI agent configured")));
-            ChatModel chatModel = ChatModelFactory.create(
-                    provider,
-                    agent,
-                    aiPreferences.getApiKeyForProvider(provider.id()),
-                    aiPreferences.getTokenEstimatorKind()
-            );
+            ChatModel chatModel = ChatModelFactory.createDefault(preferences.getAiPreferences())
+                                                  .orElseThrow(() -> new FetcherException(Localization.lang("No AI agent configured")));
             return PlainCitationParserFactory.getLlmPlainCitationParser(
                                                      preferences.getImportFormatPreferences(),
-                                                     aiPreferences,
+                                                     preferences.getAiPreferences(),
                                                      chatModel)
                                              .parsePlainCitation(citationText);
         }

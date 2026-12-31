@@ -1,6 +1,9 @@
 package org.jabref.gui.preferences.ai;
 
+import java.util.Objects;
+
 import javafx.application.Platform;
+import javafx.beans.property.IntegerProperty;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
@@ -121,6 +124,19 @@ public class EditAiAgentDialog extends BaseDialog<Boolean> {
         chatModelCombo.setEditable(true);
         chatModelCombo.setItems(viewModel.availableChatModelsProperty());
         chatModelCombo.valueProperty().bindBidirectional(viewModel.chatModelProperty());
+        chatModelCombo.getEditor().setText(viewModel.chatModelProperty().get());
+        chatModelCombo.getEditor().textProperty().addListener((_, _, newText) -> {
+            String value = newText == null ? "" : newText;
+            if (!Objects.equals(viewModel.chatModelProperty().get(), value)) {
+                viewModel.chatModelProperty().set(value);
+            }
+        });
+        viewModel.chatModelProperty().addListener((_, _, newValue) -> {
+            String value = newValue == null ? "" : newValue;
+            if (!Objects.equals(chatModelCombo.getEditor().getText(), value)) {
+                chatModelCombo.getEditor().setText(value);
+            }
+        });
         chatModelCombo.disableProperty().bind(viewModel.disableChatModelAndConnectionProperty());
         chatModelCombo.setMaxWidth(Double.MAX_VALUE);
 
@@ -135,10 +151,10 @@ public class EditAiAgentDialog extends BaseDialog<Boolean> {
 
         temperatureField.textProperty().bindBidirectional(viewModel.temperatureProperty());
 
-        contextWindowSizeField.valueProperty().bindBidirectional(viewModel.contextWindowSizeProperty().asObject());
+        bindIntegerField(contextWindowSizeField, viewModel.contextWindowSizeProperty());
         contextWindowSizeField.setMaxWidth(Double.MAX_VALUE);
 
-        ragMaxResultsField.valueProperty().bindBidirectional(viewModel.ragMaxResultsCountProperty().asObject());
+        bindIntegerField(ragMaxResultsField, viewModel.ragMaxResultsCountProperty());
         ragMaxResultsField.setMaxWidth(Double.MAX_VALUE);
 
         ragMinScoreField.textProperty().bindBidirectional(viewModel.ragMinScoreProperty());
@@ -197,5 +213,22 @@ public class EditAiAgentDialog extends BaseDialog<Boolean> {
         grid.add(detailsLabel, 1, 9);
 
         return new VBox(grid);
+    }
+
+    private static void bindIntegerField(IntegerInputField field, IntegerProperty value) {
+        field.setValue(value.getValue());
+        field.valueProperty().addListener((_, _, newValue) -> {
+            int newInt = newValue == null ? 0 : newValue;
+            if (value.get() != newInt) {
+                value.set(newInt);
+            }
+        });
+        value.addListener((_, _, newValue) -> {
+            int newInt = newValue == null ? 0 : newValue.intValue();
+            Integer currentFieldVal = field.getValue();
+            if ((currentFieldVal == null && newInt != 0) || (currentFieldVal != null && currentFieldVal != newInt)) {
+                field.setValue(newInt);
+            }
+        });
     }
 }

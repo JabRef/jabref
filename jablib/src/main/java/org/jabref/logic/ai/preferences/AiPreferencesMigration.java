@@ -11,12 +11,14 @@ import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.chatting.PredefinedChatModelUtil;
 import org.jabref.logic.preferences.JabRefCliPreferences;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.llm.PredefinedChatModel;
 
 import org.jspecify.annotations.Nullable;
 
-/// Migrates legacy single-provider AI preferences into [StoredLlmProvider] and [StoredAiAgent] series entries.
+/// Migrates legacy single-provider AI preferences into [LlmProvider] and [AiAgent] series entries.
 ///
 /// New installations (where no legacy AI configuration or API keys exist) remain empty (`0` providers, `0` agents).
 public final class AiPreferencesMigration {
@@ -31,6 +33,8 @@ public final class AiPreferencesMigration {
     static final String LEGACY_AI_RAG_MAX_RESULTS_COUNT = "aiRagMaxResultsCount";
     static final String LEGACY_AI_RAG_MIN_SCORE = "aiRagMinScore";
     static final String LEGACY_AI_EMBEDDING_MODEL = "aiEmbeddingModel";
+    static final String LEGACY_AI_ANSWER_ENGINE_KIND = "aiAnswerEngineKind";
+    static final String AI_RESPONSE_ENGINE_KIND = "aiResponseEngineKind";
     static final String LEGACY_AI_DOCUMENT_SPLITTER_CHUNK_SIZE = "aiDocumentSplitterChunkSize";
     static final String LEGACY_AI_DOCUMENT_SPLITTER_OVERLAP_SIZE = "aiDocumentSplitterOverlapSize";
     static final String LEGACY_AI_CHATTING_SYSTEM_MESSAGE_TEMPLATE = "aiChattingSystemMessageTemplate";
@@ -75,11 +79,40 @@ public final class AiPreferencesMigration {
     private AiPreferencesMigration() {
     }
 
+    private static void migrateLegacyAiResponseEngineKind(JabRefCliPreferences preferences, AiPreferences defaultValues) {
+        if (!preferences.hasKey(AI_RESPONSE_ENGINE_KIND) && preferences.hasKey(LEGACY_AI_ANSWER_ENGINE_KIND)) {
+            preferences.put(AI_RESPONSE_ENGINE_KIND, preferences.get(LEGACY_AI_ANSWER_ENGINE_KIND, defaultValues.getResponseEngineKind().name()));
+        }
+    }
+
+    private static void migrateEmbeddingModelName(JabRefCliPreferences preferences, AiPreferences defaultValues) {
+        String currentModel = preferences.get(LEGACY_AI_EMBEDDING_MODEL, "");
+        if ("SENTENCE_TRANSFORMERS_ALL_MINILM_L12_V2".equalsIgnoreCase(currentModel)) {
+            preferences.put(LEGACY_AI_EMBEDDING_MODEL, "sentence-transformers/all-MiniLM-L12-v2");
+        } else if ("SENTENCE_TRANSFORMERS_ALL_MINILM_L6_V2".equalsIgnoreCase(currentModel)) {
+            preferences.put(LEGACY_AI_EMBEDDING_MODEL, "sentence-transformers/all-MiniLM-L6-v2");
+        } else if (StringUtil.isNotBlank(currentModel) && !currentModel.contains("/")) {
+            preferences.put(LEGACY_AI_EMBEDDING_MODEL, defaultValues.getEmbeddingModel());
+        }
+    }
+
     public static void migrate(
             JabRefCliPreferences preferences,
             Function<LlmProviderType, String> legacyApiKeyReader,
             BiConsumer<Map<String, String>, List<LlmProviderType>> migratedKeysConsumer
     ) {
+        migrate(preferences, AiPreferences.getDefault(), legacyApiKeyReader, migratedKeysConsumer);
+    }
+
+    public static void migrate(
+            JabRefCliPreferences preferences,
+            AiPreferences defaultValues,
+            Function<LlmProviderType, String> legacyApiKeyReader,
+            BiConsumer<Map<String, String>, List<LlmProviderType>> migratedKeysConsumer
+    ) {
+        migrateLegacyAiResponseEngineKind(preferences, defaultValues);
+        migrateEmbeddingModelName(preferences, defaultValues);
+
         if (preferences.getBoolean(AI_PROFILES_MIGRATED, false)) {
             return;
         }
@@ -116,8 +149,8 @@ public final class AiPreferencesMigration {
                 LEGACY_AI_CHATTING_SYSTEM_MESSAGE_TEMPLATE,
                 AiDefaultTemplates.CHATTING_SYSTEM_MESSAGE_TEMPLATE);
 
-        List<StoredLlmProvider> migratedProviders = new ArrayList<>();
-        List<StoredAiAgent> migratedAgents = new ArrayList<>();
+        List<LlmProvider> migratedProviders = new ArrayList<>();
+        List<AiAgent> migratedAgents = new ArrayList<>();
         Map<String, String> migratedApiKeys = new LinkedHashMap<>();
         List<LlmProviderType> legacyProvidersWithKeys = new ArrayList<>();
         String defaultAgentId = "";
@@ -145,7 +178,7 @@ public final class AiPreferencesMigration {
                                          ? LlmProviderType.OPEN_AI_COMPATIBLE
                                          : legacyProvider;
             String providerLabel = AiNamingUtils.getDisplayName(targetType);
-            StoredLlmProvider provider = new StoredLlmProvider(providerLabel, targetType, effectiveBaseUrl);
+            LlmProvider provider = new LlmProvider(providerLabel, targetType, effectiveBaseUrl);
             migratedProviders.add(provider);
 
             if (StringUtil.isNotBlank(apiKey)) {
@@ -161,7 +194,7 @@ public final class AiPreferencesMigration {
                                ? providerLabel
                                : providerLabel + " (" + modelName + ")";
 
-            StoredAiAgent agent = new StoredAiAgent(
+            AiAgent agent = new AiAgent(
                     agentName,
                     provider.id(),
                     modelName,
@@ -180,14 +213,14 @@ public final class AiPreferencesMigration {
 
         if (enableDebug) {
             String debugLabel = AiNamingUtils.getDisplayName(LlmProviderType.DEBUG);
-            StoredLlmProvider debugProvider = new StoredLlmProvider(debugLabel, LlmProviderType.DEBUG, "");
+            LlmProvider debugProvider = new LlmProvider(debugLabel, LlmProviderType.DEBUG, "");
             migratedProviders.add(debugProvider);
 
             int debugContextWindow = customizeExpert
                                      ? preferences.getInt(LEGACY_AI_CONTEXT_WINDOW_SIZE, PredefinedChatModel.DEBUG.getContextWindowSize())
                                      : PredefinedChatModel.DEBUG.getContextWindowSize();
 
-            StoredAiAgent debugAgent = new StoredAiAgent(
+            AiAgent debugAgent = new AiAgent(
                     debugLabel,
                     debugProvider.id(),
                     PredefinedChatModel.DEBUG.getName(),
@@ -239,7 +272,7 @@ public final class AiPreferencesMigration {
         try {
             return Double.parseDouble(raw.trim());
         } catch (NumberFormatException _) {
-            return (double) AiDefaultExpertSettings.TEMPERATURE;
+            return AiDefaultExpertSettings.TEMPERATURE;
         }
     }
 

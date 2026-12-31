@@ -1,13 +1,15 @@
-package org.jabref.logic.ai.preferences;
+package org.jabref.model.ai;
 
 import org.jabref.model.ai.llm.LlmProviderType;
 
 import io.github.thibaultmeyer.cuid.CUID;
+import org.jspecify.annotations.NullMarked;
 
-/// Persisted configuration snapshot of a user-defined LLM provider in [AiPreferences].
+/// Configuration of a user-defined LLM provider.
 ///
 /// The API key is stored separately in the system keyring keyed by [#id].
-public record StoredLlmProvider(
+@NullMarked
+public record LlmProvider(
         String id,
         String label,
         LlmProviderType type,
@@ -15,7 +17,7 @@ public record StoredLlmProvider(
 ) {
     private static final int ID_LENGTH = 12;
 
-    public StoredLlmProvider(String label, LlmProviderType type, String apiBaseUrl) {
+    public LlmProvider(String label, LlmProviderType type, String apiBaseUrl) {
         this(newId(), label, type, apiBaseUrl);
     }
 

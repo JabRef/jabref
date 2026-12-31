@@ -480,10 +480,8 @@ public class NewEntryViewModel {
 
         PlainCitationParser parser;
         if (parserChoice == PlainCitationParserChoice.LLM) {
-            ChatModel chatModel = aiService.getDefaultChatModel();
-            if (chatModel == null) {
-                throw new FetcherException(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences."));
-            }
+            ChatModel chatModel = aiService.getDefaultChatModel()
+                                           .orElseThrow(() -> new FetcherException(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences.")));
             parser = PlainCitationParserFactory.getLlmPlainCitationParser(
                     preferences.getImportFormatPreferences(),
                     preferences.getAiPreferences(),

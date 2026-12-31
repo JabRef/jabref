@@ -3,9 +3,14 @@ package org.jabref.logic.ai.chatting.util;
 import java.io.UncheckedIOException;
 import java.util.List;
 
+import javafx.beans.binding.ObjectBinding;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
+
 import org.jabref.logic.ai.chatting.ChatModel;
-import org.jabref.logic.ai.preferences.StoredAiAgent;
-import org.jabref.logic.ai.preferences.StoredLlmProvider;
+import org.jabref.logic.ai.preferences.AiPreferences;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
@@ -15,6 +20,7 @@ import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,6 +28,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @NullMarked
@@ -84,13 +93,46 @@ class ChatModelFactoryTest {
     @Test
     void createDebugChatModelFromProviderAndAgent() {
         // [utest->req~ai.llms.providers.debug~1]
-        StoredLlmProvider provider = new StoredLlmProvider("Debug", LlmProviderType.DEBUG, LlmProviderType.DEBUG.getApiUrl());
-        StoredAiAgent agent = new StoredAiAgent("Debug Agent", provider.id(), "debug", "", null, 4096, 5, 0.5);
+        LlmProvider provider = new LlmProvider("Debug", LlmProviderType.DEBUG, LlmProviderType.DEBUG.getApiUrl());
+        AiAgent agent = new AiAgent("Debug Agent", provider.id(), "debug", "", null, 4096, 5, 0.5);
 
         ChatModel chatModel = ChatModelFactory.create(provider, agent, "", TokenEstimatorKind.AVERAGE);
         assertNotNull(chatModel);
         assertEquals(LlmProviderType.DEBUG, chatModel.getLlmProviderType());
         assertEquals("debug", chatModel.getName());
+    }
+
+    @Test
+    void createBindingReusesChatModelAndUpdatesOnAgentOrProviderChanges() {
+        AiPreferences preferences = AiPreferences.getDefault();
+        LlmProvider provider = new LlmProvider("prov-1", "OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        preferences.setProviders(List.of(provider));
+        preferences.setApiKeyForProvider(provider.id(), "key-1");
+
+        AiAgent agentA = new AiAgent("ag-1", "Agent A", provider.id(), "gpt-4o", "prompt", 0.7, 4096, 5, 0.5);
+        AiAgent agentB = new AiAgent("ag-2", "Agent B", provider.id(), "gpt-4o-mini", "prompt", 0.3, 8192, 5, 0.5);
+
+        ObjectProperty<@Nullable AiAgent> selectedAgent = new SimpleObjectProperty<>();
+        ObjectBinding<@Nullable ChatModel> binding = ChatModelFactory.createBinding(preferences, selectedAgent);
+        assertNull(binding.get());
+
+        selectedAgent.set(agentA);
+        ChatModel firstModel = binding.get();
+        assertNotNull(firstModel);
+        assertEquals("gpt-4o", firstModel.getName());
+        assertSame(firstModel, binding.get());
+
+        // Changing API key invalidates and recreates the bound ChatModel
+        preferences.setApiKeyForProvider(provider.id(), "key-2");
+        ChatModel modelAfterKeyChange = binding.get();
+        assertNotNull(modelAfterKeyChange);
+        assertNotSame(firstModel, modelAfterKeyChange);
+
+        // Switching agent updates the bound ChatModel
+        selectedAgent.set(agentB);
+        ChatModel secondModel = binding.get();
+        assertNotNull(secondModel);
+        assertEquals("gpt-4o-mini", secondModel.getName());
     }
 
     // [utest->req~ai.llms.base-url-redacted~1]

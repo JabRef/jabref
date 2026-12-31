@@ -2,6 +2,7 @@ package org.jabref.logic.ai.models;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -103,8 +104,14 @@ public class AiModelService {
     }
 
     private void testHuggingFaceConnection(String apiKey) throws IOException, InterruptedException {
+        URI uri;
+        try {
+            uri = new URI("https://huggingface.co/api/whoami-v2");
+        } catch (URISyntaxException e) {
+            throw new IOException("Invalid Hugging Face whoami URI", e);
+        }
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build()) {
-            HttpRequest request = HttpRequest.newBuilder(URI.create("https://huggingface.co/api/whoami-v2"))
+            HttpRequest request = HttpRequest.newBuilder(uri)
                                              .timeout(READ_TIMEOUT)
                                              .header("Authorization", "Bearer " + apiKey.trim())
                                              .GET()

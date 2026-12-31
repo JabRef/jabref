@@ -1,10 +1,12 @@
-package org.jabref.logic.ai.preferences;
+package org.jabref.model.ai;
 
 import io.github.thibaultmeyer.cuid.CUID;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-/// Persisted configuration snapshot of a user-defined AI agent in [AiPreferences].
-public record StoredAiAgent(
+/// Configuration of a user-defined AI agent referencing an [LlmProvider] by [#providerId].
+@NullMarked
+public record AiAgent(
         String id,
         String name,
         String providerId,
@@ -17,7 +19,7 @@ public record StoredAiAgent(
 ) {
     private static final int ID_LENGTH = 12;
 
-    public StoredAiAgent(
+    public AiAgent(
             String name,
             String providerId,
             String chatModel,

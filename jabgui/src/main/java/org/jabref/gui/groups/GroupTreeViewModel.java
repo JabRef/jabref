@@ -645,36 +645,33 @@ public class GroupTreeViewModel extends AbstractViewModel {
         if (!preferences.getAiPreferences().getAiEnabled() || !preferences.getAiPreferences().getAutoGenerateSummaries()) {
             return;
         }
-        var chatModel = aiService.getDefaultChatModel();
-        if (chatModel == null) {
-            return;
-        }
+        aiService.getDefaultChatModel().ifPresent(chatModel -> {
+            assert currentDatabase.isPresent();
 
-        assert currentDatabase.isPresent();
+            AbstractGroup group = groupNode.getGroupNode().getGroup();
 
-        AbstractGroup group = groupNode.getGroupNode().getGroup();
+            List<BibEntry> entries = currentDatabase
+                    .get()
+                    .getDatabase()
+                    .getEntries()
+                    .stream()
+                    .filter(group::isMatch)
+                    .toList();
 
-        List<BibEntry> entries = currentDatabase
-                .get()
-                .getDatabase()
-                .getEntries()
-                .stream()
-                .filter(group::isMatch)
-                .toList();
+            entries.forEach(entry ->
+                    aiService.getSummarizationTaskAggregator().start(
+                            new GenerateSummaryTaskRequest(
+                                    preferences.getFilePreferences(),
+                                    chatModel,
+                                    aiService.getCurrentSummarizator(),
+                                    new FullBibEntry(currentDatabase.get(), entry),
+                                    false
+                            )
+                    )
+            );
 
-        entries.forEach(entry ->
-                aiService.getSummarizationTaskAggregator().start(
-                        new GenerateSummaryTaskRequest(
-                                preferences.getFilePreferences(),
-                                chatModel,
-                                aiService.getCurrentSummarizator(),
-                                new FullBibEntry(currentDatabase.get(), entry),
-                                false
-                        )
-                )
-        );
-
-        dialogService.notify(Localization.lang("Summarization started for group \"%0\".", group.getName()));
+            dialogService.notify(Localization.lang("Summarization started for group \"%0\".", group.getName()));
+        });
     }
 
     public void removeSubgroups(GroupNodeViewModel group) {

@@ -1,8 +1,5 @@
 package org.jabref.logic.importer.fetcher.citation;
 
-import java.util.function.Supplier;
-
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.importer.ImportFormatPreferences;
@@ -12,8 +9,6 @@ import org.jabref.logic.importer.fetcher.citation.crossref.CrossRefCitationFetch
 import org.jabref.logic.importer.fetcher.citation.opencitations.OpenCitationsFetcher;
 import org.jabref.logic.importer.fetcher.citation.semanticscholar.SemanticScholarCitationFetcher;
 import org.jabref.logic.importer.util.GrobidPreferences;
-
-import org.jspecify.annotations.Nullable;
 
 public enum CitationFetcherType {
     ALL(AllCitationFetcher.FETCHER_NAME),
@@ -46,34 +41,13 @@ public enum CitationFetcherType {
         }
     }
 
-    /// @param aiService required for [org.jabref.logic.importer.plaincitation.PlainCitationParser]
     public static CitationFetcher getCitationFetcher(
             CitationFetcherType citationFetcherName,
             ImporterPreferences importerPreferences,
             ImportFormatPreferences importFormatPreferences,
             CitationKeyPatternPreferences citationKeyPatternPreferences,
             GrobidPreferences grobidPreferences,
-            AiPreferences aiPreferences,
-            ChatModel chatModel) {
-        return getCitationFetcher(
-                citationFetcherName,
-                importerPreferences,
-                importFormatPreferences,
-                citationKeyPatternPreferences,
-                grobidPreferences,
-                aiPreferences,
-                () -> chatModel
-        );
-    }
-
-    public static CitationFetcher getCitationFetcher(
-            CitationFetcherType citationFetcherName,
-            ImporterPreferences importerPreferences,
-            ImportFormatPreferences importFormatPreferences,
-            CitationKeyPatternPreferences citationKeyPatternPreferences,
-            GrobidPreferences grobidPreferences,
-            AiPreferences aiPreferences,
-            Supplier<@Nullable ChatModel> chatModelSupplier) {
+            AiPreferences aiPreferences) {
 
         return switch (citationFetcherName) {
             case ALL ->
@@ -82,16 +56,14 @@ public enum CitationFetcherType {
                             importFormatPreferences,
                             citationKeyPatternPreferences,
                             grobidPreferences,
-                            aiPreferences,
-                            chatModelSupplier);
+                            aiPreferences);
             case CROSSREF ->
                     new CrossRefCitationFetcher(
                             importerPreferences,
                             importFormatPreferences,
                             citationKeyPatternPreferences,
                             grobidPreferences,
-                            aiPreferences,
-                            chatModelSupplier);
+                            aiPreferences);
             case OPEN_ALEX ->
                     new OpenAlex(importerPreferences);
             case OPEN_CITATIONS ->
