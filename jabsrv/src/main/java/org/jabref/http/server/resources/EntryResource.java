@@ -205,7 +205,8 @@ public class EntryResource {
 
         // 6. Add to entry
         entry.addFile(linkedFile)
-             .ifPresent(change -> srvStateManager.getUndoManager(databaseContext).addEdit(new UndoableFieldChange(change)));
+             .ifPresent(change -> srvStateManager.findUndoManager(databaseContext)
+                                                 .ifPresent(journal -> journal.addEdit(new UndoableFieldChange(change))));
 
         if (renameSuccessful) {
             return Response.noContent().build();

@@ -43,10 +43,20 @@ class JabRefGuiStateManagerTest {
         JabRefGuiStateManager stateManager = new JabRefGuiStateManager();
         BibDatabaseContext context = new BibDatabaseContext();
         UndoManager journal = stateManager.getUndoManager(context);
+        assertEquals(Optional.of(journal), stateManager.findUndoManager(context));
 
         stateManager.removeUndoManager(context);
 
+        assertEquals(Optional.empty(), stateManager.findUndoManager(context));
         assertNotSame(journal, stateManager.getUndoManager(context));
+    }
+
+    @Test
+    void lookupForAnUnregisteredContextReturnsEmpty() {
+        JabRefGuiStateManager stateManager = new JabRefGuiStateManager();
+        BibDatabaseContext context = new BibDatabaseContext();
+
+        assertEquals(Optional.empty(), stateManager.findUndoManager(context));
     }
 
     @Test

@@ -27,9 +27,9 @@ public interface SrvStateManager {
 
     List<String> getAllDatabasePaths();
 
-    /// The journal a change to the given library is recorded in. A change made without recording it
-    /// leaves the library looking saved, so the next save skips it.
-    UndoManager getUndoManager(BibDatabaseContext context);
+    /// Looks up the existing journal so a change can mark the library as modified.
+    /// Returns empty when the context has no registered journal.
+    Optional<UndoManager> findUndoManager(BibDatabaseContext context);
 
     /// Returns the [SearchContext] for the given database. Implementations must
     /// register a context before the database is exposed via [#getOpenDatabases()];

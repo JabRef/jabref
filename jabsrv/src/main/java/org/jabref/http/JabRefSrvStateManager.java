@@ -22,7 +22,6 @@ import org.jabref.logic.importer.fileformat.BibtexImporter;
 import org.jabref.logic.search.SearchBackend;
 import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.search.inmemory.InMemorySearchBackend;
-import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabaseContext;
@@ -171,7 +170,7 @@ public class JabRefSrvStateManager extends AbstractSrvStateManager {
 
     /// The stand-alone server has neither undo nor a modified marker, so there is nothing to keep.
     @Override
-    public UndoManager getUndoManager(BibDatabaseContext context) {
-        return new JabRefUndoManager();
+    public Optional<UndoManager> findUndoManager(BibDatabaseContext context) {
+        return Optional.empty();
     }
 }

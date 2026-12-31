@@ -34,6 +34,7 @@ import org.jabref.gui.util.DialogWindowState;
 import org.jabref.gui.walkthrough.Walkthrough;
 import org.jabref.http.AbstractSrvStateManager;
 import org.jabref.logic.command.CommandSelectionTab;
+import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.OptionalObjectProperty;
 import org.jabref.model.database.BibDatabaseContext;
@@ -130,6 +131,11 @@ public class JabRefGuiStateManager extends AbstractSrvStateManager implements St
     @Override
     public GuiUndoManager getUndoManager(BibDatabaseContext context) {
         return undoManagers.computeIfAbsent(context.getUid(), _ -> new JabRefGuiUndoManager());
+    }
+
+    @Override
+    public Optional<UndoManager> findUndoManager(BibDatabaseContext context) {
+        return Optional.ofNullable(undoManagers.get(context.getUid()));
     }
 
     @Override
