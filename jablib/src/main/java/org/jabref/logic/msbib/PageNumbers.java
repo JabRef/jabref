@@ -1,5 +1,6 @@
 package org.jabref.logic.msbib;
 
+import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,8 +22,8 @@ public class PageNumbers {
         if (matcher.matches()) {
             Element start = document.createElement("start");
             Element end = document.createElement("end");
-            start.appendChild(document.createTextNode(String.valueOf(Integer.parseInt(matcher.group(1)))));
-            end.appendChild(document.createTextNode(String.valueOf(Integer.parseInt(matcher.group(2)))));
+            start.appendChild(document.createTextNode(normalize(matcher.group(1))));
+            end.appendChild(document.createTextNode(normalize(matcher.group(2))));
             result.appendChild(start);
             result.appendChild(end);
         } else {
@@ -34,9 +35,14 @@ public class PageNumbers {
     public String toString(String separator) {
         Matcher matcher = PAGE_PATTERN.matcher(pages);
         if (matcher.matches()) {
-            return Integer.parseInt(matcher.group(1)) + separator + Integer.parseInt(matcher.group(2));
+            return normalize(matcher.group(1)) + separator + normalize(matcher.group(2));
         }
         return pages;
+    }
+
+    /// Removes leading zeros. [BigInteger] is used, because page numbers may be larger than [Integer#MAX_VALUE].
+    private static String normalize(String number) {
+        return new BigInteger(number).toString();
     }
 
     @Override

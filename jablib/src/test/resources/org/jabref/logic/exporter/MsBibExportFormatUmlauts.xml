@@ -6,5 +6,6 @@
         <b:Title>Umläuts are fünny</b:Title>
         <b:Author/>
         <b:ThesisType>unpublished</b:ThesisType>
+        <b:BIBTEX_ThesisTypeIsDefault>true</b:BIBTEX_ThesisTypeIsDefault>
     </b:Source>
 </b:Sources>
