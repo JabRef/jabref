@@ -9,7 +9,17 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public final class AccentFolding {
 
-    private static final UnicodeSet ACCENTS = new UnicodeSet("[[:Mn:]-[:Default_Ignorable_Code_Point:]]").freeze();
+    // Include Arabic maddah and hamza explicitly alongside the combining diacritic blocks.
+    private static final UnicodeSet ACCENTS = new UnicodeSet("""
+            [[[
+                [:block=Combining Diacritical Marks:]
+                [:block=Combining Diacritical Marks Extended:]
+                [:block=Combining Diacritical Marks Supplement:]
+                [:block=Combining Diacritical Marks for Symbols:]
+                [:block=Combining Half Marks:]
+                \u0653-\u0655
+            ]&[:Mn:]]-[:Default_Ignorable_Code_Point:]]
+            """).freeze();
     private static final Normalizer2 NFD = Normalizer2.getNFDInstance();
     private static final UnicodeSetSpanner ACCENT_REMOVER = new UnicodeSetSpanner(ACCENTS);
 

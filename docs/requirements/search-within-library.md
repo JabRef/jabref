@@ -125,7 +125,7 @@ Needs: impl, utest
 
 A term without accents can match text containing combining diacritics, such as `Kepes` matching `Képes` or `احمد` matching `أحمد`. Literal matches still take precedence. Exact and regular expression comparisons keep their existing behavior.
 
-The matcher tries a literal substring first and skips folding for ASCII field values. It decomposes individual Unicode characters only to remove nonspacing marks, preserving unrelated characters and default-ignorable marks such as variation selectors. For example, `é` can fold to `e` without changing how a Hangul syllable is stored or matched.
+The matcher tries a literal substring first and skips folding for ASCII field values. It uses canonical decomposition to remove nonspacing marks from the combining-diacritic blocks and the Arabic maddah and hamza marks. Kana voicing marks, Thai and Devanagari vowel signs, and default-ignorable marks such as variation selectors are preserved. For example, `é` folds to `e`, while `が` remains distinct from `か` and Hangul syllables retain their original form.
 
 Needs: impl, utest
 

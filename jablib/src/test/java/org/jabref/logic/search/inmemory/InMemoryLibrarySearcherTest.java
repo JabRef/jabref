@@ -12,6 +12,7 @@ import org.jabref.model.search.query.SearchQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -126,6 +127,33 @@ class InMemoryLibrarySearcherTest {
 
         assertEquals(List.of(entry), new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences)
                 .getMatches(new SearchQuery("author=احمد")));
+    }
+
+    // [utest->req~search.unaccented-contains~1]
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            か, が
+            は, ぱ
+            かき, かぎ
+            かき, か\u3099き
+            บน, บิน
+            कल, कुल
+            """)
+    void searchPreservesKanaVoicingAndVowelSigns(String term, String title) {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, title);
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("title=" + term)));
+    }
+
+    @Test
+    void voicedKanaInQueryStillAllowsAccentFolding() {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "がé");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("title=がe")));
     }
 
     @Test
