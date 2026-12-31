@@ -88,7 +88,8 @@ public class LinkedFilesEditorViewModel extends AbstractEditorViewModel {
                 files,
                 text,
                 LinkedFilesEditorViewModel::getStringRepresentation,
-                this::parseToFileViewModel);
+                // The text is null while the bound entry does not have the field
+                newText -> parseToFileViewModel(Objects.toString(newText, "")));
         wireAggregateDownloadBindings();
     }
 
@@ -148,8 +149,7 @@ public class LinkedFilesEditorViewModel extends AbstractEditorViewModel {
     }
 
     private List<LinkedFileViewModel> parseToFileViewModel(String stringValue) {
-        // The text is null while the bound entry does not have the field
-        return FileFieldParser.parse(Objects.toString(stringValue, "")).stream()
+        return FileFieldParser.parse(stringValue).stream()
                               .map(linkedFile -> new LinkedFileViewModel(
                                       linkedFile,
                                       entry,

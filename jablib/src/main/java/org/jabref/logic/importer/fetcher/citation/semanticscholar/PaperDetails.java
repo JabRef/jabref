@@ -14,6 +14,8 @@ import com.google.gson.annotations.SerializedName;
 import org.jspecify.annotations.Nullable;
 
 public class PaperDetails {
+    private static final String ARXIV_DOI_PREFIX = "10.48550/arXiv.";
+
     // Gson sets the fields directly, and the API may omit a value or send it as null
     private @Nullable String paperId;
     private @Nullable String title;
@@ -129,7 +131,7 @@ public class PaperDetails {
     public Optional<String> getDOI() {
         // Some ArXiv articles don't return the DOI, even though it's easy to obtain from the ArXiv ID
         return getExternalId("DOI")
-                .or(() -> getExternalId("ArXiv").map(arXivId -> "10.48550/arXiv." + arXivId));
+                .or(() -> getExternalId("ArXiv").map(arXivId -> ARXIV_DOI_PREFIX + arXivId));
     }
 
     private Optional<String> getExternalId(String type) {
