@@ -73,7 +73,9 @@ public class Highlighter {
     }
 
     private static void highlightInMemoryTextNodes(Element element, InMemoryPattern pattern) {
-        for (Node node : element.childNodes()) {
+        // Jsoup snapshots the child list while retaining the original nodes for in-place edits.
+        List<Node> originalChildren = element.childNodes();
+        for (Node node : originalChildren) {
             if (node instanceof TextNode textNode) {
                 String text = textNode.getWholeText();
                 List<Range> matches = findMatchPositions(text, pattern);

@@ -28,6 +28,16 @@ class HighlighterTest {
     }
 
     @Test
+    void previewHighlightsTextBeforeAndInsideSiblingElement() {
+        var pattern = Highlighter.groupInMemoryPatternsByField(new SearchQuery("Kepes")).get(Optional.empty());
+        String html = "<p>Képes <em>and Kepes</em> again: Képes</p>";
+        var highlighted = Jsoup.parse(Highlighter.highlightInMemoryHtml(html, pattern));
+
+        assertEquals(List.of("Képes", "Kepes", "Képes"), highlighted.select("mark").eachText());
+        assertEquals(List.of("Kepes"), highlighted.select("p > mark + em > mark").eachText());
+    }
+
+    @Test
     void previewHighlightsUnicodeCaseInsensitiveMatch() {
         var pattern = Highlighter.groupInMemoryPatternsByField(new SearchQuery("αθηνα")).get(Optional.empty());
 
