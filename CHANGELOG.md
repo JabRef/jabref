@@ -87,6 +87,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the MS Office 2007 export writing organizations as editors or translators in an invalid format. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed a crash when the experimental Postgres search is enabled but Postgres cannot start. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed crashes of the regular expression file search with `..` or when searching the root directory of a drive. [#18291](https://github.com/JabRef/jabref/pull/18291)
+- We fixed failing Semantic Scholar citation lookups when the service returns no citations or a paper without authors. [#18304](https://github.com/JabRef/jabref/pull/18304)
 
 ### Removed
 
