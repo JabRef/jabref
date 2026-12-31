@@ -90,6 +90,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed a crash when the experimental Postgres search is enabled but Postgres cannot start. [#18294](https://github.com/JabRef/jabref/pull/18294)
 - We fixed crashes of the regular expression file search with `..` or when searching the root directory of a drive. [#18291](https://github.com/JabRef/jabref/pull/18291)
 - We fixed failing Semantic Scholar citation lookups when the service returns no citations or a paper without authors. [#18304](https://github.com/JabRef/jabref/pull/18304)
+- We fixed an issue where searching without accents, such as `Kepes`, did not find `Képes`. [#12685](https://github.com/JabRef/jabref/issues/12685)
+- We fixed case-insensitive search highlighting for Unicode text, such as `αθηνα` matching `ΑΘΗΝΑ`. [#18236](https://github.com/JabRef/jabref/pull/18236)
 
 ### Removed
 
