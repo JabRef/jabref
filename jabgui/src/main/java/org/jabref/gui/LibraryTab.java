@@ -3,6 +3,7 @@ package org.jabref.gui;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -591,10 +592,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     public void createSearchContext() {
-        Supplier<SearchBackend> sqlFactory = () ->
-                new SqlSearchBackend(new IndexManager(bibDatabaseContext, taskExecutor, preferences, Injector.instantiateModelOrService(PostgresServer.class)));
         Supplier<SearchBackend> inMemoryFactory = () ->
                 new InMemoryLuceneSearchBackend(bibDatabaseContext, preferences.getBibEntryPreferences(), preferences.getFilePreferences(), taskExecutor);
+        Supplier<SearchBackend> sqlFactory = () -> {
+            try {
+                return new SqlSearchBackend(new IndexManager(bibDatabaseContext, taskExecutor, preferences, Injector.instantiateModelOrService(PostgresServer.class)));
+            } catch (SQLException e) {
+                LOGGER.error("Postgres is not available, searching in memory instead", e);
+                return inMemoryFactory.get();
+            }
+        };
         searchContext = new SearchContext(
                 preferences.getSearchPreferences().usePostgresSearchProperty(),
                 sqlFactory,
@@ -1491,8 +1498,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 dialogService.showErrorDialogAndWait(exception);
             }
             BibEntry fallBack = new BibEntry(StandardEntryType.Misc)
-                    .withField(StandardField.COMMENT, data)
-                    .withChanged(true);
+                    .withField(StandardField.COMMENT, data);
             return List.of(fallBack);
         }
     }

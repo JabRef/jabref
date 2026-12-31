@@ -6,10 +6,15 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import org.jabref.logic.bibtex.BibEntryWriter;
+import org.jabref.logic.bibtex.FieldPreferences;
+import org.jabref.logic.bibtex.FieldWriter;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.PdfUtils;
+import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.ISBN;
 import org.jabref.model.entry.types.StandardEntryType;
@@ -79,6 +84,19 @@ class PdfBookMetadataImportTest {
     @Test
     void importsBookUsingBibliographicIsbnInsteadOfDistractor() throws URISyntaxException {
         assertImportedBook("imprint-with-distractor.pdf", "9789660800007");
+    }
+
+    @Test
+    void importedBookIsWrittenAsBibtex() throws IOException, URISyntaxException {
+        BibEntry entry = importSingleEntry("front-imprint.pdf");
+
+        BibEntryWriter writer = new BibEntryWriter(new FieldWriter(FieldPreferences.getDefault()), new BibEntryTypesManager());
+
+        assertEquals("""
+                @Book{,
+                  isbn = {9789660800007},
+                }
+                """, writer.write(List.of(entry), BibDatabaseMode.BIBTEX).replace("\r\n", "\n"));
     }
 
     @ParameterizedTest

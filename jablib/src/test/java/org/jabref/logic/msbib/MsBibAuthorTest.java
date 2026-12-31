@@ -5,7 +5,6 @@ import org.jabref.model.entry.Author;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 class MsBibAuthorTest {
 
@@ -27,14 +26,14 @@ class MsBibAuthorTest {
     void getNoMiddleName() {
         Author author = new Author("Gustav", null, null, "Bach", null);
         MsBibAuthor msBibAuthor = new MsBibAuthor(author);
-        assertNull(msBibAuthor.getMiddleName());
+        assertEquals("", msBibAuthor.getMiddleName());
     }
 
     @Test
     void getNoFirstName() {
         Author author = new Author(null, null, null, "Bach", null);
         MsBibAuthor msBibAuthor = new MsBibAuthor(author);
-        assertNull(msBibAuthor.getMiddleName());
+        assertEquals("", msBibAuthor.getFirstName());
     }
 
     @Test
@@ -49,5 +48,12 @@ class MsBibAuthorTest {
         Author author = new Author("John", null, "von", "Neumann", null);
         MsBibAuthor msBibAuthor = new MsBibAuthor(author);
         assertEquals("von Neumann", msBibAuthor.getLastName());
+    }
+
+    @Test
+    void getLastNameWithSuffix() {
+        Author author = new Author("Martin Luther", null, null, "King", "Jr.");
+        MsBibAuthor msBibAuthor = new MsBibAuthor(author);
+        assertEquals("King, Jr.", msBibAuthor.getLastName());
     }
 }

@@ -20,14 +20,12 @@ import dev.langchain4j.model.catalog.ModelDescription;
 import dev.langchain4j.model.googleai.GoogleAiGeminiModelCatalog;
 import dev.langchain4j.model.mistralai.MistralAiModelCatalog;
 import dev.langchain4j.model.openai.OpenAiModelCatalog;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Service for managing AI models from different providers.
 /// Provides both static (hardcoded) and dynamic (API-fetched) model lists.
-@NullMarked
 public class AiModelService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AiModelService.class);
 
@@ -40,9 +38,9 @@ public class AiModelService {
     ///
     /// @param aiProvider The AI provider
     /// @param apiBaseUrl The base URL for the API
-    /// @param apiKey     The API key for authentication (may be null)
+    /// @param apiKey     The API key for authentication (may be empty)
     /// @return A list of available model names
-    public List<String> getAvailableModels(AiProvider aiProvider, String apiBaseUrl, @Nullable String apiKey) {
+    public List<String> getAvailableModels(AiProvider aiProvider, String apiBaseUrl, String apiKey) {
         List<String> dynamicModels = fetchModelsSynchronously(aiProvider, apiBaseUrl, apiKey);
 
         if (!dynamicModels.isEmpty()) {
@@ -84,10 +82,10 @@ public class AiModelService {
     ///
     /// @param aiProvider The AI provider
     /// @param apiBaseUrl The base URL for the API
-    /// @param apiKey     The API key for authentication (may be null)
+    /// @param apiKey     The API key for authentication (may be empty)
     /// @return A list of model names, or an empty list if the fetch fails
-    public List<String> fetchModelsSynchronously(AiProvider aiProvider, String apiBaseUrl, @Nullable String apiKey) {
-        if (apiKey == null || apiKey.isBlank()) {
+    public List<String> fetchModelsSynchronously(AiProvider aiProvider, String apiBaseUrl, String apiKey) {
+        if (apiKey.isBlank()) {
             LOGGER.debug("API key is not provided for {}, skipping model fetch", aiProvider.name());
             return List.of();
         }

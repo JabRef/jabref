@@ -1,6 +1,9 @@
 package org.jabref.logic.util;
 
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.jabref.logic.os.OS;
 
@@ -8,18 +11,13 @@ import org.jabref.logic.os.OS;
 /// Uses the `jpackage.app-path` system property when available.
 public class JabRefBaseDirectoryLocator {
 
-    private static Path getMacAppBundle(Path path) {
-        while (path != null) {
-            Path fileName = path.getFileName();
-
-            if (fileName != null && fileName.toString().endsWith(".app")) {
-                return path;
-            }
-
-            path = path.getParent();
-        }
-
-        return null;
+    private static Optional<Path> getMacAppBundle(Path path) {
+        return Stream.iterate(path, Objects::nonNull, Path::getParent)
+                     .filter(candidate -> {
+                         Path fileName = candidate.getFileName();
+                         return fileName != null && fileName.toString().endsWith(".app");
+                     })
+                     .findFirst();
     }
 
     public static Path getBaseDirectoryPath() {
@@ -31,18 +29,12 @@ public class JabRefBaseDirectoryLocator {
             return cwdPath;
         }
 
-        Path jabRefBaseDirectory = Path.of(appPath);
-
+        Path launcher = Path.of(appPath);
         if (OS.OS_X) {
-            jabRefBaseDirectory = getMacAppBundle(jabRefBaseDirectory);
+            return getMacAppBundle(launcher).map(Path::getParent).orElse(cwdPath);
         }
 
-        if (jabRefBaseDirectory == null) {
-            return cwdPath;
-        }
-
-        Path parent = jabRefBaseDirectory.getParent();
-
+        Path parent = launcher.getParent();
         return parent != null ? parent : cwdPath;
     }
 }

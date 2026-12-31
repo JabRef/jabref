@@ -726,13 +726,8 @@ class FileUtilTest {
 
     @ParameterizedTest
     @CsvSource({
-            "''                             ,                                     ,   ",
-            "''                             ,                                     , -3",
-            "''                             ,                                     ,  0",
-            "''                             ,                                     ,  3",
-            "''                             ,                                     ,  5",
-            "''                             ,                                     , 10",
-            "''                             , thisisatestfile.pdf                 ,   ",
+            "''                             , ''                                  ,  0",
+            "''                             , ''                                  , 10",
             "''                             , thisisatestfile.pdf                 , -5",
             "''                             , thisisatestfile.pdf                 ,  0",
             "...                            , thisisatestfile.pdf                 ,  3",
@@ -744,7 +739,7 @@ class FileUtilTest {
             "longfilename.extr...           , longfilename.extremelylongextension , 20",
             "lo...me.extremelylongextension , longfilename.extremelylongextension , 30",
     })
-    void shortenFileName(String expected, String fileName, Integer maxLength) {
+    void shortenFileName(String expected, String fileName, int maxLength) {
         assertEquals(expected, FileUtil.shortenFileName(fileName, maxLength));
     }
 

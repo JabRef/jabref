@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.fileformat.BibtexImporter;
+import org.jabref.logic.importer.fileformat.MsBibImporter;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.util.DummyFileUpdateMonitor;
@@ -89,6 +90,24 @@ public class MSBibImportExportRoundTripFilesTest {
         assertThat(expected, isSimilarTo(actual)
                 .ignoreWhitespace()
                 .normalizeWhitespace()
+                .withNodeMatcher(new DefaultNodeMatcher(ElementSelectors.byNameAndText)));
+    }
+
+    /// Compares the names only, because the format does not keep all other data, such as the original entry type.
+    @ParameterizedTest(name = "{index} file={0}")
+    @MethodSource("fileNames")
+    void namesSurviveExportAndReimport(String filename) throws IOException, SaveException {
+        BibDatabaseContext contextFromImport = testImporter.importDatabase(resourceDir.resolve(filename)).getDatabaseContext();
+        exporter.export(contextFromImport, exportedFile, contextFromImport.getEntries());
+        String firstExport = Files.readString(exportedFile);
+
+        BibDatabaseContext reimported = new MsBibImporter().importDatabase(exportedFile).getDatabaseContext();
+        exporter.export(reimported, exportedFile, reimported.getEntries());
+
+        assertThat(Files.readString(exportedFile), isSimilarTo(firstExport)
+                .ignoreWhitespace()
+                .normalizeWhitespace()
+                .withNodeFilter(node -> !"Source".equals(node.getParentNode().getLocalName()) || "Author".equals(node.getLocalName()))
                 .withNodeMatcher(new DefaultNodeMatcher(ElementSelectors.byNameAndText)));
     }
 }

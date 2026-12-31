@@ -860,11 +860,17 @@ public class BibEntry {
         return changed;
     }
 
+    /// Whether the BibTeX source this entry was read from can be written back as it is.
+    /// An entry that was not read from BibTeX has no source, so it has to be written from its fields even if it is unchanged.
+    public boolean hasReusableSource() {
+        return !changed && !parsedSerialization.isBlank();
+    }
+
     public void setChanged(boolean changed) {
         this.changed = changed;
     }
 
-    /// Required to trigger new serialization of the entry.
+    /// Required to trigger new serialization of an entry that was read from BibTeX, see [#hasReusableSource()].
     /// Reason: We don't have a `build()` command, we don't want to create a new serialization at each call,
     /// we need to construct a BibEntry with `changed=false` (which is the default) and thus we need a workaround.
     public BibEntry withChanged(boolean changed) {

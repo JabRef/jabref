@@ -1,7 +1,5 @@
 package org.jabref.logic.undo;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Undo and redo, suspended for one library while a command applies changes it has not yet handed
 /// to the journal.
 ///
@@ -12,7 +10,6 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// Closing is idempotent and may happen on any thread, so a task that can finish through more than
 /// one path — success, failure, cancellation — may close on all of them.
-@NullMarked
 public interface UndoSuspension extends AutoCloseable {
 
     /// Held by work that is already inside another suspension, where ending one early would reopen
