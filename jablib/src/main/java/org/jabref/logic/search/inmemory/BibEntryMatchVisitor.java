@@ -1,12 +1,12 @@
 package org.jabref.logic.search.inmemory;
 
-import java.text.Normalizer;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
+import org.jabref.logic.search.AccentFolding;
 import org.jabref.logic.search.query.SearchFieldConstants;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -31,7 +31,6 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibEntryMatchVisitor.class);
     private static final String GROUPS_FIELD_NAME = StandardField.GROUPS.getName();
-    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
     /// Compiled regexes shared across all visitor instances (one instance is created per [BibEntry],
     /// so an instance-level cache would not help when scanning a library). Keyed by pattern + case mode.
@@ -223,13 +222,8 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
 
     private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
         return switch (matchKind) {
-            case INEXACT_MATCH -> {
-                // A term typed without accents also matches accented text
-                String haystack = removeAccents(term).equals(term) ? removeAccents(value) : value;
-                yield caseSensitive
-                      ? haystack.contains(term)
-                      : haystack.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT));
-            }
+            case INEXACT_MATCH ->
+                    contains(value, term, caseSensitive);
             case EXACT_MATCH ->
                     caseSensitive ? value.equals(term) : value.equalsIgnoreCase(term);
             case REGULAR_EXPRESSION ->
@@ -239,10 +233,23 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
         };
     }
 
-    private static String removeAccents(String text) {
-        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
-        String stripped = COMBINING_MARKS.matcher(decomposed).replaceAll("");
-        return Normalizer.normalize(stripped, Normalizer.Form.NFC);
+    // [impl->req~search.unaccented-contains~1]
+    private static boolean contains(String value, String term, boolean caseSensitive) {
+        String comparisonValue = caseSensitive ? value : value.toLowerCase(Locale.ROOT);
+        String comparisonTerm = caseSensitive ? term : term.toLowerCase(Locale.ROOT);
+        if (comparisonValue.contains(comparisonTerm)) {
+            return true;
+        }
+        if (AccentFolding.isAscii(value) || AccentFolding.hasAccents(term)) {
+            return false;
+        }
+        String foldedValue = AccentFolding.fold(value);
+        if (foldedValue.equals(value)) {
+            return false;
+        }
+        return caseSensitive
+               ? foldedValue.contains(term)
+               : foldedValue.toLowerCase(Locale.ROOT).contains(comparisonTerm);
     }
 
     private static boolean matchRegex(String value, String pattern, boolean caseSensitive) {

@@ -120,4 +120,22 @@ Regular expression patterns retain their original syntax. [#18140](https://githu
 
 Needs: impl, utest
 
+## In-memory contains searches must match text with accents omitted from the query
+`req~search.unaccented-contains~1`
+
+A term without accents can match text containing combining diacritics, such as `Kepes` matching `Képes` or `احمد` matching `أحمد`. Literal matches still take precedence. Exact and regular expression comparisons keep their existing behavior.
+
+The matcher tries a literal substring first and skips folding for ASCII field values. It decomposes individual Unicode characters only to remove nonspacing marks, preserving unrelated characters and default-ignorable marks such as variation selectors. For example, `é` can fold to `e` without changing how a Hangul syllable is stored or matched.
+
+Needs: impl, utest
+
+## In-memory contains search highlights must include matching accents
+`req~search.unaccented-highlighting~1`
+
+The preview and BibTeX source highlight the original characters for a contains match found after folding accents, including any combining marks.
+
+The highlighter maps each folded position to the original grapheme. This allows it to highlight both code points of a decomposed accent and retain correct offsets after supplementary characters such as emoji.
+
+Needs: impl, utest
+
 <!-- markdownlint-disable-file MD022 -->

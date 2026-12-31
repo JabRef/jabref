@@ -10,11 +10,31 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.SearchFlags;
 import org.jabref.model.search.query.SearchQuery;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class HighlighterTest {
+
+    // [utest->req~search.unaccented-highlighting~1]
+    @Test
+    void previewHighlightsTheOriginalAccentedText() {
+        var pattern = Highlighter.groupInMemoryPatternsByField(new SearchQuery("Kepes")).get(Optional.empty());
+        String html = "<p>📚 Képes &amp; Ke\u0301pes</p>";
+
+        assertEquals(List.of("Képes", "Ke\u0301pes"), Jsoup.parse(Highlighter.highlightInMemoryHtml(html, pattern))
+                                                           .select("mark").eachText());
+    }
+
+    @Test
+    void previewDoesNotFoldRegexOrExactTerms() {
+        for (String expression : List.of("title=~Kepes", "title==Kepes", "title=!kepes")) {
+            var pattern = Highlighter.groupInMemoryPatternsByField(new SearchQuery(expression)).get(Optional.of(StandardField.TITLE));
+
+            assertEquals(List.of(), Highlighter.findMatchPositions("Képes", pattern), expression);
+        }
+    }
 
     @Test
     void buildSearchPatternEscapesLiteralSpecialCharacters() {
