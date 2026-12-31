@@ -31,8 +31,8 @@ class Convert implements Callable<Integer> {
     @Mixin
     private InputOption inputOption = new InputOption();
 
-    @Option(names = {"--input-format"}, description = "Input format")
-    private String inputFormat;
+    @Option(names = {"--input-format"}, description = "Input format. Detected automatically if omitted or \"*\".")
+    private String inputFormat = "*";
 
     @Option(names = {"--output"}, converter = CygWinPathConverter.class, description = "Output file")
     private Path outputFile;
@@ -41,7 +41,7 @@ class Convert implements Callable<Integer> {
     private String outputFormat = "bibtex";
 
     @Option(names = {"--field-formatters"}, description = "Field Formatter")
-    private String fieldFormatters;
+    private String fieldFormatters = "";
 
     @Override
     public Integer call() throws ImportServiceException, ExportServiceException {

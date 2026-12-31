@@ -11,7 +11,6 @@ import org.jabref.model.strings.LatexToUnicodeAdapter;
 import org.apache.xmpbox.XMPMetadata;
 import org.apache.xmpbox.xml.DomXmpParser;
 import org.apache.xmpbox.xml.XmpParsingException;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,27 +24,14 @@ public class XmpUtilShared {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(XmpUtilShared.class);
 
-    private DomXmpParser DOM_XMP_PARSER;
-
-    public XmpUtilShared() {
-        try {
-            DOM_XMP_PARSER = new DomXmpParser();
-        } catch (XmpParsingException e) {
-            LOGGER.error("Could not initialize DomXmpParser", e);
-            DOM_XMP_PARSER = null;
-        }
-    }
-
-    static @NonNull String toPlainText(@NonNull String value) {
+    static String toPlainText(String value) {
         String plainOrdinals = ORDINAL_IN_SUPERSCRIPT.matcher(value).replaceAll("$1");
         return LatexToUnicodeAdapter.format(plainOrdinals);
     }
 
     public XMPMetadata parseXmpMetadata(InputStream is) throws IOException {
-        XMPMetadata meta;
         try {
-            meta = DOM_XMP_PARSER.parse(is);
-            return meta;
+            return new DomXmpParser().parse(is);
         } catch (XmpParsingException e) {
             // bad style to catch Exception but as this is called in a loop we do not want to break here when any schema encounters an error
             throw new IOException(e);
@@ -68,7 +54,7 @@ public class XmpUtilShared {
             LOGGER.info("Encryption not supported by XMPUtil");
             return false;
         } catch (IOException _) {
-            XmpUtilShared.LOGGER.debug("No metadata was found. Path: {}", path.toString());
+            XmpUtilShared.LOGGER.debug("No metadata was found. Path: {}", path);
             return false;
         }
     }

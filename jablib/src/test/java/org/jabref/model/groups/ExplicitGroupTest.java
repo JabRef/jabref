@@ -93,4 +93,20 @@ class ExplicitGroupTest {
 
         assertTrue(explicitGroup.contains(entry));
     }
+
+    @Test
+    void clearColorRemovesColor() {
+        group.setColor("#ff0000");
+        group.clearColor();
+
+        assertEquals(Optional.empty(), group.getColor());
+    }
+
+    @Test
+    void blankColorRemovesColor() {
+        group.setColor("#ff0000");
+        group.setColor("");
+
+        assertEquals(Optional.empty(), group.getColor());
+    }
 }

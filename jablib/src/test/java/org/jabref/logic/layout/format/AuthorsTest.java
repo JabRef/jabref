@@ -66,11 +66,6 @@ class AuthorsTest {
     }
 
     @Test
-    void standardUsageNull() {
-        assertEquals("", authorsLayoutFormatter.format(null));
-    }
-
-    @Test
     void standardOxford() {
         authorsLayoutFormatter.setArgument("Oxford");
         assertEquals("B. C. Bruce, C. Manson, and J. Jumper",

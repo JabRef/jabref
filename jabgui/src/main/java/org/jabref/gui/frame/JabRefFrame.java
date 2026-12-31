@@ -511,8 +511,9 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                                                   .noneMatch(ltab -> ((LibraryTab) ltab).getBibDatabaseContext()
                                                                                         .getUid()
                                                                                         .equals(activeUID));
-                    if (wasClosed) {
-                        tabbedPane.getSelectionModel().selectNext();
+                    if (wasClosed && selectNextTab(tabbedPane)) {
+                        // The nested selection change already set the state for the newly selected tab; continuing would clear it again
+                        return;
                     }
                 }
 
@@ -558,6 +559,15 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                                 .orElse(new SimpleBooleanProperty(false))
                 )
         );
+    }
+
+    /// Selects the tab after the currently selected one.
+    ///
+    /// @return `false` if there is no such tab, so the selection did not change
+    static boolean selectNextTab(TabPane tabbedPane) {
+        Tab previouslySelected = tabbedPane.getSelectionModel().getSelectedItem();
+        tabbedPane.getSelectionModel().selectNext();
+        return tabbedPane.getSelectionModel().getSelectedItem() != previouslySelected;
     }
 
     /// Closes the selected tab if it is no [LibraryTab] (the welcome tab): [CloseDatabaseAction] only knows library tabs, so the close shortcut would do nothing there.
@@ -728,6 +738,17 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         return closeTabs(List.of(tab), true);
     }
 
+    /// Asks each library whether it can be closed. If one of them stays open, all of them do.
+    static boolean requestCloseOfAll(List<LibraryTab> libraryTabs) {
+        for (LibraryTab libraryTab : libraryTabs) {
+            if (!libraryTab.requestClose()) {
+                libraryTabs.forEach(LibraryTab::cancelClose);
+                return false;
+            }
+        }
+        return true;
+    }
+
     public boolean closeTabs(@NonNull List<LibraryTab> tabs, boolean showWelcomeTab) {
         // Only accept library tabs that are shown in the tab container
         List<LibraryTab> toClose = tabs.stream()
@@ -741,10 +762,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         }
 
         // Ask before closing any tab, if any tab has changes
-        for (LibraryTab libraryTab : toClose) {
-            if (!libraryTab.requestClose()) {
-                return false;
-            }
+        if (!requestCloseOfAll(toClose)) {
+            return false;
         }
 
         // Close after checking for changes and saving all databases

@@ -32,7 +32,6 @@ import org.jabref.gui.util.FileDialogConfiguration;
 import org.jabref.logic.auxparser.DefaultAuxParser;
 import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.logic.search.SearchContext;
 import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.io.FileUtil;
 import org.jabref.logic.util.strings.StringUtil;
@@ -112,8 +111,8 @@ public class GroupDialogViewModel {
 
     // Date Group Properties
     private final BooleanProperty dateRadioButtonSelectedProperty = new SimpleBooleanProperty();
-    private final ObjectProperty<Field> dateGroupFieldProperty = new SimpleObjectProperty<>();
-    private final ObjectProperty<DateGranularity> dateGroupOptionProperty = new SimpleObjectProperty<>();
+    private final ObjectProperty<Field> dateGroupFieldProperty = new SimpleObjectProperty<>(StandardField.DATE);
+    private final ObjectProperty<DateGranularity> dateGroupOptionProperty = new SimpleObjectProperty<>(DateGranularity.YEAR);
     private final BooleanProperty dateGroupIncludeEmptyProperty = new SimpleBooleanProperty();
 
     private Validator nameValidator;
@@ -340,6 +339,7 @@ public class GroupDialogViewModel {
                             false);
                 }
             } else if (Boolean.TRUE.equals(typeSearchProperty.getValue())) {
+                // [impl->req~groups.search-save.single-query~1]
                 resultingGroup = new SearchGroup(
                         groupName,
                         groupHierarchySelectedProperty.getValue(),
@@ -356,10 +356,6 @@ public class GroupDialogViewModel {
                         currentDatabase.getMetaData().setGroupSearchSyntaxVersion(ConvertSearchGroupSyntax.VERSION_6_0_ALPHA_1);
                     }
                 }
-
-                SearchContext searchContext = stateManager.getSearchContext(currentDatabase);
-                SearchGroup searchGroup = (SearchGroup) resultingGroup;
-                searchGroup.setMatchedEntries(searchContext.search(searchGroup.getSearchQuery()).getMatchedEntries());
             } else if (Boolean.TRUE.equals(typeAutoProperty.getValue())) {
                 if (Boolean.TRUE.equals(autoGroupKeywordsOptionProperty.getValue())) {
                     // Set default value for delimiters: ',' for base and '>' for hierarchical
@@ -409,7 +405,11 @@ public class GroupDialogViewModel {
             if (resultingGroup != null) {
                 preferences.getGroupsPreferences().setDefaultHierarchicalContext(groupHierarchySelectedProperty.getValue());
 
-                resultingGroup.setColor(Boolean.TRUE.equals(colorUseProperty.getValue()) ? colorProperty.getValue().toString() : null);
+                if (colorUseProperty.get()) {
+                    resultingGroup.setColor(colorProperty.getValue().toString());
+                } else {
+                    resultingGroup.clearColor();
+                }
                 resultingGroup.setDescription(descriptionProperty.getValue());
                 resultingGroup.setIconName(iconProperty.getValue());
                 return resultingGroup;
@@ -444,9 +444,6 @@ public class GroupDialogViewModel {
             groupHierarchySelectedProperty.setValue(preferences.getGroupsPreferences().getDefaultHierarchicalContext());
             autoGroupKeywordsOptionProperty.setValue(Boolean.TRUE);
 
-            // Initialize Date Group defaults
-            dateGroupFieldProperty.setValue(StandardField.DATE);
-            dateGroupOptionProperty.setValue(DateGranularity.YEAR);
             dateGroupIncludeEmptyProperty.setValue(false);
         } else {
             editingGroupProperty.set(true);

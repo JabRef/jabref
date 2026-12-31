@@ -133,9 +133,11 @@ class GroupTreeSharedDatabaseProfileTest {
 
             @Override
             public java.sql.Connection getConnection() {
-                java.sql.Connection connection = postgres.getConnection();
-                assertNotNull(connection);
-                return connection;
+                try {
+                    return postgres.getConnection();
+                } catch (SQLException e) {
+                    throw new AssertionError("Could not connect to Postgres", e);
+                }
             }
 
             @Override
@@ -184,8 +186,7 @@ class GroupTreeSharedDatabaseProfileTest {
         when(stateManager.getSelectedEntries()).thenReturn(FXCollections.emptyObservableList());
 
         GuiPreferences preferences = mock(GuiPreferences.class);
-        when(preferences.getLibraryPreferences()).thenReturn(new LibraryPreferences(
-                context.getMode(), false, false, false, "Imported entries"));
+        when(preferences.getLibraryPreferences()).thenReturn(mock(LibraryPreferences.class));
         when(preferences.getGroupsPreferences()).thenReturn(new GroupsPreferences(
                 EnumSet.noneOf(GroupViewMode.class), true, true, false,
                 GroupHierarchyType.INDEPENDENT, false));

@@ -92,6 +92,9 @@ import org.slf4j.LoggerFactory;
 /// value on, and says so, rather than overwriting the newer value
 /// ([org.jabref.model.undo.BibChange#apply]); and the pulled change marks the library as needing a
 /// save, because it arrives as [org.jabref.model.entry.event.EntriesEventSource#SHARED].
+///
+/// A local `.bib` file changed by another program is handled differently: by a three-way comparison with the
+/// library as it last matched the file, see [org.jabref.logic.sync.LibraryBaseline].
 public class DBMSSynchronizer implements DatabaseSynchronizer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DBMSSynchronizer.class);
@@ -220,7 +223,11 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
         applySaveActionsToBufferedEntry();
         syncExecutor.execute(() -> {
             writeBufferedEntry();
-            insertSharedEntries(event.getBibEntries());
+            if (event.getEntriesEventSource() == EntriesEventSource.ENTRY_REPLACEMENT) {
+                event.getBibEntries().forEach(this::writeReplacementEntry);
+            } else {
+                insertSharedEntries(event.getBibEntries());
+            }
         });
     }
 
@@ -264,6 +271,11 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     @Subscribe
     public void listen(EntriesRemovedEvent event) {
         if (!isEventSourceAccepted(event)) {
+            return;
+        }
+        if (event.getEntriesEventSource() == EntriesEventSource.ENTRY_REPLACEMENT) {
+            // The shared entry is updated when the new version is added
+            syncExecutor.execute(() -> forgetUnsharedEntries(event.getBibEntries()));
             return;
         }
         applySaveActionsToBufferedEntry();
@@ -538,6 +550,29 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
             handleWriteFailure("Could not write entry to the shared database", e, () -> offlineChanges.recordChange(bibEntry));
         }
         return false;
+    }
+
+    /// Database worker: writes the new version of a replaced entry as one version-checked update
+    // [impl->req~shared-database.atomic-entry-replacement~1]
+    private void writeReplacementEntry(BibEntry bibEntry) {
+        if (bibEntry.getSharedBibEntryData().getSharedIdAsInt() == -1) {
+            // The replaced version never reached the shared database
+            insertSharedEntries(List.of(bibEntry));
+        } else if (writeSharedEntry(bibEntry)) {
+            notifier.notifyClientsToPull();
+        }
+    }
+
+    /// Database worker: drops the offline records of replaced entries that never reached the shared
+    /// database. They are keyed by the local id, which the new version does not have, so the replay
+    /// would insert both versions.
+    private void forgetUnsharedEntries(List<BibEntry> bibEntries) {
+        List<BibEntry> unsharedEntries = bibEntries.stream()
+                                                   .filter(bibEntry -> bibEntry.getSharedBibEntryData().getSharedIdAsInt() == -1)
+                                                   .toList();
+        if (!unsharedEntries.isEmpty()) {
+            offlineChanges.forget(unsharedEntries);
+        }
     }
 
     /// Database worker
@@ -1041,6 +1076,7 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
         EntriesEventSource eventSource = event.getEntriesEventSource();
         return (eventSource == EntriesEventSource.LOCAL)
                 || (eventSource == EntriesEventSource.LOCAL_FILE_IMPORT)
+                || (eventSource == EntriesEventSource.ENTRY_REPLACEMENT)
                 || (eventSource == EntriesEventSource.UNDO);
     }
 

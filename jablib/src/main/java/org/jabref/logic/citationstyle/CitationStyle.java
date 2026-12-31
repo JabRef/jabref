@@ -7,7 +7,6 @@ import java.util.function.Supplier;
 
 import org.jabref.logic.openoffice.style.OOStyle;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /// Representation of a CitationStyle. Stores its name, the file path and the style itself.
@@ -30,16 +29,16 @@ public final class CitationStyle implements OOStyle {
     @Nullable private volatile String source;
     private final boolean isInternalStyle;
 
-    public CitationStyle(@NonNull String filePath,
-                         @NonNull String styleId,
-                         @NonNull String styleClass,
-                         @NonNull String title,
-                         @NonNull String shortTitle,
+    public CitationStyle(String filePath,
+                         String styleId,
+                         String styleClass,
+                         String title,
+                         String shortTitle,
                          boolean isNumericStyle,
                          boolean hasBibliography,
                          boolean hasBibliographySortOrder,
                          boolean usesHangingIndent,
-                         @NonNull String source,
+                         String source,
                          boolean isInternalStyle) {
         this(filePath,
                 styleId,
@@ -51,47 +50,20 @@ public final class CitationStyle implements OOStyle {
                 hasBibliographySortOrder,
                 usesHangingIndent,
                 () -> source,
-                source,
                 isInternalStyle);
     }
 
-    CitationStyle(@NonNull String filePath,
-                  @NonNull String styleId,
-                  @NonNull String styleClass,
-                  @NonNull String title,
-                  @NonNull String shortTitle,
+    CitationStyle(String filePath,
+                  String styleId,
+                  String styleClass,
+                  String title,
+                  String shortTitle,
                   boolean isNumericStyle,
                   boolean hasBibliography,
                   boolean hasBibliographySortOrder,
                   boolean usesHangingIndent,
-                  @NonNull Supplier<String> sourceLoader,
+                  Supplier<String> sourceLoader,
                   boolean isInternalStyle) {
-        this(filePath,
-                styleId,
-                styleClass,
-                title,
-                shortTitle,
-                isNumericStyle,
-                hasBibliography,
-                hasBibliographySortOrder,
-                usesHangingIndent,
-                sourceLoader,
-                null,
-                isInternalStyle);
-    }
-
-    private CitationStyle(@NonNull String filePath,
-                          @NonNull String styleId,
-                          @NonNull String styleClass,
-                          @NonNull String title,
-                          @NonNull String shortTitle,
-                          boolean isNumericStyle,
-                          boolean hasBibliography,
-                          boolean hasBibliographySortOrder,
-                          boolean usesHangingIndent,
-                          @NonNull Supplier<String> sourceLoader,
-                          @Nullable String source,
-                          boolean isInternalStyle) {
         this.filePath = Path.of(filePath).toString(); // wrapping with Path.of takes care of extra slashes in path due to subsequent storage and retrieval (observed on Windows)
         this.styleId = styleId;
         this.styleClass = styleClass;
@@ -101,7 +73,6 @@ public final class CitationStyle implements OOStyle {
         this.hasBibliography = hasBibliography;
         this.hasBibliographySortOrder = hasBibliography && hasBibliographySortOrder;
         this.usesHangingIndent = hasBibliography && usesHangingIndent;
-        this.source = source;
         this.sourceLoader = sourceLoader;
         this.isInternalStyle = isInternalStyle;
     }
@@ -171,11 +142,10 @@ public final class CitationStyle implements OOStyle {
         if (this == o) {
             return true;
         }
-        if ((o == null) || (getClass() != o.getClass())) {
+        if (!(o instanceof CitationStyle other)) {
             return false;
         }
 
-        CitationStyle other = (CitationStyle) o;
         return isInternalStyle == other.isInternalStyle
                 && Objects.equals(filePath, other.filePath);
     }

@@ -19,8 +19,6 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Merges three versions of a `.bib` file the way a Git merge driver needs it: the merge result
 /// replaces `current`, and the caller learns whether the files were merged and which entries
 /// remained in conflict.
@@ -33,7 +31,9 @@ import org.jspecify.annotations.NullMarked;
 /// The result is written by JabRef's `.bib` writer, which reproduces only what the parser
 /// understood. [MergePreconditions] therefore refuses the merge when writing would lose content,
 /// and `current` is left untouched then.
-@NullMarked
+///
+/// A library open in JabRef whose file changes on disk is merged the same way, with an in-memory ancestor instead
+/// of a merge-base commit: see [org.jabref.logic.sync.LibraryBaseline].
 public final class BibFileMerger {
 
     private final ImportFormatPreferences importFormatPreferences;

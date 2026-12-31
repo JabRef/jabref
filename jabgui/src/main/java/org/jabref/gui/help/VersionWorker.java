@@ -81,7 +81,7 @@ public class VersionWorker {
 
     /// Prints up-to-date to the status bar (and shows a dialog it was executed manually) if there is now new version.
     /// Shows a "New Version" Dialog to the user if there is.
-    private void showUpdateInfo(Optional<Version> newerVersion, boolean manualExecution) {
+    void showUpdateInfo(Optional<Version> newerVersion, boolean manualExecution) {
         // no new version could be found, only respect the ignored version on automated version checks
         if (newerVersion.isEmpty() || (newerVersion.get().equals(internalPreferences.getIgnoredVersion()) && !manualExecution)) {
             if (manualExecution) {
@@ -91,7 +91,7 @@ public class VersionWorker {
             // notify the user about a newer version
             if (dialogService.showCustomDialogAndWait(
                                      new NewVersionDialog(installedVersion, newerVersion.get(), dialogService, nativeDesktop))
-                             .orElse(true)) {
+                             .orElse(false)) {
                 internalPreferences.setIgnoredVersion(newerVersion.get());
             }
         }

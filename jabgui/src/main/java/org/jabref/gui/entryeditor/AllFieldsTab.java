@@ -512,7 +512,7 @@ public class AllFieldsTab extends FieldsEditorTab {
             // Recorded like every other field edit: the modified marker derives from the journal,
             // so a write nobody records leaves the library looking saved.
             stateManager.getUndoManager(bibDatabaseContext)
-                        .applyEdit(new UndoableFieldChange(entry, field, entry.getField(field).orElse(null), null));
+                        .applyEdit(new UndoableFieldChange(entry, field, entry.getField(field).orElse(""), ""));
         }
         rebuildPanel(bibDatabaseContext, entry);
     }

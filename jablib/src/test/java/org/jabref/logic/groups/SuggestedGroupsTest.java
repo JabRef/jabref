@@ -191,7 +191,7 @@ class SuggestedGroupsTest {
         });
         GroupSerializer serializer = new GroupSerializer();
         List<String> saved = serializer.serializeTree(allEntries);
-        GroupTreeNode restored = GroupsParser.importGroups(saved, ',', new DummyFileUpdateMonitor(), new MetaData(), "userAndHost");
+        GroupTreeNode restored = GroupsParser.importGroups(saved, ',', new DummyFileUpdateMonitor(), new MetaData(), "userAndHost").orElseThrow();
 
         assertTrue(SuggestedGroups.areAllPresent(restored));
         assertEquals(List.of(), SuggestedGroups.addMissing(restored));

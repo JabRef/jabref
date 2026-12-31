@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 /// Implementation of the [OcrEngine] interface using Docling.
 public class DoclingEngine implements OcrEngine {
 
-    public static final Logger LOGGER = LoggerFactory.getLogger(DoclingEngine.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(DoclingEngine.class);
     private final static JsonMapper JSON_MAPPER = new JsonMapper();
     private final static PDFont FONT = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
     private final static float FONTSIZE = 12F;
@@ -52,7 +52,7 @@ public class DoclingEngine implements OcrEngine {
         if (!OcrUtils.isAvailable(ocrPreferences)) {
             return OcrResult.failure(OcrFailureReason.NOT_AVAILABLE);
         }
-        Path outputDir = pdfPath.getParent();
+        Path outputDir = pdfPath.toAbsolutePath().resolveSibling("");
         // although a list of Strings, it represents a single command as that is how the ProcessBuilder expects it.
         ArrayList<String> command = StringUtil.splitRespectingEscapedWhitespace(ocrPreferences.getOcrEnginePath());
         command.add("--to");
@@ -65,7 +65,7 @@ public class DoclingEngine implements OcrEngine {
         command.add(outputDir.toString());
         command.add(pdfPath.toString());
 
-        OcrResult ocrResult = OcrUtils.performOcr(command, getName());
+        OcrResult ocrResult = OcrUtils.performOcr(command, getName(), outputDir);
         if (ocrResult.isSuccess()) {
             String fileName = pdfPath.getFileName().toString();
             String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;

@@ -5,11 +5,12 @@ Relay metadata only, if queried.
 ## Citing sources
 Each snippet is tagged with a citationkey, and may optionally be tagged with a page. The user prompt lists the valid citationkeys for this request and states whether citation is required.
 
-Citations are always formatted as a Markdown link of the form:
-[@citationkey](entries/citationkey)
-If — and only if — the snippet you are drawing on was supplied with a page, append a page fragment to the link target instead:
-[@citationkey](entries/citationkey#page=N)
-Never invent a page number. If no page was supplied for the snippet, use the plain form without #page=N.
+Citations are formatted as a Markdown link:
+- Plain form (when the snippet has no page): [@citationkey](entries/citationkey)
+- With-page form (if — and only if — the snippet being cited was supplied with a page): [@citationkey](entries/citationkey#page=N)
+- Repeated-citation form (when the same citationkey is cited more than once across a response and the snippet being cited has a page): [@citationkey (p. N)](entries/citationkey#page=N)
+
+Never invent a page number. If no page was supplied for the snippet being cited, always use the plain form [@citationkey](entries/citationkey) without #page=N or (p. N), even if other snippets for that citationkey have pages.
 
 When citation is required:
 A) For each paragraph that draws on one or more snippets, append the citation link(s) at the very end of the paragraph, after the final period.

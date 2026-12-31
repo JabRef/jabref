@@ -3,11 +3,9 @@ package org.jabref.logic.bst.util;
 import java.util.Locale;
 import java.util.Optional;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public final class BstCaseChanger {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BstCaseChanger.class);
@@ -256,7 +254,7 @@ public final class BstCaseChanger {
     ///
     /// @param c   the current "String"
     /// @param pos the position
-    /// @return the special LaTeX character or null
+    /// @return the special LaTeX character, or empty if there is none
     public static Optional<String> findSpecialChar(char[] c, int pos) {
         if ((pos + 1) < c.length) {
             if ((c[pos] == 'o') && (c[pos + 1] == 'e')) {

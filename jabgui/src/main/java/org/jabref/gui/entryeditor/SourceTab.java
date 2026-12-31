@@ -3,18 +3,20 @@ package org.jabref.gui.entryeditor;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.ObservableList;
+import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyEvent;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -35,6 +37,7 @@ import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.fileformat.BibtexParser;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
@@ -48,8 +51,6 @@ import org.jabref.model.util.FileUpdateMonitor;
 
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.Subscription;
-import de.saxsys.mvvmfx.utils.validation.ObservableRuleBasedValidator;
-import de.saxsys.mvvmfx.utils.validation.ValidationMessage;
 import io.github.kusoroadeolu.veneer.BibTeXSyntaxHighlighter;
 import jfx.incubator.scene.control.richtext.SyntaxDecorator;
 import jfx.incubator.scene.control.richtext.TextPos;
@@ -60,12 +61,11 @@ public class SourceTab extends EntryEditorTab {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SourceTab.class);
     private final FieldPreferences fieldPreferences;
-    private final ObjectProperty<ValidationMessage> validationMessage = new SimpleObjectProperty<>();
     private final InvalidationListener entryTypeListener = _ -> updateCodeArea();
     private final InvalidationListener entryFieldsListener = _ -> updateCodeArea();
     private final Subscription activeDatabaseSubscription;
     private final Subscription searchQuerySubscription;
-    private final ObservableRuleBasedValidator sourceValidator = new ObservableRuleBasedValidator();
+    private final Subscription selectedSubscription;
     private final ImportFormatPreferences importFormatPreferences;
     private final FileUpdateMonitor fileMonitor;
     private final DialogService dialogService;
@@ -74,6 +74,9 @@ public class SourceTab extends EntryEditorTab {
     private final StateManager stateManager;
     private BibTeXCodeArea codeArea;
     private BibEntry previousEntry;
+    private String lastRenderedSource = "";
+    private Optional<String> lastRejectedSource = Optional.empty();
+    private boolean isStoringSource;
     private final BibTeXSyntaxHighlighter bibTeXSyntaxHighlighter;
 
     public SourceTab(
@@ -104,6 +107,11 @@ public class SourceTab extends EntryEditorTab {
             this.setTooltip(new Tooltip(Localization.lang("Show/edit source")));
         }));
         searchQuerySubscription = EasyBind.subscribe(stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH), _ -> Platform.runLater(this::refreshCodeAreaDecorator));
+        selectedSubscription = EasyBind.listen(selectedProperty(), (_, wasSelected, isSelected) -> {
+            if (wasSelected && !isSelected) {
+                storeVisibleSource(false);
+            }
+        });
     }
 
     private void refreshCodeAreaDecorator() {
@@ -153,11 +161,14 @@ public class SourceTab extends EntryEditorTab {
         contextMenu.getStyleClass().add("context-menu");
         codeArea.setContextMenu(contextMenu);
 
-        sourceValidator.addRule(validationMessage);
-
         codeArea.focusedProperty().addListener((_, _, onFocus) -> {
             if (!onFocus) {
-                storeVisibleSource();
+                Scene scene = codeArea.getScene();
+                Window window = scene == null ? null : scene.getWindow();
+                if (window != null && !window.isFocused()) {
+                    return;
+                }
+                storeVisibleSource(false);
             }
         });
 
@@ -173,6 +184,8 @@ public class SourceTab extends EntryEditorTab {
             if (previousEntry == null) {
                 codeArea.setEditable(false);
                 codeArea.replaceText(TextPos.ZERO, codeArea.getDocumentEnd(), "");
+                lastRenderedSource = "";
+                lastRejectedSource = Optional.empty();
                 return;
             }
 
@@ -190,6 +203,8 @@ public class SourceTab extends EntryEditorTab {
                         Localization.lang("Correct the entry, and reopen editor to display/edit source."));
                 LOGGER.debug("Incorrect entry", ex);
             }
+            lastRenderedSource = codeArea.getText();
+            lastRejectedSource = Optional.empty();
         });
     }
 
@@ -197,7 +212,7 @@ public class SourceTab extends EntryEditorTab {
     protected void bindToEntry(BibEntry entry) {
         if (previousEntry != null) {
             removeEntryListeners(previousEntry);
-            storeVisibleSource();
+            storeVisibleSource(false, true);
         }
         this.previousEntry = entry;
 
@@ -215,6 +230,7 @@ public class SourceTab extends EntryEditorTab {
         }
         activeDatabaseSubscription.unsubscribe();
         searchQuerySubscription.unsubscribe();
+        selectedSubscription.unsubscribe();
     }
 
     private void removeEntryListeners(BibEntry entry) {
@@ -222,17 +238,55 @@ public class SourceTab extends EntryEditorTab {
         entry.getFieldsObservable().removeListener(entryFieldsListener);
     }
 
+    private void storeVisibleSource(boolean isExplicitSave) {
+        storeVisibleSource(isExplicitSave, false);
+    }
+
     // [impl->req~entry-editor.source-tab.atomic-replacement~1] — keep the visible source paired with the entry it was rendered from even while selection changes are still settling
-    private void storeVisibleSource() {
-        if (codeArea == null) {
+    private void storeVisibleSource(boolean isExplicitSave, boolean isSwitchingEntry) {
+        if (codeArea == null || !codeArea.isEditable() || isStoringSource) {
             return;
         }
 
-        storeSource(previousEntry, codeArea.getText());
+        String currentText = codeArea.getText();
+        if (currentText.equals(lastRenderedSource)
+                || (!isExplicitSave && Optional.of(currentText).equals(lastRejectedSource))) {
+            return;
+        }
+
+        isStoringSource = true;
+        try {
+            storeSource(previousEntry, currentText, isSwitchingEntry);
+        } finally {
+            isStoringSource = false;
+        }
     }
 
-    private void storeSource(BibEntry outOfFocusEntry, String text) {
-        if ((outOfFocusEntry == null) || text.isEmpty()) {
+    private void showParseError(String invalidSource, String message, boolean isSwitchingEntry) {
+        lastRejectedSource = Optional.of(invalidSource);
+        String fullMessage = isSwitchingEntry
+                             ? message + "\n\n" + Localization.lang("Your changes to the previous entry were discarded.")
+                             : message;
+        dialogService.showErrorDialogAndWait(Localization.lang("Failed to parse Bib(La)TeX"), fullMessage);
+    }
+
+    private List<String> collectBraceErrors(BibEntry existingEntry, BibEntry parsedEntry) {
+        List<String> braceErrors = new ArrayList<>();
+        for (Map.Entry<Field, String> field : parsedEntry.getFieldMap().entrySet()) {
+            String newValue = field.getValue();
+            if (!Optional.of(newValue).equals(existingEntry.getField(field.getKey()))) {
+                braceErrors.addAll(FieldWriter.checkBalancedBraces(newValue));
+            }
+        }
+        return braceErrors;
+    }
+
+    private void storeSource(BibEntry outOfFocusEntry, String text, boolean isSwitchingEntry) {
+        if (outOfFocusEntry == null) {
+            return;
+        }
+        if (StringUtil.isBlank(text)) {
+            showParseError(text, Localization.lang("No entries available"), isSwitchingEntry);
             return;
         }
 
@@ -241,18 +295,26 @@ public class SourceTab extends EntryEditorTab {
         try {
             parserResult = bibtexParser.parse(Reader.of(text));
         } catch (IOException ex) {
-            validationMessage.setValue(ValidationMessage.error(Localization.lang("Failed to parse Bib(La)TeX: %0", ex.getMessage())));
             LOGGER.debug("Incorrect source", ex);
+            String errorMessage = Optional.ofNullable(ex.getLocalizedMessage())
+                                          .filter(message -> !message.isBlank())
+                                          .orElseGet(ex::toString);
+            showParseError(text, errorMessage, isSwitchingEntry);
             return;
         }
         BibDatabase database = parserResult.getDatabase();
 
         if (database.getEntryCount() > 1) {
             LOGGER.error("More than one entry found.");
+            lastRejectedSource = Optional.of(text);
+            String message = Localization.lang("Parsing failed because more than one entry was found. Please check your BibTeX syntax.");
+            if (isSwitchingEntry) {
+                message += "\n\n" + Localization.lang("Your changes to the previous entry were discarded.");
+            }
             // We use the error dialog as the notification is hidden
             dialogService.showWarningDialogAndWait(
                     Localization.lang("Problem with parsing entry"),
-                    Localization.lang("Parsing failed because more than one entry was found. Please check your BibTeX syntax.")
+                    message
             );
             return;
         }
@@ -260,32 +322,33 @@ public class SourceTab extends EntryEditorTab {
         if (!database.hasEntries()) {
             if (parserResult.hasWarnings()) {
                 LOGGER.warn("Could not store entry: {}", parserResult.warnings());
-                String errors = parserResult.getErrorMessage();
-                dialogService.showErrorDialogAndWait(errors);
-                validationMessage.setValue(ValidationMessage.error(Localization.lang("Failed to parse Bib(La)TeX: %0", errors)));
+                showParseError(text, parserResult.getErrorMessage(), isSwitchingEntry);
                 return;
             } else {
                 LOGGER.warn("No entries found.");
-                String errors = Localization.lang("No entries available");
-                dialogService.showErrorDialogAndWait(errors);
-                validationMessage.setValue(ValidationMessage.error(Localization.lang("Failed to parse Bib(La)TeX: %0", errors)));
+                showParseError(text, Localization.lang("No entries available"), isSwitchingEntry);
                 return;
             }
         }
 
         if (parserResult.hasWarnings()) {
             LOGGER.warn("Failed to parse Bib(La)TeX: {}", parserResult.warnings());
-            String errors = parserResult.getErrorMessage();
-            dialogService.showErrorDialogAndWait(errors);
-            validationMessage.setValue(ValidationMessage.error(Localization.lang("Failed to parse Bib(La)TeX: %0", errors)));
+            showParseError(text, parserResult.getErrorMessage(), isSwitchingEntry);
+            return;
+        }
+
+        BibEntry newEntry = database.getEntries().getFirst();
+        List<String> braceErrors = collectBraceErrors(outOfFocusEntry, newEntry);
+        if (!braceErrors.isEmpty()) {
+            showParseError(text, String.join("\n", braceErrors), isSwitchingEntry);
+            return;
         }
 
         CompoundEdit compound = new CompoundEdit(Localization.lang("source edit"));
-        BibEntry newEntry = database.getEntries().getFirst();
         newEntry.getCitationKey()
                 .ifPresentOrElse(
-                        outOfFocusEntry::setCitationKey,
-                        outOfFocusEntry::clearCitationKey);
+                        key -> compound.addEdit(outOfFocusEntry.setCitationKey(key)),
+                        () -> compound.addEdit(outOfFocusEntry.clearCitationKey()));
 
         // First, remove fields that the user has removed.
         for (Map.Entry<Field, String> field : outOfFocusEntry.getFieldMap().entrySet()) {
@@ -293,24 +356,16 @@ public class SourceTab extends EntryEditorTab {
             String fieldValue = field.getValue();
 
             if (!newEntry.hasField(fieldName)) {
-                compound.applyEdit(new UndoableFieldChange(outOfFocusEntry, fieldName, fieldValue, null));
+                compound.applyEdit(new UndoableFieldChange(outOfFocusEntry, fieldName, fieldValue, ""));
             }
         }
 
         // Then set all fields that have been set by the user.
         for (Map.Entry<Field, String> field : newEntry.getFieldMap().entrySet()) {
             Field fieldName = field.getKey();
-            String oldValue = outOfFocusEntry.getField(fieldName).orElse(null);
+            String oldValue = outOfFocusEntry.getField(fieldName).orElse("");
             String newValue = field.getValue();
-            if (!Objects.equals(oldValue, newValue)) {
-                // Test if the field is legally set.
-                List<String> errors = FieldWriter.checkBalancedBraces(newValue);
-                if (!errors.isEmpty()) {
-                    validationMessage.setValue(ValidationMessage.error(
-                            Localization.lang("Failed to parse Bib(La)TeX: %0", String.join("\n", errors))));
-                    return;
-                }
-
+            if (!oldValue.equals(newValue)) {
                 compound.applyEdit(new UndoableFieldChange(outOfFocusEntry, fieldName, oldValue, newValue));
             }
         }
@@ -329,7 +384,8 @@ public class SourceTab extends EntryEditorTab {
             );
         }
 
-        validationMessage.setValue(null);
+        lastRenderedSource = codeArea.getText();
+        lastRejectedSource = Optional.empty();
     }
 
     private void listenForSaveKeybinding(KeyEvent event) {
@@ -338,7 +394,7 @@ public class SourceTab extends EntryEditorTab {
                 case SAVE_LIBRARY,
                      SAVE_ALL,
                      SAVE_LIBRARY_AS ->
-                        storeVisibleSource();
+                        storeVisibleSource(true);
             }
         });
     }

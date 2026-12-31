@@ -125,7 +125,7 @@ public class Scopus implements PagedSearchBasedParserFetcher, CustomizableKeyFet
         uriBuilder.addParameter("view", "STANDARD");
         uriBuilder.addParameter("suppressNavLinks", "true");
         uriBuilder.addParameter("sort", "relevancy");
-        LOGGER.debug("Scopus Search URL: {}", uriBuilder.build().toString());
+        LOGGER.debug("Scopus Search URL: {}", uriBuilder.build());
         return uriBuilder.build().toURL();
     }
 

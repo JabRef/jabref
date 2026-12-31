@@ -24,7 +24,7 @@ import static org.mockito.Mockito.mock;
 
 @ExternalServicesTest
 @NullMarked
-public class SwhidFetcherTest {
+class SwhidFetcherTest {
 
     private static final String PARMAP_SWHID = "swh:1:dir:2dc0f462d191524530f5612d2935851505af41dd;origin=https://github.com/rdicosmo/parmap;visit=swh:1:snp:2128ed4f25f2d7ae7c8b7950a611d69cf4429063";
 
@@ -56,7 +56,9 @@ public class SwhidFetcherTest {
         assertEquals(Optional.of(BiblatexSoftwareEntryType.SoftwareVersion), fetchedEntry.map(BibEntry::getType));
         assertEquals(Optional.of(PARMAP_SWHID), fetchedEntry.flatMap(entry -> entry.getField(BiblatexSoftwareField.SWHID)));
         assertEquals(Optional.empty(), fetchedEntry.flatMap(entry -> entry.getField(new UnknownField("swhid"))));
-        assertEquals(1, fetchedEntry.get().getFields().stream().filter(_ -> "swhid".equalsIgnoreCase("swhid")).count());
+        assertEquals(1, fetchedEntry.get().getFields().stream().filter(field -> "swhid".equalsIgnoreCase(field.getName())).count());
+        // Otherwise, the BibTeX source without the added SWHID is written back
+        assertEquals(Optional.of(true), fetchedEntry.map(BibEntry::hasChanged));
     }
 
     @Test

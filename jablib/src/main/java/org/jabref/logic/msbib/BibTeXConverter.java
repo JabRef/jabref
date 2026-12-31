@@ -3,7 +3,6 @@ package org.jabref.logic.msbib;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,20 +30,11 @@ public class BibTeXConverter {
         result = new BibEntry(bibTexEntryType);
 
         // add String fields
-        for (Map.Entry<String, String> field : entry.fields.entrySet()) {
-            String msField = field.getKey();
-            String value = field.getValue();
-
-            if ((value != null) && (MSBibMapping.getBibTeXField(msField) != null)) {
-                fieldValues.put(MSBibMapping.getBibTeXField(msField), value);
-            }
-        }
+        entry.fields.forEach((msField, value) ->
+                MSBibMapping.getBibTeXField(msField).ifPresent(field -> fieldValues.put(field, value)));
 
         // Value must be converted
-        if (fieldValues.containsKey(StandardField.LANGUAGE)) {
-            int lcid = Integer.parseInt(fieldValues.get(StandardField.LANGUAGE));
-            fieldValues.put(StandardField.LANGUAGE, MSBibMapping.getLanguage(lcid));
-        }
+        fieldValues.computeIfPresent(StandardField.LANGUAGE, (_, lcid) -> MSBibMapping.getLanguage(lcid));
 
         addAuthor(fieldValues, StandardField.AUTHOR, entry.authors);
         addAuthor(fieldValues, StandardField.BOOKAUTHOR, entry.bookAuthors);
@@ -62,32 +52,30 @@ public class BibTeXConverter {
         addAuthor(fieldValues, new UnknownField(MSBIB_PREFIX + "inventor"), entry.inventors);
         addAuthor(fieldValues, new UnknownField(MSBIB_PREFIX + "counsel"), entry.counsels);
 
-        if (entry.pages != null) {
-            fieldValues.put(StandardField.PAGES, entry.pages.toString("--"));
+        String pages = entry.pages.toString("--");
+        if (!pages.isEmpty()) {
+            fieldValues.put(StandardField.PAGES, pages);
         }
 
         parseStandardNumber(entry.standardNumber, fieldValues);
 
-        if (entry.address != null) {
+        if (!entry.address.isEmpty()) {
             fieldValues.put(StandardField.LOCATION, entry.address);
         }
         // TODO: ConferenceName is saved as booktitle when converting from MSBIB to BibTeX
-        if (entry.conferenceName != null) {
+        if (!entry.conferenceName.isEmpty()) {
             fieldValues.put(StandardField.ORGANIZATION, entry.conferenceName);
         }
 
-        if (entry.dateAccessed != null) {
+        if (!entry.dateAccessed.isEmpty()) {
             fieldValues.put(new UnknownField(MSBIB_PREFIX + "accessed"), entry.dateAccessed);
         }
 
-        if (entry.journalName != null) {
+        if (!entry.journalName.isEmpty()) {
             fieldValues.put(StandardField.JOURNAL, entry.journalName);
         }
-        if (entry.month != null) {
-            Optional<Month> month = Month.parse(entry.month);
-            month.ifPresent(result::setMonth);
-        }
-        if (entry.number != null) {
+        Month.parse(entry.month).ifPresent(result::setMonth);
+        if (!entry.number.isEmpty()) {
             fieldValues.put(StandardField.NUMBER, entry.number);
         }
 
@@ -98,7 +86,7 @@ public class BibTeXConverter {
     }
 
     private static void addAuthor(Map<Field, String> map, Field field, List<MsBibAuthor> authors) {
-        if (authors == null) {
+        if (authors.isEmpty()) {
             return;
         }
         String allAuthors = authors.stream().map(MsBibAuthor::getLastFirst).collect(Collectors.joining(" and "));
@@ -115,9 +103,6 @@ public class BibTeXConverter {
     }
 
     private static void parseStandardNumber(String standardNum, Map<Field, String> map) {
-        if (standardNum == null) {
-            return;
-        }
         parseSingleStandardNumber("ISBN", StandardField.ISBN, standardNum, map);
         parseSingleStandardNumber("ISSN", StandardField.ISSN, standardNum, map);
         parseSingleStandardNumber("LCCN", new UnknownField("lccn"), standardNum, map);

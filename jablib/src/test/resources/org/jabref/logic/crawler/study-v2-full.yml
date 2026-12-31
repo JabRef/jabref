@@ -27,5 +27,5 @@ catalogs:
   - name: IEEEXplore
     enabled: false
     reason: ""
-max-results-per-catalog: 100
+max-results-per-catalog: 50
 

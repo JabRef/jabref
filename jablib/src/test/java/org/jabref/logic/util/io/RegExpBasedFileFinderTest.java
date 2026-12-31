@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibtexString;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
@@ -14,9 +16,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 class RegExpBasedFileFinderTest {
     private static final List<String> PDF_EXTENSION = List.of("pdf");
@@ -62,7 +67,7 @@ class RegExpBasedFileFinderTest {
         // given
         BibEntry localEntry = new BibEntry(StandardEntryType.Article).withCitationKey("pdfInDatabase");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -72,10 +77,108 @@ class RegExpBasedFileFinderTest {
         assertEquals(expected, result);
     }
 
+    // [utest->req~logic.externalfiles.regex.resolved-fields~1]
+    @Test
+    void findFilesResolvesMonthString() throws IOException {
+        Path expected = Files.createFile(directory.resolve("July.pdf"));
+        Files.createFile(directory.resolve("#jul#.pdf"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.MONTH, "#jul#");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[month]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesResolvesUserDefinedString() throws IOException {
+        Path expected = Files.createFile(directory.resolve("Software Engineering.pdf"));
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("tse", "Software Engineering"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.JOURNAL, "#tse#");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[journal]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.resolved-fields~1]
+    @Test
+    void findFilesResolvesNestedStringsAcrossDirectoriesAndRefreshesAfterEdit() throws IOException {
+        Path firstRoot = Files.createDirectory(directory.resolve("first"));
+        Path secondRoot = Files.createDirectory(directory.resolve("second"));
+        Path firstSubdirectory = Files.createDirectory(firstRoot.resolve("journals"));
+        Path secondSubdirectory = Files.createDirectory(secondRoot.resolve("journals"));
+        Path firstMatch = Files.createFile(firstSubdirectory.resolve("Software Engineering.pdf"));
+        Path secondMatch = Files.createFile(secondSubdirectory.resolve("Software Engineering.pdf"));
+        Path renamedMatch = Files.createFile(secondSubdirectory.resolve("Software Testing.pdf"));
+
+        BibDatabase database = spy(new BibDatabase());
+        BibtexString journalName = new BibtexString("journalname", "Software Engineering");
+        database.addString(journalName);
+        database.addString(new BibtexString("tse", "#journalname#"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.JOURNAL, "#tse#");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[journal]\\\\.[extension]", ',', database);
+        List<Path> roots = List.of(firstRoot, secondRoot);
+
+        assertEquals(List.of(firstMatch, secondMatch), fileFinder.findAssociatedFiles(localEntry, roots, PDF_EXTENSION));
+        verify(database).resolveForStrings("#tse#");
+
+        journalName.setContent("Software Testing");
+
+        assertEquals(List.of(renamedMatch), fileFinder.findAssociatedFiles(localEntry, roots, PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.resolved-fields~1]
+    @Test
+    void findFilesUsesInheritedField() throws IOException {
+        Path expected = Files.createFile(directory.resolve("2020.pdf"));
+        BibEntry parent = new BibEntry(StandardEntryType.Proceedings)
+                .withCitationKey("conf")
+                .withField(StandardField.YEAR, "2020");
+        BibEntry child = new BibEntry(StandardEntryType.InProceedings)
+                .withField(StandardField.CROSSREF, "conf");
+        BibDatabase database = new BibDatabase(List.of(parent, child));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(child, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesMatchesCleanedFieldNextToOtherField() throws IOException {
+        Files.createFile(directory.resolve("ACM_IEEE.pdf"));
+        Path expected = Files.createFile(directory.resolve("2020_ACM_IEEE.pdf"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.YEAR, "2020")
+                .withField(StandardField.JOURNAL, "ACM/IEEE");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[year]_[journal]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesSupportsBackreferenceToCleanedField() throws IOException {
+        Path expected = Files.createFile(directory.resolve("ACM_IEEE-ACM_IEEE.pdf"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.JOURNAL, "ACM/IEEE");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[journal]-\\\\2\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesMatchesStringContainingEndOfQuoteMarker() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("publisher", "ACM\\Europe"));
+        BibEntry localEntry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.JOURNAL, "#publisher#");
+        Path expected = Files.createFile(directory.resolve("ACM_Europe.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[journal]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
     @Test
     void yearAuthFirstPageFindFiles() throws IOException {
         // given
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(entry, List.of(directory), PDF_EXTENSION);
@@ -89,7 +192,7 @@ class RegExpBasedFileFinderTest {
     void findAssociatedFilesFindFileContainingBracketsFromBracketedExpression() throws IOException {
         BibEntry bibEntry = new BibEntry().withField(StandardField.TITLE, "Regexp from [A-Z]");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[TITLE]\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[TITLE]\\\\.[extension]", ',', new BibDatabase());
 
         List<Path> result = fileFinder.findAssociatedFiles(bibEntry, List.of(directory), PDF_EXTENSION);
         List<Path> pdfFile = List.of(directory.resolve("Regexp from [A-Z].pdf"));
@@ -101,7 +204,7 @@ class RegExpBasedFileFinderTest {
     void findAssociatedFilesFindCleanedFileFromBracketedExpression() throws IOException {
         BibEntry bibEntry = new BibEntry().withField(StandardField.JOURNAL, "ACM/IEEE-CS");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[JOURNAL]\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[JOURNAL]\\\\.[extension]", ',', new BibDatabase());
 
         List<Path> result = fileFinder.findAssociatedFiles(bibEntry, List.of(directory), PDF_EXTENSION);
         List<Path> pdfFile = List.of(directory.resolve("ACM_IEEE-CS.pdf"));
@@ -117,7 +220,7 @@ class RegExpBasedFileFinderTest {
                                           .withField(StandardField.JOURNAL, "Inorganic Chemistry Communications")
                                           .withField(StandardField.YEAR, "2010");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[TITLE].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[TITLE].*\\\\.[extension]", ',', new BibDatabase());
 
         List<Path> result = fileFinder.findAssociatedFiles(bibEntry, List.of(directory), PDF_EXTENSION);
         List<Path> pdfFile = List.of(directory.resolve("directory/subdirectory/GUO ea - INORG CHEM COMMUN 2010 - Ferroelectric Metal Organic Framework (MOF).pdf"));
@@ -133,7 +236,7 @@ class RegExpBasedFileFinderTest {
         localEntry.setField(StandardField.AUTHOR, "Gražulis, Saulius and O. Kitsune");
         localEntry.setField(StandardField.PAGES, "726--729");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage]\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[year]_[auth]_[firstpage]\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -150,7 +253,7 @@ class RegExpBasedFileFinderTest {
         localEntry.setCitationKey("pdfInSubdirectory");
         localEntry.setField(StandardField.YEAR, "2017");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[citationkey].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -167,7 +270,7 @@ class RegExpBasedFileFinderTest {
         localEntry.setCitationKey("pdfInSubdirectory");
         localEntry.setField(StandardField.YEAR, "2017");
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("*/[citationkey].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("*/[citationkey].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -176,6 +279,7 @@ class RegExpBasedFileFinderTest {
         assertTrue(result.isEmpty());
     }
 
+    // [utest->req~logic.externalfiles.regex.date-specificity~1]
     @ParameterizedTest
     @CsvSource(textBlock = """
                 exact date finds exact file,        2021-07-07,            2021-07-07.pdf;2021-07.pdf, 2021-07-07.pdf, **/.*[DATE].*\\\\.[extension]
@@ -196,7 +300,7 @@ class RegExpBasedFileFinderTest {
             }
         }
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder(pattern, ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder(pattern, ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -224,7 +328,7 @@ class RegExpBasedFileFinderTest {
         }
         Files.createFile(directory.resolve(expectedFile));
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[DATE].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[DATE].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
@@ -233,18 +337,131 @@ class RegExpBasedFileFinderTest {
         assertEquals(List.of(directory.resolve(expectedFile)), result);
     }
 
+    // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
+    @Test
+    void dateFallbackNormalizesNestedMonthString() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("summermonth", "#jul#"));
+        database.addString(new BibtexString("period", "#summermonth#"));
+        BibEntry localEntry = new BibEntry()
+                .withField(StandardField.YEAR, "2024")
+                .withField(StandardField.MONTH, "#period#");
+        Path expected = Files.createFile(directory.resolve("2024-07.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
+    @Test
+    void dateFallbackUsesComponentsWhenDateMacroExpandsToEmpty() throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("emptydate", ""));
+        BibEntry localEntry = new BibEntry()
+                .withField(StandardField.DATE, "#emptydate#")
+                .withField(StandardField.YEAR, "2024")
+                .withField(StandardField.MONTH, "#jul#");
+        Path expected = Files.createFile(directory.resolve("2024-07.pdf"));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.date-month-normalization~1]
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+                jul,       juillet,   2024-07.pdf
+                nov,       marraskuu, 2024-11.pdf
+                marketing, July,      2024-07.pdf
+            """)
+    void dateFallbackPrefersBuiltInMonthStrings(String name, String content, String expectedFile) throws IOException {
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString(name, content));
+        BibEntry localEntry = new BibEntry()
+                .withField(StandardField.YEAR, "2024")
+                .withField(StandardField.MONTH, "#" + name + "#");
+        Files.createFile(directory.resolve("2024.pdf"));
+        Path expected = Files.createFile(directory.resolve(expectedFile));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.date-specificity~1]
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+                2024-07-07,    2024-07-07.pdf
+                '#eventdate#', 2024-07.pdf
+            """)
+    void dateFallbackUsesInheritedDate(String inheritedDate, String expectedFile) throws IOException {
+        BibEntry parent = new BibEntry()
+                .withCitationKey("event")
+                .withField(StandardField.DATE, inheritedDate);
+        BibEntry child = new BibEntry(StandardEntryType.InProceedings)
+                .withField(StandardField.XDATA, "event");
+        BibDatabase database = new BibDatabase(List.of(parent, child));
+        database.addString(new BibtexString("eventdate", "2024-07-14"));
+        Files.createFile(directory.resolve("2024.pdf"));
+        Path expected = Files.createFile(directory.resolve(expectedFile));
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[DATE]\\\\.[extension]", ',', database);
+
+        assertEquals(List.of(expected), fileFinder.findAssociatedFiles(child, List.of(directory), PDF_EXTENSION));
+    }
+
+    // [utest->req~logic.externalfiles.regex.date-specificity~1]
+    @Test
+    void dateFallbackPrefersMostSpecificMatchAcrossRoots() throws IOException {
+        Path firstRoot = Files.createDirectory(directory.resolve("first"));
+        Files.createFile(firstRoot.resolve("2024.pdf"));
+        Path secondRoot = Files.createDirectory(directory.resolve("second"));
+        Path nested = Files.createDirectory(secondRoot.resolve("nested"));
+        Path exactInNested = Files.createFile(nested.resolve("2024-07-14.pdf"));
+        Path exactInRoot = Files.createFile(secondRoot.resolve("2024-07-14.pdf"));
+        BibEntry localEntry = new BibEntry().withField(StandardField.DATE, "2024-07-14");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/[DATE]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(exactInNested, exactInRoot),
+                fileFinder.findAssociatedFiles(localEntry, List.of(firstRoot, secondRoot), PDF_EXTENSION));
+    }
+
     @Test
     void nonDatePatternUnaffectedByFallbackLogic() throws IOException {
         // given - pattern uses [YEAR] not [DATE]; fallback logic should not trigger
         BibEntry localEntry = new BibEntry(StandardEntryType.Article).withField(StandardField.YEAR, "2021");
         Files.createFile(directory.resolve("2021.pdf"));
 
-        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[YEAR].*\\\\.[extension]", ',');
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("**/.*[YEAR].*\\\\.[extension]", ',', new BibDatabase());
 
         // when
         List<Path> result = fileFinder.findAssociatedFiles(localEntry, List.of(directory), PDF_EXTENSION);
 
         // then - existing behavior unchanged
         assertEquals(List.of(directory.resolve("2021.pdf")), result);
+    }
+
+    @Test
+    void findFilesInParentDirectory() throws IOException {
+        BibEntry localEntry = new BibEntry().withCitationKey("pdfInDatabase");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("../[citationkey]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(directory.resolve("pdfInDatabase.pdf")),
+                fileFinder.findAssociatedFiles(localEntry, List.of(directory.resolve("directory")), PDF_EXTENSION));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "."})
+    void findFilesInParentOfRelativeDirectory(String relativeDirectory) throws IOException {
+        BibEntry localEntry = new BibEntry().withCitationKey("keyWithoutFile");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("../[citationkey]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(), fileFinder.findAssociatedFiles(localEntry, List.of(Path.of(relativeDirectory)), PDF_EXTENSION));
+    }
+
+    @Test
+    void findFilesInRootDirectory() throws IOException {
+        BibEntry localEntry = new BibEntry().withCitationKey("keyWithoutFile");
+        RegExpBasedFileFinder fileFinder = new RegExpBasedFileFinder("[citationkey]\\\\.[extension]", ',', new BibDatabase());
+
+        assertEquals(List.of(), fileFinder.findAssociatedFiles(localEntry, List.of(directory.getRoot()), PDF_EXTENSION));
     }
 }

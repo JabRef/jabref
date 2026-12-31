@@ -120,7 +120,8 @@ public class BibEntry {
             StandardField.SORTKEY
     );
 
-    private final SharedBibEntryData sharedBibEntryData;
+    // Volatile: replaced on the model thread, read by the shared database worker
+    private volatile SharedBibEntryData sharedBibEntryData;
 
     /// Map to store the words in every field
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
@@ -323,24 +324,24 @@ public class BibEntry {
     /// Returns the text stored in the given field of the given bibtex entry
     /// which belongs to the given database.
     ///
-    /// If a database is given, this function will try to resolve any string
+    /// This function will try to resolve any string
     /// references in the field-value.
-    /// Also, if a database is given, this function will try to find values for
+    /// Also, this function will try to find values for
     /// unset fields in entries linked by "xdata" ([StandardField#XDATA]) and
     /// "crossref" ([StandardField#CROSSREF]), if any.
     ///
     /// @param field    The field to return the value of.
     /// @param database The database of the bibtex entry.
     /// @return The resolved field value or null if not found.
-    public Optional<String> getResolvedFieldOrAlias(Field field, @Nullable BibDatabase database) {
+    public Optional<String> getResolvedFieldOrAlias(Field field, BibDatabase database) {
         return genericGetResolvedFieldOrAlias(field, database, BibEntry::getFieldOrAlias);
     }
 
-    public Optional<String> getResolvedFieldOrAliasLatexFree(Field field, @Nullable BibDatabase database) {
+    public Optional<String> getResolvedFieldOrAliasLatexFree(Field field, BibDatabase database) {
         return genericGetResolvedFieldOrAlias(field, database, BibEntry::getFieldOrAliasLatexFree);
     }
 
-    private Optional<String> genericGetResolvedFieldOrAlias(Field field, @Nullable BibDatabase database, BiFunction<BibEntry, Field, Optional<String>> getFieldOrAlias) {
+    private Optional<String> genericGetResolvedFieldOrAlias(Field field, BibDatabase database, BiFunction<BibEntry, Field, Optional<String>> getFieldOrAlias) {
         if ((InternalField.TYPE_HEADER == field) || (InternalField.OBSOLETE_TYPE_HEADER == field)) {
             return Optional.of(type.get().getDisplayName());
         }
@@ -350,12 +351,12 @@ public class BibEntry {
         }
 
         Optional<String> result = getFieldOrAlias.apply(this, field);
-        if (result.isEmpty() && (database != null)) {
+        if (result.isEmpty()) {
             result = getFieldOrAliasFromXData(this, field, database, getFieldOrAlias);
         }
         // If this field is not set, and the entry has a crossref, try to look up the
         // field in the referred entry, following the biblatex rules
-        if (result.isEmpty() && (database != null)) {
+        if (result.isEmpty()) {
             Optional<BibEntry> referred = database.getReferencedEntry(this);
             if (referred.isPresent()) {
                 EntryType sourceEntry = referred.get().type.get();
@@ -371,9 +372,7 @@ public class BibEntry {
             }
         }
 
-        return (database == null) || result.isEmpty() ?
-               result :
-               Optional.of(database.resolveForStrings(result.get()));
+        return result.map(database::resolveForStrings);
     }
 
     private Optional<String> getFieldOrAliasFromXData(BibEntry entry,
@@ -393,7 +392,7 @@ public class BibEntry {
             if (!visitedKeys.add(key)) {
                 continue;
             }
-            Optional<BibEntry> xdataEntry = database.getEntryByCitationKey(key);
+            Optional<BibEntry> xdataEntry = database.getInheritanceSource(key);
             Optional<String> directValue = xdataEntry.flatMap(target -> getInheritableFieldOrAlias(target, field, getFieldOrAlias));
             if (directValue.isPresent()) {
                 return directValue;
@@ -662,12 +661,13 @@ public class BibEntry {
             return clearField(field);
         }
 
-        String oldValue = getField(field).orElse(null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        String oldValue = getField(field).orElse("");
         if (value.equals(oldValue)) {
             return Optional.empty();
         }
 
-        boolean isNewField = oldValue == null;
+        boolean isNewField = !hasField(field);
         changed = true;
 
         invalidateFieldCache(field);
@@ -713,17 +713,17 @@ public class BibEntry {
         invalidateFieldCache(field);
         fields.remove(field);
 
-        FieldChange change = new FieldChange(this, field, oldValue.get(), null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        FieldChange change = new FieldChange(this, field, oldValue.get(), "");
         eventBus.post(new FieldAddedOrRemovedEvent(change, eventSource));
         return Optional.of(change);
     }
 
-    /// Determines whether this entry has all the given fields present. If a non-null
-    /// database argument is given, this method will try to look up missing fields in
-    /// entries linked by the "crossref" field, if any.
+    /// Determines whether this entry has all the given fields present. This method
+    /// will try to look up missing fields in entries linked by the "crossref" field, if any.
     ///
     /// @param fields   An array of field names to be checked.
-    /// @param database The database in which to look up crossref'd entries, if any. This argument can be null, meaning that no attempt will be made to follow crossrefs.
+    /// @param database The database in which to look up crossref'd entries, if any.
     /// @return true if all fields are set or could be resolved, false otherwise.
     public boolean allFieldsPresent(Collection<OrFields> fields, BibDatabase database) {
         return fields.stream().allMatch(field -> this.getResolvedFieldOrAlias(field, database).isPresent());
@@ -860,11 +860,17 @@ public class BibEntry {
         return changed;
     }
 
+    /// Whether the BibTeX source this entry was read from can be written back as it is.
+    /// An entry that was not read from BibTeX has no source, so it has to be written from its fields even if it is unchanged.
+    public boolean hasReusableSource() {
+        return !changed && !parsedSerialization.isBlank();
+    }
+
     public void setChanged(boolean changed) {
         this.changed = changed;
     }
 
-    /// Required to trigger new serialization of the entry.
+    /// Required to trigger new serialization of an entry that was read from BibTeX, see [#hasReusableSource()].
     /// Reason: We don't have a `build()` command, we don't want to create a new serialization at each call,
     /// we need to construct a BibEntry with `changed=false` (which is the default) and thus we need a workaround.
     public BibEntry withChanged(boolean changed) {
@@ -965,6 +971,14 @@ public class BibEntry {
         return sharedBibEntryData;
     }
 
+    /// Makes this entry another version of the given entry on the shared database.
+    ///
+    /// The data object itself is shared instead of copied: a write of the other entry that is still
+    /// queued assigns the shared id or increments the version later, and this entry has to see that.
+    public void shareSharedBibEntryDataWith(BibEntry other) {
+        this.sharedBibEntryData = other.sharedBibEntryData;
+    }
+
     @Override
     public boolean equals(@Nullable Object o) {
         if (this == o) {
@@ -1011,6 +1025,9 @@ public class BibEntry {
     }
 
     /// A copy is made of the parameter
+    ///
+    /// Unlike [#setField(Field,String)], this keeps empty values as they are. Callers should leave out
+    /// fields without a value, because [FieldChange] treats an empty value as an absent field.
     public BibEntry withFields(Map<Field, String> content) {
         this.fields = FXCollections.observableMap(new HashMap<>(content));
         this.setChanged(false);

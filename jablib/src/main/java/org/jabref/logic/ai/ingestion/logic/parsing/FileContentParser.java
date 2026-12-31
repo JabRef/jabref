@@ -4,9 +4,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-import org.jspecify.annotations.NullMarked;
-
-@NullMarked
 public interface FileContentParser {
     /// Returns a list of strings which represent pages.
     List<String> parse(Path path);
