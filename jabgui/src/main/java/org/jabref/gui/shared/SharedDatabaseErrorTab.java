@@ -78,7 +78,7 @@ public class SharedDatabaseErrorTab extends Tab {
                                    ? DBMSConnectionUrl.parse(connectionProperties.getJdbcUrl())
                                                       .map(url -> url.database().isBlank() ? url.host() : url.database())
                                    : Optional.empty();
-        return fromUrl.or(() -> Optional.ofNullable(connectionProperties.getDatabase()))
+        return fromUrl.or(() -> Optional.of(connectionProperties.getDatabase()))
                       .filter(name -> !name.isBlank())
                       .orElseGet(() -> Localization.lang("Shared database connection"));
     }

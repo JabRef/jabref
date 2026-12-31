@@ -160,9 +160,7 @@ public class ViewModelTableRowFactory<S> implements Callback<TableView<S>, Table
                     double y = anchorBounds.getMinY() + anchorBounds.getHeight() / 2;
                     Point2D screenPosition = row.getParent().localToScreen(x, y);
 
-                    if (row.getContextMenu() == null) {
-                        row.setContextMenu(contextMenuFactory.apply(row.getItem()));
-                    }
+                    row.setContextMenu(contextMenuFactory.apply(row.getItem()));
                     row.getContextMenu().show(row, screenPosition.getX(), screenPosition.getY());
                 }
             });
