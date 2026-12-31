@@ -92,6 +92,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed failing Semantic Scholar citation lookups when the service returns no citations or a paper without authors. [#18304](https://github.com/JabRef/jabref/pull/18304)
 - We fixed an issue where searching without accents, such as `Kepes`, did not find `Képes`. [#12685](https://github.com/JabRef/jabref/issues/12685)
 - We fixed case-insensitive search highlighting for Unicode text, such as `αθηνα` matching `ΑΘΗΝΑ`. [#18236](https://github.com/JabRef/jabref/pull/18236)
+- We fixed data loss when exporting to MS Office 2007 and importing the file again. [#18297](https://github.com/JabRef/jabref/issues/18297)
 - We fixed arrow keys in text fields jumping to the hovered menu bar. [#18182](https://github.com/JabRef/jabref/issues/18182)
 
 ### Removed
