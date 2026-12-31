@@ -66,6 +66,7 @@ import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.CustomLocalDragboard;
 import org.jabref.gui.util.DelayedExecution;
+import org.jabref.gui.util.DroppingMouseLocation;
 import org.jabref.gui.util.RecursiveTreeItem;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
 import org.jabref.gui.util.ViewModelTreeTableRowFactory;
@@ -431,8 +432,9 @@ public class GroupTreeView extends BorderPane {
     private void handleOnDragDropped(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel originalItem, DragEvent event) {
         Dragboard dragboard = event.getDragboard();
         boolean success = false;
+        DroppingMouseLocation mouseLocation = ControlHelper.getDroppingMouseLocation(row, event);
 
-        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && !localDragboard.getGroupPaths().isEmpty() && row.getItem().canAddGroupsIn()) {
+        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && !localDragboard.getGroupPaths().isEmpty() && row.getItem().canDropGroupsAt(mouseLocation)) {
             List<String> pathToSources = localDragboard.getGroupPaths();
             List<GroupNodeViewModel> changedGroups = new LinkedList<>();
             // One drag is one undo step, however many groups it moved.
@@ -442,7 +444,7 @@ public class GroupTreeView extends BorderPane {
                             .rootGroupProperty().get()
                             .getChildByPath(pathToSource);
                     if (source.isPresent() && source.get().canBeDragged()) {
-                        source.get().draggedOn(row.getItem(), ControlHelper.getDroppingMouseLocation(row, event));
+                        source.get().draggedOn(row.getItem(), mouseLocation);
                         changedGroups.add(source.get());
                     }
                 }
@@ -784,6 +786,10 @@ public class GroupTreeView extends BorderPane {
                         case GROUP_SUBGROUP_SORT ->
                                 group.isEditable() && group.hasSubgroups() && group.canAddEntriesIn()
                                         || group.isRoot();
+                        case GROUP_SUBGROUP_SORT_REVERSE,
+                             GROUP_SUBGROUP_SORT_ENTRIES,
+                             GROUP_SUBGROUP_SORT_ENTRIES_REVERSE ->
+                                !group.isUnknownGroup();
                         case GROUP_ENTRIES_ADD,
                              GROUP_ENTRIES_REMOVE,
                              GROUP_ENTRIES_CLEAR ->

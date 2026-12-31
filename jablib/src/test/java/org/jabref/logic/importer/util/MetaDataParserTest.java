@@ -222,4 +222,14 @@ public class MetaDataParserTest {
 
         assertEquals(groups, MetaDataSerializer.getSerializedStringMap(parsed, GlobalCitationKeyPatterns.fromPattern("[auth][year]")).get(MetaData.GROUPSTREE));
     }
+
+    // [utest->req~groups.unknown-types.preserved~1]
+    @Test
+    void unknownRootGroupWithoutSubgroupsSurvivesReadingAndWriting() throws ParseException {
+        String groups = OS.NEWLINE + "0 FutureGroup:From the future\\;0\\;;" + OS.NEWLINE;
+
+        MetaData parsed = new MetaDataParser(new DummyFileUpdateMonitor()).parse(Map.of(MetaData.GROUPSTREE, groups), ',', "userAndHost");
+
+        assertEquals(groups, MetaDataSerializer.getSerializedStringMap(parsed, GlobalCitationKeyPatterns.fromPattern("[auth][year]")).get(MetaData.GROUPSTREE));
+    }
 }

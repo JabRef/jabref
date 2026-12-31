@@ -266,7 +266,7 @@ class GroupsParserTest {
     void unknownGroupIsWrittenBackUnchanged() throws ParseException {
         List<String> groupData = List.of(
                 "0 AllEntriesGroup:",
-                "1 FutureGroup:Semi\\;colon;0;C:\\\\data\\;more;x\\y;",
+                "1 FutureGroup:Semi\\;colon;0;C:\\\\data\\;more;x\\y; ",
                 "2 StaticGroup:Child;0;1;;;;"
         );
 

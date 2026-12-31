@@ -684,12 +684,13 @@ public class GroupNodeViewModel {
     ///
     /// - another group (will be added as subgroup on drop)
     /// - entries if the group implements [GroupEntryChanger] (will be assigned to group on drop)
+    /// - files, except on a group of an unknown type (the imported entries could not be assigned to it)
     ///
     public boolean acceptableDrop(Dragboard dragboard) {
         // TODO: we should also check isNodeDescendant
         boolean canDropOtherGroup = dragboard.hasContent(DragAndDropDataFormats.GROUP);
         boolean canDropEntries = localDragBoard.hasBibEntries() && (groupNode.getGroup() instanceof GroupEntryChanger);
-        boolean canDropFiles = dragboard.hasFiles();
+        boolean canDropFiles = dragboard.hasFiles() && !isUnknownGroup();
         return canDropOtherGroup || canDropEntries || canDropFiles;
     }
 
@@ -911,6 +912,17 @@ public class GroupNodeViewModel {
                     throw new IllegalArgumentException("Group cannot be null");
             default ->
                     throw new UnsupportedOperationException("canAddGroupsIn method not yet implemented in group: " + group.getClass().getName());
+        };
+    }
+
+    /// A drop on the upper or lower edge of the row adds the group next to this one, so the parent has to accept it.
+    public boolean canDropGroupsAt(DroppingMouseLocation mouseLocation) {
+        return switch (mouseLocation) {
+            case CENTER ->
+                    canAddGroupsIn();
+            case TOP,
+                 BOTTOM ->
+                    Optional.ofNullable(parentViewModel).orElse(this).canAddGroupsIn();
         };
     }
 

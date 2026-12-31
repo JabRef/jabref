@@ -17,6 +17,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.Node;
+import javafx.scene.input.Dragboard;
 
 import org.jabref.gui.StateManager;
 import org.jabref.gui.icon.JabRefSvgIcon;
@@ -50,6 +51,9 @@ import org.jabref.model.search.event.IndexAddedOrUpdatedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1141,5 +1145,38 @@ class GroupNodeViewModelTest {
         assertFalse(unknownGroup.isEditable());
         assertFalse(unknownGroup.canAddEntriesIn());
         assertFalse(unknownGroup.canAddGroupsIn());
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            TOP,    true
+            CENTER, false
+            BOTTOM, true
+            """)
+    void groupsCanBeDroppedNextToUnknownGroupButNotIntoIt(DroppingMouseLocation mouseLocation, boolean expected) {
+        GroupTreeNode root = GroupTreeNode.fromGroup(new AllEntriesGroup("All entries"));
+        root.addSubgroup(new UnknownGroup("From the future", "FutureGroup:From the future;0;"));
+        GroupNodeViewModel unknownGroup = getViewModelForGroup(root).getChildren().getFirst();
+
+        assertEquals(expected, unknownGroup.canDropGroupsAt(mouseLocation));
+    }
+
+    @ParameterizedTest
+    @EnumSource(DroppingMouseLocation.class)
+    void groupsCannotBeDroppedAroundSubgroupOfUnknownGroupExceptIntoIt(DroppingMouseLocation mouseLocation) {
+        GroupTreeNode unknownGroup = GroupTreeNode.fromGroup(new UnknownGroup("From the future", "FutureGroup:From the future;0;"));
+        unknownGroup.addSubgroup(new ExplicitGroup("Child", GroupHierarchyType.INDEPENDENT, ','));
+        GroupNodeViewModel child = getViewModelForGroup(unknownGroup).getChildren().getFirst();
+
+        assertEquals(mouseLocation == DroppingMouseLocation.CENTER, child.canDropGroupsAt(mouseLocation));
+    }
+
+    @Test
+    void filesCannotBeDroppedOnUnknownGroup() {
+        Dragboard dragboard = mock(Dragboard.class);
+        when(dragboard.hasFiles()).thenReturn(true);
+
+        assertFalse(getViewModelForGroup(new UnknownGroup("From the future", "FutureGroup:From the future;0;")).acceptableDrop(dragboard));
+        assertTrue(viewModel.acceptableDrop(dragboard));
     }
 }

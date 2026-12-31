@@ -65,7 +65,7 @@ public class GroupsParser {
             GroupTreeNode root = null;
             boolean containsSearchGroups = false;
             for (String string : orderedData) {
-                string = string.trim();
+                string = string.stripLeading();
                 if (string.isEmpty()) {
                     continue;
                 }
@@ -100,11 +100,13 @@ public class GroupsParser {
 
     /// Re-create a group instance from a textual representation.
     ///
-    /// @param input The result from the group's toString() method.
+    /// @param serializedGroup The result from the group's toString() method.
     /// @return New instance of the encoded group; an [UnknownGroup] if this version of JabRef does not know the group type.
     /// @throws ParseException If an error occurred and a group could not be created, e.g. due to a malformed regular expression.
-    public static AbstractGroup fromString(String input, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
+    public static AbstractGroup fromString(String serializedGroup, Character keywordSeparator, FileUpdateMonitor fileMonitor, MetaData metaData, String userAndHost)
             throws ParseException {
+        // Trailing whitespace can only be ignored for known types: for others, it could be part of the data
+        String input = serializedGroup.stripTrailing();
         String groupId = input.substring(0, input.indexOf(MetadataSerializationConfiguration.GROUP_TYPE_SUFFIX) + 1);
         return switch (groupId) {
             case MetadataSerializationConfiguration.KEYWORD_GROUP_ID ->
@@ -131,8 +133,8 @@ public class GroupsParser {
             case MetadataSerializationConfiguration.TEX_GROUP_ID ->
                     texGroupFromString(input, fileMonitor, metaData, userAndHost);
             default -> {
-                LOGGER.warn("Unknown group type, keeping it unchanged: {}", input);
-                yield unknownGroupFromString(input, groupId);
+                LOGGER.warn("Unknown group type, keeping it unchanged: {}", serializedGroup);
+                yield unknownGroupFromString(serializedGroup, groupId);
             }
         };
     }
