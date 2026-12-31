@@ -12,10 +12,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jabref.logic.formatter.bibtexfields.RemoveNewlinesFormatter;
-import org.jabref.logic.integrity.PagesChecker;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryType;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -32,6 +30,7 @@ import de.undercouch.citeproc.helper.json.StringJsonBuilderFactory;
 import org.jbibtex.BibTeXEntry;
 import org.jbibtex.DigitStringValue;
 import org.jbibtex.Key;
+import org.jspecify.annotations.Nullable;
 
 /// Custom [ItemDataProvider] that allows to set the data so that we don't have to instantiate a new CSL object
 /// every time.
@@ -43,9 +42,8 @@ public class JabRefItemDataProvider implements ItemDataProvider {
 
     private final List<BibEntry> data = new ArrayList<>();
 
-    private BibDatabaseContext bibDatabaseContext;
-    private BibEntryTypesManager entryTypesManager;
-    private PagesChecker pagesChecker;
+    private BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
+    private BibEntryTypesManager entryTypesManager = new BibEntryTypesManager();
 
     public JabRefItemDataProvider() {
         stringJsonBuilderFactory = new StringJsonBuilderFactory();
@@ -192,16 +190,11 @@ public class JabRefItemDataProvider implements ItemDataProvider {
         this.data.addAll(data);
         this.bibDatabaseContext = bibDatabaseContext;
         this.entryTypesManager = entryTypesManager;
-
-        // Quick solution to always use BibLaTeX mode at the checker to allow pages ranges with single dash, too
-        // Example: pages = {1-2}
-        BibDatabaseContext ctx = new BibDatabaseContext();
-        ctx.setMode(BibDatabaseMode.BIBLATEX);
-        this.pagesChecker = new PagesChecker(ctx);
     }
 
+    /// @return null for an unknown ID, as citeproc's own item providers do
     @Override
-    public CSLItemData retrieveItem(String id) {
+    public @Nullable CSLItemData retrieveItem(String id) {
         return data.stream()
                    .filter(entry -> entry.getCitationKey().orElse("").equals(id))
                    .map(entry -> bibEntryToCSLItemData(entry, bibDatabaseContext, entryTypesManager))
