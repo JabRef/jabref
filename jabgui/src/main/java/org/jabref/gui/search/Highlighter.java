@@ -5,15 +5,19 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.logic.search.AccentFolding;
 import org.jabref.logic.search.query.SearchQueryConversion;
+import org.jabref.logic.search.query.SearchQueryConversion.ContainsTerm;
 import org.jabref.logic.search.sqlbased.PostgresServer;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.search.query.SearchQuery;
@@ -26,11 +30,14 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class Highlighter {
     private static final Logger LOGGER = LoggerFactory.getLogger(Highlighter.class);
+
+    private static final Pattern GRAPHEME = Pattern.compile("\\X");
 
     /// Functions defined in [org.jabref.model.search.PostgresConstants#POSTGRES_FUNCTIONS]
     private static final String REGEXP_MARK = "SELECT regexp_mark(?, ?)";
@@ -43,6 +50,12 @@ public class Highlighter {
     }
 
     public static String highlightHtml(String htmlText, SearchQuery searchQuery) {
+        if (searchQuery.isValid() && !shouldUsePostgresSearch()) {
+            var terms = SearchQueryConversion.extractHighlightTerms(searchQuery);
+            return buildInMemoryPattern(terms.terms().stream().map(SearchQueryNode::term).toList(), terms.containsTerms())
+                    .map(pattern -> highlightInMemoryHtml(htmlText, pattern))
+                    .orElse(htmlText);
+        }
         Optional<String> searchTermsPattern = buildSearchPattern(searchQuery);
         if (searchTermsPattern.isEmpty()) {
             return htmlText;
@@ -51,6 +64,120 @@ public class Highlighter {
         Document document = Jsoup.parse(htmlText);
         highlightTextNodes(document.body(), searchTermsPattern.get());
         return document.outerHtml();
+    }
+
+    static String highlightInMemoryHtml(String htmlText, InMemoryPattern pattern) {
+        Document document = Jsoup.parse(htmlText);
+        highlightInMemoryTextNodes(document.body(), pattern);
+        return document.outerHtml();
+    }
+
+    private static void highlightInMemoryTextNodes(Element element, InMemoryPattern pattern) {
+        // Jsoup snapshots the child list while retaining the original nodes for in-place edits.
+        List<Node> originalChildren = element.childNodes();
+        for (Node node : originalChildren) {
+            if (node instanceof TextNode textNode) {
+                String text = textNode.getWholeText();
+                List<Range> matches = findMatchPositions(text, pattern);
+                if (matches.isEmpty()) {
+                    continue;
+                }
+                int previousEnd = 0;
+                for (Range match : matches) {
+                    int start = match.start() - 1;
+                    textNode.before(new TextNode(text.substring(previousEnd, start)));
+                    textNode.before(new Element("mark").attr("style", "background: orange").text(text.substring(start, match.end())));
+                    previousEnd = match.end();
+                }
+                textNode.text(text.substring(previousEnd));
+            } else if (node instanceof Element child) {
+                highlightInMemoryTextNodes(child, pattern);
+            }
+        }
+    }
+
+    @NullMarked
+    public record InMemoryPattern(Pattern original, List<ContainsTerm> accentTerms) {
+    }
+
+    public static Map<Optional<Field>, InMemoryPattern> groupInMemoryPatternsByField(SearchQuery query) {
+        if (!query.isValid()) {
+            return Map.of();
+        }
+        var terms = SearchQueryConversion.extractHighlightTerms(query);
+        Map<Optional<Field>, List<String>> originalByField = groupTermsByField(terms.terms());
+        Map<Optional<Field>, List<ContainsTerm>> containsByField = new HashMap<>();
+        for (ContainsTerm term : terms.containsTerms()) {
+            containsByField.computeIfAbsent(term.field(), _ -> new ArrayList<>()).add(term);
+        }
+        Map<Optional<Field>, InMemoryPattern> patterns = new HashMap<>();
+        originalByField.forEach((field, original) -> buildInMemoryPattern(original, containsByField.getOrDefault(field, List.of()))
+                .ifPresent(pattern -> patterns.put(field, pattern)));
+        return patterns;
+    }
+
+    private static Optional<InMemoryPattern> buildInMemoryPattern(List<String> terms, List<ContainsTerm> containsTerms) {
+        return buildSearchPattern(terms).map(regex -> new InMemoryPattern(
+                Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
+                containsTerms.stream()
+                             .filter(term -> !term.text().isEmpty() && !AccentFolding.hasAccents(term.text()))
+                             .toList()));
+    }
+
+    // [impl->req~search.unaccented-highlighting~1]
+    public static List<Range> findMatchPositions(String text, InMemoryPattern pattern) {
+        List<Range> matches = new ArrayList<>();
+        Matcher matcher = pattern.original().matcher(text);
+        while (matcher.find()) {
+            if (matcher.start() < matcher.end()) {
+                matches.add(new Range(matcher.start() + 1, matcher.end()));
+            }
+        }
+        if (pattern.accentTerms().isEmpty() || AccentFolding.isAscii(text)) {
+            return matches;
+        }
+
+        // Each folded UTF-16 position points back to its complete source grapheme.
+        StringBuilder folded = new StringBuilder();
+        List<Range> offsets = new ArrayList<>();
+        Matcher graphemes = GRAPHEME.matcher(text);
+        while (graphemes.find()) {
+            String grapheme = AccentFolding.fold(graphemes.group());
+            folded.append(grapheme);
+            Range original = new Range(graphemes.start() + 1, graphemes.end());
+            for (int i = 0; i < grapheme.length(); i++) {
+                offsets.add(original);
+            }
+        }
+        String foldedText = folded.toString();
+        if (foldedText.equals(text)) {
+            return matches;
+        }
+        String foldedLowercase = foldedText.toLowerCase(Locale.ROOT);
+        for (ContainsTerm term : pattern.accentTerms()) {
+            String needle = AccentFolding.fold(term.text());
+            String haystack = term.caseSensitive() ? foldedText : foldedLowercase;
+            if (!term.caseSensitive()) {
+                needle = needle.toLowerCase(Locale.ROOT);
+            }
+            int start = haystack.indexOf(needle);
+            while (start >= 0) {
+                int end = start + needle.length();
+                matches.add(new Range(offsets.get(start).start(), offsets.get(end - 1).end()));
+                start = haystack.indexOf(needle, end);
+            }
+        }
+        matches.sort(Comparator.comparingInt(Range::start));
+        List<Range> merged = new ArrayList<>();
+        for (Range match : matches) {
+            if (!merged.isEmpty() && match.start() <= merged.getLast().end()) {
+                Range previous = merged.removeLast();
+                merged.add(new Range(previous.start(), Math.max(previous.end(), match.end())));
+            } else {
+                merged.add(match);
+            }
+        }
+        return merged;
     }
 
     private static void highlightTextNodes(Element element, String searchPattern) {
@@ -80,10 +207,9 @@ public class Highlighter {
                 LOGGER.error("Postgres could not highlight search terms, highlighting in memory instead", e);
             }
         }
-        return text.replaceAll(
-                "(?i)(" + searchPattern + ")",
-                "<mark style=\"background: orange\">$1</mark>"
-        );
+        return Pattern.compile("(" + searchPattern + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                      .matcher(text)
+                      .replaceAll("<mark style=\"background: orange\">$1</mark>");
     }
 
     public static List<Range> findMatchPositions(String text, String pattern) {
@@ -95,7 +221,7 @@ public class Highlighter {
             }
         }
         List<Range> positions = new ArrayList<>();
-        Matcher matcher = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(text);
+        Matcher matcher = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text);
         while (matcher.find()) {
             positions.add(new Range(matcher.start() + 1, matcher.end())); // +1 for 1-based like Postgres
         }
@@ -132,7 +258,10 @@ public class Highlighter {
             return Map.of();
         }
 
-        List<SearchQueryNode> queryNodes = getSearchQueryNodes(searchQuery);
+        return groupTermsByField(getSearchQueryNodes(searchQuery));
+    }
+
+    private static Map<Optional<Field>, List<String>> groupTermsByField(List<SearchQueryNode> queryNodes) {
         Map<Optional<Field>, List<String>> searchTermsMap = new HashMap<>();
         for (SearchQueryNode searchTerm : queryNodes) {
             searchTermsMap.computeIfAbsent(searchTerm.field(), _ -> new ArrayList<>()).add(searchTerm.term());
