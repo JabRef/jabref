@@ -132,10 +132,7 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
             if (task.isCancelled()) {
                 return;
             }
-            Pair<Long, Path> fileInfo = getLinkedFileInfo(linkedFile);
-            if (fileInfo != null) {
-                filesToAdd.put(linkedFile.getLink(), fileInfo);
-            }
+            getLinkedFileInfo(linkedFile).ifPresent(fileInfo -> filesToAdd.put(linkedFile.getLink(), fileInfo));
         }
         addToIndex(filesToAdd, task);
     }
@@ -293,31 +290,28 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
                 if (task.isCancelled()) {
                     return Map.of();
                 }
-                Pair<Long, Path> fileInfo = getLinkedFileInfo(linkedFile);
-                if (fileInfo != null) {
-                    linkedFiles.put(linkedFile.getLink(), fileInfo);
-                }
+                getLinkedFileInfo(linkedFile).ifPresent(fileInfo -> linkedFiles.put(linkedFile.getLink(), fileInfo));
             }
         }
         return linkedFiles;
     }
 
-    private Pair<Long, Path> getLinkedFileInfo(LinkedFile linkedFile) {
+    private Optional<Pair<Long, Path>> getLinkedFileInfo(LinkedFile linkedFile) {
         if (linkedFile.isOnlineLink() || !StandardFileType.PDF.getName().equals(linkedFile.getFileType())) {
             LOGGER.debug("Linked file {} is not a local PDF file. The file will not be indexed.", linkedFile.getLink());
-            return null;
+            return Optional.empty();
         }
         Optional<Path> resolvedPath = linkedFile.findIn(databaseContext, filePreferences);
         if (resolvedPath.isEmpty()) {
             LOGGER.warn("Could not resolve path of linked file {}. The file will not be indexed.", linkedFile.getLink());
-            return null;
+            return Optional.empty();
         }
         try {
             long fsModifiedTime = Files.getLastModifiedTime(resolvedPath.get()).to(TimeUnit.SECONDS);
-            return new Pair<>(fsModifiedTime, resolvedPath.get());
+            return Optional.of(new Pair<>(fsModifiedTime, resolvedPath.get()));
         } catch (IOException e) {
             LOGGER.warn("Could not check the modification time of file {}.", linkedFile.getLink(), e);
-            return null;
+            return Optional.empty();
         }
     }
 

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -111,6 +112,12 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
     /// @param undoManager the undo history for the library
     /// @return an immutable list of accepted changes that were outdated or reported a failure during application
     static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager) {
+        return applyAcceptedChangesAndGetUnapplied(changes, undoManager, _ -> {
+        });
+    }
+
+    static List<DatabaseChange> applyAcceptedChangesAndGetUnapplied(List<DatabaseChange> changes, UndoManager undoManager,
+                                                                    Consumer<CompoundEdit> recordCompletion) {
         // Checked before anything is applied, because one change can affect the entry of another one:
         // deleting an entry removes the links to it.
         Map<Boolean, List<DatabaseChange>> acceptedChanges = changes.stream()
@@ -122,6 +129,9 @@ public sealed abstract class DatabaseChange permits EntryAdd, EntryChange, Entry
         List<DatabaseChange> unappliedChanges = new ArrayList<>(outdatedChanges);
         undoManager.addEdit(Localization.lang("Merged external changes"), edit -> {
             applyInOrder(acceptedChanges.get(false), edit, unappliedChanges);
+            if (unappliedChanges.isEmpty() && edit.applyResult().complete()) {
+                recordCompletion.accept(edit);
+            }
             edit.applyResult().failures().forEach(failure -> LOGGER.info("Could not apply an external change: {}", failure.reason()));
         });
         return List.copyOf(unappliedChanges);

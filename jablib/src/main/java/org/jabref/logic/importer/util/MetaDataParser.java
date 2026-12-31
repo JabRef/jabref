@@ -45,8 +45,9 @@ public class MetaDataParser {
 
     public static final List<FieldFormatterCleanup> DEFAULT_SAVE_ACTIONS;
     private static final Logger LOGGER = LoggerFactory.getLogger(MetaDataParser.class);
-    private static FileUpdateMonitor fileMonitor;
     private static final Pattern SINGLE_BACKSLASH = Pattern.compile("[^\\\\]\\\\[^\\\\]");
+
+    private final FileUpdateMonitor fileMonitor;
 
     static {
         DEFAULT_SAVE_ACTIONS = List.of(
@@ -58,7 +59,7 @@ public class MetaDataParser {
     }
 
     public MetaDataParser(FileUpdateMonitor fileMonitor) {
-        MetaDataParser.fileMonitor = fileMonitor;
+        this.fileMonitor = fileMonitor;
     }
 
     public static Optional<BibEntryType> parseCustomEntryType(String comment) {
@@ -157,6 +158,8 @@ public class MetaDataParser {
                 }
             } else if (MetaData.SYNCHRONIZE_WITH_FILE.equals(entry.getKey())) {
                 metaData.setSynchronizeWithFile(Boolean.parseBoolean(getSingleItem(values)));
+            } else if (MetaData.MERGE_CONFLICTED_COPIES.equals(entry.getKey())) {
+                metaData.setMergeConflictedCopies(Boolean.parseBoolean(getSingleItem(values)));
             } else if (MetaData.GIT_AUTO_PULL.equals(entry.getKey())) {
                 metaData.setGitAutoPull(Boolean.parseBoolean(getSingleItem(values)));
             } else if (MetaData.GIT_AUTO_COMMIT.equals(entry.getKey())) {
@@ -167,7 +170,8 @@ public class MetaDataParser {
                 metaData.setSaveOrder(SaveOrder.parse(values));
             } else if (MetaData.GROUPSTREE.equals(entry.getKey()) || MetaData.GROUPSTREE_LEGACY.equals(entry.getKey())) {
                 // groups are processed last (see above), so a keyword separator declared in the library is already known here
-                metaData.setGroups(GroupsParser.importGroups(values, metaData.getKeywordSeparator().orElse(keywordSeparator), fileMonitor, metaData, userAndHost));
+                GroupsParser.importGroups(values, metaData.getKeywordSeparator().orElse(keywordSeparator), fileMonitor, metaData, userAndHost)
+                            .ifPresentOrElse(metaData::setGroups, metaData::clearGroups);
                 if (MetaData.GROUPSTREE_LEGACY.equals(entry.getKey())) {
                     metaData.markGroupsAsLegacy();
                 } else {
@@ -280,7 +284,7 @@ public class MetaDataParser {
     }
 
     public static FieldFormatterCleanupActions fieldFormatterCleanupsParse(List<String> formatterMetaList) {
-        if ((formatterMetaList != null) && (formatterMetaList.size() >= 2)) {
+        if (formatterMetaList.size() >= 2) {
             boolean enablementStatus = FieldFormatterCleanupActions.ENABLED.equals(formatterMetaList.getFirst());
             String formatterString = formatterMetaList.get(1);
 

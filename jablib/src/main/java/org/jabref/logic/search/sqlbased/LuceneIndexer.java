@@ -6,6 +6,7 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.model.entry.BibEntry;
 
 import org.apache.lucene.search.SearcherManager;
+import org.jspecify.annotations.Nullable;
 
 public interface LuceneIndexer {
     void updateOnStart(BackgroundTask<?> task);
@@ -20,7 +21,8 @@ public interface LuceneIndexer {
 
     void rebuildIndex(BackgroundTask<?> task);
 
-    SearcherManager getSearcherManager();
+    /// @return `null` if the index could not be opened
+    @Nullable SearcherManager getSearcherManager();
 
     void close();
 

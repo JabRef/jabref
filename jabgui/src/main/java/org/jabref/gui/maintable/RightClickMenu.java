@@ -1,15 +1,18 @@
 package org.jabref.gui.maintable;
 
+import java.util.List;
+
+import javafx.beans.binding.Bindings;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tab;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
-import org.jabref.gui.actions.ActionHelper;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
@@ -70,7 +73,7 @@ public class RightClickMenu {
         contextMenu.getItems().addAll(
                 factory.createMenuItem(StandardActions.COPY, new EditAction(StandardActions.COPY, () -> libraryTab, stateManager)),
                 createCopySubMenu(factory, dialogService, stateManager, preferences, clipBoardManager, abbreviationRepository, taskExecutor),
-                createCopyToMenu(factory, dialogService, stateManager, preferences, libraryTab, importHandler),
+                createCopyToMenu(factory, dialogService, stateManager, preferences, libraryTab, libraryTab.getTabPane().getTabs(), importHandler),
                 factory.createMenuItem(StandardActions.PASTE, new EditAction(StandardActions.PASTE, () -> libraryTab, stateManager)),
                 factory.createMenuItem(StandardActions.CUT, new EditAction(StandardActions.CUT, () -> libraryTab, stateManager)),
                 factory.createMenuItem(StandardActions.MERGE_ENTRIES, new MergeEntriesAction(dialogService, stateManager, preferences, nativeDesktop)),
@@ -114,25 +117,22 @@ public class RightClickMenu {
         return contextMenu;
     }
 
-    private static Menu createCopyToMenu(ActionFactory factory,
-                                         DialogService dialogService,
-                                         StateManager stateManager,
-                                         GuiPreferences preferences,
-                                         LibraryTab libraryTab,
-                                         ImportHandler importHandler) {
+    static Menu createCopyToMenu(ActionFactory factory,
+                                 DialogService dialogService,
+                                 StateManager stateManager,
+                                 GuiPreferences preferences,
+                                 LibraryTab libraryTab,
+                                 List<Tab> tabs,
+                                 ImportHandler importHandler) {
         Menu copyToMenu = factory.createMenu(StandardActions.COPY_TO);
-        copyToMenu.disableProperty().bind(
-                ActionHelper.needsMultipleDatabases(stateManager).not()
-        );
-
-        // Menu is created on each right-click, thus we can always assume that the list of open databases is up-to-date
 
         BibDatabaseContext sourceDatabaseContext = libraryTab.getBibDatabaseContext();
 
-        for (BibDatabaseContext targetDatabaseContext : stateManager.getOpenDatabases()) {
-            if (targetDatabaseContext == sourceDatabaseContext) {
+        for (Tab tab : tabs) {
+            if (!(tab instanceof LibraryTab targetTab) || targetTab == libraryTab || targetTab.isLoading()) {
                 continue;
             }
+            BibDatabaseContext targetDatabaseContext = targetTab.getBibDatabaseContext();
             String targetDatabaseName;
 
             if (targetDatabaseContext.getDatabasePath().isPresent()) {
@@ -156,6 +156,7 @@ public class RightClickMenu {
             );
         }
 
+        copyToMenu.disableProperty().bind(Bindings.isEmpty(copyToMenu.getItems()));
         return copyToMenu;
     }
 

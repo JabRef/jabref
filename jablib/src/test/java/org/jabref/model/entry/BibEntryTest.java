@@ -79,6 +79,25 @@ class BibEntryTest {
     }
 
     @Test
+    void entryWithoutSourceHasNoReusableSource() {
+        entry.withField(StandardField.AUTHOR, "value");
+        assertFalse(entry.hasReusableSource());
+    }
+
+    @Test
+    void unchangedEntryWithSourceHasReusableSource() {
+        entry.setParsedSerialization("@Misc{key, author = {value}}");
+        assertTrue(entry.hasReusableSource());
+    }
+
+    @Test
+    void changedEntryWithSourceHasNoReusableSource() {
+        entry.setParsedSerialization("@Misc{key, author = {value}}");
+        entry.setField(StandardField.AUTHOR, "other value");
+        assertFalse(entry.hasReusableSource());
+    }
+
+    @Test
     void setFieldWorksWithBibFieldAsWell() {
         entry.setField(new BibField(StandardField.AUTHOR, FieldPriority.IMPORTANT).field(), "value");
         assertEquals(Optional.of("value"), entry.getField(StandardField.AUTHOR));

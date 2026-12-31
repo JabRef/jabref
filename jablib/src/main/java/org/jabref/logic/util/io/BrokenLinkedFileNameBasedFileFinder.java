@@ -11,7 +11,6 @@ import java.util.stream.Stream;
 
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,8 +21,8 @@ class BrokenLinkedFileNameBasedFileFinder implements FileFinder {
     private static final Logger LOGGER = LoggerFactory.getLogger(BrokenLinkedFileNameBasedFileFinder.class);
 
     @Override
-    public List<Path> findAssociatedFiles(@NonNull BibEntry entry,
-                                          @NonNull List<Path> directories,
+    public List<Path> findAssociatedFiles(BibEntry entry,
+                                          List<Path> directories,
                                           List<String> extensions) throws IOException {
         Set<String> brokenLinkedFileNames = getBrokenLinkedFileNames(entry, directories);
 
@@ -56,7 +55,7 @@ class BrokenLinkedFileNameBasedFileFinder implements FileFinder {
         }
     }
 
-    private static @NonNull Set<String> getBrokenLinkedFileNames(@NonNull BibEntry entry, @NonNull List<Path> directories) {
+    private static Set<String> getBrokenLinkedFileNames(BibEntry entry, List<Path> directories) {
         return entry.getFiles().stream()
                     .filter(linkedFile -> linkedFile.findIn(directories).isEmpty())
                     .map(linkedFile -> FileUtil.getBaseName(linkedFile.getLink()).toLowerCase())

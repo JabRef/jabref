@@ -104,14 +104,13 @@ public class DublinCoreExtractor {
 
     /// Abstract in BibTeX - Description in DublinCore
     private void extractAbstract() {
-        String description = null;
         try {
-            description = dcSchema.getDescription();
+            String description = dcSchema.getDescription();
+            if (!StringUtil.isNullOrEmpty(description)) {
+                bibEntry.setField(StandardField.ABSTRACT, description);
+            }
         } catch (BadFieldValueException e) {
             LOGGER.warn("Could not get abstract", e);
-        }
-        if (!StringUtil.isNullOrEmpty(description)) {
-            bibEntry.setField(StandardField.ABSTRACT, description);
         }
     }
 
@@ -186,14 +185,13 @@ public class DublinCoreExtractor {
 
     /// Rights are equivalent in both formats (BibTeX and DublinCore)
     private void extractRights() {
-        String rights = null;
         try {
-            rights = dcSchema.getRights();
+            String rights = dcSchema.getRights();
+            if (!StringUtil.isNullOrEmpty(rights)) {
+                bibEntry.setField(new UnknownField(DC_RIGHTS), rights);
+            }
         } catch (BadFieldValueException e) {
             LOGGER.warn("Could not extract rights", e);
-        }
-        if (!StringUtil.isNullOrEmpty(rights)) {
-            bibEntry.setField(new UnknownField(DC_RIGHTS), rights);
         }
     }
 
@@ -215,14 +213,13 @@ public class DublinCoreExtractor {
 
     /// Title is equivalent in both formats (BibTeX and DublinCore)
     private void extractTitle() {
-        String title = null;
         try {
-            title = dcSchema.getTitle();
+            String title = dcSchema.getTitle();
+            if (!StringUtil.isNullOrEmpty(title)) {
+                bibEntry.setField(StandardField.TITLE, title);
+            }
         } catch (BadFieldValueException e) {
             LOGGER.warn("Could not extract title", e);
-        }
-        if (!StringUtil.isNullOrEmpty(title)) {
-            bibEntry.setField(StandardField.TITLE, title);
         }
     }
 

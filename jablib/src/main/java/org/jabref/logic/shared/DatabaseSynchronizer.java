@@ -8,9 +8,8 @@ public interface DatabaseSynchronizer {
 
     String getDBName();
 
-    void setDBName(String dbName);
-
-    void openSharedDatabase(DatabaseConnection connection) throws DatabaseNotSupportedException, SQLException;
+    /// Loads the shared database. Listeners have to be registered before, because loading may already post events.
+    void openSharedDatabase() throws DatabaseNotSupportedException, SQLException;
 
     void closeSharedDatabase();
 

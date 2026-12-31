@@ -25,7 +25,7 @@ enum PageRangeFormatter {
     private static final NormalizePagesFormatter PAGE_NORMALIZER = new NormalizePagesFormatter();
 
     String format(String pages) {
-        String normalizedPages = PAGE_NORMALIZER.format(NormalizeUtils.toNFKC(pages).orElse(""));
+        String normalizedPages = PAGE_NORMALIZER.format(NormalizeUtils.toNFKC(pages));
         String[] pageParts = PAGE_SEPARATOR.split(normalizedPages);
         if (pageParts.length == 2) {
             return this == FIRST ? pageParts[0] : pageParts[1];

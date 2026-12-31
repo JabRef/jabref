@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class CopyToTest {
@@ -47,6 +48,7 @@ class CopyToTest {
     private CopyTo copyTo;
     private BibDatabaseContext sourceDatabaseContext;
     private BibDatabaseContext targetDatabaseContext;
+    private ObservableList<BibDatabaseContext> openDatabases;
 
     @BeforeEach
     void setUp() {
@@ -74,10 +76,26 @@ class CopyToTest {
 
         this.sourceDatabaseContext = new BibDatabaseContext(new BibDatabase(List.of(entry, entryWithCrossRef, referencedEntry)));
         this.targetDatabaseContext = new BibDatabaseContext();
+        this.openDatabases = FXCollections.observableArrayList(sourceDatabaseContext, targetDatabaseContext);
+        when(stateManager.getOpenDatabases()).thenReturn(openDatabases);
 
         CopyToPreferences copyToPreferences = mock(CopyToPreferences.class);
         when(preferences.getCopyToPreferences()).thenReturn(copyToPreferences);
         when(copyToPreferences.getShouldAskForIncludingCrossReferences()).thenReturn(false);
+    }
+
+    @Test
+    void executeSkipsTargetRemovedDuringCrossReferenceConfirmation() {
+        selectedEntries.add(entryWithCrossRef);
+        when(preferences.getCopyToPreferences().getShouldAskForIncludingCrossReferences()).thenReturn(true);
+        when(dialogService.showConfirmationDialogWithOptOutAndWait(anyString(), anyString(), anyString(), anyString(), anyString(), any()))
+                .thenAnswer(_ -> openDatabases.remove(targetDatabaseContext));
+        copyTo = new CopyTo(dialogService, stateManager, preferences.getCopyToPreferences(),
+                preferences.getFilePreferences(), importHandler, sourceDatabaseContext, targetDatabaseContext);
+
+        copyTo.execute();
+
+        verifyNoInteractions(importHandler);
     }
 
     @Test

@@ -511,8 +511,9 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                                                   .noneMatch(ltab -> ((LibraryTab) ltab).getBibDatabaseContext()
                                                                                         .getUid()
                                                                                         .equals(activeUID));
-                    if (wasClosed) {
-                        tabbedPane.getSelectionModel().selectNext();
+                    if (wasClosed && selectNextTab(tabbedPane)) {
+                        // The nested selection change already set the state for the newly selected tab; continuing would clear it again
+                        return;
                     }
                 }
 
@@ -558,6 +559,15 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                                 .orElse(new SimpleBooleanProperty(false))
                 )
         );
+    }
+
+    /// Selects the tab after the currently selected one.
+    ///
+    /// @return `false` if there is no such tab, so the selection did not change
+    static boolean selectNextTab(TabPane tabbedPane) {
+        Tab previouslySelected = tabbedPane.getSelectionModel().getSelectedItem();
+        tabbedPane.getSelectionModel().selectNext();
+        return tabbedPane.getSelectionModel().getSelectedItem() != previouslySelected;
     }
 
     /// Closes the selected tab if it is no [LibraryTab] (the welcome tab): [CloseDatabaseAction] only knows library tabs, so the close shortcut would do nothing there.
@@ -818,12 +828,13 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         SharedDatabaseUIManager manager = new SharedDatabaseUIManager(this, dialogService, preferences, aiService, stateManager, entryTypesManager, fileUpdateMonitor, clipBoardManager, taskExecutor, gitHandlerRegistry, nativeDesktop);
         // Connecting blocks on the network; on the JavaFX thread an unreachable server would stall the whole startup.
         // The callbacks check the stage so a connection that completes during shutdown is closed with its loading tab.
-        BibDatabaseContext dummyContext = manager.createDummyContext(reconnection.connectionProperties());
+        BibDatabaseContext placeholderContext = manager.createPlaceholderContext();
         // The id keeps the database remembered if JabRef quits while this tab is still loading
-        dummyContext.getDatabase().setSharedDatabaseID(reconnection.sharedDatabaseId());
+        placeholderContext.getDatabase().setSharedDatabaseID(reconnection.sharedDatabaseId());
         LibraryTab newTab = LibraryTab.createLibraryTab(
                 () -> manager.connect(reconnection.connectionProperties()),
-                dummyContext,
+                placeholderContext,
+                reconnection.connectionProperties().getDatabase(),
                 dialogService,
                 aiService,
                 preferences,
