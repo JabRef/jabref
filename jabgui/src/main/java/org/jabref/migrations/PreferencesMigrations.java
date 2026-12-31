@@ -15,6 +15,7 @@ import java.util.prefs.Preferences;
 import java.util.stream.Collectors;
 
 import javafx.scene.control.TableColumn;
+import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 
 import org.jabref.gui.keyboard.KeyBinding;
@@ -489,9 +490,18 @@ public class PreferencesMigrations {
         List<String> bindings = prefs.getStringList(JabRefGuiPreferences.BINDINGS);
         if (!bindNames.isEmpty() && (bindNames.size() == bindings.size())) {
             int index = bindNames.indexOf(KeyBinding.REDO.getConstant());
-            if (index != -1) {
+            if (index == -1) {
+                if (isMacKeyCombinationInUse(KeyBinding.REDO.getDefaultMacKeyBinding(), bindings)) {
+                    List<String> migratedBindNames = new ArrayList<>(bindNames);
+                    List<String> migratedBindings = new ArrayList<>(bindings);
+                    migratedBindNames.add(KeyBinding.REDO.getConstant());
+                    migratedBindings.add("");
+                    prefs.putStringList(JabRefGuiPreferences.BIND_NAMES, migratedBindNames);
+                    prefs.putStringList(JabRefGuiPreferences.BINDINGS, migratedBindings);
+                }
+            } else {
                 KeyBinding.REDO.getMacDefaultReplacement(bindings.get(index))
-                               .filter(replacement -> !isKeyCombinationInUse(replacement, bindings))
+                               .filter(replacement -> !isMacKeyCombinationInUse(replacement, bindings))
                                .ifPresent(replacement -> {
                                    List<String> migratedBindings = new ArrayList<>(bindings);
                                    migratedBindings.set(index, replacement);
@@ -521,6 +531,31 @@ public class PreferencesMigrations {
                                             .map(PreferencesMigrations::parseKeyCombination)
                                             .anyMatch(binding -> binding.filter(combination::equals).isPresent()))
                 .orElse(false);
+    }
+
+    private static boolean isMacKeyCombinationInUse(String keyCombination, List<String> bindings) {
+        return parseKeyCombination(keyCombination)
+                .map(PreferencesMigrations::normalizeForMac)
+                .map(target -> bindings.stream()
+                                       .map(PreferencesMigrations::parseKeyCombination)
+                                       .flatMap(Optional::stream)
+                                       .map(PreferencesMigrations::normalizeForMac)
+                                       .anyMatch(target::equals))
+                .orElse(false);
+    }
+
+    private static KeyCombination normalizeForMac(KeyCombination combination) {
+        if (combination instanceof KeyCodeCombination codeCombination
+                && codeCombination.getShortcut() == KeyCombination.ModifierValue.DOWN) {
+            return new KeyCodeCombination(
+                    codeCombination.getCode(),
+                    codeCombination.getShift(),
+                    codeCombination.getControl(),
+                    codeCombination.getAlt(),
+                    KeyCombination.ModifierValue.DOWN,
+                    KeyCombination.ModifierValue.UP);
+        }
+        return combination;
     }
 
     private static Optional<KeyCombination> parseKeyCombination(String keyCombination) {
