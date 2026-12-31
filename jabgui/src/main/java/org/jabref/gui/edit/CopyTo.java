@@ -57,6 +57,10 @@ public class CopyTo extends SimpleCommand {
 
     @Override
     public void execute() {
+        if (!stateManager.getOpenDatabases().contains(targetDatabaseContext)) {
+            return;
+        }
+
         // we need to operate on a copy otherwise we might get ConcurrentModification issues
         List<BibEntry> selectedEntries = stateManager.getSelectedEntries().stream().toList();
 
@@ -71,6 +75,10 @@ public class CopyTo extends SimpleCommand {
             }
         }
 
+        // The confirmation dialog can let a library finish loading and replace its context.
+        if (!stateManager.getOpenDatabases().contains(targetDatabaseContext)) {
+            return;
+        }
         if (includeCrossReferences) {
             copyEntriesWithCrossRef(selectedEntries, targetDatabaseContext);
         } else {
