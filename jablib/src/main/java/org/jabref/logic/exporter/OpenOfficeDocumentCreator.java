@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
@@ -22,11 +23,9 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
 import org.jabref.logic.util.StandardFileType;
-import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,10 +57,11 @@ public class OpenOfficeDocumentCreator extends Exporter {
         }
     }
 
-    private static void exportOpenOfficeCalc(Path file, BibDatabase database, List<BibEntry> entries) throws IOException {
+    private static void exportOpenOfficeCalc(Path file, List<BibEntry> entries)
+            throws IOException, ParserConfigurationException, TransformerException {
         // First store the xml formatted content to a temporary file.
         Path tmpFile = Files.createTempFile("oocalc", null);
-        OpenOfficeDocumentCreator.exportOpenOfficeCalcXML(tmpFile, database, entries);
+        OpenOfficeDocumentCreator.exportOpenOfficeCalcXML(tmpFile, entries);
 
         // Then add the content to the zip file:
         try (BufferedInputStream in = new BufferedInputStream(Files.newInputStream(tmpFile))) {
@@ -77,16 +77,17 @@ public class OpenOfficeDocumentCreator extends Exporter {
     }
 
     @Override
-    public void export(@NonNull final BibDatabaseContext databaseContext,
+    public void export(final BibDatabaseContext databaseContext,
                        final Path file,
-                       @NonNull List<BibEntry> entries) throws IOException {
+                       List<BibEntry> entries) throws IOException, ParserConfigurationException, TransformerException {
         if (!entries.isEmpty()) { // Do not export if no entries
-            OpenOfficeDocumentCreator.exportOpenOfficeCalc(file, databaseContext.getDatabase(), entries);
+            OpenOfficeDocumentCreator.exportOpenOfficeCalc(file, entries);
         }
     }
 
-    private static void exportOpenOfficeCalcXML(Path tmpFile, BibDatabase database, List<BibEntry> entries) {
-        OOCalcDatabase od = new OOCalcDatabase(database, entries);
+    private static void exportOpenOfficeCalcXML(Path tmpFile, List<BibEntry> entries)
+            throws IOException, ParserConfigurationException, TransformerException {
+        OOCalcDatabase od = new OOCalcDatabase(entries);
 
         try (Writer ps = new OutputStreamWriter(Files.newOutputStream(tmpFile), StandardCharsets.UTF_8)) {
             DOMSource source = new DOMSource(od.getDOMrepresentation());
@@ -94,8 +95,6 @@ public class OpenOfficeDocumentCreator extends Exporter {
             Transformer trans = TransformerFactory.newInstance().newTransformer();
             trans.setOutputProperty(OutputKeys.INDENT, "yes");
             trans.transform(source, result);
-        } catch (TransformerException | IOException e) {
-            throw new Error(e);
         }
     }
 
