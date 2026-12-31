@@ -1,5 +1,6 @@
 package org.jabref.gui.mergeentries.multiwaymerge;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -7,49 +8,37 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import javafx.beans.binding.Bindings;
-import javafx.beans.binding.DoubleBinding;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.MapChangeListener;
 import javafx.fxml.FXML;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
-import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
-import javafx.scene.layout.VBox;
-import javafx.scene.text.TextAlignment;
 
-import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.mergeentries.DiffMode;
 import org.jabref.gui.mergeentries.MergeGridView;
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldNameCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldValueCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.HeaderCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.MergedFieldCell;
-import org.jabref.gui.mergeentries.threewaymerge.cell.ThreeWayMergeCell;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.BindingsHelper;
-import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.gui.util.ViewModelListCellFactory;
 import org.jabref.logic.importer.FetcherException;
@@ -67,6 +56,8 @@ import org.jabref.model.entry.field.StandardField;
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.EasyObservableValue;
+import com.tobiasdiez.easybind.Subscription;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,29 +66,15 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MultiMergeEntriesView.class);
 
-    // LEFT
-    @FXML private ScrollPane leftScrollPane;
-    @FXML private VBox fieldHeader;
-
-    // CENTER
-    @FXML private ScrollPane topScrollPane;
-    @FXML private HBox supplierHeader;
-    @FXML private ScrollPane centerScrollPane;
-    @FXML private GridPane optionsGrid;
-
-    // RIGHT
-    @FXML private ScrollPane rightScrollPane;
-    @FXML private VBox fieldEditor;
-
+    @FXML private MergeGridView mergeGridView;
     @FXML private Label failedSuppliers;
     @FXML private ComboBox<DiffMode> diffMode;
 
     private final ToggleGroup headerToggleGroup = new ToggleGroup();
-    private final HashMap<Field, FieldRow> fieldRows = new HashMap<>();
+    private final Map<Field, FieldRow> fieldRows = new HashMap<>();
 
     private final MultiMergeEntriesViewModel viewModel;
     private final TaskExecutor taskExecutor;
-
     private final GuiPreferences preferences;
 
     public MultiMergeEntriesView(GuiPreferences preferences,
@@ -130,9 +107,9 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                 Field newField = change.getKey();
                 // UI rows are never removed even if a merged field gets cleared again. Therefore the next row index
                 // must be based on the current UI row count instead of the current merged-entry field count.
-                int nextRowIndex = fieldEditor.getChildren().size();
+                int nextRowIndex = fieldRows.size();
                 FieldRow fieldRow = new FieldRow(newField, nextRowIndex);
-                fieldRows.put(change.getKey(), fieldRow);
+                fieldRows.put(newField, fieldRow);
                 addEmptyCellsForMissingSources(newField);
             }
         });
@@ -140,10 +117,6 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
     @FXML
     public void initialize() {
-        topScrollPane.hvalueProperty().bindBidirectional(centerScrollPane.hvalueProperty());
-        leftScrollPane.vvalueProperty().bindBidirectional(centerScrollPane.vvalueProperty());
-        rightScrollPane.vvalueProperty().bindBidirectional(centerScrollPane.vvalueProperty());
-
         failedSuppliers.managedProperty().bind(failedSuppliers.visibleProperty());
         failedSuppliers.visibleProperty().bind(failedSuppliers.textProperty().isNotEmpty());
 
@@ -173,39 +146,35 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
     }
 
     private void addColumn(MultiMergeEntriesViewModel.EntrySource entrySourceColumn) {
-        // add header
-        int columnIndex = supplierHeader.getChildren().size();
-        ToggleButton header = generateEntryHeader(entrySourceColumn, columnIndex);
+        ToggleButton header = generateEntryHeader(entrySourceColumn);
         header.getStyleClass().setAll(HeaderCell.DEFAULT_STYLE_CLASS, "padding-8");
         header.setAlignment(Pos.CENTER_LEFT);
         header.setCursor(Cursor.HAND);
         header.setMaxHeight(Double.MAX_VALUE);
-        HBox.setHgrow(header, Priority.ALWAYS);
-        supplierHeader.getChildren().add(header);
+        header.setMaxWidth(Double.MAX_VALUE);
         header.setMinWidth(MergeGridView.ENTRY_COLUMN_MIN_WIDTH);
+        HBox.setHgrow(header, Priority.ALWAYS);
 
-        // setup column constraints
-        optionsGrid.getColumnConstraints().add(MergeGridView.createBoundColumnConstraints(header.widthProperty()));
+        int sourceIndex = mergeGridView.addSourceColumn(header);
+        setupSourceButtonAction(header, sourceIndex);
 
-        // Copy BibEntry to column - either immediately (if available) or after loading
         if (!entrySourceColumn.isLoadingProperty().getValue()) {
-            writeBibEntryToColumn(entrySourceColumn, columnIndex);
+            writeBibEntryToColumn(entrySourceColumn, sourceIndex);
         } else {
             header.setDisable(true);
             entrySourceColumn.isLoadingProperty().addListener((_, _, newValue) -> {
                 if (!newValue && entrySourceColumn.entryProperty().get() != null) {
-                    writeBibEntryToColumn(entrySourceColumn, columnIndex);
+                    writeBibEntryToColumn(entrySourceColumn, sourceIndex);
                     header.setDisable(false);
                 }
             });
         }
     }
 
-    private ToggleButton generateEntryHeader(MultiMergeEntriesViewModel.EntrySource column, int columnIndex) {
+    private ToggleButton generateEntryHeader(MultiMergeEntriesViewModel.EntrySource column) {
         ToggleButton header = new ToggleButton();
         header.setToggleGroup(headerToggleGroup);
         header.textProperty().bind(column.titleProperty());
-        setupSourceButtonAction(header, columnIndex);
 
         if (column.isLoadingProperty().getValue()) {
             ProgressIndicator progressIndicator = new ProgressIndicator(-1);
@@ -230,81 +199,110 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         return header;
     }
 
-    /// Adds ToggleButtons for all fields that are set for this BibEntry
-    ///
-    /// @param entrySourceColumn the entry to write
-    /// @param columnIndex       the index of the column to write this entry to
-    private void writeBibEntryToColumn(MultiMergeEntriesViewModel.EntrySource entrySourceColumn, int columnIndex) {
+    /// Adds [FieldValueCell] instances for all fields that are set on this source entry.
+    private void writeBibEntryToColumn(MultiMergeEntriesViewModel.EntrySource entrySourceColumn, int sourceIndex) {
         BibEntry entry = entrySourceColumn.entryProperty().get();
+        if (entry == null) {
+            return;
+        }
         for (Map.Entry<Field, String> fieldEntry : entry.getFieldsObservable().entrySet()) {
             Field field = fieldEntry.getKey();
-            String value = fieldEntry.getValue();
-            Cell cell = new Cell(value, field, columnIndex);
-            optionsGrid.add(cell, columnIndex, fieldRows.get(field).rowIndex);
+            FieldRow fieldRow = fieldRows.get(field);
+            if (fieldRow != null) {
+                FieldValueCell cell = createSourceCell(fieldEntry.getValue(), field, fieldRow);
+                mergeGridView.setSourceCell(sourceIndex, fieldRow.rowIndex, cell);
+            }
         }
 
-        addEmptyCellsForMissingFields(entry, columnIndex);
+        addEmptyCellsForMissingFields(entry, sourceIndex);
     }
 
     private void addEmptyCellsForMissingSources(Field field) {
         List<MultiMergeEntriesViewModel.EntrySource> sources = viewModel.entriesProperty().get();
-        for (int columnIndex = 0; columnIndex < sources.size(); columnIndex++) {
-            BibEntry sourceEntry = sources.get(columnIndex).entryProperty().get();
+        for (int sourceIndex = 0; sourceIndex < sources.size(); sourceIndex++) {
+            BibEntry sourceEntry = sources.get(sourceIndex).entryProperty().get();
             if ((sourceEntry != null) && sourceEntry.getField(field).isEmpty()) {
-                addEmptyCellIfMissing(field, columnIndex);
+                addEmptyCellIfMissing(field, sourceIndex);
             }
         }
     }
 
-    private void addEmptyCellsForMissingFields(BibEntry entry, int columnIndex) {
+    private void addEmptyCellsForMissingFields(BibEntry entry, int sourceIndex) {
         for (Field field : fieldRows.keySet()) {
             if (entry.getField(field).isEmpty()) {
-                addEmptyCellIfMissing(field, columnIndex);
+                addEmptyCellIfMissing(field, sourceIndex);
             }
         }
     }
 
     // [impl->req~ux.merge-entries.select-empty-field~1]
-    private void addEmptyCellIfMissing(Field field, int columnIndex) {
+    private void addEmptyCellIfMissing(Field field, int sourceIndex) {
         UiTaskExecutor.runAndWaitInJavaFXThread(() -> {
             FieldRow fieldRow = fieldRows.get(field);
-            if ((fieldRow == null) || (columnIndex >= supplierHeader.getChildren().size())) {
+            if ((fieldRow == null) || (sourceIndex >= mergeGridView.getSourceColumnCount())) {
                 return;
             }
-
-            boolean cellAlreadyExists = optionsGrid.getChildrenUnmodifiable().stream()
-                                                   .filter(HBox.class::isInstance)
-                                                   .anyMatch(node -> Objects.equals(GridPane.getColumnIndex(node), columnIndex)
-                                                           && Objects.equals(GridPane.getRowIndex(node), fieldRow.rowIndex));
-            if (!cellAlreadyExists) {
-                optionsGrid.add(new Cell("", field, columnIndex), columnIndex, fieldRow.rowIndex);
+            if (!mergeGridView.hasSourceCell(sourceIndex, fieldRow.rowIndex)) {
+                FieldValueCell emptyCell = createSourceCell("", field, fieldRow);
+                mergeGridView.setSourceCell(sourceIndex, fieldRow.rowIndex, emptyCell);
             }
         });
     }
 
-    /// Set up the button that displays the name of the source so that if it is clicked, all toggles in that column are
-    /// selected.
-    ///
-    /// @param sourceButton the header button to setup
-    /// @param column       the column this button is heading
-    private void setupSourceButtonAction(ToggleButton sourceButton, int column) {
+    private FieldValueCell createSourceCell(String content, Field field, FieldRow row) {
+        Runnable lookupDoi = field.equals(StandardField.DOI) && !content.isEmpty()
+                             ? () -> fetchDoi(content)
+                             : null;
+        FieldValueCell cell = new FieldValueCell(content, row.rowIndex, lookupDoi);
+        cell.setSingleLine(!isMultilineField(field));
+        cell.installValueTooltip();
+        cell.setToggleGroup(row.toggleGroup);
+
+        Runnable updateDiff = () -> {
+            String comparison = row.fieldBinding.get();
+            DiffMode mode = diffMode.getValue();
+            cell.showDiff(comparison == null ? "" : comparison, mode == null ? DiffMode.PLAIN : mode);
+        };
+        updateDiff.run();
+        row.subscriptions.add(EasyBind.subscribe(row.fieldBinding, _ -> updateDiff.run()));
+        row.subscriptions.add(EasyBind.subscribe(diffMode.valueProperty(), _ -> updateDiff.run()));
+
+        // An empty cell is only added so the user can explicitly clear the merged field. Auto-selecting it
+        // would clear the value that was just merged (rows are created as a reaction to that value being set).
+        if (!content.isEmpty() && (row.toggleGroup.getSelectedToggle() == null)) {
+            cell.setSelected(true);
+        }
+        return cell;
+    }
+
+    private void fetchDoi(String doi) {
+        DoiFetcher doiFetcher = new DoiFetcher(preferences.getImportFormatPreferences());
+        addSource(Localization.lang("From DOI"), () -> {
+            try {
+                return doiFetcher.performSearchById(doi).get();
+            } catch (FetcherException | NoSuchElementException e) {
+                LOGGER.warn("Failed to fetch BibEntry for DOI {}", doi, e);
+                return null;
+            }
+        });
+    }
+
+    /// Set up the header button so that clicking it selects all source cells in that column.
+    private void setupSourceButtonAction(ToggleButton sourceButton, int sourceIndex) {
+        int gridColumn = sourceIndex + 1;
         sourceButton.selectedProperty().addListener((_, _, newValue) -> {
             if (newValue) {
-                optionsGrid.getChildrenUnmodifiable().stream()
-                           .filter(node -> GridPane.getColumnIndex(node) == column)
-                           .filter(HBox.class::isInstance)
-                           .forEach(hbox -> ((HBox) hbox).getChildrenUnmodifiable().stream()
-                                                         .filter(ToggleButton.class::isInstance)
-                                                         .forEach(toggleButton -> ((ToggleButton) toggleButton).setSelected(true)));
+                mergeGridView.getBodyGrid().getChildrenUnmodifiable().stream()
+                             .filter(FieldValueCell.class::isInstance)
+                             .filter(node -> Objects.equals(GridPane.getColumnIndex(node), gridColumn))
+                             .map(FieldValueCell.class::cast)
+                             .forEach(cell -> cell.setSelected(true));
                 sourceButton.setSelected(true);
             }
         });
     }
 
-    /// Checks if the Field can be multiline
-    ///
-    /// @param field the field to be checked
-    /// @return true if the field may be multiline, false otherwise
+    /// Checks if the Field can be multiline.
     private boolean isMultilineField(Field field) {
         if (field.equals(StandardField.DOI)) {
             return false;
@@ -312,130 +310,17 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         return FieldFactory.isMultiLineField(field, preferences.getFieldPreferences().getNonWrappableFields());
     }
 
-    private class Cell extends HBox {
+    private String normalizeForField(Field field, String value) {
+        return isMultilineField(field) ? value : MergedFieldCell.normalizeLineBreaks(value);
+    }
 
-        private final String content;
-
-        public Cell(String content, Field field, int columnIndex) {
-            this.content = content;
-
-            /*
-            If this is not explicitly done on the JavaFX thread, the bindings to the text fields don't work properly.
-            The text only shows up after one text in that same row is selected by the user.
-             */
-            UiTaskExecutor.runInJavaFXThread(() -> {
-
-                FieldRow row = fieldRows.get(field);
-
-                getStyleClass().addAll(ThreeWayMergeCell.DEFAULT_STYLE_CLASS, "padding-4-8", FieldValueCell.DEFAULT_STYLE_CLASS);
-                MergeGridView.applyRowParity(this, row.rowIndex);
-                setAlignment(Pos.CENTER_LEFT);
-                setSpacing(4);
-
-                prefWidthProperty().bind(((Region) supplierHeader.getChildren().get(columnIndex)).widthProperty());
-                setMinWidth(Control.USE_PREF_SIZE);
-                setMaxWidth(Control.USE_PREF_SIZE);
-                prefHeightProperty().bind(((Region) fieldEditor.getChildren().get(row.rowIndex)).heightProperty());
-                setMinHeight(Control.USE_PREF_SIZE);
-                setMaxHeight(Control.USE_PREF_SIZE);
-
-                boolean hasDoiButton = field.equals(StandardField.DOI) && !content.isEmpty();
-
-                // Button styled like ThreeWayMergeView's FieldValueCell selection-box
-                ToggleButton cellButton = new ToggleButton();
-                cellButton.getStyleClass().setAll(FieldValueCell.SELECTION_BOX_STYLE_CLASS);
-                cellButton.setAlignment(isMultilineField(field) ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
-                cellButton.setPadding(new Insets(2, 8, 2, 8));
-                cellButton.setCursor(Cursor.HAND);
-
-                DoubleBinding cellVerticalInsets = Bindings.createDoubleBinding(
-                        () -> getInsets().getTop() + getInsets().getBottom(),
-                        insetsProperty());
-                DoubleBinding cellHorizontalInsets = Bindings.createDoubleBinding(
-                        () -> getInsets().getLeft() + getInsets().getRight(),
-                        insetsProperty());
-                DoubleBinding buttonVerticalInsets = Bindings.createDoubleBinding(
-                        () -> cellButton.getInsets().getTop() + cellButton.getInsets().getBottom(),
-                        cellButton.insetsProperty());
-                DoubleBinding buttonHorizontalInsets = Bindings.createDoubleBinding(
-                        () -> cellButton.getInsets().getLeft() + cellButton.getInsets().getRight(),
-                        cellButton.insetsProperty());
-
-                cellButton.prefHeightProperty().bind(Bindings.max(0, heightProperty().subtract(cellVerticalInsets)));
-                cellButton.setMinHeight(Control.USE_PREF_SIZE);
-                cellButton.setMaxHeight(Control.USE_PREF_SIZE);
-                cellButton.setGraphicTextGap(0);
-                getChildren().add(cellButton);
-                cellButton.maxWidthProperty().bind(widthProperty());
-                if (content.isEmpty()) {
-                    cellButton.prefWidthProperty().bind(widthProperty());
-                }
-                HBox.setHgrow(cellButton, Priority.ALWAYS);
-
-                // Text (bound to outer cell dimensions and live insets to scale with font size without feedback loops)
-                DiffHighlightingEllipsingTextFlow buttonText = new DiffHighlightingEllipsingTextFlow(content, viewModel.mergedEntryProperty().get().getFieldBinding(field).asOrdinary(), diffMode.valueProperty());
-
-                DoubleBinding availableWidth = Bindings.createDoubleBinding(
-                        () -> Math.max(0, widthProperty().get() - cellHorizontalInsets.get() - buttonHorizontalInsets.get()),
-                        widthProperty(), cellHorizontalInsets, buttonHorizontalInsets);
-                buttonText.maxWidthProperty().bind(availableWidth);
-                buttonText.maxHeightProperty().bind(Bindings.max(18, heightProperty().subtract(cellVerticalInsets).subtract(buttonVerticalInsets)));
-                HBox.setHgrow(buttonText, Priority.ALWAYS);
-                HBox textWrapper = new HBox(buttonText);
-                textWrapper.setFillHeight(false);
-                textWrapper.setAlignment(isMultilineField(field) ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
-                cellButton.setGraphic(textWrapper);
-                cellButton.setUserData(buttonText);
-                cellButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-
-                // Tooltip
-                Tooltip buttonTooltip = new Tooltip(content);
-                buttonTooltip.setWrapText(true);
-                buttonTooltip.prefWidthProperty().bind(widthProperty());
-                buttonTooltip.setTextAlignment(TextAlignment.LEFT);
-                cellButton.setTooltip(buttonTooltip);
-
-                cellButton.setToggleGroup(row.toggleGroup);
-                // An empty cell is only added so the user can explicitly clear the merged field. Auto-selecting it
-                // would clear the value that was just merged (rows are created as a reaction to that value being set).
-                if (!content.isEmpty() && (row.toggleGroup.getSelectedToggle() == null)) {
-                    cellButton.setSelected(true);
-                }
-
-                if (hasDoiButton) {
-                    Button doiButton = ControlHelper.iconButton(IconTheme.JabRefIcons.LOOKUP_IDENTIFIER);
-                    doiButton.getGraphic().getStyleClass().add("action-icon");
-                    HBox.setHgrow(doiButton, Priority.NEVER);
-                    doiButton.prefHeightProperty().bind(cellButton.heightProperty());
-                    doiButton.setMinHeight(Control.USE_PREF_SIZE);
-                    doiButton.setMaxHeight(Control.USE_PREF_SIZE);
-
-                    getChildren().add(doiButton);
-
-                    DoubleBinding doiAdjustedWidth = Bindings.createDoubleBinding(
-                            () -> Math.max(0, availableWidth.get() - doiButton.getWidth() - getSpacing()),
-                            availableWidth, doiButton.widthProperty(), spacingProperty());
-                    buttonText.maxWidthProperty().bind(doiAdjustedWidth);
-
-                    doiButton.setOnAction(_ -> {
-                        DoiFetcher doiFetcher = new DoiFetcher(preferences.getImportFormatPreferences());
-                        doiButton.setDisable(true);
-                        addSource(Localization.lang("From DOI"), () -> {
-                            try {
-                                return doiFetcher.performSearchById(content).get();
-                            } catch (FetcherException | NoSuchElementException e) {
-                                LOGGER.warn("Failed to fetch BibEntry for DOI {}", content, e);
-                                return null;
-                            }
-                        });
-                    });
-                }
-            });
-        }
-
-        public String getContent() {
-            return content;
-        }
+    private static boolean isNavigationKey(KeyCode code) {
+        return switch (code) {
+            case TAB, SHIFT, CONTROL, ALT, META, UP, DOWN, LEFT, RIGHT, HOME, END, PAGE_UP, PAGE_DOWN, ESCAPE ->
+                    true;
+            default ->
+                    false;
+        };
     }
 
     public void addSource(String title, BibEntry entry) {
@@ -492,52 +377,55 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
         public final ToggleGroup toggleGroup = new ToggleGroup();
         private final MergedFieldCell fieldEditorCell;
-
         private final int rowIndex;
+        private final List<Subscription> subscriptions = new ArrayList<>();
 
-        // Reference needs to be kept, since java garbage collection would otherwise destroy the subscription
-        @SuppressWarnings("FieldCanBeLocal") private EasyObservableValue<String> fieldBinding;
+        // Reference needs to be kept, since garbage collection would otherwise destroy the subscription.
+        private EasyObservableValue<@Nullable String> fieldBinding;
 
         public FieldRow(Field field, int rowIndex) {
             this.rowIndex = rowIndex;
-            fieldEditorCell = MergeGridView.createMergedFieldCell("", rowIndex, !isMultilineField(field));
+            boolean singleLine = !isMultilineField(field);
+            fieldEditorCell = new MergedFieldCell("", rowIndex, singleLine);
 
-            addRow(field);
+            addRow(field, singleLine);
 
-            fieldEditorCell.addEventFilter(KeyEvent.KEY_PRESSED, _ -> toggleGroup.selectToggle(null));
+            fieldEditorCell.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+                if (!isNavigationKey(event.getCode()) && !(singleLine && event.getCode() == KeyCode.ENTER)) {
+                    toggleGroup.selectToggle(null);
+                }
+            });
 
             toggleGroup.selectedToggleProperty().addListener((_, _, newValue) -> {
                 if (newValue == null) {
                     viewModel.setMergedFieldValue(field, null);
-                } else {
-                    viewModel.setMergedFieldValue(field, ((DiffHighlightingEllipsingTextFlow) ((ToggleButton) newValue).getUserData()).getFullText());
+                } else if (newValue instanceof FieldValueCell selectedCell) {
+                    viewModel.setMergedFieldValue(field, normalizeForField(field, selectedCell.getText()));
                     headerToggleGroup.selectToggle(null);
                 }
             });
         }
 
-        /// Adds a row that represents this field
-        ///
-        /// @param field the field to add to the view as a new row in the table
-        private void addRow(Field field) {
+        private void addRow(Field field, boolean singleLine) {
             fieldBinding = viewModel.mergedEntryProperty().get().getFieldBinding(field).asOrdinary();
+            String initialValue = fieldBinding.get();
+            if (initialValue != null && singleLine) {
+                String normalized = MergedFieldCell.normalizeLineBreaks(initialValue);
+                if (!normalized.equals(initialValue)) {
+                    viewModel.setMergedFieldValue(field, normalized);
+                }
+            }
+
             BindingsHelper.bindBidirectional(
                     fieldEditorCell.textProperty(),
                     fieldBinding,
-                    text -> fieldEditorCell.setText(text == null ? "" : text),
-                    binding -> viewModel.setMergedFieldValue(field, binding));
+                    text -> fieldEditorCell.setText(text == null ? "" : normalizeForField(field, text)),
+                    binding -> viewModel.setMergedFieldValue(field, binding == null ? null : normalizeForField(field, binding)));
 
-            VBox.setVgrow(fieldEditorCell, Priority.ALWAYS);
-            fieldEditor.getChildren().add(fieldEditorCell);
+            FieldNameCell fieldHeaderCell = new FieldNameCell(FieldTextMapper.getDisplayName(field), rowIndex);
+            fieldHeaderCell.setAlignment(singleLine ? Pos.CENTER_LEFT : Pos.TOP_LEFT);
 
-            FieldNameCell fieldHeaderCell = MergeGridView.createFieldNameCell(FieldTextMapper.getDisplayName(field), rowIndex);
-            fieldHeaderCell.setAlignment(Pos.TOP_LEFT);
-            fieldHeaderCell.prefHeightProperty().bind(fieldEditorCell.heightProperty());
-            fieldHeaderCell.setMinHeight(Control.USE_PREF_SIZE);
-            fieldHeaderCell.setMaxHeight(Control.USE_PREF_SIZE);
-            fieldHeader.getChildren().add(fieldHeaderCell);
-
-            optionsGrid.getRowConstraints().add(MergeGridView.createBoundRowConstraints(fieldEditorCell.heightProperty()));
+            mergeGridView.addFieldRow(rowIndex, fieldHeaderCell, fieldEditorCell, List.of());
         }
     }
 }

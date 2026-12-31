@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import org.jabref.gui.mergeentries.threewaymerge.DiffMethod;
 
-import com.github.difflib.DiffUtils;
 import com.github.difflib.patch.AbstractDelta;
 import jfx.incubator.scene.control.richtext.TextPos;
 import jfx.incubator.scene.control.richtext.model.StyleAttributeMap;
@@ -31,7 +30,7 @@ public final class UnifiedDiffHighlighter extends DiffHighlighter {
         List<String> targetWords = splitString(targetContent);
         List<String> unifiedWords = new ArrayList<>(targetWords);
 
-        List<AbstractDelta<String>> deltaList = DiffUtils.diff(sourceWords, targetWords).getDeltas();
+        List<AbstractDelta<String>> deltaList = computeDeltas(sourceWords, targetWords);
 
         List<Change> changeList = new ArrayList<>();
 
