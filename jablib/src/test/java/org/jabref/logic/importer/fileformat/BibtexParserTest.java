@@ -1927,7 +1927,7 @@ class BibtexParserTest {
                 """;
         ParserResult result = parser.parse(Reader.of(content));
 
-        assertEquals(Optional.empty(), result.getMetaData().getMode());
+        assertEquals(Optional.of(BibDatabaseMode.BIBTEX), result.getMetaData().getMode());
         assertEquals(1, result.getDatabase().getEntryCount());
     }
 

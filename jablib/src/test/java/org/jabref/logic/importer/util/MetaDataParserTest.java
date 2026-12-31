@@ -13,6 +13,7 @@ import org.jabref.logic.exporter.MetaDataSerializer;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.journals.AbbreviationType;
+import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntryTypeBuilder;
 import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.StandardField;
@@ -214,6 +215,6 @@ public class MetaDataParserTest {
         MetaDataParser parser = new MetaDataParser(new DummyFileUpdateMonitor());
         MetaData parsed = parser.parse(Map.of(MetaData.DATABASE_TYPE, "foobar;"), ',', "userAndHost");
 
-        assertEquals(Optional.empty(), parsed.getMode());
+        assertEquals(Optional.of(BibDatabaseMode.BIBTEX), parsed.getMode());
     }
 }
