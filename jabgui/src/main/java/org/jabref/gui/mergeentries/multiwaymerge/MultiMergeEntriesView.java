@@ -316,7 +316,20 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
     private static boolean isNavigationKey(KeyCode code) {
         return switch (code) {
-            case TAB, SHIFT, CONTROL, ALT, META, UP, DOWN, LEFT, RIGHT, HOME, END, PAGE_UP, PAGE_DOWN, ESCAPE ->
+            case TAB,
+                 SHIFT,
+                 CONTROL,
+                 ALT,
+                 META,
+                 UP,
+                 DOWN,
+                 LEFT,
+                 RIGHT,
+                 HOME,
+                 END,
+                 PAGE_UP,
+                 PAGE_DOWN,
+                 ESCAPE ->
                     true;
             default ->
                     false;
