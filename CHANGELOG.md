@@ -67,7 +67,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed LibreOffice citations showing "null" between year letters when a custom JStyle has no `UniquefierSeparator`. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed an issue where some AI chat errors were shown without any text. [#18246](https://github.com/JabRef/jabref/pull/18246)
 - We fixed an issue where `jabkit convert` failed when `--input-format` was not given. [#18264](https://github.com/JabRef/jabref/pull/18264)
-- We fixed an issue where entries imported from BIBFRAME were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275)
+- We fixed an issue where some imported or fetched entries, such as from BIBFRAME, were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275). [#18281](https://github.com/JabRef/jabref/pull/18281)
 - We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)
 - We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
 - We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
@@ -77,6 +77,19 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed the regular expression file search ignoring BibTeX strings, such as months, and inherited fields. [#18267](https://github.com/JabRef/jabref/issues/18267)
 - We fixed the regular expression file search missing files when a field contains characters not allowed in file names. [#18269](https://github.com/JabRef/jabref/pull/18269)
 - We fixed looked-up DOIs, citation counts, and ICORE ranks not marking the library as changed and not being undoable. [#18187](https://github.com/JabRef/jabref/pull/18187)
+- We fixed the MS Office 2007 export writing the editors of an entry as its translators. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed a crash when importing an MS Office 2007 bibliography with a source that has no type. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed a crash when importing an MS Office 2007 bibliography with a language tag such as `de-DE`. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 import splitting last names that consist of several words. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export splitting names in curly braces if there are several authors. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export writing the entries in random order. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 import ignoring organizations as authors. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 import adding a leading comma to locations without a city. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export dropping name suffixes such as "Jr.". [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed the MS Office 2007 export writing organizations as editors or translators in an invalid format. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed a crash when the experimental Postgres search is enabled but Postgres cannot start. [#18294](https://github.com/JabRef/jabref/pull/18294)
+- We fixed crashes of the regular expression file search with `..` or when searching the root directory of a drive. [#18291](https://github.com/JabRef/jabref/pull/18291)
+- We fixed failing Semantic Scholar citation lookups when the service returns no citations or a paper without authors. [#18304](https://github.com/JabRef/jabref/pull/18304)
 
 ### Removed
 

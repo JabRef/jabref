@@ -381,11 +381,11 @@ public class OpenAlex implements CustomizableKeyFetcher, SearchBasedParserFetche
                                 } else {
                                     LOGGER.debug("Could not fetch work at URL: {}", redactedUrl, e);
                                 }
-                                return new BibEntry().withField(StandardField.URL, redactedUrl).withChanged(true);
+                                return new BibEntry().withField(StandardField.URL, redactedUrl);
                             } catch (RuntimeException e) {
                                 String redactedUrl = FetcherException.getRedactedUrl(url.toString());
                                 LOGGER.debug("Could not fetch work at URL: {}", redactedUrl, e);
-                                return new BibEntry().withField(StandardField.URL, redactedUrl).withChanged(true);
+                                return new BibEntry().withField(StandardField.URL, redactedUrl);
                             }
                         }))
                         .toList();

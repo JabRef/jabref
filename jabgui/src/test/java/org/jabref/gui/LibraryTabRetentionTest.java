@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.lang.ref.Reference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -60,6 +61,7 @@ import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.search.sqlbased.PostgresServer;
 import org.jabref.logic.undo.JabRefUndoManager;
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.util.BackgroundTask;
@@ -73,6 +75,7 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.search.SearchDisplayMode;
+import org.jabref.model.search.query.SearchQuery;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateMonitor;
@@ -203,6 +206,21 @@ class LibraryTabRetentionTest {
                 }
             });
         });
+    }
+
+    @Test
+    void searchRunsInMemoryIfPostgresIsEnabledButNotRunning() throws SQLException {
+        PostgresServer postgresServer = mock(PostgresServer.class);
+        when(postgresServer.getConnection()).thenThrow(new SQLException("Postgres server is not running"));
+        Injector.setModelOrService(PostgresServer.class, postgresServer);
+        when(preferences.getSearchPreferences().usePostgresSearchProperty()).thenReturn(new SimpleBooleanProperty(true));
+        setUpTabPane();
+
+        LibraryTab tab = openTab();
+
+        BibEntry entry = tab.getBibDatabaseContext().getEntries().getFirst();
+        assertTrue(tab.getSearchContext().isEntryMatched(entry, new SearchQuery("title = Title")));
+        closeTab(tab);
     }
 
     private LibraryTab openTab() {
