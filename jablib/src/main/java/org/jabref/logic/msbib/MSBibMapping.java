@@ -25,6 +25,12 @@ public class MSBibMapping {
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibMapping.class);
 
     private static final String BIBTEX_PREFIX = "BIBTEX_";
+
+    private static final Map<EntryType, String> DEFAULT_THESIS_TYPES = Map.of(
+            StandardEntryType.TechReport, "Tech. rep.",
+            StandardEntryType.MastersThesis, "Master's thesis",
+            StandardEntryType.PhdThesis, "Ph.D. dissertation",
+            StandardEntryType.Unpublished, "unpublished");
     private static final String MSBIB_PREFIX = "msbib-";
     private static final BiMap<String, Integer> LANG_TO_LCID = HashBiMap.create();
     private static final BiMap<Field, String> BIBLATEX_TO_MS_BIB = HashBiMap.create();
@@ -161,6 +167,11 @@ public class MSBibMapping {
     }
 
     private MSBibMapping() {
+    }
+
+    /// The thesis type the export writes if an entry has no `type` field
+    public static Optional<String> getDefaultThesisType(EntryType entryType) {
+        return Optional.ofNullable(DEFAULT_THESIS_TYPES.get(entryType));
     }
 
     public static EntryType getBiblatexEntryType(String msbibType) {

@@ -1,6 +1,7 @@
 package org.jabref.logic.msbib;
 
 import java.util.List;
+import java.util.StringJoiner;
 
 import org.jabref.logic.formatter.bibtexfields.RemoveEnclosingBracesFormatter;
 import org.jabref.model.entry.AuthorList;
@@ -10,7 +11,6 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.IEEETranEntryType;
-import org.jabref.model.entry.types.StandardEntryType;
 
 public class MSBibConverter {
 
@@ -70,29 +70,18 @@ public class MSBibConverter {
         // Value must be converted
         entry.getFieldLatexFree(StandardField.LANGUAGE)
              .ifPresent(lang -> result.fields.put("LCID", String.valueOf(MSBibMapping.getLCID(lang))));
-        StringBuilder sbNumber = new StringBuilder();
-        entry.getFieldLatexFree(StandardField.ISBN).ifPresent(isbn -> sbNumber.append(" ISBN: ").append(isbn));
-        entry.getFieldLatexFree(StandardField.ISSN).ifPresent(issn -> sbNumber.append(" ISSN: ").append(issn));
-        entry.getFieldLatexFree(new UnknownField("lccn")).ifPresent(lccn -> sbNumber.append("LCCN: ").append(lccn));
-        entry.getFieldLatexFree(StandardField.MR_NUMBER).ifPresent(mrnumber -> sbNumber.append(" MRN: ").append(mrnumber));
-
-        result.standardNumber = sbNumber.toString();
+        StringJoiner standardNumber = new StringJoiner(" ");
+        entry.getFieldLatexFree(StandardField.ISBN).ifPresent(isbn -> standardNumber.add("ISBN: " + isbn));
+        entry.getFieldLatexFree(StandardField.ISSN).ifPresent(issn -> standardNumber.add("ISSN: " + issn));
+        entry.getFieldLatexFree(new UnknownField("lccn")).ifPresent(lccn -> standardNumber.add("LCCN: " + lccn));
+        entry.getFieldLatexFree(StandardField.MR_NUMBER).ifPresent(mrnumber -> standardNumber.add("MRN: " + mrnumber));
+        result.standardNumber = standardNumber.toString();
 
         result.address = entry.getFieldOrAliasLatexFree(StandardField.ADDRESS).orElse("");
 
-        if (entry.getFieldLatexFree(StandardField.TYPE).isPresent()) {
-            result.thesisType = entry.getFieldLatexFree(StandardField.TYPE).get();
-        } else {
-            if (entry.getType().equals(StandardEntryType.TechReport)) {
-                result.thesisType = "Tech. rep.";
-            } else if (entry.getType().equals(StandardEntryType.MastersThesis)) {
-                result.thesisType = "Master's thesis";
-            } else if (entry.getType().equals(StandardEntryType.PhdThesis)) {
-                result.thesisType = "Ph.D. dissertation";
-            } else if (entry.getType().equals(StandardEntryType.Unpublished)) {
-                result.thesisType = "unpublished";
-            }
-        }
+        result.thesisType = entry.getFieldLatexFree(StandardField.TYPE)
+                                 .or(() -> MSBibMapping.getDefaultThesisType(entry.getType()))
+                                 .orElse("");
 
         // TODO: currently this can never happen
         if ("InternetSite".equals(msBibType) || "DocumentFromInternetSite".equals(msBibType)) {
