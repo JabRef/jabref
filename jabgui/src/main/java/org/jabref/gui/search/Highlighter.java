@@ -116,7 +116,7 @@ public class Highlighter {
 
     private static Optional<InMemoryPattern> buildInMemoryPattern(List<String> terms, List<ContainsTerm> containsTerms) {
         return buildSearchPattern(terms).map(regex -> new InMemoryPattern(
-                Pattern.compile(regex, Pattern.CASE_INSENSITIVE),
+                Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
                 containsTerms.stream()
                              .filter(term -> !term.text().isEmpty() && !AccentFolding.hasAccents(term.text()))
                              .toList()));
@@ -205,10 +205,9 @@ public class Highlighter {
                 LOGGER.error("Postgres could not highlight search terms, highlighting in memory instead", e);
             }
         }
-        return text.replaceAll(
-                "(?i)(" + searchPattern + ")",
-                "<mark style=\"background: orange\">$1</mark>"
-        );
+        return Pattern.compile("(" + searchPattern + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                      .matcher(text)
+                      .replaceAll("<mark style=\"background: orange\">$1</mark>");
     }
 
     public static List<Range> findMatchPositions(String text, String pattern) {
@@ -220,7 +219,7 @@ public class Highlighter {
             }
         }
         List<Range> positions = new ArrayList<>();
-        Matcher matcher = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(text);
+        Matcher matcher = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text);
         while (matcher.find()) {
             positions.add(new Range(matcher.start() + 1, matcher.end())); // +1 for 1-based like Postgres
         }

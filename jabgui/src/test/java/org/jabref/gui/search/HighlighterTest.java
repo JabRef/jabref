@@ -28,6 +28,14 @@ class HighlighterTest {
     }
 
     @Test
+    void previewHighlightsUnicodeCaseInsensitiveMatch() {
+        var pattern = Highlighter.groupInMemoryPatternsByField(new SearchQuery("αθηνα")).get(Optional.empty());
+
+        assertEquals(List.of("ΑΘΗΝΑ"), Jsoup.parse(Highlighter.highlightInMemoryHtml("<p>ΑΘΗΝΑ</p>", pattern))
+                                            .select("mark").eachText());
+    }
+
+    @Test
     void previewDoesNotFoldRegexOrExactTerms() {
         for (String expression : List.of("title=~Kepes", "title==Kepes", "title=!kepes")) {
             var pattern = Highlighter.groupInMemoryPatternsByField(new SearchQuery(expression)).get(Optional.of(StandardField.TITLE));
