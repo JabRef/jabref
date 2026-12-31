@@ -1250,6 +1250,15 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-fg-default;
 }
 
+.multi-merge-entries .merge-header-cell .label,
+.multi-merge-entries .field-name .label {
+    -fx-text-fill: -color-fg-default;
+}
+
+.multi-merge-entries .rich-text-area Text {
+    -fx-fill: -color-fg-default;
+}
+
 .multi-merge-entries .merge-header .merge-header-cell {
     -fx-border-width: 0;
 }
@@ -1291,19 +1300,6 @@ We want to have a look that matches our icons in the tool-bar */
 
 .multi-merge-entries .merge-field-value .selection-box:disabled {
     -fx-opacity: 0.4;
-}
-
-.multi-merge-entries .merged-field .text-input {
-    -fx-background-color: -color-border-light, -color-bg-secondary;
-    -fx-background-insets: 0, 1;
-    -fx-prompt-text-fill: -color-fg-muted;
-}
-
-.multi-merge-entries .merged-field .text-input:focused {
-    -fx-highlight-fill: derive(-color-accent-subtle, 20%);
-    -fx-background-color: -color-accent, -color-bg-secondary;
-    -fx-background-insets: 0, 2;
-    -fx-highlight-text-fill: -fx-text-inner-color;
 }
 
 /* ParseLatexResult */
@@ -1743,13 +1739,15 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 /* ThreeWayMergeView */
-.three-way-merge .merged-field .rich-text-area {
+.three-way-merge .merged-field .rich-text-area,
+.multi-merge-entries .merged-field .rich-text-area {
     -fx-background-color: -color-border-light, -color-bg-secondary;
     -fx-background-insets: 0, 1;
     -fx-prompt-text-fill: -color-fg-muted;
 }
 
-.three-way-merge .merged-field .rich-text-area:focused {
+.three-way-merge .merged-field .rich-text-area:focused,
+.multi-merge-entries .merged-field .rich-text-area:focused {
     -fx-highlight-fill: derive(-color-accent-subtle, 20%);
     -fx-background-color: -color-accent, -color-bg-secondary;
     -fx-background-insets: 0, 2;

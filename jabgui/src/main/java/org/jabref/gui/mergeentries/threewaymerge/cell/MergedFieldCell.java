@@ -41,7 +41,7 @@ public class MergedFieldCell extends ThreeWayMergeCell {
         setAlignment(Pos.CENTER);
         textArea.setWrapText(true);
         textArea.setUseContentHeight(true);
-        textArea.setPadding(new Insets(8));
+        textArea.setContentPadding(new Insets(6, 8, 6, 8));
         HBox.setHgrow(textArea, Priority.ALWAYS);
     }
 

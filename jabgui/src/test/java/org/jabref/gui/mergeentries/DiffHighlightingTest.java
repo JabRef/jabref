@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(JavaFxExtension.class)
 class DiffHighlightingTest {
@@ -93,5 +94,54 @@ class DiffHighlightingTest {
                         DiffHighlighting.forRemoved("r")
                 ),
                 DiffHighlighting.generateDiffHighlighting("foobar", "foo", ""));
+    }
+
+    @Test
+    void generateDiffHighlightingInsertWordPreservesSeparator() {
+        assertEquals(
+                List.of(
+                        DiffHighlighting.forAdded("based "),
+                        DiffHighlighting.forUnchanged("architecture")
+                ),
+                DiffHighlighting.generateDiffHighlighting("architecture", "based architecture", " "));
+    }
+
+    @Test
+    void generateDiffHighlightingInsertMiddleWordPreservesSeparators() {
+        assertEquals(
+                List.of(
+                        DiffHighlighting.forUnchanged("hello "),
+                        DiffHighlighting.forAdded("big "),
+                        DiffHighlighting.forUnchanged("world")
+                ),
+                DiffHighlighting.generateDiffHighlighting("hello world", "hello big world", " "));
+    }
+
+    @Test
+    void generateDiffHighlightingDeleteLastWordHasNoTrailingSeparator() {
+        assertEquals(
+                List.of(
+                        DiffHighlighting.forUnchanged("hello "),
+                        DiffHighlighting.forRemoved("world")
+                ),
+                DiffHighlighting.generateDiffHighlighting("hello world", "hello", " "));
+    }
+
+    @Test
+    void generateDiffHighlightingEmptyInputs() {
+        assertTrue(DiffHighlighting.generateDiffHighlighting("", "", " ").isEmpty());
+        assertEquals(List.of(DiffHighlighting.forAdded("new text")), DiffHighlighting.generateDiffHighlighting("", "new text", " "));
+        assertEquals(List.of(DiffHighlighting.forRemoved("old text")), DiffHighlighting.generateDiffHighlighting("old text", "", " "));
+    }
+
+    @Test
+    void generateDiffHighlightingRegexMetaSeparator() {
+        assertEquals(
+                List.of(
+                        DiffHighlighting.forUnchanged("a."),
+                        DiffHighlighting.forRemoved("b."),
+                        DiffHighlighting.forAdded("c")
+                ),
+                DiffHighlighting.generateDiffHighlighting("a.b", "a.c", "."));
     }
 }

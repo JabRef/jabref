@@ -132,7 +132,8 @@ public class DiffHighlightingEllipsingTextFlow extends TextFlow {
 
     public void highlightDiff() {
         allChildren.clear();
-        if (comparisonString.get() != null && !comparisonString.get().equals(fullText)) {
+        String comparison = comparisonString.get();
+        if (comparison != null && !comparison.isEmpty() && !fullText.isEmpty() && !comparison.equals(fullText)) {
             final List<Text> highlightedText = switch (diffMode.getValue()) {
                 case PLAIN -> {
                     Text text = new Text(fullText);
@@ -140,9 +141,9 @@ public class DiffHighlightingEllipsingTextFlow extends TextFlow {
                     yield List.of(text);
                 }
                 case WORD ->
-                        DiffHighlighting.generateDiffHighlighting(comparisonString.get(), fullText, " ");
+                        DiffHighlighting.generateDiffHighlighting(comparison, fullText, " ");
                 case CHARACTER ->
-                        DiffHighlighting.generateDiffHighlighting(comparisonString.get(), fullText, "");
+                        DiffHighlighting.generateDiffHighlighting(comparison, fullText, "");
                 default ->
                         throw new UnsupportedOperationException("Not implemented " + diffMode.getValue());
             };

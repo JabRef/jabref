@@ -34,10 +34,10 @@
                     </ScrollPane>
                 </VBox>
                 <VBox>
-                    <ScrollPane fx:id="topScrollPane" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="NEVER" styleClass="merge-header" VBox.vgrow="NEVER">
+                    <ScrollPane fx:id="topScrollPane" fitToHeight="true" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="NEVER" styleClass="merge-header" VBox.vgrow="NEVER">
                         <HBox fx:id="supplierHeader" spacing="0"/>
                     </ScrollPane>
-                    <ScrollPane fx:id="centerScrollPane" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
+                    <ScrollPane fx:id="centerScrollPane" fitToWidth="true" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
                         <GridPane fx:id="optionsGrid"/>
                     </ScrollPane>
                 </VBox>

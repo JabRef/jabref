@@ -20,6 +20,8 @@ import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
 import org.jabref.gui.mergeentries.DiffMode;
+import org.jabref.gui.mergeentries.threewaymerge.cell.FieldNameCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.MergedFieldCell;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.logic.l10n.Language;
@@ -130,11 +132,13 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
         assertEquals(2, fieldEditor.getChildren().size());
 
         List<Node> headerRows = fieldHeader.getChildren();
+        assertInstanceOf(FieldNameCell.class, headerRows.getFirst());
         assertTrue(headerRows.getFirst().getStyleClass().containsAll(List.of("field-cell", "field-name")));
         assertTrue(headerRows.getFirst().getPseudoClassStates().contains(even));
         assertTrue(headerRows.get(1).getPseudoClassStates().contains(odd));
 
         List<Node> editorRows = fieldEditor.getChildren();
+        assertInstanceOf(MergedFieldCell.class, editorRows.getFirst());
         assertTrue(editorRows.getFirst().getStyleClass().containsAll(List.of("field-cell", "merged-field")));
         assertTrue(editorRows.getFirst().getPseudoClassStates().contains(even));
         assertTrue(editorRows.get(1).getPseudoClassStates().contains(odd));
@@ -214,6 +218,40 @@ class MultiMergeEntriesViewTest extends JavaFxTest {
                                       .reduce("", String::concat);
                 assertFalse(rendered.isEmpty(), "Expected rendered text content for mode " + mode);
             }
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void emptySourceCellShowsNoRemovedDiffText() {
+        interact(() -> {
+            ComboBox<DiffMode> diffModeCombo = (ComboBox<DiffMode>) dialog.getDialogPane().lookup("#diffMode");
+            diffModeCombo.setValue(DiffMode.WORD);
+            dialog.addSource("A", new BibEntry().withField(StandardField.TITLE, "Title A"));
+            dialog.addSource("B", new BibEntry().withField(StandardField.TITLE, "Title B").withField(StandardField.YEAR, "2026"));
+        });
+
+        // Wait for Cell's runInJavaFXThread initialization
+        interact(() -> {
+        });
+
+        interact(() -> {
+            dialog.getDialogPane().applyCss();
+            dialog.getDialogPane().layout();
+
+            SplitPane splitPane = (SplitPane) dialog.getDialogPane().lookup(".split-pane");
+            VBox centerColumn = (VBox) splitPane.getItems().get(1);
+            GridPane optionsGrid = (GridPane) ((ScrollPane) centerColumn.getChildren().get(1)).getContent();
+            List<DiffHighlightingEllipsingTextFlow> emptyFlows = optionsGrid.getChildren().stream()
+                                                                            .filter(HBox.class::isInstance)
+                                                                            .map(cell -> (ToggleButton) ((HBox) cell).getChildren().getFirst())
+                                                                            .map(button -> (DiffHighlightingEllipsingTextFlow) button.getUserData())
+                                                                            .filter(flow -> flow.getFullText().isEmpty())
+                                                                            .toList();
+            assertEquals(1, emptyFlows.size());
+            boolean hasRemovedText = emptyFlows.getFirst().getChildrenUnmodifiable().stream()
+                                               .anyMatch(node -> node.getStyleClass().contains("text-removed"));
+            assertFalse(hasRemovedText, "Empty source cell must not render removed diff tokens");
         });
     }
 }

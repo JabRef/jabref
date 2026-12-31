@@ -14,7 +14,6 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.MapChangeListener;
-import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -28,27 +27,24 @@ import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextAlignment;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.mergeentries.DiffMode;
+import org.jabref.gui.mergeentries.MergeGridView;
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldNameCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldValueCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.HeaderCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.MergedFieldCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.ThreeWayMergeCell;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BaseDialog;
@@ -76,11 +72,6 @@ import org.slf4j.LoggerFactory;
 
 public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
     public static final int ACTIVE_COLUMNS_MINIMUM = 1;
-
-    private static final String FIELD_CELL_STYLE_CLASS = "field-cell";
-    private static final String MERGED_FIELD_STYLE_CLASS = "merged-field";
-    private static final PseudoClass ODD_PSEUDO_CLASS = PseudoClass.getPseudoClass(ThreeWayMergeCell.ODD_PSEUDO_CLASS);
-    private static final PseudoClass EVEN_PSEUDO_CLASS = PseudoClass.getPseudoClass(ThreeWayMergeCell.EVEN_PSEUDO_CLASS);
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MultiMergeEntriesView.class);
 
@@ -191,14 +182,10 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         header.setMaxHeight(Double.MAX_VALUE);
         HBox.setHgrow(header, Priority.ALWAYS);
         supplierHeader.getChildren().add(header);
-        header.setMinWidth(250);
+        header.setMinWidth(MergeGridView.ENTRY_COLUMN_MIN_WIDTH);
 
         // setup column constraints
-        ColumnConstraints constraint = new ColumnConstraints();
-        constraint.setMinWidth(Control.USE_PREF_SIZE);
-        constraint.setMaxWidth(Control.USE_PREF_SIZE);
-        constraint.prefWidthProperty().bind(header.widthProperty());
-        optionsGrid.getColumnConstraints().add(constraint);
+        optionsGrid.getColumnConstraints().add(MergeGridView.createBoundColumnConstraints(header.widthProperty()));
 
         // Copy BibEntry to column - either immediately (if available) or after loading
         if (!entrySourceColumn.isLoadingProperty().getValue()) {
@@ -340,8 +327,8 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
                 FieldRow row = fieldRows.get(field);
 
-                getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-4-8", FieldValueCell.DEFAULT_STYLE_CLASS);
-                applyRowParity(this, row.rowIndex);
+                getStyleClass().addAll(ThreeWayMergeCell.DEFAULT_STYLE_CLASS, "padding-4-8", FieldValueCell.DEFAULT_STYLE_CLASS);
+                MergeGridView.applyRowParity(this, row.rowIndex);
                 setAlignment(Pos.CENTER_LEFT);
                 setSpacing(4);
 
@@ -504,7 +491,7 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
     private class FieldRow {
 
         public final ToggleGroup toggleGroup = new ToggleGroup();
-        private final TextInputControl fieldEditorCell;
+        private final MergedFieldCell fieldEditorCell;
 
         private final int rowIndex;
 
@@ -513,15 +500,7 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
         public FieldRow(Field field, int rowIndex) {
             this.rowIndex = rowIndex;
-
-            // setup field editor column entry
-            boolean isMultiLine = isMultilineField(field);
-            if (isMultiLine) {
-                fieldEditorCell = new TextArea();
-                ((TextArea) fieldEditorCell).setWrapText(true);
-            } else {
-                fieldEditorCell = new TextField();
-            }
+            fieldEditorCell = MergeGridView.createMergedFieldCell("", rowIndex);
 
             addRow(field);
 
@@ -541,12 +520,6 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         ///
         /// @param field the field to add to the view as a new row in the table
         private void addRow(Field field) {
-            HBox editorWrapper = new HBox(fieldEditorCell);
-            editorWrapper.getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-8", MERGED_FIELD_STYLE_CLASS);
-            editorWrapper.setAlignment(Pos.CENTER);
-            applyRowParity(editorWrapper, rowIndex);
-
-            HBox.setHgrow(fieldEditorCell, Priority.ALWAYS);
             fieldBinding = viewModel.mergedEntryProperty().get().getFieldBinding(field).asOrdinary();
             BindingsHelper.bindBidirectional(
                     fieldEditorCell.textProperty(),
@@ -554,33 +527,17 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                     text -> fieldEditorCell.setText(text == null ? "" : text),
                     binding -> viewModel.setMergedFieldValue(field, binding));
 
-            fieldEditorCell.setMaxHeight(Double.MAX_VALUE);
-            VBox.setVgrow(editorWrapper, Priority.ALWAYS);
-            fieldEditor.getChildren().add(editorWrapper);
+            VBox.setVgrow(fieldEditorCell, Priority.ALWAYS);
+            fieldEditor.getChildren().add(fieldEditorCell);
 
-            // setup header label
-            Label fieldHeaderLabel = new Label(FieldTextMapper.getDisplayName(field));
-            HBox fieldHeaderCell = new HBox(fieldHeaderLabel);
-            fieldHeaderCell.getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-8", FieldNameCell.DEFAULT_STYLE_CLASS);
+            FieldNameCell fieldHeaderCell = MergeGridView.createFieldNameCell(FieldTextMapper.getDisplayName(field), rowIndex);
             fieldHeaderCell.setAlignment(Pos.TOP_LEFT);
-            applyRowParity(fieldHeaderCell, rowIndex);
-            fieldHeaderCell.prefHeightProperty().bind(editorWrapper.heightProperty());
+            fieldHeaderCell.prefHeightProperty().bind(fieldEditorCell.heightProperty());
             fieldHeaderCell.setMinHeight(Control.USE_PREF_SIZE);
             fieldHeaderCell.setMaxHeight(Control.USE_PREF_SIZE);
             fieldHeader.getChildren().add(fieldHeaderCell);
 
-            // setup RowConstraints
-            RowConstraints constraint = new RowConstraints();
-            constraint.setMinHeight(Control.USE_PREF_SIZE);
-            constraint.setMaxHeight(Control.USE_PREF_SIZE);
-            constraint.prefHeightProperty().bind(editorWrapper.heightProperty());
-            optionsGrid.getRowConstraints().add(constraint);
+            optionsGrid.getRowConstraints().add(MergeGridView.createBoundRowConstraints(fieldEditorCell.heightProperty()));
         }
-    }
-
-    private static void applyRowParity(Region node, int rowIndex) {
-        boolean isOdd = rowIndex % 2 == 1;
-        node.pseudoClassStateChanged(ODD_PSEUDO_CLASS, isOdd);
-        node.pseudoClassStateChanged(EVEN_PSEUDO_CLASS, !isOdd);
     }
 }

@@ -6,13 +6,13 @@ import java.util.List;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 
 import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
+import org.jabref.gui.mergeentries.MergeGridView;
 import org.jabref.gui.mergeentries.threewaymerge.fieldsmerger.FieldMergerFactory;
 import org.jabref.gui.mergeentries.threewaymerge.toolbar.ThreeWayMergeToolbar;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -22,15 +22,15 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
 
 public class ThreeWayMergeView extends VBox {
-    public static final int GRID_COLUMN_MIN_WIDTH = 250;
+    public static final int GRID_COLUMN_MIN_WIDTH = MergeGridView.ENTRY_COLUMN_MIN_WIDTH;
 
     public static final String LEFT_DEFAULT_HEADER = Localization.lang("Left Entry");
     public static final String RIGHT_DEFAULT_HEADER = Localization.lang("Right Entry");
 
-    private final ColumnConstraints fieldNameColumnConstraints = new ColumnConstraints(150);
-    private final ColumnConstraints leftEntryColumnConstraints = new ColumnConstraints(GRID_COLUMN_MIN_WIDTH, 256, Double.MAX_VALUE);
-    private final ColumnConstraints rightEntryColumnConstraints = new ColumnConstraints(GRID_COLUMN_MIN_WIDTH, 256, Double.MAX_VALUE);
-    private final ColumnConstraints mergedEntryColumnConstraints = new ColumnConstraints(GRID_COLUMN_MIN_WIDTH, 256, Double.MAX_VALUE);
+    private final ColumnConstraints fieldNameColumnConstraints = MergeGridView.createFieldNameColumnConstraints();
+    private final ColumnConstraints leftEntryColumnConstraints = MergeGridView.createEntryColumnConstraints();
+    private final ColumnConstraints rightEntryColumnConstraints = MergeGridView.createEntryColumnConstraints();
+    private final ColumnConstraints mergedEntryColumnConstraints = MergeGridView.createEntryColumnConstraints();
     private final ThreeWayMergeToolbar toolbar;
     private final ThreeWayMergeHeaderView headerView;
     private final ScrollPane scrollPane;
@@ -67,7 +67,6 @@ public class ThreeWayMergeView extends VBox {
         headerView = new ThreeWayMergeHeaderView(leftHeader, rightHeader);
         toolbar = new ThreeWayMergeToolbar();
 
-        initializeColumnConstraints();
         initializeMergeGridPane();
         initializeScrollPane();
         initializeHeaderView();
@@ -137,13 +136,6 @@ public class ThreeWayMergeView extends VBox {
         scrollPane.setContent(mergeGridPane);
     }
 
-    private void initializeColumnConstraints() {
-        fieldNameColumnConstraints.setHgrow(Priority.NEVER);
-        leftEntryColumnConstraints.setHgrow(Priority.ALWAYS);
-        rightEntryColumnConstraints.setHgrow(Priority.ALWAYS);
-        mergedEntryColumnConstraints.setHgrow(Priority.ALWAYS);
-    }
-
     private void initializeMergeGridPane() {
         mergeGridPane.getColumnConstraints().addAll(fieldNameColumnConstraints, leftEntryColumnConstraints, rightEntryColumnConstraints, mergedEntryColumnConstraints);
 
@@ -170,10 +162,7 @@ public class ThreeWayMergeView extends VBox {
 
         fieldRows.add(fieldIndex, fieldRow);
 
-        mergeGridPane.add(fieldRow.getFieldNameCell(), 0, fieldIndex);
-        mergeGridPane.add(fieldRow.getLeftValueCell(), 1, fieldIndex);
-        mergeGridPane.add(fieldRow.getRightValueCell(), 2, fieldIndex);
-        mergeGridPane.add(fieldRow.getMergedValueCell(), 3, fieldIndex);
+        MergeGridView.addEntryRow(mergeGridPane, fieldIndex, fieldRow.getFieldNameCell(), fieldRow.getMergedValueCell(), fieldRow.getLeftValueCell(), fieldRow.getRightValueCell());
     }
 
     public BibEntry getMergedEntry() {

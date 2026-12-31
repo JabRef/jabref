@@ -1,8 +1,10 @@
 package org.jabref.gui.mergeentries.multiwaymerge;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Objects;
+import java.util.regex.Pattern;
 
 import javafx.scene.text.Text;
 
@@ -15,37 +17,77 @@ public class DiffHighlighting {
     }
 
     public static List<Text> generateDiffHighlighting(String baseString, String modifiedString, String separator) {
-        List<String> baseStringSplit = Arrays.asList(baseString.split(separator));
-        List<String> modifiedStringSplit = Arrays.asList(modifiedString.split(separator));
-        List<AbstractDelta<String>> deltaList = DiffUtils.diff(baseStringSplit, modifiedStringSplit).getDeltas();
-        List<Text> result = baseStringSplit.stream().map(text -> forUnchanged(text + separator)).collect(Collectors.toList());
-        for (AbstractDelta<String> delta : deltaList.reversed()) {
+        Objects.requireNonNull(baseString, "baseString must not be null");
+        Objects.requireNonNull(modifiedString, "modifiedString must not be null");
+        Objects.requireNonNull(separator, "separator must not be null");
+
+        if (baseString.isEmpty() && modifiedString.isEmpty()) {
+            return List.of();
+        }
+        if (baseString.isEmpty()) {
+            return List.of(forAdded(modifiedString));
+        }
+        if (modifiedString.isEmpty()) {
+            return List.of(forRemoved(baseString));
+        }
+
+        List<String> baseTokens = split(baseString, separator);
+        List<String> modifiedTokens = split(modifiedString, separator);
+        List<AbstractDelta<String>> deltaList = DiffUtils.diff(baseTokens, modifiedTokens).getDeltas();
+
+        List<Text> result = new ArrayList<>();
+        int basePosition = 0;
+        for (AbstractDelta<String> delta : deltaList) {
             int startPos = delta.getSource().getPosition();
-            List<String> lines = delta.getSource().getLines();
-            int offset = 0;
+            while (basePosition < startPos) {
+                result.add(forUnchanged(baseTokens.get(basePosition)));
+                basePosition++;
+            }
+
+            List<String> sourceLines = delta.getSource().getLines();
+            List<String> targetLines = delta.getTarget().getLines();
             switch (delta.getType()) {
-                case CHANGE:
-                    for (String line : lines) {
-                        result.set(startPos + offset, forRemoved(line + separator));
-                        offset++;
+                case CHANGE -> {
+                    for (String line : sourceLines) {
+                        result.add(forRemoved(line));
                     }
-                    result.set(startPos + offset - 1, forRemoved(baseStringSplit.get((startPos + offset) - 1) + separator));
-                    result.add(startPos + offset, forAdded(String.join(separator, delta.getTarget().getLines())));
-                    break;
-                case DELETE:
-                    for (String line : lines) {
-                        result.set(startPos + offset, forRemoved(line + separator));
-                        offset++;
+                    result.add(forAdded(String.join(separator, targetLines)));
+                    basePosition += sourceLines.size();
+                }
+                case DELETE -> {
+                    for (String line : sourceLines) {
+                        result.add(forRemoved(line));
                     }
-                    break;
-                case INSERT:
-                    result.add(delta.getSource().getPosition(), forAdded(String.join(separator, delta.getTarget().getLines())));
-                    break;
-                default:
-                    break;
+                    basePosition += sourceLines.size();
+                }
+                case INSERT ->
+                        result.add(forAdded(String.join(separator, targetLines)));
+                default -> {
+                    // no-op
+                }
             }
         }
+
+        while (basePosition < baseTokens.size()) {
+            result.add(forUnchanged(baseTokens.get(basePosition)));
+            basePosition++;
+        }
+
+        if (!separator.isEmpty()) {
+            for (int i = 0; i < result.size() - 1; i++) {
+                Text node = result.get(i);
+                node.setText(node.getText() + separator);
+            }
+        }
+
         return result;
+    }
+
+    private static List<String> split(String input, String separator) {
+        if (separator.isEmpty()) {
+            return Arrays.asList(input.split(""));
+        }
+        return Arrays.asList(input.split(Pattern.quote(separator), -1));
     }
 
     public static Text forChanged(String text) {
