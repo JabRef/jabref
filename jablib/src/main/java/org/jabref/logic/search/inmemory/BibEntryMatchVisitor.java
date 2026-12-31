@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
+import org.jabref.logic.search.AccentFolding;
 import org.jabref.logic.search.query.SearchFieldConstants;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -206,7 +207,8 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
     /// @param decodedValue the LaTeX-free text, such as `Düsseldorf`. Plain Unicode text may be identical in both forms.
     /// @param matchKind    one of [SearchFlags#INEXACT_MATCH], [SearchFlags#EXACT_MATCH], [SearchFlags#REGULAR_EXPRESSION]
     private static boolean matchDecodedValue(String value, String decodedValue, String term, SearchFlags matchKind, boolean caseSensitive) {
-        if (matchRawValue(decodedValue, term, matchKind, caseSensitive)) {
+        boolean valueChanged = !decodedValue.equals(value);
+        if (valueChanged && matchRawValue(decodedValue, term, matchKind, caseSensitive)) {
             return true;
         }
         if (matchKind == SearchFlags.REGULAR_EXPRESSION) {
@@ -216,15 +218,13 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
         String decodedTerm = LatexToUnicodeAdapter.format(term);
         return !decodedTerm.isEmpty() && !decodedTerm.equals(term)
                 && (matchRawValue(value, decodedTerm, matchKind, caseSensitive)
-                || matchRawValue(decodedValue, decodedTerm, matchKind, caseSensitive));
+                || (valueChanged && matchRawValue(decodedValue, decodedTerm, matchKind, caseSensitive)));
     }
 
     private static boolean matchRawValue(String value, String term, SearchFlags matchKind, boolean caseSensitive) {
         return switch (matchKind) {
             case INEXACT_MATCH ->
-                    caseSensitive
-                    ? value.contains(term)
-                    : value.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT));
+                    contains(value, term, caseSensitive);
             case EXACT_MATCH ->
                     caseSensitive ? value.equals(term) : value.equalsIgnoreCase(term);
             case REGULAR_EXPRESSION ->
@@ -232,6 +232,25 @@ class BibEntryMatchVisitor extends SearchBaseVisitor<Boolean> {
             default ->
                     throw new IllegalArgumentException("matchKind must be INEXACT_MATCH, EXACT_MATCH, or REGULAR_EXPRESSION, got " + matchKind);
         };
+    }
+
+    // [impl->req~search.unaccented-contains~1]
+    private static boolean contains(String value, String term, boolean caseSensitive) {
+        String comparisonValue = caseSensitive ? value : value.toLowerCase(Locale.ROOT);
+        String comparisonTerm = caseSensitive ? term : term.toLowerCase(Locale.ROOT);
+        if (comparisonValue.contains(comparisonTerm)) {
+            return true;
+        }
+        if (AccentFolding.isAscii(value) || AccentFolding.hasAccents(term)) {
+            return false;
+        }
+        String foldedValue = AccentFolding.fold(value);
+        if (foldedValue.equals(value)) {
+            return false;
+        }
+        return caseSensitive
+               ? foldedValue.contains(term)
+               : foldedValue.toLowerCase(Locale.ROOT).contains(comparisonTerm);
     }
 
     private static boolean matchRegex(String value, String pattern, boolean caseSensitive) {

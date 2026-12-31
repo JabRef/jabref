@@ -492,6 +492,18 @@
   ],
   "resources": [
     {
+      "glob": "com/ibm/icu/ICUConfig.properties"
+    },
+    {
+      "glob": "com/ibm/icu/impl/data/icudt*/nfc.nrm"
+    },
+    {
+      "glob": "com/ibm/icu/impl/data/icudt*/pnames.icu"
+    },
+    {
+      "glob": "com/ibm/icu/impl/data/icudt*/uprops.icu"
+    },
+    {
       "glob": "csl-styles/ieee.csl"
     },
     {

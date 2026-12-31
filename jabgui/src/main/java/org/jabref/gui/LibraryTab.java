@@ -293,9 +293,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     static final class SharedDatabaseLoadingTask extends BackgroundTask<BibDatabaseContext> {
         private final Callable<BibDatabaseContext> connectionTask;
+        private final String databaseName;
         private final SharedDatabaseLoadingCallbacks callbacks;
 
-        SharedDatabaseLoadingTask(Callable<BibDatabaseContext> connectionTask, SharedDatabaseLoadingCallbacks callbacks) {
+        SharedDatabaseLoadingTask(Callable<BibDatabaseContext> connectionTask, String databaseName, SharedDatabaseLoadingCallbacks callbacks) {
+            this.databaseName = databaseName;
             this.connectionTask = connectionTask;
             this.callbacks = callbacks;
         }
@@ -489,15 +491,23 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 .getLibraryTabs()
                 .stream()
                 .filter(tab -> tab.getBibDatabaseContext().getDatabasePath().isEmpty()
-                        && tab.getBibDatabaseContext().getLocation() == DatabaseLocation.LOCAL)
+                        && tab.getBibDatabaseContext().getLocation() == DatabaseLocation.LOCAL
+                        && tab.getConnectingDatabaseName().isEmpty())
                 .toList();
 
         return untitledTabs.indexOf(this);
     }
 
-    private static void addSharedDbInformation(StringBuilder text, BibDatabaseContext bibDatabaseContext) {
-        Optional.ofNullable(bibDatabaseContext.getDBMSSynchronizer())
-                .map(DatabaseSynchronizer::getDBName)
+    /// The name of the shared database this tab is connecting to; until connected, the tab holds an empty local library.
+    private Optional<String> getConnectingDatabaseName() {
+        return bibDatabaseContext.getLocation() == DatabaseLocation.LOCAL && dataLoadingTask instanceof SharedDatabaseLoadingTask loadingTask
+               ? Optional.of(loadingTask.databaseName)
+               : Optional.empty();
+    }
+
+    private void addSharedDbInformation(StringBuilder text) {
+        getConnectingDatabaseName()
+                .or(() -> Optional.ofNullable(bibDatabaseContext.getDBMSSynchronizer()).map(DatabaseSynchronizer::getDBName))
                 .ifPresent(text::append);
         text.append(" [");
         text.append(Localization.lang("shared"));
@@ -724,7 +734,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     public void updateTabTitle(boolean isChanged) {
         boolean isAutosaveEnabled = preferences.getLibraryPreferences().shouldAutoSave();
 
-        DatabaseLocation databaseLocation = bibDatabaseContext.getLocation();
+        DatabaseLocation databaseLocation = getConnectingDatabaseName().isPresent() ? DatabaseLocation.SHARED : bibDatabaseContext.getLocation();
         Optional<Path> file = bibDatabaseContext.getDatabasePath();
 
         StringBuilder tabTitle = new StringBuilder();
@@ -745,9 +755,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
             if (databaseLocation == DatabaseLocation.SHARED) {
                 tabTitle.append(" \u2013 ");
-                addSharedDbInformation(tabTitle, bibDatabaseContext);
+                addSharedDbInformation(tabTitle);
                 toolTipText.append(' ');
-                addSharedDbInformation(toolTipText, bibDatabaseContext);
+                addSharedDbInformation(toolTipText);
             }
 
             // Database mode
@@ -767,8 +777,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                     tabTitle.append(Localization.lang("untitled"));
                 }
             } else {
-                addSharedDbInformation(tabTitle, bibDatabaseContext);
-                addSharedDbInformation(toolTipText, bibDatabaseContext);
+                addSharedDbInformation(tabTitle);
+                addSharedDbInformation(toolTipText);
             }
             addModeInfo(toolTipText, bibDatabaseContext);
             if ((databaseLocation == DatabaseLocation.LOCAL) && bibDatabaseContext.getDatabase().hasEntries()) {
@@ -1158,16 +1168,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         synchronized (this) {
             closed = true;
         }
-        boolean wasLoading = dataLoadingTask != null;
         if (dataLoadingTask != null) {
             dataLoadingTask.cancel();
         }
         if (bibDatabaseContext.getLocation() == DatabaseLocation.SHARED) {
-            if (wasLoading) {
-                closeSharedDatabase(bibDatabaseContext);
-            } else {
-                SharedDatabaseCleanup.close(bibDatabaseContext, taskExecutor);
-            }
+            SharedDatabaseCleanup.close(bibDatabaseContext, taskExecutor);
         }
         try {
             changeMonitor.ifPresent(DatabaseChangeMonitor::unregister);
@@ -1262,9 +1267,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return alreadyOpen.isPresent();
     }
 
-    /// Closes this tab before its loading task is dropped: until loading succeeded, the tab holds the placeholder
-    /// context of a connection that was never opened, and only a loading tab gets the cleanup suited to it in
-    /// [#onClosed(Event)].
+    /// Closes this tab before its loading task is dropped: until loading succeeded, the tab holds an empty placeholder,
+    /// and only a loading tab is closed without offering to save it (see [#confirmClose()]).
     void closeWhileLoading() {
         loading.set(false);
         tabContainer.closeTab(this);
@@ -1694,10 +1698,13 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     /// Creates a shared-library tab that displays the main table's loading indicator until `connectionTask` has connected.
-    /// The dummy context is replaced with the connected context on success; cancellation closes the connected context instead.
+    /// The placeholder context is replaced with the connected context on success; cancellation closes the connected context instead.
+    ///
+    /// @param databaseName names the tab until the connection is established
     // [impl->req~shared-database.loading-indicator~1]
     public static LibraryTab createLibraryTab(Callable<BibDatabaseContext> connectionTask,
-                                              BibDatabaseContext dummyContext,
+                                              BibDatabaseContext placeholderContext,
+                                              String databaseName,
                                               DialogService dialogService,
                                               AiService aiService,
                                               GuiPreferences preferences,
@@ -1711,7 +1718,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                                               BiConsumer<LibraryTab, BibDatabaseContext> onSuccess,
                                               Consumer<Exception> onFailure) {
         LibraryTab newTab = new LibraryTab(
-                dummyContext,
+                placeholderContext,
                 tabContainer,
                 dialogService,
                 aiService,
@@ -1725,7 +1732,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 true);
 
         SharedDatabaseLoadingCallbacks callbacks = new SharedDatabaseLoadingCallbacks(newTab, taskExecutor, onSuccess, onFailure);
-        BackgroundTask<BibDatabaseContext> dataLoadingTask = new SharedDatabaseLoadingTask(connectionTask, callbacks);
+        BackgroundTask<BibDatabaseContext> dataLoadingTask = new SharedDatabaseLoadingTask(connectionTask, databaseName, callbacks);
         newTab.setDataLoadingTask(dataLoadingTask);
         dataLoadingTask.onSuccess(callbacks::onDatabaseLoadingSucceed)
                        .onFailure(callbacks::onDatabaseLoadingFailed);
