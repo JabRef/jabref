@@ -21,10 +21,17 @@ import org.slf4j.LoggerFactory;
 /// Mapping between Msbib and biblatex All Fields: <a href = "https://msdn.microsoft.com/de-de/library/office/documentformat.openxml.bibliography">List
 /// of all MSBib fields</a>
 public class MSBibMapping {
-
+    /// Marks that the export wrote a default thesis type because the entry has no `type` field
+    public static final String THESIS_TYPE_IS_DEFAULT = "BIBTEX_ThesisTypeIsDefault";
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibMapping.class);
 
     private static final String BIBTEX_PREFIX = "BIBTEX_";
+
+    private static final Map<EntryType, String> DEFAULT_THESIS_TYPES = Map.of(
+            StandardEntryType.TechReport, "Tech. rep.",
+            StandardEntryType.MastersThesis, "Master's thesis",
+            StandardEntryType.PhdThesis, "Ph.D. dissertation",
+            StandardEntryType.Unpublished, "unpublished");
     private static final String MSBIB_PREFIX = "msbib-";
     private static final BiMap<String, Integer> LANG_TO_LCID = HashBiMap.create();
     private static final BiMap<Field, String> BIBLATEX_TO_MS_BIB = HashBiMap.create();
@@ -161,6 +168,11 @@ public class MSBibMapping {
     }
 
     private MSBibMapping() {
+    }
+
+    /// The thesis type the export writes if an entry has no `type` field
+    public static Optional<String> getDefaultThesisType(EntryType entryType) {
+        return Optional.ofNullable(DEFAULT_THESIS_TYPES.get(entryType));
     }
 
     public static EntryType getBiblatexEntryType(String msbibType) {
