@@ -17,6 +17,7 @@ A `DBMSSynchronizer` is created with an established connection, so it never exis
 Afterwards, listeners are registered, and only then `openSharedDatabase()` loads the data: replaying the changes of an earlier session may already ask the user to merge.
 
 Until the connection is established, the library tab holds an empty local library as placeholder and only displays the name of the database.
+The placeholder becomes available as a **Copy to** destination when the connected library replaces it.
 A library with the location `SHARED` is therefore always backed by a synchronizer.
 
 ## Flow of calls

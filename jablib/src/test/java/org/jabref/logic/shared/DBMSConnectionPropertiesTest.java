@@ -12,11 +12,21 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class DBMSConnectionPropertiesTest {
+
+    @Test
+    void jdbcPropertiesOmitBlankUsername() {
+        DBMSConnectionProperties properties = new DBMSConnectionPropertiesBuilder()
+                .setUser(" ")
+                .createDBMSConnectionProperties();
+
+        assertNull(properties.asProperties().getProperty("user"));
+    }
 
     @Test
     void connectionsAreKeptAlive() {

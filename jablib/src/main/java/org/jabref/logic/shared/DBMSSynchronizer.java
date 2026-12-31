@@ -108,6 +108,7 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
     private final String dbName;
     private final OfflineChanges offlineChanges;
     private boolean sharedDatabaseOpen;
+    private final AtomicBoolean closeStarted = new AtomicBoolean();
 
     private MetaData metaData;
     private final BibDatabaseContext bibDatabaseContext;
@@ -1094,10 +1095,7 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
             initialized = true;
         } finally {
             if (!initialized) {
-                // closeSharedDatabase ignores a synchronizer that never finished opening, so a failed attempt has to
-                // release its connection and listener here; otherwise every retry leaves one of each behind
-                dbmsProcessor.stopNotificationListener();
-                closeQuietly(currentConnection);
+                finishClose();
             }
         }
         sharedDatabaseOpen = true;
@@ -1120,7 +1118,16 @@ public class DBMSSynchronizer implements DatabaseSynchronizer {
 
     @Override
     public void finishClose() {
+        if (!closeStarted.compareAndSet(false, true)) {
+            return;
+        }
+        closed = true;
         if (!sharedDatabaseOpen) {
+            if (ownedSyncExecutor != null) {
+                ownedSyncExecutor.shutdownNow();
+            }
+            dbmsProcessor.stopNotificationListener();
+            closeQuietly(currentConnection);
             return;
         }
         sharedDatabaseOpen = false;

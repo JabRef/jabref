@@ -117,6 +117,18 @@ class DBMSSynchronizerTest {
         connectorTest.close();
     }
 
+    @Test
+    void closingBeforeOpeningReleasesTheConnection() throws Exception {
+        DBMSConnection connection = connectorTest.getTestDBMSConnection();
+        DBMSSynchronizer synchronizer = new DBMSSynchronizer(
+                new BibDatabaseContext(), connection, ',', mock(FieldPreferences.class), pattern,
+                new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor());
+
+        synchronizer.closeSharedDatabase();
+
+        assertTrue(connection.getConnection().isClosed());
+    }
+
     @ParameterizedTest
     @EnumSource(value = EntriesEventSource.class, names = {"LOCAL", "LOCAL_FILE_IMPORT"})
     void entryAddedEventListener(EntriesEventSource source) throws SQLException {
