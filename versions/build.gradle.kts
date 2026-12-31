@@ -50,10 +50,10 @@ val jbang = "0.145.0"
 extra["jbangVersion"] = jbang
 
 dependencies {
-    api(platform("ai.djl:bom:0.41.0"))
+    api(platform("ai.djl:bom:0.42.0"))
     api(platform("com.konghq:unirest-java-bom:4.14.0"))
     api(platform("com.squareup.okhttp3:okhttp-bom:5.5.1"))
-    api(platform("dev.langchain4j:langchain4j-bom:1.25.1"))
+    api(platform("dev.langchain4j:langchain4j-bom:1.26.0"))
     api(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
     api(platform("org.junit:junit-bom:6.1.3"))
     api(platform("org.glassfish.grizzly:grizzly-bom:5.0.4"))
@@ -76,7 +76,7 @@ configurations.named("api") {
 dependencies.constraints {
     api("cc.jilt:jilt:1.9.2")
 
-    api("com.dlsc.gemsfx:gemsfx:4.21.0")
+    api("com.dlsc.gemsfx:gemsfx:4.21.1")
     api("com.dlsc.unitfx:unitfx:1.0.10")
     api("com.dlsc.pdfviewfx:pdfviewfx:3.6.2")
     api("com.ibm.icu:icu4j:72.0.1!!")
@@ -126,7 +126,7 @@ dependencies.constraints {
     api("jakarta.inject:jakarta.inject-api:2.0.1")
     api("jakarta.validation:jakarta.validation-api:3.1.1")
     api("jakarta.ws.rs:jakarta.ws.rs-api:4.0.0")
-    api("net.bytebuddy:byte-buddy:1.18.17")
+    api("net.bytebuddy:byte-buddy:1.18.18")
     api("net.harawata:appdirs:1.5.0")
     api("net.java.dev.jna:jna-jpms:5.19.1")
     api("net.java.dev.jna:jna-platform:5.19.1")

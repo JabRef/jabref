@@ -17,8 +17,6 @@ import org.jabref.model.entry.BibEntryType;
 import org.jabref.model.entry.BibtexString;
 import org.jabref.model.metadata.MetaData;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Everything written to a `.bib` file that the merge takes from `current` as it is, because
 /// [org.jabref.logic.git.merge.planning.SemanticMergeAnalyzer] plans entries with a citation key
 /// only. Two versions with equal non-entry content can be merged without losing any of it.
@@ -27,7 +25,6 @@ import org.jspecify.annotations.NullMarked;
 /// serialized form, because [MetaData#equals] ignores items JabRef does not know. That includes the
 /// embedded JSON metadata, which is serialized apart from the `jabref-meta:` items. The shared
 /// database ID and the encoding are written as file header, not as part of the metadata.
-@NullMarked
 record NonEntryContent(
         List<BibEntry> keylessEntries,
         Map<String, BibtexString> strings,

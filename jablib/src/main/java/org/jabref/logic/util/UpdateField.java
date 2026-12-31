@@ -30,37 +30,12 @@ public class UpdateField {
 
     /// Undoable change of field value
     ///
+    /// @param newValue                  the value to set, an empty value removes the field
     /// @param nullFieldIfValueIsTheSame If true the field value is removed when the current value is equals to newValue
     public static Optional<FieldChange> updateField(BibEntry be, Field field, String newValue,
                                                     Boolean nullFieldIfValueIsTheSame) {
-        String writtenValue = "";
-        String oldValue = "";
-        if (be.hasField(field)) {
-            oldValue = be.getField(field).get();
-            if ((newValue == null) || (oldValue.equals(newValue) && nullFieldIfValueIsTheSame)) {
-                // If the new field value is null or the old and the new value are the same and flag is set
-                // Clear the field
-                be.clearField(field);
-            } else if (!oldValue.equals(newValue)) {
-                // Update
-                writtenValue = newValue;
-                be.setField(field, newValue);
-            } else {
-                // Values are the same, do nothing
-                return Optional.empty();
-            }
-        } else {
-            // old field value not set
-            if (newValue == null) {
-                // Do nothing
-                return Optional.empty();
-            } else {
-                // Set new value
-                writtenValue = newValue;
-                be.setField(field, newValue);
-            }
-        }
-        return Optional.of(new FieldChange(be, field, oldValue, writtenValue));
+        boolean isTheSame = be.getField(field).filter(newValue::equals).isPresent();
+        return nullFieldIfValueIsTheSame && isTheSame ? be.clearField(field) : be.setField(field, newValue);
     }
 
     private static void setAutomaticFields(BibEntry entry, boolean setOwner, String owner, boolean setTimeStamp, String timeStamp) {

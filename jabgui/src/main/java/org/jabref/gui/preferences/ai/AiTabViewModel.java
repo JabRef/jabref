@@ -92,13 +92,13 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final StringProperty anthropicChatModel = new SimpleStringProperty();
     private final StringProperty huggingFaceChatModel = new SimpleStringProperty();
 
-    private final StringProperty currentApiKey = new SimpleStringProperty();
+    private final StringProperty currentApiKey = new SimpleStringProperty("");
 
-    private final StringProperty openAiApiKey = new SimpleStringProperty();
-    private final StringProperty mistralAiApiKey = new SimpleStringProperty();
-    private final StringProperty geminiAiApiKey = new SimpleStringProperty();
-    private final StringProperty anthropicApiKey = new SimpleStringProperty();
-    private final StringProperty huggingFaceApiKey = new SimpleStringProperty();
+    private final StringProperty openAiApiKey = new SimpleStringProperty("");
+    private final StringProperty mistralAiApiKey = new SimpleStringProperty("");
+    private final StringProperty geminiAiApiKey = new SimpleStringProperty("");
+    private final StringProperty anthropicApiKey = new SimpleStringProperty("");
+    private final StringProperty huggingFaceApiKey = new SimpleStringProperty("");
 
     private final BooleanProperty customizeExpertSettings = new SimpleBooleanProperty();
     private final BooleanProperty enableAiDebugProvider = new SimpleBooleanProperty();
@@ -142,12 +142,12 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final ListProperty<TokenEstimatorKind> tokenEstimationAlgorithmsProperty =
             new SimpleListProperty<>(FXCollections.observableArrayList(TokenEstimatorKind.values()));
 
-    private final StringProperty temperature = new SimpleStringProperty();
+    private final StringProperty temperature = new SimpleStringProperty("");
     private final IntegerProperty contextWindowSize = new SimpleIntegerProperty();
     private final IntegerProperty documentSplitterChunkSize = new SimpleIntegerProperty();
     private final IntegerProperty documentSplitterOverlapSize = new SimpleIntegerProperty();
     private final IntegerProperty ragMaxResultsCount = new SimpleIntegerProperty();
-    private final StringProperty ragMinScore = new SimpleStringProperty();
+    private final StringProperty ragMinScore = new SimpleStringProperty("");
 
     private final BooleanProperty disableBasicSettings = new SimpleBooleanProperty(true);
     private final BooleanProperty disableExpertSettings = new SimpleBooleanProperty(true);
@@ -560,11 +560,11 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setAnthropicChatModel(anthropicChatModel.get() == null ? "" : anthropicChatModel.get());
         workingAiPreferences.setHuggingFaceChatModel(huggingFaceChatModel.get() == null ? "" : huggingFaceChatModel.get());
 
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.OPEN_AI, openAiApiKey.get() == null ? "" : openAiApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.MISTRAL_AI, mistralAiApiKey.get() == null ? "" : mistralAiApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.GEMINI, geminiAiApiKey.get() == null ? "" : geminiAiApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.ANTHROPIC, anthropicApiKey.get() == null ? "" : anthropicApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.HUGGING_FACE, huggingFaceApiKey.get() == null ? "" : huggingFaceApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.OPEN_AI, openAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.MISTRAL_AI, mistralAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.GEMINI, geminiAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.ANTHROPIC, anthropicApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.HUGGING_FACE, huggingFaceApiKey.get());
 
         workingAiPreferences.setCustomizeExpertSettings(customizeExpertSettings.get());
         workingAiPreferences.setEnableAiDebugProvider(enableAiDebugProvider.get());

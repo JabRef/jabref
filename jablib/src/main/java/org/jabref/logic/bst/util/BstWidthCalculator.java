@@ -1,7 +1,5 @@
 package org.jabref.logic.bst.util;
 
-import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,7 +10,6 @@ import org.slf4j.LoggerFactory;
 /// contained in the control sequences associated with a special character, and
 /// pushes the resulting string. If the literal isn't a string, it complains and
 /// pushes the null string.
-@NullMarked
 public class BstWidthCalculator {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BstWidthCalculator.class);
@@ -27,111 +24,104 @@ public class BstWidthCalculator {
      * only for relative comparisons, the units have no meaning.
      */
 
-    private static int @Nullable [] widths;
+    private static final int[] WIDTHS = new int[128];
 
     static {
-        if (BstWidthCalculator.widths == null) {
-            BstWidthCalculator.widths = new int[128];
-
-            for (int i = 0; i < 128; i++) {
-                BstWidthCalculator.widths[i] = 0;
-            }
-            BstWidthCalculator.widths[32] = 278;
-            BstWidthCalculator.widths[33] = 278;
-            BstWidthCalculator.widths[34] = 500;
-            BstWidthCalculator.widths[35] = 833;
-            BstWidthCalculator.widths[36] = 500;
-            BstWidthCalculator.widths[37] = 833;
-            BstWidthCalculator.widths[38] = 778;
-            BstWidthCalculator.widths[39] = 278;
-            BstWidthCalculator.widths[40] = 389;
-            BstWidthCalculator.widths[41] = 389;
-            BstWidthCalculator.widths[42] = 500;
-            BstWidthCalculator.widths[43] = 778;
-            BstWidthCalculator.widths[44] = 278;
-            BstWidthCalculator.widths[45] = 333;
-            BstWidthCalculator.widths[46] = 278;
-            BstWidthCalculator.widths[47] = 500;
-            BstWidthCalculator.widths[48] = 500;
-            BstWidthCalculator.widths[49] = 500;
-            BstWidthCalculator.widths[50] = 500;
-            BstWidthCalculator.widths[51] = 500;
-            BstWidthCalculator.widths[52] = 500;
-            BstWidthCalculator.widths[53] = 500;
-            BstWidthCalculator.widths[54] = 500;
-            BstWidthCalculator.widths[55] = 500;
-            BstWidthCalculator.widths[56] = 500;
-            BstWidthCalculator.widths[57] = 500;
-            BstWidthCalculator.widths[58] = 278;
-            BstWidthCalculator.widths[59] = 278;
-            BstWidthCalculator.widths[60] = 278;
-            BstWidthCalculator.widths[61] = 778;
-            BstWidthCalculator.widths[62] = 472;
-            BstWidthCalculator.widths[63] = 472;
-            BstWidthCalculator.widths[64] = 778;
-            BstWidthCalculator.widths[65] = 750;
-            BstWidthCalculator.widths[66] = 708;
-            BstWidthCalculator.widths[67] = 722;
-            BstWidthCalculator.widths[68] = 764;
-            BstWidthCalculator.widths[69] = 681;
-            BstWidthCalculator.widths[70] = 653;
-            BstWidthCalculator.widths[71] = 785;
-            BstWidthCalculator.widths[72] = 750;
-            BstWidthCalculator.widths[73] = 361;
-            BstWidthCalculator.widths[74] = 514;
-            BstWidthCalculator.widths[75] = 778;
-            BstWidthCalculator.widths[76] = 625;
-            BstWidthCalculator.widths[77] = 917;
-            BstWidthCalculator.widths[78] = 750;
-            BstWidthCalculator.widths[79] = 778;
-            BstWidthCalculator.widths[80] = 681;
-            BstWidthCalculator.widths[81] = 778;
-            BstWidthCalculator.widths[82] = 736;
-            BstWidthCalculator.widths[83] = 556;
-            BstWidthCalculator.widths[84] = 722;
-            BstWidthCalculator.widths[85] = 750;
-            BstWidthCalculator.widths[86] = 750;
-            BstWidthCalculator.widths[87] = 1028;
-            BstWidthCalculator.widths[88] = 750;
-            BstWidthCalculator.widths[89] = 750;
-            BstWidthCalculator.widths[90] = 611;
-            BstWidthCalculator.widths[91] = 278;
-            BstWidthCalculator.widths[92] = 500;
-            BstWidthCalculator.widths[93] = 278;
-            BstWidthCalculator.widths[94] = 500;
-            BstWidthCalculator.widths[95] = 278;
-            BstWidthCalculator.widths[96] = 278;
-            BstWidthCalculator.widths[97] = 500;
-            BstWidthCalculator.widths[98] = 556;
-            BstWidthCalculator.widths[99] = 444;
-            BstWidthCalculator.widths[100] = 556;
-            BstWidthCalculator.widths[101] = 444;
-            BstWidthCalculator.widths[102] = 306;
-            BstWidthCalculator.widths[103] = 500;
-            BstWidthCalculator.widths[104] = 556;
-            BstWidthCalculator.widths[105] = 278;
-            BstWidthCalculator.widths[106] = 306;
-            BstWidthCalculator.widths[107] = 528;
-            BstWidthCalculator.widths[108] = 278;
-            BstWidthCalculator.widths[109] = 833;
-            BstWidthCalculator.widths[110] = 556;
-            BstWidthCalculator.widths[111] = 500;
-            BstWidthCalculator.widths[112] = 556;
-            BstWidthCalculator.widths[113] = 528;
-            BstWidthCalculator.widths[114] = 392;
-            BstWidthCalculator.widths[115] = 394;
-            BstWidthCalculator.widths[116] = 389;
-            BstWidthCalculator.widths[117] = 556;
-            BstWidthCalculator.widths[118] = 528;
-            BstWidthCalculator.widths[119] = 722;
-            BstWidthCalculator.widths[120] = 528;
-            BstWidthCalculator.widths[121] = 528;
-            BstWidthCalculator.widths[122] = 444;
-            BstWidthCalculator.widths[123] = 500;
-            BstWidthCalculator.widths[124] = 1000;
-            BstWidthCalculator.widths[125] = 500;
-            BstWidthCalculator.widths[126] = 500;
-        }
+        WIDTHS[32] = 278;
+        WIDTHS[33] = 278;
+        WIDTHS[34] = 500;
+        WIDTHS[35] = 833;
+        WIDTHS[36] = 500;
+        WIDTHS[37] = 833;
+        WIDTHS[38] = 778;
+        WIDTHS[39] = 278;
+        WIDTHS[40] = 389;
+        WIDTHS[41] = 389;
+        WIDTHS[42] = 500;
+        WIDTHS[43] = 778;
+        WIDTHS[44] = 278;
+        WIDTHS[45] = 333;
+        WIDTHS[46] = 278;
+        WIDTHS[47] = 500;
+        WIDTHS[48] = 500;
+        WIDTHS[49] = 500;
+        WIDTHS[50] = 500;
+        WIDTHS[51] = 500;
+        WIDTHS[52] = 500;
+        WIDTHS[53] = 500;
+        WIDTHS[54] = 500;
+        WIDTHS[55] = 500;
+        WIDTHS[56] = 500;
+        WIDTHS[57] = 500;
+        WIDTHS[58] = 278;
+        WIDTHS[59] = 278;
+        WIDTHS[60] = 278;
+        WIDTHS[61] = 778;
+        WIDTHS[62] = 472;
+        WIDTHS[63] = 472;
+        WIDTHS[64] = 778;
+        WIDTHS[65] = 750;
+        WIDTHS[66] = 708;
+        WIDTHS[67] = 722;
+        WIDTHS[68] = 764;
+        WIDTHS[69] = 681;
+        WIDTHS[70] = 653;
+        WIDTHS[71] = 785;
+        WIDTHS[72] = 750;
+        WIDTHS[73] = 361;
+        WIDTHS[74] = 514;
+        WIDTHS[75] = 778;
+        WIDTHS[76] = 625;
+        WIDTHS[77] = 917;
+        WIDTHS[78] = 750;
+        WIDTHS[79] = 778;
+        WIDTHS[80] = 681;
+        WIDTHS[81] = 778;
+        WIDTHS[82] = 736;
+        WIDTHS[83] = 556;
+        WIDTHS[84] = 722;
+        WIDTHS[85] = 750;
+        WIDTHS[86] = 750;
+        WIDTHS[87] = 1028;
+        WIDTHS[88] = 750;
+        WIDTHS[89] = 750;
+        WIDTHS[90] = 611;
+        WIDTHS[91] = 278;
+        WIDTHS[92] = 500;
+        WIDTHS[93] = 278;
+        WIDTHS[94] = 500;
+        WIDTHS[95] = 278;
+        WIDTHS[96] = 278;
+        WIDTHS[97] = 500;
+        WIDTHS[98] = 556;
+        WIDTHS[99] = 444;
+        WIDTHS[100] = 556;
+        WIDTHS[101] = 444;
+        WIDTHS[102] = 306;
+        WIDTHS[103] = 500;
+        WIDTHS[104] = 556;
+        WIDTHS[105] = 278;
+        WIDTHS[106] = 306;
+        WIDTHS[107] = 528;
+        WIDTHS[108] = 278;
+        WIDTHS[109] = 833;
+        WIDTHS[110] = 556;
+        WIDTHS[111] = 500;
+        WIDTHS[112] = 556;
+        WIDTHS[113] = 528;
+        WIDTHS[114] = 392;
+        WIDTHS[115] = 394;
+        WIDTHS[116] = 389;
+        WIDTHS[117] = 556;
+        WIDTHS[118] = 528;
+        WIDTHS[119] = 722;
+        WIDTHS[120] = 528;
+        WIDTHS[121] = 528;
+        WIDTHS[122] = 444;
+        WIDTHS[123] = 500;
+        WIDTHS[124] = 1000;
+        WIDTHS[125] = 500;
+        WIDTHS[126] = 500;
     }
 
     private BstWidthCalculator() {
@@ -159,8 +149,8 @@ public class BstWidthCalculator {
     }
 
     public static int getCharWidth(char c) {
-        if (BstWidthCalculator.widths != null && (c >= 0) && (c < 128)) {
-            return BstWidthCalculator.widths[c];
+        if (c < WIDTHS.length) {
+            return WIDTHS[c];
         } else {
             return 0;
         }

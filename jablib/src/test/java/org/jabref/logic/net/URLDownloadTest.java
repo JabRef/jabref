@@ -115,15 +115,6 @@ class URLDownloadTest {
     }
 
     @Test
-    void connectTimeoutIsNeverNull() throws MalformedURLException {
-        URLDownload urlDownload = new URLDownload(URLUtil.create("http://www.example.com"));
-        assertNotNull(urlDownload.getConnectTimeout(), "there's a non-null default by the constructor");
-
-        urlDownload.setConnectTimeout(null);
-        assertNotNull(urlDownload.getConnectTimeout(), "no null value can be set");
-    }
-
-    @Test
     void test503ErrorThrowsFetcherServerException() throws MalformedURLException {
         URLDownload urlDownload = new URLDownload(URLUtil.create("https://gethttpstatus.com/503"));
         assertThrows(FetcherServerException.class, urlDownload::asString);

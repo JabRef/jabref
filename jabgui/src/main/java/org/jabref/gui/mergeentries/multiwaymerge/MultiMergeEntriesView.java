@@ -7,12 +7,18 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.DoubleBinding;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.MapChangeListener;
+import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -40,6 +46,10 @@ import javafx.scene.text.TextAlignment;
 
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.mergeentries.DiffMode;
+import org.jabref.gui.mergeentries.threewaymerge.cell.FieldNameCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.FieldValueCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.HeaderCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.ThreeWayMergeCell;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.BaseDialog;
 import org.jabref.gui.util.BindingsHelper;
@@ -66,6 +76,11 @@ import org.slf4j.LoggerFactory;
 
 public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
     public static final int ACTIVE_COLUMNS_MINIMUM = 1;
+
+    private static final String FIELD_CELL_STYLE_CLASS = "field-cell";
+    private static final String MERGED_FIELD_STYLE_CLASS = "merged-field";
+    private static final PseudoClass ODD_PSEUDO_CLASS = PseudoClass.getPseudoClass(ThreeWayMergeCell.ODD_PSEUDO_CLASS);
+    private static final PseudoClass EVEN_PSEUDO_CLASS = PseudoClass.getPseudoClass(ThreeWayMergeCell.EVEN_PSEUDO_CLASS);
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MultiMergeEntriesView.class);
 
@@ -138,6 +153,9 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         leftScrollPane.vvalueProperty().bindBidirectional(centerScrollPane.vvalueProperty());
         rightScrollPane.vvalueProperty().bindBidirectional(centerScrollPane.vvalueProperty());
 
+        failedSuppliers.managedProperty().bind(failedSuppliers.visibleProperty());
+        failedSuppliers.visibleProperty().bind(failedSuppliers.textProperty().isNotEmpty());
+
         viewModel.failedSuppliersProperty().addListener((_, _, _) -> {
             failedSuppliers.setText(viewModel.failedSuppliersProperty().get().isEmpty() ? "" : Localization.lang(
                     "Could not extract Metadata from: %0",
@@ -167,7 +185,10 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         // add header
         int columnIndex = supplierHeader.getChildren().size();
         ToggleButton header = generateEntryHeader(entrySourceColumn, columnIndex);
-        header.getStyleClass().addAll("toggle-button", "padding-4");
+        header.getStyleClass().setAll(HeaderCell.DEFAULT_STYLE_CLASS, "padding-8");
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.setCursor(Cursor.HAND);
+        header.setMaxHeight(Double.MAX_VALUE);
         HBox.setHgrow(header, Priority.ALWAYS);
         supplierHeader.getChildren().add(header);
         header.setMinWidth(250);
@@ -319,6 +340,11 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
 
                 FieldRow row = fieldRows.get(field);
 
+                getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-4-8", FieldValueCell.DEFAULT_STYLE_CLASS);
+                applyRowParity(this, row.rowIndex);
+                setAlignment(Pos.CENTER_LEFT);
+                setSpacing(4);
+
                 prefWidthProperty().bind(((Region) supplierHeader.getChildren().get(columnIndex)).widthProperty());
                 setMinWidth(Control.USE_PREF_SIZE);
                 setMaxWidth(Control.USE_PREF_SIZE);
@@ -326,9 +352,29 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                 setMinHeight(Control.USE_PREF_SIZE);
                 setMaxHeight(Control.USE_PREF_SIZE);
 
-                // Button
+                boolean hasDoiButton = field.equals(StandardField.DOI) && !content.isEmpty();
+
+                // Button styled like ThreeWayMergeView's FieldValueCell selection-box
                 ToggleButton cellButton = new ToggleButton();
-                cellButton.prefHeightProperty().bind(heightProperty());
+                cellButton.getStyleClass().setAll(FieldValueCell.SELECTION_BOX_STYLE_CLASS);
+                cellButton.setAlignment(isMultilineField(field) ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
+                cellButton.setPadding(new Insets(2, 8, 2, 8));
+                cellButton.setCursor(Cursor.HAND);
+
+                DoubleBinding cellVerticalInsets = Bindings.createDoubleBinding(
+                        () -> getInsets().getTop() + getInsets().getBottom(),
+                        insetsProperty());
+                DoubleBinding cellHorizontalInsets = Bindings.createDoubleBinding(
+                        () -> getInsets().getLeft() + getInsets().getRight(),
+                        insetsProperty());
+                DoubleBinding buttonVerticalInsets = Bindings.createDoubleBinding(
+                        () -> cellButton.getInsets().getTop() + cellButton.getInsets().getBottom(),
+                        cellButton.insetsProperty());
+                DoubleBinding buttonHorizontalInsets = Bindings.createDoubleBinding(
+                        () -> cellButton.getInsets().getLeft() + cellButton.getInsets().getRight(),
+                        cellButton.insetsProperty());
+
+                cellButton.prefHeightProperty().bind(Bindings.max(0, heightProperty().subtract(cellVerticalInsets)));
                 cellButton.setMinHeight(Control.USE_PREF_SIZE);
                 cellButton.setMaxHeight(Control.USE_PREF_SIZE);
                 cellButton.setGraphicTextGap(0);
@@ -339,14 +385,21 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                 }
                 HBox.setHgrow(cellButton, Priority.ALWAYS);
 
-                // Text
+                // Text (bound to outer cell dimensions and live insets to scale with font size without feedback loops)
                 DiffHighlightingEllipsingTextFlow buttonText = new DiffHighlightingEllipsingTextFlow(content, viewModel.mergedEntryProperty().get().getFieldBinding(field).asOrdinary(), diffMode.valueProperty());
 
-                buttonText.maxWidthProperty().bind(widthProperty().add(-10));
-                buttonText.maxHeightProperty().bind(heightProperty());
-                cellButton.setGraphic(buttonText);
+                DoubleBinding availableWidth = Bindings.createDoubleBinding(
+                        () -> Math.max(0, widthProperty().get() - cellHorizontalInsets.get() - buttonHorizontalInsets.get()),
+                        widthProperty(), cellHorizontalInsets, buttonHorizontalInsets);
+                buttonText.maxWidthProperty().bind(availableWidth);
+                buttonText.maxHeightProperty().bind(Bindings.max(18, heightProperty().subtract(cellVerticalInsets).subtract(buttonVerticalInsets)));
+                HBox.setHgrow(buttonText, Priority.ALWAYS);
+                HBox textWrapper = new HBox(buttonText);
+                textWrapper.setFillHeight(false);
+                textWrapper.setAlignment(isMultilineField(field) ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
+                cellButton.setGraphic(textWrapper);
+                cellButton.setUserData(buttonText);
                 cellButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-                cellButton.setContentDisplay(ContentDisplay.CENTER);
 
                 // Tooltip
                 Tooltip buttonTooltip = new Tooltip(content);
@@ -362,14 +415,20 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                     cellButton.setSelected(true);
                 }
 
-                if (field.equals(StandardField.DOI) && !content.isEmpty()) {
+                if (hasDoiButton) {
                     Button doiButton = ControlHelper.iconButton(IconTheme.JabRefIcons.LOOKUP_IDENTIFIER);
+                    doiButton.getGraphic().getStyleClass().add("action-icon");
                     HBox.setHgrow(doiButton, Priority.NEVER);
                     doiButton.prefHeightProperty().bind(cellButton.heightProperty());
                     doiButton.setMinHeight(Control.USE_PREF_SIZE);
                     doiButton.setMaxHeight(Control.USE_PREF_SIZE);
 
                     getChildren().add(doiButton);
+
+                    DoubleBinding doiAdjustedWidth = Bindings.createDoubleBinding(
+                            () -> Math.max(0, availableWidth.get() - doiButton.getWidth() - getSpacing()),
+                            availableWidth, doiButton.widthProperty(), spacingProperty());
+                    buttonText.maxWidthProperty().bind(doiAdjustedWidth);
 
                     doiButton.setOnAction(_ -> {
                         DoiFetcher doiFetcher = new DoiFetcher(preferences.getImportFormatPreferences());
@@ -472,7 +531,7 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                 if (newValue == null) {
                     viewModel.setMergedFieldValue(field, null);
                 } else {
-                    viewModel.setMergedFieldValue(field, ((DiffHighlightingEllipsingTextFlow) ((ToggleButton) newValue).getGraphic()).getFullText());
+                    viewModel.setMergedFieldValue(field, ((DiffHighlightingEllipsingTextFlow) ((ToggleButton) newValue).getUserData()).getFullText());
                     headerToggleGroup.selectToggle(null);
                 }
             });
@@ -482,8 +541,12 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
         ///
         /// @param field the field to add to the view as a new row in the table
         private void addRow(Field field) {
-            VBox.setVgrow(fieldEditorCell, Priority.ALWAYS);
+            HBox editorWrapper = new HBox(fieldEditorCell);
+            editorWrapper.getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-8", MERGED_FIELD_STYLE_CLASS);
+            editorWrapper.setAlignment(Pos.CENTER);
+            applyRowParity(editorWrapper, rowIndex);
 
+            HBox.setHgrow(fieldEditorCell, Priority.ALWAYS);
             fieldBinding = viewModel.mergedEntryProperty().get().getFieldBinding(field).asOrdinary();
             BindingsHelper.bindBidirectional(
                     fieldEditorCell.textProperty(),
@@ -492,22 +555,32 @@ public class MultiMergeEntriesView extends BaseDialog<BibEntry> {
                     binding -> viewModel.setMergedFieldValue(field, binding));
 
             fieldEditorCell.setMaxHeight(Double.MAX_VALUE);
-            VBox.setVgrow(fieldEditorCell, Priority.ALWAYS);
-            fieldEditor.getChildren().add(fieldEditorCell);
+            VBox.setVgrow(editorWrapper, Priority.ALWAYS);
+            fieldEditor.getChildren().add(editorWrapper);
 
             // setup header label
             Label fieldHeaderLabel = new Label(FieldTextMapper.getDisplayName(field));
-            fieldHeaderLabel.prefHeightProperty().bind(fieldEditorCell.heightProperty());
-            fieldHeaderLabel.setMaxWidth(Control.USE_PREF_SIZE);
-            fieldHeaderLabel.setMinWidth(Control.USE_PREF_SIZE);
-            fieldHeader.getChildren().add(fieldHeaderLabel);
+            HBox fieldHeaderCell = new HBox(fieldHeaderLabel);
+            fieldHeaderCell.getStyleClass().addAll(FIELD_CELL_STYLE_CLASS, "padding-8", FieldNameCell.DEFAULT_STYLE_CLASS);
+            fieldHeaderCell.setAlignment(Pos.TOP_LEFT);
+            applyRowParity(fieldHeaderCell, rowIndex);
+            fieldHeaderCell.prefHeightProperty().bind(editorWrapper.heightProperty());
+            fieldHeaderCell.setMinHeight(Control.USE_PREF_SIZE);
+            fieldHeaderCell.setMaxHeight(Control.USE_PREF_SIZE);
+            fieldHeader.getChildren().add(fieldHeaderCell);
 
             // setup RowConstraints
             RowConstraints constraint = new RowConstraints();
             constraint.setMinHeight(Control.USE_PREF_SIZE);
             constraint.setMaxHeight(Control.USE_PREF_SIZE);
-            constraint.prefHeightProperty().bind(fieldEditorCell.heightProperty());
+            constraint.prefHeightProperty().bind(editorWrapper.heightProperty());
             optionsGrid.getRowConstraints().add(constraint);
         }
+    }
+
+    private static void applyRowParity(Region node, int rowIndex) {
+        boolean isOdd = rowIndex % 2 == 1;
+        node.pseudoClassStateChanged(ODD_PSEUDO_CLASS, isOdd);
+        node.pseudoClassStateChanged(EVEN_PSEUDO_CLASS, !isOdd);
     }
 }

@@ -62,13 +62,13 @@ public class SpecialFieldAction extends SimpleCommand {
             List<BibEntry> besCopy = new ArrayList<>(bes);
             boolean anyChange = tabSupplier.get().getUndoManager().addEdit(undoText, edit -> {
                 for (BibEntry bibEntry : besCopy) {
-                    // if (value==null) and then call nullField has been omitted as updatefield also handles value==null
+                    // an empty value clears the field
                     edit.addEdit(UpdateField.updateField(bibEntry, specialField, value, nullFieldIfValueIsTheSame));
                 }
             });
             if (anyChange) {
                 String outText;
-                if (nullFieldIfValueIsTheSame || value == null) {
+                if (nullFieldIfValueIsTheSame || value.isEmpty()) {
                     outText = getTextDone(specialField, Integer.toString(bes.size()));
                     getTextDone(specialField);
                 } else {

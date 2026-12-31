@@ -131,6 +131,18 @@ class SaveDatabaseActionTest {
     }
 
     @Test
+    void savingALoadingLibraryWritesNothing() {
+        when(dbContext.getDatabasePath()).thenReturn(Optional.empty());
+        when(libraryTab.isLoading()).thenReturn(true);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+        saveDatabaseAction.saveAs();
+
+        verify(dialogService, never()).showFileSaveDialog(any());
+        verify(saveDatabaseAction, never()).saveAs(any(), any(), anyBoolean());
+    }
+
+    @Test
     void saveReportsRunningSaveInsteadOfSuccess() {
         when(dbContext.getDatabasePath()).thenReturn(Optional.of(file));
         when(libraryTab.isSaving()).thenReturn(true);

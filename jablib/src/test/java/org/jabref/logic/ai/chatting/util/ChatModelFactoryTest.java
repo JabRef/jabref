@@ -2,6 +2,7 @@ package org.jabref.logic.ai.chatting.util;
 
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
@@ -22,6 +23,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @NullMarked
 class ChatModelFactoryTest {
@@ -123,5 +129,52 @@ class ChatModelFactoryTest {
         ChatModel model = ChatModelFactory.create(AiProvider.ANTHROPIC, "claude-sonnet-4-6", "key", 0.7, baseUrl, 4096, TokenEstimatorKind.AVERAGE);
         UncheckedIOException exception = assertThrows(UncheckedIOException.class, () -> model.chat(List.of(UserMessage.from("hi"))));
         assertEquals("Could not connect to http://does-not-exist.invalid/v1/.\n\nUnresolvedAddressException", exception.getMessage());
+    }
+
+    @Test
+    @Timeout(30)
+    void createWithSupplierDefersApiKeyLookupUntilChat() {
+        AtomicInteger keyLookups = new AtomicInteger();
+
+        ChatModel chatModel = ChatModelFactory.create(
+                AiProvider.OPEN_AI,
+                "gpt-4o-mini",
+                () -> {
+                    keyLookups.incrementAndGet();
+                    return "test-api-key";
+                },
+                0.0,
+                "http://does-not-exist.invalid/v1/",
+                4096,
+                TokenEstimatorKind.AVERAGE
+        );
+        assertEquals(AiProvider.OPEN_AI, chatModel.getAiProvider());
+        assertEquals("gpt-4o-mini", chatModel.getName());
+        assertEquals(4096, chatModel.getContextWindowSize());
+        assertNotNull(chatModel.getTokenizer());
+        assertEquals(0, keyLookups.get());
+
+        assertThrows(UncheckedIOException.class, () -> chatModel.chat(List.of(UserMessage.from("Hello"))));
+        assertEquals(1, keyLookups.get());
+
+        // Subsequent chat calls reuse the constructed delegate without re-reading the key
+        assertThrows(UncheckedIOException.class, () -> chatModel.chat(List.of(UserMessage.from("Hello again"))));
+        assertEquals(1, keyLookups.get());
+    }
+
+    @Test
+    void createWithAiPreferencesDoesNotReadKeyringUpfront() {
+        AiPreferences aiPreferences = mock(AiPreferences.class);
+        when(aiPreferences.getEnableAiDebugProvider()).thenReturn(false);
+        when(aiPreferences.getAiProvider()).thenReturn(AiProvider.OPEN_AI);
+        when(aiPreferences.getSelectedChatModel()).thenReturn("gpt-4o-mini");
+        when(aiPreferences.getTemperature()).thenReturn(0.0);
+        when(aiPreferences.getSelectedApiBaseUrl()).thenReturn("http://does-not-exist.invalid/v1/");
+        when(aiPreferences.getContextWindowSize()).thenReturn(4096);
+        when(aiPreferences.getTokenEstimatorKind()).thenReturn(TokenEstimatorKind.AVERAGE);
+
+        ChatModel chatModel = ChatModelFactory.create(aiPreferences);
+        assertEquals(AiProvider.OPEN_AI, chatModel.getAiProvider());
+        verify(aiPreferences, never()).getApiKeyForAiProvider(any());
     }
 }
