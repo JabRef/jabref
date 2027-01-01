@@ -118,7 +118,7 @@ public class MainTableDataModel {
         resetFieldFormatter();
 
         ObservableList<BibEntry> allEntries = BindingsHelper.forUI(context.getDatabase().getEntries());
-        entriesViewModel = EasyBind.mapBacked(allEntries, entry -> new BibEntryTableViewModel(entry, bibDatabaseContext, fieldValueFormatter), false);
+        entriesViewModel = createEntryViewModels(allEntries);
         rowValueUpdates = new RowValueUpdatesList(entriesViewModel);
         entriesFiltered = new FilteredList<>(rowValueUpdates, BibEntryTableViewModel::isVisible);
 
@@ -133,6 +133,23 @@ public class MainTableDataModel {
         ListChangeListener<BibEntry> inheritedValuesListener = this::updateReferencingEntries;
         allEntries.addListener(inheritedValuesListener);
         inheritedValuesSubscription = () -> allEntries.removeListener(inheritedValuesListener);
+    }
+
+    private ObservableList<BibEntryTableViewModel> createEntryViewModels(ObservableList<BibEntry> entries) {
+        // Different entries can have identical fields. Each surviving entry needs its own row and match state.
+        Map<BibEntry, BibEntryTableViewModel> rowsByEntry = new IdentityHashMap<>(entries.size());
+        ObservableList<BibEntryTableViewModel> rows = EasyBind.mapBacked(entries,
+                entry -> rowsByEntry.computeIfAbsent(entry, newEntry -> new BibEntryTableViewModel(newEntry, bibDatabaseContext, fieldValueFormatter)),
+                false);
+        rows.addListener((ListChangeListener<BibEntryTableViewModel>) change -> {
+            while (change.next()) {
+                // A bulk replacement reports surviving rows as both removed and added.
+                change.getRemoved().forEach(row -> rowsByEntry.remove(row.getEntry()));
+                // updateReferencingEntries refreshes affected fields after the replacement has been dispatched.
+                change.getAddedSubList().forEach(row -> rowsByEntry.put(row.getEntry(), row));
+            }
+        });
+        return rows;
     }
 
     // [impl->req~maintable.crossref.updates~1]
