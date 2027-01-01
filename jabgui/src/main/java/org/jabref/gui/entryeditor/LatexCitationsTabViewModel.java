@@ -430,9 +430,9 @@ public class LatexCitationsTabViewModel extends AbstractViewModel {
                 event.consume();
             }
         });
-        progress.setOnShown(event -> Thread.startVirtualThread(task));
-        task.setOnSucceeded(event -> progress.setResult(ButtonType.OK));
-        task.setOnFailed(event -> progress.setResult(ButtonType.CLOSE));
+        progress.setOnShown(_ -> Thread.startVirtualThread(task));
+        task.setOnSucceeded(_ -> progress.setResult(ButtonType.OK));
+        task.setOnFailed(_ -> progress.setResult(ButtonType.CLOSE));
         dialogService.showCustomDialogAndWait(progress);
         try {
             return task.get();
