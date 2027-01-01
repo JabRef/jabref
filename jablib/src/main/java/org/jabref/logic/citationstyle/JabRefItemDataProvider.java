@@ -155,6 +155,16 @@ public class JabRefItemDataProvider implements ItemDataProvider {
             }
         }
 
+        if (bibDatabaseContext.isBiblatexMode()) {
+            // CSL 1.0 has no subtitle variables, so merge BibLaTeX subtitles into their titles.
+            // Otherwise, they would silently disappear from the preview.
+            appendSubtitle(bibEntry, database, clearedFields, StandardField.TITLE, StandardField.SUBTITLE);
+            appendSubtitle(bibEntry, database, clearedFields, StandardField.BOOKTITLE, StandardField.BOOKSUBTITLE);
+            // citeproc-java checks "journal" before "journaltitle" for the container title,
+            // and "journal" resolves to the "journaltitle" value via its alias if unset.
+            appendSubtitle(bibEntry, database, clearedFields, StandardField.JOURNAL, StandardField.JOURNALSUBTITLE);
+        }
+
         SequencedCollection<Field> fields;
         if (entryType.isPresent()) {
             fields = entryType.map(BibEntryType::getAllFields).map(LinkedHashSet::new).get();
@@ -178,6 +188,26 @@ public class JabRefItemDataProvider implements ItemDataProvider {
                     });
         }
         return BIBTEX_CONVERTER.toItemData(bibTeXEntry);
+    }
+
+    private void appendSubtitle(BibEntry bibEntry, BibDatabase database, Set<Field> clearedFields,
+                                StandardField titleField, StandardField subtitleField) {
+        bibEntry.getResolvedFieldOrAlias(subtitleField, database)
+                .filter(subtitle -> !subtitle.isBlank())
+                .ifPresent(subtitle -> {
+                    String title = bibEntry.getResolvedFieldOrAlias(titleField, database).orElse("");
+                    String mergedTitle;
+                    if (title.isBlank()) {
+                        mergedTitle = subtitle;
+                    } else if (title.endsWith(":") || title.endsWith(".") || title.endsWith("?") || title.endsWith("!")) {
+                        mergedTitle = title + " " + subtitle;
+                    } else {
+                        mergedTitle = title + ": " + subtitle;
+                    }
+                    bibEntry.setField(titleField, mergedTitle);
+                    bibEntry.clearField(subtitleField);
+                    clearedFields.add(subtitleField);
+                });
     }
 
     /// Fills the data with all entries in given bibDatabaseContext
