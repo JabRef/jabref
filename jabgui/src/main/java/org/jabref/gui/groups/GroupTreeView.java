@@ -66,6 +66,7 @@ import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.CustomLocalDragboard;
 import org.jabref.gui.util.DelayedExecution;
+import org.jabref.gui.util.DroppingMouseLocation;
 import org.jabref.gui.util.RecursiveTreeItem;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
 import org.jabref.gui.util.ViewModelTreeTableRowFactory;
@@ -90,6 +91,7 @@ public class GroupTreeView extends BorderPane {
     private static final PseudoClass PSEUDOCLASS_ALLSELECTED = PseudoClass.getPseudoClass("all-selected");
     private static final PseudoClass PSEUDOCLASS_ROOTELEMENT = PseudoClass.getPseudoClass("root");
     private static final PseudoClass PSEUDOCLASS_SUBELEMENT = PseudoClass.getPseudoClass("sub"); // > 1 deep
+    private static final PseudoClass PSEUDOCLASS_UNKNOWN = PseudoClass.getPseudoClass("unknown");
 
     private static final double NUMBER_COL_WIDTH = 60D;
     private static final double EXPANSION_COL_WIDTH = 20D;
@@ -182,7 +184,7 @@ public class GroupTreeView extends BorderPane {
         groupTree.setOnKeyPressed(event -> {
             if (event.getCode().toString().equals(KeyBinding.GROUP_RENAME.getDefaultKeyBinding())) {
                 TreeItem<GroupNodeViewModel> selectedItem = groupTree.getSelectionModel().getSelectedItem();
-                if (selectedItem != null && selectedItem.getParent() != null) {
+                if (selectedItem != null && selectedItem.getParent() != null && selectedItem.getValue().isEditable()) {
                     viewModel.editGroup(selectedItem.getValue());
                 }
             }
@@ -344,6 +346,8 @@ public class GroupTreeView extends BorderPane {
                         () -> (row != null) && (groupTree.getRoot() != null) && (row.getItem() == groupTree.getRoot().getValue()), row.treeItemProperty()))
                 .withPseudoClass(PSEUDOCLASS_SUBELEMENT, row -> Bindings.createBooleanBinding(
                         () -> (row != null) && (groupTree.getTreeItemLevel(row.getTreeItem()) > 1), row.treeItemProperty()))
+                .withPseudoClass(PSEUDOCLASS_UNKNOWN, row -> Bindings.createBooleanBinding(
+                        () -> (row != null) && (row.getItem() != null) && row.getItem().isUnknownGroup(), row.itemProperty()))
                 .install(groupTree);
 
         setupDragScrolling();
@@ -428,8 +432,9 @@ public class GroupTreeView extends BorderPane {
     private void handleOnDragDropped(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel originalItem, DragEvent event) {
         Dragboard dragboard = event.getDragboard();
         boolean success = false;
+        DroppingMouseLocation mouseLocation = ControlHelper.getDroppingMouseLocation(row, event);
 
-        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && !localDragboard.getGroupPaths().isEmpty() && row.getItem().canAddGroupsIn()) {
+        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && !localDragboard.getGroupPaths().isEmpty() && row.getItem().canDropGroupsAt(mouseLocation)) {
             List<String> pathToSources = localDragboard.getGroupPaths();
             List<GroupNodeViewModel> changedGroups = new LinkedList<>();
             // One drag is one undo step, however many groups it moved.
@@ -439,7 +444,7 @@ public class GroupTreeView extends BorderPane {
                             .rootGroupProperty().get()
                             .getChildByPath(pathToSource);
                     if (source.isPresent() && source.get().canBeDragged()) {
-                        source.get().draggedOn(row.getItem(), ControlHelper.getDroppingMouseLocation(row, event));
+                        source.get().draggedOn(row.getItem(), mouseLocation);
                         changedGroups.add(source.get());
                     }
                 }
@@ -641,7 +646,7 @@ public class GroupTreeView extends BorderPane {
         ActionFactory factory = new ActionFactory();
 
         MenuItem removeGroup;
-        if (group.hasSubgroups() && group.canAddGroupsIn() && !group.isRoot()) {
+        if (group.hasSubgroups() && (group.canAddGroupsIn() || group.isUnknownGroup()) && !group.isRoot()) {
             removeGroup = new Menu(Localization.lang("Remove group"), null,
                     factory.createMenuItem(StandardActions.GROUP_REMOVE_KEEP_SUBGROUPS,
                             new GroupTreeView.ContextAction(StandardActions.GROUP_REMOVE_KEEP_SUBGROUPS, group)),
@@ -769,7 +774,7 @@ public class GroupTreeView extends BorderPane {
                         case GROUP_REMOVE,
                              GROUP_REMOVE_WITH_SUBGROUPS,
                              GROUP_REMOVE_KEEP_SUBGROUPS ->
-                                group.isEditable() && group.canRemove();
+                                (group.isEditable() || group.isUnknownGroup()) && group.canRemove();
                         case GROUP_SUGGESTED_GROUPS_ADD ->
                                 !group.hasAllSuggestedGroups();
                         case GROUP_SUBGROUP_ADD ->
@@ -781,6 +786,10 @@ public class GroupTreeView extends BorderPane {
                         case GROUP_SUBGROUP_SORT ->
                                 group.isEditable() && group.hasSubgroups() && group.canAddEntriesIn()
                                         || group.isRoot();
+                        case GROUP_SUBGROUP_SORT_REVERSE,
+                             GROUP_SUBGROUP_SORT_ENTRIES,
+                             GROUP_SUBGROUP_SORT_ENTRIES_REVERSE ->
+                                !group.isUnknownGroup();
                         case GROUP_ENTRIES_ADD,
                              GROUP_ENTRIES_REMOVE,
                              GROUP_ENTRIES_CLEAR ->

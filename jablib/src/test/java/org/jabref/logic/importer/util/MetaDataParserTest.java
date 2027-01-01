@@ -13,6 +13,7 @@ import org.jabref.logic.exporter.MetaDataSerializer;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.journals.AbbreviationType;
+import org.jabref.logic.os.OS;
 import org.jabref.model.entry.BibEntryTypeBuilder;
 import org.jabref.model.entry.field.FieldProperty;
 import org.jabref.model.entry.field.StandardField;
@@ -207,5 +208,28 @@ public class MetaDataParserTest {
         MetaData parsed = parser.parse(Map.of(rawKey, rawValue), ',', "userAndHost");
 
         assertEquals(Optional.of(Path.of("C:\\Path\\To\\Latex")), parsed.getLatexFileDirectory(userHost));
+    }
+
+    // [utest->req~groups.unknown-types.preserved~1]
+    @Test
+    void unknownGroupSurvivesReadingAndWriting() throws ParseException {
+        String groups = OS.NEWLINE
+                + "0 AllEntriesGroup:;" + OS.NEWLINE
+                + "1 FutureGroup:Semi\\\\\\;colon\\;0\\;C:\\\\\\\\data\\;;" + OS.NEWLINE
+                + "2 StaticGroup:Child\\;0\\;1\\;\\;\\;\\;;" + OS.NEWLINE;
+
+        MetaData parsed = new MetaDataParser(new DummyFileUpdateMonitor()).parse(Map.of(MetaData.GROUPSTREE, groups), ',', "userAndHost");
+
+        assertEquals(groups, MetaDataSerializer.getSerializedStringMap(parsed, GlobalCitationKeyPatterns.fromPattern("[auth][year]")).get(MetaData.GROUPSTREE));
+    }
+
+    // [utest->req~groups.unknown-types.preserved~1]
+    @Test
+    void unknownRootGroupWithoutSubgroupsSurvivesReadingAndWriting() throws ParseException {
+        String groups = OS.NEWLINE + "0 FutureGroup:From the future\\;0\\;;" + OS.NEWLINE;
+
+        MetaData parsed = new MetaDataParser(new DummyFileUpdateMonitor()).parse(Map.of(MetaData.GROUPSTREE, groups), ',', "userAndHost");
+
+        assertEquals(groups, MetaDataSerializer.getSerializedStringMap(parsed, GlobalCitationKeyPatterns.fromPattern("[auth][year]")).get(MetaData.GROUPSTREE));
     }
 }

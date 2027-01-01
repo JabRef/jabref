@@ -1392,6 +1392,11 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-padding: 0 0.2em 0 0.2em;
 }
 
+/* Not a text color: in some themes, the muted color is the color of the other groups */
+.group-tree .tree-table-row-cell:unknown > .tree-table-cell {
+    -fx-opacity: 0.6;
+}
+
 .group-tree .tree-table-row-cell:empty {
     -fx-background-color: transparent; /* hide cells which are not bound to a group */
 }

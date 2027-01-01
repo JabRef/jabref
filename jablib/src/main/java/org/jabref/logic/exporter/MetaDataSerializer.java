@@ -18,6 +18,7 @@ import org.jabref.model.entry.field.BibField;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.groups.GroupTreeNode;
+import org.jabref.model.groups.UnknownGroup;
 import org.jabref.model.metadata.ContentSelector;
 import org.jabref.model.metadata.MetaData;
 
@@ -85,8 +86,8 @@ public class MetaDataSerializer {
         Map<String, String> serializedMetaData = serializeMetaData(stringyMetaData);
 
         // Write groups if present.
-        // Skip this if only the root node exists (which is always the AllEntriesGroup).
-        metaData.getGroups().filter(root -> root.getNumberOfChildren() > 0).ifPresent(
+        // Skip this if only the root node exists, unless it is of an unknown type: only the AllEntriesGroup is created again on reading.
+        metaData.getGroups().filter(root -> root.getNumberOfChildren() > 0 || root.getGroup() instanceof UnknownGroup).ifPresent(
                 root -> serializedMetaData.put(MetaData.GROUPSTREE, serializeGroups(root)));
 
         metaData.getGroupSearchSyntaxVersion().ifPresent(

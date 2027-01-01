@@ -91,6 +91,15 @@ Changing a group's color, icon, or description leaves entry fields untouched whe
 
 Needs: impl, utest
 
+## Groups of an unknown type must be preserved
+`req~groups.unknown-types.preserved~1`
+
+A group of a type that this version of JabRef does not know keeps its place in the group tree, and its subgroups stay below it.
+Saving the library writes the group back unchanged.
+The groups panel shows it, but it can only be moved or removed.
+
+Needs: impl, utest
+
 ## Group drops must work without native object-graph deserialization
 `req~groups.drag-drop.no-native-deserialization~1`
 
