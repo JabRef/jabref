@@ -205,8 +205,8 @@ public class MarcXmlParser implements Parser {
             }
 
             bibEntry.setField(field, bibEntry.getField(field)
-                                            .map(existingNames -> existingNames + " and " + brackedName)
-                                            .orElse(brackedName));
+                                             .map(existingNames -> existingNames + " and " + brackedName)
+                                             .orElse(brackedName));
         });
     }
 

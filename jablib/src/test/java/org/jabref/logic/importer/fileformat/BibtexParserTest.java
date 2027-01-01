@@ -2113,6 +2113,38 @@ class BibtexParserTest {
     }
 
     @Test
+    void bibDeskStaticGroupWithSeparatorInNameIsNotDuplicatedWhenReopeningSavedLibrary() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test}
+
+                @comment{BibDesk Static Groups{
+                <plist><array><dict>
+                    <key>group name</key><string>A;B</string>
+                    <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+        StringWriter stringWriter = new StringWriter();
+        BibDatabaseWriter databaseWriter = new BibDatabaseWriter(
+                new BibWriter(stringWriter, "\n"),
+                new SelfContainedSaveConfiguration(SaveOrder.getDefaultSaveOrder(), false, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, false),
+                new FieldPreferences(true, List.of(), List.of()),
+                mock(CitationKeyPatternPreferences.class, Answers.RETURNS_DEEP_STUBS),
+                new BibEntryTypesManager());
+
+        databaseWriter.writeDatabase(result.getDatabaseContext());
+
+        ParserResult reopened = new BibtexParser(importFormatPreferences).parse(Reader.of(stringWriter.toString()));
+        GroupTreeNode reopenedRoot = reopened.getMetaData().getGroups().orElseThrow();
+
+        assertEquals(List.of(new ExplicitGroup("A;B", GroupHierarchyType.INDEPENDENT, ',')),
+                reopenedRoot.findChildrenSatisfying(groupTreeNode -> "A;B".equals(groupTreeNode.getGroup().getName()))
+                            .stream()
+                            .map(GroupTreeNode::getGroup)
+                            .toList());
+    }
+
+    @Test
     void bibDeskStaticGroupsDoNotDuplicateWhenReopeningSavedLibrary() throws IOException {
         ParserResult result = parser.parse(Reader.of("""
                 @article{test,

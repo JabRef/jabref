@@ -18,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -71,9 +70,6 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
-
-import static org.jabref.logic.util.MetadataSerializationConfiguration.GROUP_QUOTE_CHAR;
-import static org.jabref.logic.util.MetadataSerializationConfiguration.GROUP_TYPE_SUFFIX;
 
 /// Class for importing BibTeX files.
 ///
@@ -310,14 +306,12 @@ public class BibtexParser implements Parser {
                 GroupTreeNode bibDeskGroupTreeNode = createBibDeskGroupTree(keywordSeparator);
                 addBibDeskGroupEntriesToJabRefGroups(keywordSeparator);
                 metaData.getGroups().ifPresentOrElse(existingGroupTree -> {
-                            String existingGroups = meta.getOrDefault(MetaData.GROUPSTREE, meta.getOrDefault(MetaData.GROUPSTREE_LEGACY, ""));
-                            // We only have one Group BibDeskGroup with n children
-                            // instead of iterating through the whole group structure every time we just search in the metadata for the group name
+                            // A library saved by JabRef keeps the BibDesk comment, so its groups may already be anywhere in the tree
                             List<GroupTreeNode> groupsToAdd = bibDeskGroupTreeNode.getChildren()
                                                                                   .stream()
-                                                                                  .filter(Predicate.not(groupTreeNode -> existingGroups.contains(GROUP_TYPE_SUFFIX + groupTreeNode.getName() + GROUP_QUOTE_CHAR)))
+                                                                                  .filter(bibDeskGroup -> existingGroupTree.findChildrenSatisfying(existingGroup -> existingGroup.getName().equals(bibDeskGroup.getName())).isEmpty())
                                                                                   .toList();
-                            groupsToAdd.forEach(existingGroupTree::moveTo);
+                            groupsToAdd.forEach(bibDeskGroup -> bibDeskGroup.moveTo(existingGroupTree));
                         },
                         // metadata does not contain any groups, so we need to create an AllEntriesGroup and add the other groups as children
                         () -> {
