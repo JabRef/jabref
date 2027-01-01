@@ -265,6 +265,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 clipBoardManager,
                 journalAbbreviationRepository,
                 gitHandlerRegistry,
+                entryEditor,
                 nativeDesktop);
 
         MainMenu mainMenu = new MainMenu(
@@ -282,6 +283,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 clipBoardManager,
                 this::getOpenDatabaseAction,
                 aiService,
+                entryEditor,
                 entryEditor,
                 gitHandlerRegistry,
                 journalAbbreviationRepository,
@@ -420,7 +422,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                     }
                 });
         NEW_ENTRY_KEY_BINDINGS.forEach((keyBinding, entryType) -> keyBindingDispatcher.onWithoutConsuming(keyBinding,
-                () -> new NewEntryAction(entryType, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute()));
+                () -> new NewEntryAction(entryType, this::getCurrentLibraryTab, dialogService, preferences, stateManager, entryEditor).execute()));
 
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             // Check search before the dispatcher, which only sees the first matching key binding.
