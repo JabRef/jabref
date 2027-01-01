@@ -155,7 +155,7 @@ public class GroupTreeView extends BorderPane {
         mainColumn.setId("main-column");
         mainColumn.setResizable(true);
         numberColumn = new TreeTableColumn<>();
-        numberColumn.getStyleClass().add("numberColumn");
+        numberColumn.getStyleClass().addAll("numberColumn", "padding-4");
         numberColumn.setMinWidth(NUMBER_COL_WIDTH);
         numberColumn.setMaxWidth(NUMBER_COL_WIDTH);
         numberColumn.setPrefWidth(NUMBER_COL_WIDTH);
