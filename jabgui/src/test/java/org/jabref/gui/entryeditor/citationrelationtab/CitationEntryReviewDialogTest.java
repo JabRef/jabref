@@ -465,7 +465,11 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
             assertEquals(StandardEntryType.Article, entryTypeCombo.getValue());
         });
 
-        fireShortcut(entryTypeCombo, KeyCode.Y);
+        if (OS.OS_X) {
+            fireShortcut(entryTypeCombo, KeyCode.Z, true);
+        } else {
+            fireShortcut(entryTypeCombo, KeyCode.Y);
+        }
         interact(() -> {
             assertEquals(StandardEntryType.Book, entry.getType());
             assertEquals(StandardEntryType.Book, entryTypeCombo.getValue());
@@ -702,12 +706,20 @@ class CitationEntryReviewDialogTest extends JavaFxTest {
     }
 
     private void fireShortcut(Node target, KeyCode keyCode) {
-        interact(() -> fireShortcutEvent(target, keyCode));
+        fireShortcut(target, keyCode, false);
+    }
+
+    private void fireShortcut(Node target, KeyCode keyCode, boolean shiftDown) {
+        interact(() -> fireShortcutEvent(target, keyCode, shiftDown));
         awaitEvents();
     }
 
     private static void fireShortcutEvent(Node target, KeyCode keyCode) {
-        Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", keyCode, false, !OS.OS_X, false, OS.OS_X));
+        fireShortcutEvent(target, keyCode, false);
+    }
+
+    private static void fireShortcutEvent(Node target, KeyCode keyCode, boolean shiftDown) {
+        Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", keyCode, shiftDown, !OS.OS_X, false, OS.OS_X));
     }
 
     private TextInputControl findTextInput(String text) {

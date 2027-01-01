@@ -231,6 +231,128 @@ class GuiPreferencesMigrationsTest {
     }
 
     @Test
+    void upgradeMacRedoKeyBindingDefaultMigratesUnchangedRedoBinding() {
+        List<String> bindNames = Arrays.stream(KeyBinding.values()).map(KeyBinding::getConstant).toList();
+        List<String> bindings = new ArrayList<>(Arrays.stream(KeyBinding.values()).map(KeyBinding::getDefaultKeyBinding).toList());
+        bindings.set(bindNames.indexOf(KeyBinding.REDO.getConstant()), "shortcut+Y");
+
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(bindNames);
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(bindings);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        List<String> expectedBindings = new ArrayList<>(bindings);
+        expectedBindings.set(bindNames.indexOf(KeyBinding.REDO.getConstant()), "shortcut+shift+Z");
+        verify(preferences).putStringList(JabRefGuiPreferences.BINDINGS, expectedBindings);
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultPreservesCustomizedRedoBinding() {
+        List<String> bindNames = List.of(KeyBinding.REDO.getConstant());
+        List<String> bindings = List.of("shortcut+alt+Y");
+
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(bindNames);
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(bindings);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        verify(preferences, never()).putStringList(eq(JabRefGuiPreferences.BINDINGS), any());
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultKeepsRedoWhenShortcutShiftZIsInUse() {
+        List<String> bindNames = List.of(KeyBinding.REDO.getConstant(), KeyBinding.CLEANUP.getConstant());
+        List<String> bindings = List.of("shortcut+Y", "Shortcut+Shift+Z");
+
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(bindNames);
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(bindings);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        verify(preferences, never()).putStringList(eq(JabRefGuiPreferences.BINDINGS), any());
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultKeepsRedoWhenMetaShiftZIsInUse() {
+        List<String> bindNames = List.of(KeyBinding.REDO.getConstant(), KeyBinding.CLEANUP.getConstant());
+        List<String> bindings = List.of("shortcut+Y", "meta+shift+Z");
+
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(bindNames);
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(bindings);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        verify(preferences, never()).putStringList(eq(JabRefGuiPreferences.BINDINGS), any());
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultStoresMissingRedoAsUnassignedIfShortcutIsInUse() {
+        List<String> bindNames = List.of(KeyBinding.CLEANUP.getConstant());
+        List<String> bindings = List.of("shortcut+shift+Z");
+
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(bindNames);
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(bindings);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        ArgumentCaptor<List<String>> migratedNames = ArgumentCaptor.captor();
+        ArgumentCaptor<List<String>> migratedBindings = ArgumentCaptor.captor();
+        verify(preferences).putStringList(eq(JabRefGuiPreferences.BIND_NAMES), migratedNames.capture());
+        verify(preferences).putStringList(eq(JabRefGuiPreferences.BINDINGS), migratedBindings.capture());
+        KeyBindingRepository repository = new KeyBindingRepository(migratedNames.getValue(), migratedBindings.getValue());
+        assertEquals(Optional.of(""), repository.get(KeyBinding.REDO));
+        assertEquals(Optional.of("shortcut+shift+Z"), repository.get(KeyBinding.CLEANUP));
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultLeavesMissingRedoUnchangedIfShortcutIsUnused() {
+        List<String> bindNames = List.of(KeyBinding.CLEANUP.getConstant());
+        List<String> bindings = List.of("alt+F8");
+
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(bindNames);
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(bindings);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        verify(preferences, never()).putStringList(any(), any());
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultMarksFreshPreferencesAsMigrated() {
+        when(preferences.getStringList(JabRefGuiPreferences.BIND_NAMES)).thenReturn(List.of());
+        when(preferences.getStringList(JabRefGuiPreferences.BINDINGS)).thenReturn(List.of());
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        verify(preferences, never()).putStringList(eq(JabRefGuiPreferences.BINDINGS), any());
+        verify(preferences).putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultRunsOnlyOnce() {
+        when(preferences.getBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, false)).thenReturn(true);
+
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, true);
+
+        verify(preferences, never()).putStringList(any(), any());
+        verify(preferences, never()).putBoolean(eq(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED), anyBoolean());
+    }
+
+    @Test
+    void upgradeMacRedoKeyBindingDefaultLeavesOtherPlatformsUnchanged() {
+        PreferencesMigrations.upgradeMacRedoKeyBindingDefault(preferences, false);
+
+        verify(preferences, never()).putStringList(any(), any());
+        verify(preferences, never()).putBoolean(eq(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED), anyBoolean());
+    }
+
+    @Test
     void previewStyleReviewToComment() {
         String oldPreviewStyle = """
                 <font face="sans-serif">__NEWLINE__\

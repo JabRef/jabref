@@ -15,6 +15,7 @@ import java.util.prefs.Preferences;
 import java.util.stream.Collectors;
 
 import javafx.scene.control.TableColumn;
+import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 
 import org.jabref.gui.keyboard.KeyBinding;
@@ -90,6 +91,7 @@ public class PreferencesMigrations {
         upgradeKeyBindingsToJavaFX(preferences);
         upgradeMacKeyBindingDefaults(preferences, OS.OS_X);
         upgradeMacTextEditingKeyBindingDefaults(preferences, OS.OS_X);
+        upgradeMacRedoKeyBindingDefault(preferences, OS.OS_X);
         addCrossRefRelatedFieldsForAutoComplete(preferences);
         upgradePreviewStyle(preferences);
         upgradeBuiltinPreviewName(preferences);
@@ -431,8 +433,10 @@ public class PreferencesMigrations {
             String bindingName = bindNames.get(i);
             String persistedBinding = bindings.get(i);
             for (KeyBinding keyBinding : KeyBinding.values()) {
-                // Editor bindings are migrated by upgradeMacTextEditingKeyBindingDefaults, which also checks for conflicts
-                if (keyBinding.getConstant().equals(bindingName) && keyBinding.getCategory() != KeyBindingCategory.EDITOR) {
+                // Editor bindings and REDO are migrated separately, which also checks for conflicts
+                if (keyBinding.getConstant().equals(bindingName)
+                        && keyBinding.getCategory() != KeyBindingCategory.EDITOR
+                        && keyBinding != KeyBinding.REDO) {
                     int index = i;
                     keyBinding.getMacDefaultReplacement(persistedBinding)
                               .ifPresent(replacement -> migratedBindings.set(index, replacement));
@@ -476,6 +480,38 @@ public class PreferencesMigrations {
         prefs.putBoolean(JabRefGuiPreferences.MACOS_TEXT_EDITING_KEY_BINDING_DEFAULTS_MIGRATED, true);
     }
 
+    /// Updates the unchanged default Redo binding (`shortcut+Y`) to `shortcut+shift+Z` once on macOS if unused.
+    static void upgradeMacRedoKeyBindingDefault(JabRefCliPreferences prefs, boolean isMacOs) {
+        if (!isMacOs || prefs.getBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, false)) {
+            return;
+        }
+
+        List<String> bindNames = prefs.getStringList(JabRefGuiPreferences.BIND_NAMES);
+        List<String> bindings = prefs.getStringList(JabRefGuiPreferences.BINDINGS);
+        if (!bindNames.isEmpty() && (bindNames.size() == bindings.size())) {
+            int index = bindNames.indexOf(KeyBinding.REDO.getConstant());
+            if (index == -1) {
+                if (isMacKeyCombinationInUse(KeyBinding.REDO.getDefaultMacKeyBinding(), bindings)) {
+                    List<String> migratedBindNames = new ArrayList<>(bindNames);
+                    List<String> migratedBindings = new ArrayList<>(bindings);
+                    migratedBindNames.add(KeyBinding.REDO.getConstant());
+                    migratedBindings.add("");
+                    prefs.putStringList(JabRefGuiPreferences.BIND_NAMES, migratedBindNames);
+                    prefs.putStringList(JabRefGuiPreferences.BINDINGS, migratedBindings);
+                }
+            } else {
+                KeyBinding.REDO.getMacDefaultReplacement(bindings.get(index))
+                               .filter(replacement -> !isMacKeyCombinationInUse(replacement, bindings))
+                               .ifPresent(replacement -> {
+                                   List<String> migratedBindings = new ArrayList<>(bindings);
+                                   migratedBindings.set(index, replacement);
+                                   prefs.putStringList(JabRefGuiPreferences.BINDINGS, migratedBindings);
+                               });
+            }
+        }
+        prefs.putBoolean(JabRefGuiPreferences.MACOS_REDO_KEY_BINDING_DEFAULT_MIGRATED, true);
+    }
+
     private static void migrateMacTextEditingKeyBinding(KeyBinding keyBinding, List<String> bindNames, List<String> bindings) {
         int index = bindNames.indexOf(keyBinding.getConstant());
         String macDefault = keyBinding.getDefaultMacKeyBinding();
@@ -495,6 +531,31 @@ public class PreferencesMigrations {
                                             .map(PreferencesMigrations::parseKeyCombination)
                                             .anyMatch(binding -> binding.filter(combination::equals).isPresent()))
                 .orElse(false);
+    }
+
+    private static boolean isMacKeyCombinationInUse(String keyCombination, List<String> bindings) {
+        return parseKeyCombination(keyCombination)
+                .map(PreferencesMigrations::normalizeForMac)
+                .map(target -> bindings.stream()
+                                       .map(PreferencesMigrations::parseKeyCombination)
+                                       .flatMap(Optional::stream)
+                                       .map(PreferencesMigrations::normalizeForMac)
+                                       .anyMatch(target::equals))
+                .orElse(false);
+    }
+
+    private static KeyCombination normalizeForMac(KeyCombination combination) {
+        if (combination instanceof KeyCodeCombination codeCombination
+                && codeCombination.getShortcut() == KeyCombination.ModifierValue.DOWN) {
+            return new KeyCodeCombination(
+                    codeCombination.getCode(),
+                    codeCombination.getShift(),
+                    codeCombination.getControl(),
+                    codeCombination.getAlt(),
+                    KeyCombination.ModifierValue.DOWN,
+                    KeyCombination.ModifierValue.UP);
+        }
+        return combination;
     }
 
     private static Optional<KeyCombination> parseKeyCombination(String keyCombination) {

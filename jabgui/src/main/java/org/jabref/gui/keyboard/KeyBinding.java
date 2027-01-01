@@ -111,7 +111,7 @@ public enum KeyBinding {
     SCROLL_TO_PREVIOUS_MATCH_CATEGORY("Scroll to previous match category", Localization.lang("Scroll to previous match category"), "left", KeyBindingCategory.VIEW),
     PUSH_TO_APPLICATION("Push to application", Localization.lang("Push to application"), "shortcut+L", KeyBindingCategory.TOOLS),
     QUIT_JABREF("Quit JabRef", Localization.lang("Quit JabRef"), "shortcut+Q", KeyBindingCategory.FILE),
-    REDO("Redo", Localization.lang("Redo"), "shortcut+Y", KeyBindingCategory.EDIT),
+    REDO("Redo", Localization.lang("Redo"), "shortcut+Y", "shortcut+shift+Z", KeyBindingCategory.EDIT),
     REFRESH_OO("Refresh OO", Localization.lang("Refresh OpenOffice/LibreOffice"), "shortcut+alt+O", KeyBindingCategory.TOOLS),
     REPLACE_STRING("Replace string", Localization.lang("Replace string"), "shortcut+R", KeyBindingCategory.SEARCH),
     RESOLVE_DUPLICATE_CITATION_KEYS("Resolve duplicate citation keys", Localization.lang("Resolve duplicate citation keys"), "shortcut+shift+D", KeyBindingCategory.BIBTEX),
