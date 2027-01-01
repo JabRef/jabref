@@ -1915,6 +1915,23 @@ class BibtexParserTest {
     }
 
     @Test
+    void integrationTestInvalidDatabaseTypeDoesNotFailParsing() throws IOException {
+        String content = """
+                % Encoding: UTF-8
+                @Article{demo2024,
+                  author = {Doe, Jane},
+                  title  = {A Demo Entry},
+                  year   = {2024},
+                }
+                @Comment{jabref-meta: databaseType:foobar;}
+                """;
+        ParserResult result = parser.parse(Reader.of(content));
+
+        assertEquals(Optional.of(BibDatabaseMode.BIBTEX), result.getMetaData().getMode());
+        assertEquals(1, result.getDatabase().getEntryCount());
+    }
+
+    @Test
     void integrationTestGroupTree() throws IOException {
         ParserResult result = parser.parse(Reader.of("""
                 @comment{jabref-meta: groupsversion:3;}
