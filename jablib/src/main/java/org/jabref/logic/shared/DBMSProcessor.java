@@ -33,7 +33,6 @@ import org.jabref.model.metadata.MetaData;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import io.github.thibaultmeyer.cuid.CUID;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +40,7 @@ import org.slf4j.LoggerFactory;
 /// Processes all incoming or outgoing bib data to external SQL Database and manages its structure.
 public class DBMSProcessor {
 
-    protected static final Logger LOGGER = LoggerFactory.getLogger(DBMSProcessor.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(DBMSProcessor.class);
 
     private static final Set<String> REMOVABLE_METADATA_KEYS = Set.of(MetaData.GROUPSTREE, MetaData.GROUPSTREE_LEGACY, MetaData.SKIPPED_MIGRATIONS);
 
@@ -275,8 +274,9 @@ public class DBMSProcessor {
     }
 
     @FunctionalInterface
-    private interface SqlWork<T> {
-        T run() throws SQLException;
+    private interface SqlWork {
+        /// @return whether the work took effect
+        boolean run() throws SQLException;
     }
 
     @FunctionalInterface
@@ -287,16 +287,16 @@ public class DBMSProcessor {
     private void inTransaction(SqlAction work) throws SQLException {
         inTransaction(() -> {
             work.run();
-            return null;
+            return true;
         });
     }
 
     /// Runs the work as one transaction on the (otherwise auto-committing) connection.
     /// Any exception rolls back.
-    private <T> T inTransaction(SqlWork<T> work) throws SQLException {
+    private boolean inTransaction(SqlWork work) throws SQLException {
         connection.setAutoCommit(false);
         try {
-            T result = work.run();
+            boolean result = work.run();
             connection.commit();
             return result;
         } catch (SQLException | RuntimeException e) {
@@ -506,7 +506,7 @@ public class DBMSProcessor {
     /// Removes the shared bibEntry.
     ///
     /// @param bibEntries [BibEntry] to be deleted
-    public void removeEntries(@NonNull List<BibEntry> bibEntries) throws SQLException {
+    public void removeEntries(List<BibEntry> bibEntries) throws SQLException {
         // Chunked for the same reason as insertEntries: at most 65535 bind parameters per statement
         for (List<BibEntry> chunk : Lists.partition(bibEntries, 500)) {
             String query = "DELETE FROM ENTRY WHERE SHARED_ID IN (" +
@@ -540,7 +540,7 @@ public class DBMSProcessor {
     /// Queries the database for shared entries. Optionally, they are filtered by the given list of sharedIds
     ///
     /// @param sharedIDs the list of Ids to filter. If list is empty, then no filter is applied
-    public List<BibEntry> getSharedEntries(@NonNull List<Integer> sharedIDs) throws SQLException {
+    public List<BibEntry> getSharedEntries(List<Integer> sharedIDs) throws SQLException {
         List<BibEntry> sharedEntries = new ArrayList<>();
 
         StringBuilder query = new StringBuilder()
@@ -563,14 +563,12 @@ public class DBMSProcessor {
             }
 
             try (ResultSet selectEntryResultSet = preparedStatement.executeQuery()) {
-                BibEntry bibEntry = null;
-                int lastId = -1;
                 while (selectEntryResultSet.next()) {
                     // We get a list of field values of bib entries "grouped" by bib entries
-                    // Thus, the first change in the shared id leads to a new BibEntry
+                    // Thus, each change in the shared id leads to a new BibEntry
                     // [impl->req~shared-database.missing-entry-type~1]
-                    if (selectEntryResultSet.getInt("SHARED_ID") > lastId) {
-                        int sharedId = selectEntryResultSet.getInt("shared_id");
+                    int sharedId = selectEntryResultSet.getInt("shared_id");
+                    if (sharedEntries.isEmpty() || sharedEntries.getLast().getSharedBibEntryData().getSharedIdAsInt() != sharedId) {
                         int version = selectEntryResultSet.getInt("version");
                         String entryTypeName = selectEntryResultSet.getString("entrytype");
                         EntryType entryType = Optional.ofNullable(entryTypeName)
@@ -581,18 +579,17 @@ public class DBMSProcessor {
                                                           return BibEntry.DEFAULT_TYPE;
                                                       });
 
-                        bibEntry = new BibEntry(entryType);
+                        BibEntry bibEntry = new BibEntry(entryType);
                         bibEntry.getSharedBibEntryData().setSharedId(sharedId);
                         bibEntry.getSharedBibEntryData().setVersion(version);
 
                         sharedEntries.add(bibEntry);
-                        lastId = sharedId;
                     }
 
-                    // In all cases, we set the field value of the newly created BibEntry object
+                    // In all cases, we set the field value of the most recently created BibEntry object
                     String value = selectEntryResultSet.getString("VALUE");
-                    if (value != null && bibEntry != null) {
-                        bibEntry.setField(FieldFactory.parseField(selectEntryResultSet.getString("NAME")), value, EntriesEventSource.SHARED);
+                    if (value != null) {
+                        sharedEntries.getLast().setField(FieldFactory.parseField(selectEntryResultSet.getString("NAME")), value, EntriesEventSource.SHARED);
                     }
                 }
             }

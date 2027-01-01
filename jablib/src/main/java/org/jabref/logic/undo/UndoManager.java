@@ -6,8 +6,6 @@ import org.jabref.model.undo.ApplyResult;
 import org.jabref.model.undo.BibChange;
 import org.jabref.model.undo.CompoundEdit;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Puts changes on the undo journal. What almost every client of undo actually needs.
 ///
 /// Undoing, redoing, asking whether the library differs from the last saved position and
@@ -19,7 +17,6 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// Those classes depend on this type; the few that drive the stacks depend on
 /// [JabRefUndoManager]. What a class asks for therefore says what it does with it.
-@NullMarked
 public interface UndoManager {
 
     /// Records a change the caller has already made.
@@ -66,6 +63,10 @@ public interface UndoManager {
     /// The modified marker derives from the saved position, so a write nobody recorded has to say
     /// so here, or the library looks saved. Saving is what clears it again.
     void markChanged();
+
+    /// A number that advances with every change to the history: an edit, an undo or redo, and marking the library as
+    /// changed or saved. Two equal values mean that nothing was recorded in between.
+    long getHistoryRevision();
 
     /// Suspends undo and redo for this library while the caller applies changes it has not yet
     /// handed over. The undo UI reads the other end of this through `GuiUndoManager#suspendedBy`.

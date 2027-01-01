@@ -69,7 +69,7 @@ public final class BuildInfo {
             // nothing to do -> default will be set
         }
 
-        version = Version.parse(properties.getProperty("version"));
+        version = Version.parse(properties.getProperty("version", UNKNOWN_VERSION));
         year = properties.getProperty("year", "");
         maintainers = properties.getProperty("maintainers", "");
 

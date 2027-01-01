@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -19,7 +18,6 @@ import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.CompoundEdit;
 import org.jabref.model.undo.UndoableFieldChange;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +51,6 @@ import org.slf4j.LoggerFactory;
 /// need when they run. Two threads recording concurrently may therefore notify in the opposite
 /// order to the one they pushed in, which does not matter: the worst case is being told twice
 /// about the same state.
-@NullMarked
 public class JabRefUndoManager implements UndoManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(JabRefUndoManager.class);
@@ -77,7 +74,6 @@ public class JabRefUndoManager implements UndoManager {
     /// modification, and a position in this journal is bookkeeping that only this class needs.
     /// Putting it on the change would also cost `inverted()` its involution: it would have to
     /// either copy the id, giving two distinct positions the same identity, or drop it.
-    @NullMarked
     private record UndoJournalEntry(long id, BibChange latestChange, @Nullable UndoJournalEntry previousInGroup) {
         /// Grouped callbacks share immutable history. Assemble it iteratively at replay time so
         /// neither recording nor the call stack grows with the length of the existing group.
@@ -289,7 +285,7 @@ public class JabRefUndoManager implements UndoManager {
     /// Whether a merged run ended where it started.
     private static boolean isNoOp(BibChange change) {
         return (change instanceof UndoableFieldChange fieldChange)
-                && Objects.equals(fieldChange.before(), fieldChange.after());
+                && fieldChange.before().equals(fieldChange.after());
     }
 
     /// Ends the step being collected, so that the next change starts one of its own.
@@ -588,6 +584,11 @@ public class JabRefUndoManager implements UndoManager {
             historyRevision++;
         }
         notifyListeners();
+    }
+
+    @Override
+    public synchronized long getHistoryRevision() {
+        return historyRevision;
     }
 
     /// Whether the library differs from the last saved position.

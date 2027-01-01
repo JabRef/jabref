@@ -10,6 +10,7 @@ import org.jabref.logic.importer.ImportFormatReader;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
+import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.toolkit.exception.ImportServiceException;
 
@@ -54,12 +55,15 @@ public class ImportService {
                     new DummyFileUpdateMonitor()
             );
 
+            // Auto detection tries BibTeX last, so another importer could claim a .bib file because of its field contents
+            String format = "*".equals(importFormat) && FileUtil.isBibFile(inputFile) ? "bibtex" : importFormat;
+
             ParserResult result;
-            if (!"*".equals(importFormat)) {
+            if (!"*".equals(format)) {
                 if (!porcelain) {
                     System.out.println(Localization.lang("Importing %0", inputFile));
                 }
-                result = importFormatReader.importFromFile(importFormat, inputFile);
+                result = importFormatReader.importFromFile(format, inputFile);
             } else {
                 // * means "guess the format":
                 if (!porcelain) {

@@ -17,9 +17,14 @@ import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryPreferences;
+import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.groups.AbstractGroup;
+import org.jabref.model.groups.AutomaticDateGroup;
+import org.jabref.model.groups.AutomaticPersonsGroup;
+import org.jabref.model.groups.DateGranularity;
 import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupHierarchyType;
+import org.jabref.model.groups.SearchGroup;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
@@ -33,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GroupDialogViewModelTest {
@@ -151,5 +158,30 @@ class GroupDialogViewModelTest {
 
         assertInstanceOf(ExplicitGroup.class, resultingGroup);
         assertTrue(resultingGroup.containsAll(List.of(firstEntry, secondEntry)));
+    }
+
+    // [utest->req~groups.search-save.single-query~1]
+    @Test
+    void savingSearchGroupReturnsItsDefinitionWithoutQueryingTheLibrary() {
+        viewModel = new GroupDialogViewModel(dialogService, bibDatabaseContext, preferences, null, null, new DummyFileUpdateMonitor(), stateManager);
+        viewModel.nameProperty().set("Recent");
+        viewModel.typeExplicitProperty().set(false);
+        viewModel.typeSearchProperty().set(true);
+        viewModel.searchGroupSearchTermProperty().set("year=2025");
+
+        SearchGroup savedGroup = assertInstanceOf(SearchGroup.class, viewModel.resultConverter(ButtonType.OK));
+        assertEquals("year=2025", savedGroup.getSearchExpression());
+        verify(stateManager, never()).getSearchContext(any());
+    }
+
+    @Test
+    void changingAnExistingGroupToADateGroupUsesTheDateDefaults() {
+        AbstractGroup personsGroup = new AutomaticPersonsGroup("Group", GroupHierarchyType.INDEPENDENT, StandardField.AUTHOR);
+        viewModel = new GroupDialogViewModel(dialogService, bibDatabaseContext, preferences, personsGroup, null, new DummyFileUpdateMonitor(), stateManager);
+        viewModel.typeAutoProperty().set(false);
+        viewModel.dateRadioButtonSelectedProperty().set(true);
+
+        assertEquals(new AutomaticDateGroup("Group", GroupHierarchyType.INDEPENDENT, StandardField.DATE, DateGranularity.YEAR),
+                viewModel.resultConverter(ButtonType.OK));
     }
 }

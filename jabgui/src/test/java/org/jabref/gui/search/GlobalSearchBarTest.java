@@ -1,12 +1,15 @@
 package org.jabref.gui.search;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.animation.PauseTransition;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
@@ -14,6 +17,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.JabRefGuiStateManager;
@@ -137,6 +141,33 @@ class GlobalSearchBarTest {
         List<String> lastSearchHistory = stateManager.getWholeSearchHistory().stream().toList();
 
         assertEquals(List.of(), lastSearchHistory);
+    }
+
+    @Test
+    void searchWaitsForTheLastEdit() throws InterruptedException {
+        TextInputControl searchField = JavaFxExtension.lookup(hBox, "#" + WalkthroughNodeIds.GLOBAL_SEARCH_FIELD, TextInputControl.class);
+        List<Optional<SearchQuery>> publishedQueries = new ArrayList<>();
+        CountDownLatch queryPublished = new CountDownLatch(1);
+        AtomicLong elapsed = new AtomicLong();
+        invokeAndWait(() -> {
+            AtomicLong lastEdit = new AtomicLong(System.nanoTime());
+            stateManager.activeSearchQuery(SearchType.NORMAL_SEARCH).addListener((_, _, query) -> {
+                publishedQueries.add(query);
+                elapsed.compareAndSet(0, System.nanoTime() - lastEdit.get());
+                queryPublished.countDown();
+            });
+            searchField.setText("Smi");
+            PauseTransition nextEdit = new PauseTransition(Duration.millis(200));
+            nextEdit.setOnFinished(_ -> {
+                lastEdit.set(System.nanoTime());
+                searchField.appendText("th");
+            });
+            nextEdit.play();
+        });
+
+        assertTrue(queryPublished.await(5, TimeUnit.SECONDS), "The final query was not published");
+        assertTrue(elapsed.get() >= TimeUnit.MILLISECONDS.toNanos(350), "A search was published before the debounce interval elapsed");
+        invokeAndWait(() -> assertEquals(List.of(Optional.of(new SearchQuery("Smith"))), publishedQueries));
     }
 
     @Test

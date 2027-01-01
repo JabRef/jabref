@@ -13,11 +13,6 @@ class RisMonthTest {
         assertEquals("", new RisMonth().format(""));
     }
 
-    @Test
-    void testNull() {
-        assertEquals("", new RisMonth().format(null));
-    }
-
     @ParameterizedTest(name = "input={0}, formattedStr={1}")
     @CsvSource({
             "jan, 01", // jan

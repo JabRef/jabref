@@ -106,7 +106,8 @@ public class SwhidFetcher implements IdBasedFetcher {
 
             entry.clearField(new UnknownField("swhid"));
             if (!entry.hasField(BiblatexSoftwareField.SWHID)) {
-                entry = entry.withField(BiblatexSoftwareField.SWHID, canonicalSwhid);
+                // No wither: it marks the entry as unchanged, and the source without the SWHID would be written
+                entry.setField(BiblatexSoftwareField.SWHID, canonicalSwhid);
             }
 
             return Optional.of(entry);

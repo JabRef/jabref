@@ -1,5 +1,7 @@
 package org.jabref.logic.msbib;
 
+import java.util.List;
+
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
@@ -32,5 +34,17 @@ class MSBibConverterTest {
     void convert() {
         MSBibEntry result = MSBibConverter.convert(BIB_ENTRY_TEST);
         assertEquals("1033", result.fields.get("LCID"));
+    }
+
+    @Test
+    void convertKeepsEditorsAndTranslatorsApart() {
+        BibEntry entry = new BibEntry(StandardEntryType.Book)
+                .withField(StandardField.EDITOR, "Smith, Anna")
+                .withField(StandardField.TRANSLATOR, "Miller, Paul");
+
+        MSBibEntry result = MSBibConverter.convert(entry);
+
+        assertEquals(List.of("Smith, Anna"), result.editors.stream().map(MsBibAuthor::getLastFirst).toList());
+        assertEquals(List.of("Miller, Paul"), result.translators.stream().map(MsBibAuthor::getLastFirst).toList());
     }
 }

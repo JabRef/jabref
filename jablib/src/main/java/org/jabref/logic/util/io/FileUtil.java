@@ -40,7 +40,6 @@ import mslinks.ShellLink;
 import mslinks.ShellLinkException;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,7 +77,7 @@ public class FileUtil {
     }
 
     /// Returns the human-readable size of a file, or an empty optional if it cannot be determined.
-    public static Optional<String> getFileSize(@NonNull Path path) {
+    public static Optional<String> getFileSize(Path path) {
         try {
             return Optional.of(FileUtils.byteCountToDisplaySize(Files.size(path)));
         } catch (IOException e) {
@@ -92,7 +91,7 @@ public class FileUtil {
     /// In case the filename starts with a "." and only has one ".", the part after the dot is NOT the extension
     ///
     /// @return the extension (without leading dot), trimmed and in lowercase.
-    public static Optional<String> getFileExtension(@NonNull String fileName) {
+    public static Optional<String> getFileExtension(String fileName) {
         String realFileNameString;
         try {
             Path realFileName = Path.of(fileName.trim()).getFileName();
@@ -117,7 +116,7 @@ public class FileUtil {
     /// Returns the extension of a file or Optional.empty() if the file does not have one (no "." in name).
     ///
     /// @return the extension (without leading dot), trimmed and in lowercase
-    public static Optional<String> getFileExtension(@NonNull Path file) {
+    public static Optional<String> getFileExtension(Path file) {
         return getFileExtension(file.getFileName().toString());
     }
 
@@ -153,7 +152,7 @@ public class FileUtil {
     ///
     /// @param link the URL string to extract the filename from
     /// @return the extracted filename, or Optional.empty if there is none.
-    public static Optional<String> getFileNameFromUrl(@NonNull String link) {
+    public static Optional<String> getFileNameFromUrl(String link) {
         // Apache Commons IO has no good support; FilenameUtils.getName(link) doesn't strip query parameters
         // Source: https://stackoverflow.com/a/33871029/873282
         URI uri;
@@ -393,7 +392,7 @@ public class FileUtil {
     /// @param entries  list of BibTeX entries
     /// @param fileDirs list of directories to try for expansion
     /// @return list of files. May be empty
-    public static List<Path> getListOfLinkedFiles(@NonNull List<BibEntry> entries, @NonNull List<Path> fileDirs) {
+    public static List<Path> getListOfLinkedFiles(List<BibEntry> entries, List<Path> fileDirs) {
         return entries.stream()
                       .flatMap(entry -> entry.getFiles().stream())
                       .flatMap(file -> file.findIn(fileDirs).stream())
@@ -460,11 +459,12 @@ public class FileUtil {
                 realAncestor = ancestor.toRealPath();
             } catch (NoSuchFileException exception) {
                 // A dangling link is an existing entry with an unresolved destination.
-                if (ancestor.getNameCount() == 0 || !Files.notExists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+                Path parent = ancestor.getParent();
+                if (parent == null || !Files.notExists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
                     throw exception;
                 }
                 LOGGER.trace("Checking the parent of missing destination {}", ancestor, exception);
-                ancestor = ancestor.getParent();
+                ancestor = parent;
                 continue;
             }
             return realAncestor.resolve(ancestor.relativize(path)).normalize();
@@ -488,9 +488,9 @@ public class FileUtil {
         return Optional.empty();
     }
 
-    public static Optional<Path> find(@NonNull BibDatabaseContext databaseContext,
-                                      @NonNull String fileName,
-                                      @NonNull FilePreferences filePreferences) {
+    public static Optional<Path> find(BibDatabaseContext databaseContext,
+                                      String fileName,
+                                      FilePreferences filePreferences) {
         return find(fileName, databaseContext.getFileDirectories(filePreferences));
     }
 
@@ -499,7 +499,7 @@ public class FileUtil {
     ///
     /// Will look in each of the given directories starting from the beginning and
     /// returning the first found file to match if any.
-    public static Optional<Path> find(@NonNull String fileName, @NonNull List<@NonNull Path> directories) {
+    public static Optional<Path> find(String fileName, List<Path> directories) {
         if (directories.isEmpty()) {
             // Fallback, if no directories to resolve are passed
             Path path = Path.of(fileName);
@@ -520,7 +520,7 @@ public class FileUtil {
     /// @param fileName  the filename (e.g., a .pdf file), may contain path separators
     /// @param directory the directory which should be search starting point
     /// @return an empty optional if the file does not exist, otherwise, the absolute path
-    public static Optional<Path> find(@NonNull String fileName, @NonNull Path directory) {
+    public static Optional<Path> find(String fileName, Path directory) {
         if (detectBadFileName(fileName)) {
             LOGGER.error("Invalid characters in path for file {}", fileName);
             return Optional.empty();
@@ -668,8 +668,8 @@ public class FileUtil {
     /// @param fileName  the given file name to be shortened
     /// @param maxLength the maximum number of characters in the string after shortening (including the extension)
     /// @return the original fileName if fileName.length() <= maxLength. Otherwise, a shortened fileName
-    public static String shortenFileName(String fileName, Integer maxLength) {
-        if (fileName == null || maxLength == null || maxLength < ELLIPSIS_LENGTH) {
+    public static String shortenFileName(String fileName, int maxLength) {
+        if (maxLength < ELLIPSIS_LENGTH) {
             return "";
         }
 
@@ -732,10 +732,6 @@ public class FileUtil {
     /// @param filePath the input file path
     /// @return the converted path if running on Windows and path is in Cygwin format; otherwise, returns the original path
     public static Path convertCygwinPathToWindows(String filePath) {
-        if (filePath == null) {
-            return null;
-        }
-
         if (!OS.WINDOWS) {
             return Path.of(filePath);
         }

@@ -7,7 +7,7 @@ import java.util.Optional;
 /// Parses a title to a list of words.
 public final class TitleParser {
 
-    private StringBuilder buffer;
+    private StringBuilder buffer = new StringBuilder();
     private int wordStart;
 
     public List<Word> parse(String title) {

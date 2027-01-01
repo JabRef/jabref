@@ -20,7 +20,7 @@ public final class OcrUtils {
     public static final String OCR_PDF_PREFIX = "_ocr.pdf";
     public static final int TIMEOUT_MINS = 10;
     public static final int CHECKING_TIMEOUT = 10;
-    public static final Logger LOGGER = LoggerFactory.getLogger(OcrUtils.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(OcrUtils.class);
 
     /// Checks if the OCR engine is available for use.
     ///
@@ -50,7 +50,9 @@ public final class OcrUtils {
     }
 
     /// Helper method to abstract the common logic of running an OCR engine command and handling its output.
-    public static OcrResult performOcr(ArrayList<String> command, String engineName) {
+    ///
+    /// @param output the file or directory the engine writes to, returned as part of a successful result
+    public static OcrResult performOcr(ArrayList<String> command, String engineName, Path output) {
         Process process = null;
         try {
             ProcessBuilder processBuilder = new ProcessBuilder(command);
@@ -82,7 +84,7 @@ public final class OcrUtils {
             }
 
             if (process.exitValue() == 0) {
-                return OcrResult.success(null); // The output file path will be determined by the specific OCR engine implementation
+                return OcrResult.success(output);
             } else {
                 return OcrResult.failure(OcrFailureReason.NON_ZERO_EXIT, command, ocrOutput.toString());
             }

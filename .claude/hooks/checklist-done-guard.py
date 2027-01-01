@@ -17,6 +17,8 @@ import shlex
 import sys
 from pathlib import Path
 
+from pr_target import targets_other_repository
+
 # Resolve CHECKLIST.md from the project root, not the hook's cwd. Claude Code
 # sets CLAUDE_PROJECT_DIR for hook execution; the Bash tool's cwd may be a
 # subdirectory, in which case a bare Path("CHECKLIST.md") would not be found
@@ -105,6 +107,9 @@ def main():
     try:
         tokens = shlex.split(cmd, posix=True)
     except ValueError:
+        sys.exit(0)
+
+    if targets_other_repository(cmd):
         sys.exit(0)
 
     body = extract_body(tokens)

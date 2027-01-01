@@ -2,7 +2,6 @@ package org.jabref.model;
 
 import java.util.Optional;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// Represents a node in a chain.
@@ -26,7 +25,6 @@ import org.jspecify.annotations.Nullable;
 /// @param <T> the type of the class
 // We use some explicit casts of the form "(T) this". The constructor ensures that this cast is valid.
 @SuppressWarnings("unchecked")
-@NullMarked
 public abstract class ChainNode<T extends ChainNode<T>> {
 
     /// This node's parent, or null if this node has no parent

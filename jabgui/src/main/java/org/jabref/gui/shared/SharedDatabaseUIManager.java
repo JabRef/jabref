@@ -53,7 +53,6 @@ public class SharedDatabaseUIManager {
     private static final Map<LibraryTabContainer, Map<SharedDatabaseIdentity, LibraryTab>> RESERVED_TABS = new WeakHashMap<>();
 
     private final LibraryTabContainer tabContainer;
-    private DatabaseSynchronizer dbmsSynchronizer;
     private final DialogService dialogService;
     private final GuiPreferences preferences;
     private final NativeDesktop nativeDesktop;
@@ -174,12 +173,8 @@ public class SharedDatabaseUIManager {
     public BibDatabaseContext connect(DBMSConnectionProperties dbmsConnectionProperties)
             throws SQLException, DatabaseNotSupportedException, InvalidDBMSConnectionPropertiesException {
         SharedDatabaseCleanup.awaitDatabase(dbmsConnectionProperties);
-        BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
-        dbmsSynchronizer = bibDatabaseContext.getDBMSSynchronizer();
-        assert dbmsSynchronizer != null;
-        // Before opening: replaying changes recorded by an earlier session may already ask for a merge
-        dbmsSynchronizer.registerListener(this);
-        dbmsSynchronizer.openSharedDatabase(new DBMSConnection(dbmsConnectionProperties));
+        BibDatabaseContext bibDatabaseContext = createPlaceholderContext();
+        convertToSharedDatabase(bibDatabaseContext, new DBMSConnection(dbmsConnectionProperties)).openSharedDatabase();
         return bibDatabaseContext;
     }
 
@@ -225,8 +220,9 @@ public class SharedDatabaseUIManager {
 
     /// Shows a database returned by [#connect(DBMSConnectionProperties)] in a new tab. JavaFX thread only.
     public LibraryTab openTab(BibDatabaseContext bibDatabaseContext) {
-        assert dbmsSynchronizer != null;
-        dialogService.notify(Localization.lang("Connection to %0 server established.", dbmsSynchronizer.getConnectionProperties().getType().toString()));
+        Optional.ofNullable(bibDatabaseContext.getDBMSSynchronizer())
+                .map(synchronizer -> synchronizer.getConnectionProperties().getType().toString())
+                .ifPresent(type -> dialogService.notify(Localization.lang("Connection to %0 server established.", type)));
 
         LibraryTab libraryTab = LibraryTab.createLibraryTab(
                 bibDatabaseContext,
@@ -258,34 +254,30 @@ public class SharedDatabaseUIManager {
         DBMSConnectionProperties dbmsConnectionProperties = new DBMSConnectionProperties(preferences.getSharedDatabasePreferences().forConnection(sharedDatabaseID));
         SharedDatabaseCleanup.awaitDatabase(dbmsConnectionProperties);
 
-        BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
+        BibDatabaseContext bibDatabaseContext = createPlaceholderContext();
 
         bibDatabaseContext.getDatabase().setSharedDatabaseID(sharedDatabaseID);
-        bibDatabaseContext.setDatabasePath(parserResult.getDatabaseContext().getDatabasePath().orElse(null));
+        parserResult.getDatabaseContext().getDatabasePath().ifPresent(bibDatabaseContext::setDatabasePath);
 
-        dbmsSynchronizer = bibDatabaseContext.getDBMSSynchronizer();
-        assert dbmsSynchronizer != null;
-        dbmsSynchronizer.registerListener(this);
-        dbmsSynchronizer.openSharedDatabase(new DBMSConnection(dbmsConnectionProperties));
+        convertToSharedDatabase(bibDatabaseContext, new DBMSConnection(dbmsConnectionProperties)).openSharedDatabase();
         dialogService.notify(Localization.lang("Connection to %0 server established.", dbmsConnectionProperties.getType().toString()));
 
         parserResult.setDatabaseContext(bibDatabaseContext);
     }
 
+    /// The empty library a tab shows while it connects. It is not a shared library yet: only an established connection
+    /// makes it one.
     // [impl->req~shared-database.loading-indicator~1]
-    public BibDatabaseContext createDummyContext(DBMSConnectionProperties connectionProperties) {
-        BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
-        DatabaseSynchronizer synchronizer = bibDatabaseContext.getDBMSSynchronizer();
-        assert synchronizer != null;
-        synchronizer.setDBName(connectionProperties.getDatabase());
+    public BibDatabaseContext createPlaceholderContext() {
+        BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
+        bibDatabaseContext.setMode(preferences.getLibraryPreferences().getDefaultBibDatabaseMode());
         return bibDatabaseContext;
     }
 
-    private BibDatabaseContext getBibDatabaseContextForSharedDatabase() {
-        BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
-        bibDatabaseContext.setMode(preferences.getLibraryPreferences().getDefaultBibDatabaseMode());
+    private DatabaseSynchronizer convertToSharedDatabase(BibDatabaseContext bibDatabaseContext, DBMSConnection connection) {
         DBMSSynchronizer synchronizer = new DBMSSynchronizer(
                 bibDatabaseContext,
+                connection,
                 preferences.getBibEntryPreferences().getKeywordSeparator(),
                 preferences.getFieldPreferences(),
                 preferences.getCitationKeyPatternPreferences().getKeyPatterns(),
@@ -294,6 +286,8 @@ public class SharedDatabaseUIManager {
                 taskExecutor,
                 UiTaskExecutor::runNowOrInJavaFXThread);
         bibDatabaseContext.convertToSharedDatabase(synchronizer);
-        return bibDatabaseContext;
+        // Before opening: replaying changes recorded by an earlier session may already ask for a merge
+        synchronizer.registerListener(this);
+        return synchronizer;
     }
 }

@@ -3,6 +3,7 @@ package org.jabref.gui;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -170,6 +171,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private MainTableDataModel tableModel;
     private FileAnnotationCache annotationCache;
     private MainTable mainTable;
+    /// The selection at the time of [#suspendSelectionUpdates]; `null` while selection changes are passed on.
+    private @Nullable List<BibEntry> suspendedSelection;
     private AutoRenameFileOnEntryChange autoRenameFileOnEntryChange;
 
     // Indicates whether the tab is loading data using a dataloading task
@@ -177,7 +180,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     private final SimpleBooleanProperty loading = new SimpleBooleanProperty(false);
 
     // initially, the dialog is loading, not saving
-    private boolean saving = false;
+    private volatile boolean saving = false;
 
     private PersonNameSuggestionProvider searchAutoCompleter;
 
@@ -197,8 +200,13 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     /// Set by [#onClosed], so listener registrations still queued behind it are skipped instead of
     /// registering after the cleanup already ran.
-    /// A plain field suffices: it is only written and read on the JavaFX application thread.
-    private boolean closed;
+    /// Written on the JavaFX application thread while holding the lock of this tab, like [#saving], so that a save
+    /// in the background either starts before the tab is closed or not at all.
+    private volatile boolean closed;
+
+    /// Set while the user decides whether to discard the changes, and from then on until the tab is closed.
+    /// Guarded like [#closed].
+    private volatile boolean closing;
 
     private ListProperty<GroupTreeNode> selectedGroupsProperty;
     private final OptionalObjectProperty<SearchQuery> searchQueryProperty = OptionalObjectProperty.empty();
@@ -253,7 +261,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
             if (tab.dropIfAlreadyOpen(loadedContext)) {
                 return;
             }
-            tab.setDatabaseContext(loadedContext);
+            tab.setDatabaseContext(loadedContext, readCurrentFileState(loadedContext));
             tab.tabContainer.removeSharedDatabaseErrorTabFor(loadedContext);
             Optional.ofNullable(tab.autoCompleterChangedListener).ifPresent(Runnable::run);
             tab.loading.set(false);
@@ -285,9 +293,11 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     static final class SharedDatabaseLoadingTask extends BackgroundTask<BibDatabaseContext> {
         private final Callable<BibDatabaseContext> connectionTask;
+        private final String databaseName;
         private final SharedDatabaseLoadingCallbacks callbacks;
 
-        SharedDatabaseLoadingTask(Callable<BibDatabaseContext> connectionTask, SharedDatabaseLoadingCallbacks callbacks) {
+        SharedDatabaseLoadingTask(Callable<BibDatabaseContext> connectionTask, String databaseName, SharedDatabaseLoadingCallbacks callbacks) {
+            this.databaseName = databaseName;
             this.connectionTask = connectionTask;
             this.callbacks = callbacks;
         }
@@ -363,7 +373,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         titleLabel.textProperty().bind(textProperty());
         titleLabel.textFillProperty().bind(tabLabel.flatMap(Labeled::textFillProperty));
         titleLabel.fontProperty().bind(tabLabel.flatMap(Labeled::fontProperty));
-        initializeComponentsAndListeners(isDummyContext);
+        initializeComponentsAndListeners(isDummyContext, readCurrentFileState(bibDatabaseContext));
 
         // set LibraryTab ID for drag'n'drop
         // ID content doesn't matter, we only need different tabs to have different ID
@@ -383,7 +393,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         importHandler.importEntriesWithDuplicateCheckPreservingCitationKeys(entries);
     }
 
-    private void initializeComponentsAndListeners(boolean isDummyContext) {
+    private void initializeComponentsAndListeners(boolean isDummyContext, @Nullable FileSnapshot initialFileState) {
         if (!isDummyContext) {
             createSearchContext();
         }
@@ -410,6 +420,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 nativeDesktop);
 
         setupMainPanel();
+        if (bibDatabaseContext.getDatabasePath().isPresent()) {
+            resetChangeMonitor(initialFileState);
+        }
         setupAutoCompletion();
 
         this.coarseChangeFilter = new CoarseChangeFilter(bibDatabaseContext);
@@ -478,15 +491,23 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 .getLibraryTabs()
                 .stream()
                 .filter(tab -> tab.getBibDatabaseContext().getDatabasePath().isEmpty()
-                        && tab.getBibDatabaseContext().getLocation() == DatabaseLocation.LOCAL)
+                        && tab.getBibDatabaseContext().getLocation() == DatabaseLocation.LOCAL
+                        && tab.getConnectingDatabaseName().isEmpty())
                 .toList();
 
         return untitledTabs.indexOf(this);
     }
 
-    private static void addSharedDbInformation(StringBuilder text, BibDatabaseContext bibDatabaseContext) {
-        Optional.ofNullable(bibDatabaseContext.getDBMSSynchronizer())
-                .map(DatabaseSynchronizer::getDBName)
+    /// The name of the shared database this tab is connecting to; until connected, the tab holds an empty local library.
+    private Optional<String> getConnectingDatabaseName() {
+        return bibDatabaseContext.getLocation() == DatabaseLocation.LOCAL && dataLoadingTask instanceof SharedDatabaseLoadingTask loadingTask
+               ? Optional.of(loadingTask.databaseName)
+               : Optional.empty();
+    }
+
+    private void addSharedDbInformation(StringBuilder text) {
+        getConnectingDatabaseName()
+                .or(() -> Optional.ofNullable(bibDatabaseContext.getDBMSSynchronizer()).map(DatabaseSynchronizer::getDBName))
                 .ifPresent(text::append);
         text.append(" [");
         text.append(Localization.lang("shared"));
@@ -557,12 +578,13 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (closed) {
             return;
         }
-        setDatabaseContext(result.getDatabaseContext());
+        setDatabaseContext(result.getDatabaseContext(), result.getLoadedFileState().orElse(null));
         if (result.getChangedOnMigration()) {
             // Rewritten while loading, so there is no step to undo it with. After the context is
             // installed: until then, journal() answers for the loading placeholder, whose journal
             // setDatabaseContext then discards.
             journal().markChanged();
+            changeMonitor.ifPresent(DatabaseChangeMonitor::forgetBaseline);
         }
         // Notify listeners that the auto-completer may have changed
         if (autoCompleterChangedListener != null) {
@@ -580,10 +602,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     public void createSearchContext() {
-        Supplier<SearchBackend> sqlFactory = () ->
-                new SqlSearchBackend(new IndexManager(bibDatabaseContext, taskExecutor, preferences, Injector.instantiateModelOrService(PostgresServer.class)));
         Supplier<SearchBackend> inMemoryFactory = () ->
                 new InMemoryLuceneSearchBackend(bibDatabaseContext, preferences.getBibEntryPreferences(), preferences.getFilePreferences(), taskExecutor);
+        Supplier<SearchBackend> sqlFactory = () -> {
+            try {
+                return new SqlSearchBackend(new IndexManager(bibDatabaseContext, taskExecutor, preferences, Injector.instantiateModelOrService(PostgresServer.class)));
+            } catch (SQLException e) {
+                LOGGER.error("Postgres is not available, searching in memory instead", e);
+                return inMemoryFactory.get();
+            }
+        };
         searchContext = new SearchContext(
                 preferences.getSearchPreferences().usePostgresSearchProperty(),
                 sqlFactory,
@@ -608,7 +636,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         dialogService.showErrorDialogAndWait(title, content, ex);
     }
 
-    private void setDatabaseContext(@NonNull BibDatabaseContext bibDatabaseContext) {
+    private void setDatabaseContext(@NonNull BibDatabaseContext bibDatabaseContext, @Nullable FileSnapshot initialFileState) {
         TabPane tabPane = this.getTabPane();
         boolean isSelectedTab = false;
         BibDatabaseContext previousDatabaseContext = this.bibDatabaseContext;
@@ -634,7 +662,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         this.bibDatabaseContext = bibDatabaseContext;
 
-        initializeComponentsAndListeners(false);
+        initializeComponentsAndListeners(false, initialFileState);
 
         stateManager.getOpenDatabases().add(bibDatabaseContext);
 
@@ -652,8 +680,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
     public void installAutosaveManagerAndBackupManager() {
         if (isDatabaseReadyForAutoSave(bibDatabaseContext)) {
-            AutosaveManager autosaveManager = AutosaveManager.start(bibDatabaseContext, coarseChangeFilter);
-            autosaveManager.registerListener(new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository));
+            AutosaveUiManager autosaveUiManager = new AutosaveUiManager(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
+            AutosaveManager.start(bibDatabaseContext, coarseChangeFilter, autosaveUiManager::save);
         }
         if (isDatabaseReadyForBackup(bibDatabaseContext) && preferences.getFilePreferences().shouldCreateBackup()) {
             BackupManager.start(this, bibDatabaseContext, coarseChangeFilter, Injector.instantiateModelOrService(BibEntryTypesManager.class), preferences);
@@ -667,6 +695,24 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 gitHandlerRegistry,
                 this::isModified,
                 nativeDesktop);
+    }
+
+    /// See [DatabaseChangeMonitor#isReviewPending].
+    public boolean isReviewPending() {
+        return changeMonitor.map(DatabaseChangeMonitor::isReviewPending).orElse(false);
+    }
+
+    public boolean hasUnreadableExternalChanges() {
+        return changeMonitor.map(DatabaseChangeMonitor::hasUnreadableExternalChanges).orElse(false);
+    }
+
+    /// See [DatabaseChangeMonitor#reviewPendingChanges].
+    public boolean reviewPendingChanges() {
+        return changeMonitor.map(DatabaseChangeMonitor::reviewPendingChanges).orElse(true);
+    }
+
+    public boolean isAutosaveEnabled() {
+        return isDatabaseReadyForAutoSave(bibDatabaseContext);
     }
 
     private boolean isDatabaseReadyForAutoSave(BibDatabaseContext context) {
@@ -688,7 +734,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     public void updateTabTitle(boolean isChanged) {
         boolean isAutosaveEnabled = preferences.getLibraryPreferences().shouldAutoSave();
 
-        DatabaseLocation databaseLocation = bibDatabaseContext.getLocation();
+        DatabaseLocation databaseLocation = getConnectingDatabaseName().isPresent() ? DatabaseLocation.SHARED : bibDatabaseContext.getLocation();
         Optional<Path> file = bibDatabaseContext.getDatabasePath();
 
         StringBuilder tabTitle = new StringBuilder();
@@ -709,9 +755,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
             if (databaseLocation == DatabaseLocation.SHARED) {
                 tabTitle.append(" \u2013 ");
-                addSharedDbInformation(tabTitle, bibDatabaseContext);
+                addSharedDbInformation(tabTitle);
                 toolTipText.append(' ');
-                addSharedDbInformation(toolTipText, bibDatabaseContext);
+                addSharedDbInformation(toolTipText);
             }
 
             // Database mode
@@ -731,8 +777,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                     tabTitle.append(Localization.lang("untitled"));
                 }
             } else {
-                addSharedDbInformation(tabTitle, bibDatabaseContext);
-                addSharedDbInformation(toolTipText, bibDatabaseContext);
+                addSharedDbInformation(tabTitle);
+                addSharedDbInformation(toolTipText);
             }
             addModeInfo(toolTipText, bibDatabaseContext);
             if ((databaseLocation == DatabaseLocation.LOCAL) && bibDatabaseContext.getDatabase().hasEntries()) {
@@ -824,36 +870,53 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         // Add the listener that binds selection to state manager (TODO: should be replaced by proper JavaFX binding as soon as table is implemented in JavaFX)
         // content binding between StateManager#getselectedEntries and mainTable#getSelectedEntries does not work here as it does not trigger the ActionHelper#needsEntriesSelected checker for the menubar
         mainTable.addSelectionListener(event -> {
-            List<BibEntry> entries = event.getList().stream().map(BibEntryTableViewModel::getEntry).toList();
-            stateManager.setSelectedEntries(entries);
-
-            // track navigation history for single selections
-            if (entries.size() == 1) {
-                newEntryShowing(entries.getFirst());
-            } else if (entries.isEmpty()) {
-                // an empty selection isn't a navigational step, so we don't alter the history list
-                // this avoids adding a "null" entry to the back/forward stack
-                // we just refresh the UI button states to ensure they are consistent with the latest history.
-                updateNavigationState();
+            if (suspendedSelection == null) {
+                onSelectionChanged(event.getList().stream().map(BibEntryTableViewModel::getEntry).toList());
             }
         });
+    }
+
+    private void onSelectionChanged(List<BibEntry> entries) {
+        stateManager.setSelectedEntries(entries);
+
+        // track navigation history for single selections
+        if (entries.size() == 1) {
+            newEntryShowing(entries.getFirst());
+        } else if (entries.isEmpty()) {
+            // an empty selection isn't a navigational step, so we don't alter the history list
+            // this avoids adding a "null" entry to the back/forward stack
+            // we just refresh the UI button states to ensure they are consistent with the latest history.
+            updateNavigationState();
+        }
+    }
+
+    /// Changing many entries at once clears the selection of the table. A change the user did not make must not do
+    /// that, so call this before applying such a change, and [#resumeSelectionUpdates] afterwards.
+    public void suspendSelectionUpdates() {
+        suspendedSelection = mainTable.getSelectedEntries();
+    }
+
+    /// Selects the entries again that were selected before, and reports the selection only if it is a different one.
+    public void resumeSelectionUpdates() {
+        List<BibEntry> previousSelection = suspendedSelection;
+        if (previousSelection == null) {
+            return;
+        }
+        mainTable.restoreSelection(previousSelection);
+        suspendedSelection = null;
+        List<BibEntry> selection = mainTable.getSelectedEntries();
+        if (!selection.equals(previousSelection)) {
+            onSelectionChanged(selection);
+        }
     }
 
     public void setupMainPanel() {
         createMainTable();
         setContent(mainTable);
 
-        // Add changePane in case a file is present - otherwise just add the splitPane to the panel
-        Optional<Path> file = bibDatabaseContext.getDatabasePath();
-        if (file.isPresent()) {
-            resetChangeMonitor();
-        } else {
-            if (bibDatabaseContext.getDatabase().hasEntries()) {
-                // if the database is not empty and no file is assigned,
-                // the database came from an import and has to be treated somehow
-                // -> mark as changed
-                journal().markChanged();
-            }
+        if (bibDatabaseContext.getDatabasePath().isEmpty() && bibDatabaseContext.getDatabase().hasEntries()) {
+            // An imported library with entries needs a save to get its own file.
+            journal().markChanged();
         }
     }
 
@@ -939,10 +1002,35 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     public boolean requestClose() {
         if (bibDatabaseContext.getLocation() == DatabaseLocation.LOCAL) {
             if (isModified()) {
-                return confirmClose();
+                synchronized (this) {
+                    closing = true;
+                }
+                boolean confirmed = false;
+                try {
+                    confirmed = confirmClose();
+                } finally {
+                    if (!confirmed) {
+                        cancelClose();
+                    }
+                }
+                return confirmed;
             }
         }
         return true;
+    }
+
+    /// To be called if the tab stays open after all, although [#requestClose] may have agreed to closing it.
+    public void cancelClose() {
+        synchronized (this) {
+            if (!closing) {
+                return;
+            }
+            closing = false;
+        }
+        if (isModified()) {
+            // Makes up for an autosave refused in the meantime
+            AutosaveManager.requestSave(bibDatabaseContext);
+        }
     }
 
     /// Ask if the user really wants to close the given database.
@@ -995,8 +1083,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         if (buttonType.equals(saveChanges)) {
             try {
                 SaveDatabaseAction saveAction = new SaveDatabaseAction(this, dialogService, preferences, entryTypesManager, stateManager, journalAbbreviationRepository);
-                if (saveAction.save() != SaveDatabaseAction.SaveResult.FAILURE) {
+                SaveDatabaseAction.SaveResult saveResult = saveAction.save();
+                if (saveResult == SaveDatabaseAction.SaveResult.SUCCESS) {
                     return true;
+                }
+                if (saveResult == SaveDatabaseAction.SaveResult.ALREADY_SAVING) {
+                    // Closing now could end JabRef before the running autosave has written the file
+                    dialogService.notify(Localization.lang("The library is currently being saved. Please try again."));
+                    return false;
                 }
                 // The action was either canceled or unsuccessful.
                 dialogService.notify(Localization.lang("Unable to save library"));
@@ -1071,17 +1165,14 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     /// has vanished under a running JVM) aborts the tab close, leaving JabRef unclosable behind a recurring
     /// uncaught-exception dialog. Closing must always succeed, so even fatal errors are only logged here.
     private void onClosed(Event event) {
-        closed = true;
-        boolean wasLoading = dataLoadingTask != null;
+        synchronized (this) {
+            closed = true;
+        }
         if (dataLoadingTask != null) {
             dataLoadingTask.cancel();
         }
         if (bibDatabaseContext.getLocation() == DatabaseLocation.SHARED) {
-            if (wasLoading) {
-                closeSharedDatabase(bibDatabaseContext);
-            } else {
-                SharedDatabaseCleanup.close(bibDatabaseContext, taskExecutor);
-            }
+            SharedDatabaseCleanup.close(bibDatabaseContext, taskExecutor);
         }
         try {
             changeMonitor.ifPresent(DatabaseChangeMonitor::unregister);
@@ -1176,9 +1267,8 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return alreadyOpen.isPresent();
     }
 
-    /// Closes this tab before its loading task is dropped: until loading succeeded, the tab holds the placeholder
-    /// context of a connection that was never opened, and only a loading tab gets the cleanup suited to it in
-    /// [#onClosed(Event)].
+    /// Closes this tab before its loading task is dropped: until loading succeeded, the tab holds an empty placeholder,
+    /// and only a loading tab is closed without offering to save it (see [#confirmClose()]).
     void closeWhileLoading() {
         loading.set(false);
         tabContainer.closeTab(this);
@@ -1208,7 +1298,20 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     public void setSaving(boolean saving) {
-        this.saving = saving;
+        boolean finishedAfterClosing;
+        synchronized (this) {
+            this.saving = saving;
+            finishedAfterClosing = closed && !saving;
+        }
+        if (finishedAfterClosing) {
+            // Recording the save has brought back the undo manager that closing the tab had removed
+            stateManager.removeUndoManager(bibDatabaseContext);
+        }
+    }
+
+    /// Whether the user may have discarded the changes, so that they must not be saved automatically anymore.
+    public boolean isClosingOrClosed() {
+        return closing || closed;
     }
 
     public ObservableBooleanValue getLoading() {
@@ -1251,7 +1354,16 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return annotationCache;
     }
 
+    @Nullable
+    private static FileSnapshot readCurrentFileState(BibDatabaseContext context) {
+        return context.getDatabasePath().map(FileSnapshot::read).orElse(null);
+    }
+
     public void resetChangeMonitor() {
+        resetChangeMonitor(readCurrentFileState(bibDatabaseContext));
+    }
+
+    private void resetChangeMonitor(@Nullable FileSnapshot initialFileState) {
         changeMonitor.ifPresent(DatabaseChangeMonitor::unregister);
         assert bibDatabaseContext.getDatabasePath().isEmpty() || fileUpdateMonitor != null;
         changeMonitor = Optional.of(new DatabaseChangeMonitor(bibDatabaseContext,
@@ -1263,17 +1375,32 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 getUndoManager(),
                 stateManager,
                 this,
-                nativeDesktop));
+                nativeDesktop,
+                initialFileState));
     }
 
-    public void suspendChangeMonitor() {
-        changeMonitor.ifPresent(DatabaseChangeMonitor::suspendChangeDetection);
+    public Optional<FileSnapshot> getAutosaveFileState() {
+        return changeMonitor.flatMap(DatabaseChangeMonitor::getAutosaveFileState);
+    }
+
+    /// Pauses file comparisons during a save while keeping the file watcher registered.
+    ///
+    /// @return the expected snapshot for a save to the current path that would replace the version behind an open review
+    public Optional<FileSnapshot> suspendChangeMonitor() {
+        return changeMonitor.flatMap(DatabaseChangeMonitor::suspendChangeDetection);
     }
 
     /// Resuming also scans for external changes that arrived while the monitor was suspended, e.g. a concurrent write
     /// that aborted the suspended save — the standard external-changes review flow is offered for them.
     public void resumeChangeMonitor() {
-        changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
+        // Resuming only starts a scan in the background, so closing the tab hardly has to wait for the lock
+        synchronized (this) {
+            if (closed) {
+                // The save outlived the tab: there is no library left to offer external changes for
+                return;
+            }
+            changeMonitor.ifPresent(DatabaseChangeMonitor::resumeChangeDetection);
+        }
     }
 
     public void insertEntry(final BibEntry bibEntry) {
@@ -1375,8 +1502,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 dialogService.showErrorDialogAndWait(exception);
             }
             BibEntry fallBack = new BibEntry(StandardEntryType.Misc)
-                    .withField(StandardField.COMMENT, data)
-                    .withChanged(true);
+                    .withField(StandardField.COMMENT, data);
             return List.of(fallBack);
         }
     }
@@ -1472,18 +1598,22 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
         return changedProperty.getValue();
     }
 
-    public void resetChangedProperties() {
-        resetChangedProperties(null);
-    }
-
     /// All call sites mean "in-memory library now matches the disk", so file events for that state need no scan.
     ///
-    /// @param diskState the on-disk state the library matches, as reported by the writer that committed it; `null` to determine it from the file (e.g. after merging all external changes)
+    /// @param diskState the snapshot from the save or comparison, or `null` when unknown
     public void resetChangedProperties(@Nullable FileSnapshot diskState) {
         // The marker derives from the saved position, so stamping it is what clears the marker -
         // including a change the journal could not have taken back.
         journal().markUnchanged();
         changeMonitor.ifPresent(monitor -> monitor.markConsistentWithDisk(diskState));
+    }
+
+    public void rememberDeletedCopyItems() {
+        changeMonitor.ifPresent(DatabaseChangeMonitor::rememberDeletedCopyItems);
+    }
+
+    public void offerDeletionOfSavedConflictedCopies(Path targetPath) {
+        changeMonitor.ifPresent(monitor -> monitor.offerDeletionOfSavedConflictedCopies(targetPath));
     }
 
     public void back() {
@@ -1568,10 +1698,13 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
     }
 
     /// Creates a shared-library tab that displays the main table's loading indicator until `connectionTask` has connected.
-    /// The dummy context is replaced with the connected context on success; cancellation closes the connected context instead.
+    /// The placeholder context is replaced with the connected context on success; cancellation closes the connected context instead.
+    ///
+    /// @param databaseName names the tab until the connection is established
     // [impl->req~shared-database.loading-indicator~1]
     public static LibraryTab createLibraryTab(Callable<BibDatabaseContext> connectionTask,
-                                              BibDatabaseContext dummyContext,
+                                              BibDatabaseContext placeholderContext,
+                                              String databaseName,
                                               DialogService dialogService,
                                               AiService aiService,
                                               GuiPreferences preferences,
@@ -1585,7 +1718,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                                               BiConsumer<LibraryTab, BibDatabaseContext> onSuccess,
                                               Consumer<Exception> onFailure) {
         LibraryTab newTab = new LibraryTab(
-                dummyContext,
+                placeholderContext,
                 tabContainer,
                 dialogService,
                 aiService,
@@ -1599,7 +1732,7 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
                 true);
 
         SharedDatabaseLoadingCallbacks callbacks = new SharedDatabaseLoadingCallbacks(newTab, taskExecutor, onSuccess, onFailure);
-        BackgroundTask<BibDatabaseContext> dataLoadingTask = new SharedDatabaseLoadingTask(connectionTask, callbacks);
+        BackgroundTask<BibDatabaseContext> dataLoadingTask = new SharedDatabaseLoadingTask(connectionTask, databaseName, callbacks);
         newTab.setDataLoadingTask(dataLoadingTask);
         dataLoadingTask.onSuccess(callbacks::onDatabaseLoadingSucceed)
                        .onFailure(callbacks::onDatabaseLoadingFailed);
@@ -1651,9 +1784,9 @@ public class LibraryTab extends Tab implements CommandSelectionTab {
 
         @Subscribe
         public void listen(EntriesAddedEvent addedEntriesEvent) {
-            // Dropped files assign their captured selection. Undo restores existing membership.
+            // Dropped files assign their captured selection. Undo and replacements preserve existing membership.
             EntriesEventSource source = addedEntriesEvent.getEntriesEventSource();
-            if ((source == EntriesEventSource.UNDO) || (source == EntriesEventSource.LOCAL_FILE_IMPORT)) {
+            if ((source == EntriesEventSource.UNDO) || (source == EntriesEventSource.LOCAL_FILE_IMPORT) || (source == EntriesEventSource.ENTRY_REPLACEMENT)) {
                 return;
             }
 
