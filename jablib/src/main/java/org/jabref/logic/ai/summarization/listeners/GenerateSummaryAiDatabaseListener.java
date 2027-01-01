@@ -76,6 +76,7 @@ public class GenerateSummaryAiDatabaseListener implements AiDatabaseListener {
                 if (!aiPreferences.getAiEnabled() || !aiPreferences.getAutoGenerateSummaries()) {
                     return;
                 }
+
                 ChatModel currentChatModel = chatModel.get();
                 if (currentChatModel == null) {
                     return;
