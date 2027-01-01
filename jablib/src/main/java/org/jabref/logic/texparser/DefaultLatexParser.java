@@ -10,6 +10,8 @@ import java.nio.channels.ClosedChannelException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -50,15 +52,20 @@ public class DefaultLatexParser implements LatexParser {
     private static final String CITATION_KEY_INSIDE_GROUP = "key";
     private static final Pattern CITATION_KEY_INSIDE_PATTERN = Pattern.compile("(?<%s>[^,]+)".formatted(CITATION_KEY_INSIDE_GROUP), Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern PROTECTED_TEXT = Pattern.compile("\\\\\\\\|\\\\%|%.*|\\\\verb(?![a-zA-Z])\\*?([^\\s])(?:.*?\\1|.*$)");
+
+    private static final Pattern PROTECTED_REGIONS = Pattern.compile(
+            PROTECTED_TEXT.pattern()
+                    + "|\\\\begin\\{(?<env>verbatim\\*?|lstlisting\\*?|minted|Verbatim)\\}",
+            Pattern.MULTILINE);
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+
     @Override
     public LatexParserResult parse(String citeString) {
         Path path = Path.of("");
-        LatexParserResult latexParserResult = new LatexParserResult(path);
-        String[] citeStrings = citeString.split("\\R");
-        for (int line = 0; line < citeStrings.length; line++) {
-            matchCitation(path, line + 1, citeStrings[line], latexParserResult);
-        }
-        return latexParserResult;
+        LatexParserResult result = new LatexParserResult(path);
+        matchCitations(path, citeString, result);
+        return result;
     }
 
     @Override
@@ -73,15 +80,17 @@ public class DefaultLatexParser implements LatexParser {
         try (InputStream inputStream = Files.newInputStream(latexFile);
              Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8);
              LineNumberReader lineNumberReader = new LineNumberReader(reader)) {
+            StringBuilder document = new StringBuilder();
             for (String line = lineNumberReader.readLine(); line != null; line = lineNumberReader.readLine()) {
+                document.append(line).append('\n');
                 // Skip comments and blank lines.
                 if (line.isBlank() || line.trim().charAt(0) == '%') {
                     continue;
                 }
-                matchCitation(latexFile, lineNumberReader.getLineNumber(), line, latexParserResult);
                 matchBibFile(latexFile, line, latexParserResult);
                 matchNestedFile(latexFile, line, latexParserResult);
             }
+            matchCitations(latexFile, document.toString(), latexParserResult);
         } catch (ClosedChannelException _) {
             // User changed the underlying LaTeX file
             // We ignore this error and just continue with parsing
@@ -102,14 +111,60 @@ public class DefaultLatexParser implements LatexParser {
         return results;
     }
 
-    /// Find cites along a specific line and store them.
-    private void matchCitation(Path file, int lineNumber, String line, LatexParserResult latexParserResult) {
-        Matcher citeMatch = CITE_PATTERN.matcher(line);
+    /// Preserve character offsets while hiding comments and literal code from the citation matcher.
+    private static String maskProtectedText(String document) {
+        StringBuilder masked = new StringBuilder(document);
+        Matcher matcher = PROTECTED_REGIONS.matcher(document);
+        int end = 0;
+        while (matcher.find(end)) {
+            end = matcher.end();
+            if (matcher.group("env") != null) {
+                String closing = "\\end{" + matcher.group("env") + "}";
+                int position = document.indexOf(closing, end);
+                end = position < 0 ? document.length() : position + closing.length();
+            }
+            for (int i = matcher.start(); i < end; i++) {
+                masked.setCharAt(i, ' ');
+            }
+        }
+        return masked.toString();
+    }
 
-        while (citeMatch.find()) {
-            Matcher citationKeyInsideMatch = CITATION_KEY_INSIDE_PATTERN.matcher(citeMatch.group(CITATION_KEYS_GROUP));
-            while (citationKeyInsideMatch.find()) {
-                latexParserResult.addKey(citationKeyInsideMatch.group(CITATION_KEY_INSIDE_GROUP), file, lineNumber, citeMatch.start(CITATION_KEYS_GROUP) + citationKeyInsideMatch.start(), citeMatch.start(CITATION_KEYS_GROUP) + citationKeyInsideMatch.end(), line);
+    private void matchCitations(Path file, String document, LatexParserResult result) {
+        List<Integer> starts = new ArrayList<>();
+        starts.add(0);
+        Matcher breaks = LINE_BREAK.matcher(document);
+        while (breaks.find()) {
+            starts.add(breaks.end());
+        }
+        String[] lines = LINE_BREAK.split(document, -1);
+        String masked = maskProtectedText(document);
+        Matcher commands = CITE_PATTERN.matcher(masked);
+        while (commands.find()) {
+            Matcher keys = CITATION_KEY_INSIDE_PATTERN.matcher(masked)
+                                                      .region(commands.start(CITATION_KEYS_GROUP), commands.end(CITATION_KEYS_GROUP));
+            while (keys.find()) {
+                int start = keys.start();
+                int end = keys.end();
+                if (keys.group().isBlank()) {
+                    continue;
+                }
+                // Keep single-line spacing for existing callers. Trim only multiline spans.
+                if (LINE_BREAK.matcher(document).region(start, end).find() || !document.regionMatches(start, masked, start, end - start)) {
+                    while (start < end && Character.isWhitespace(masked.charAt(start))) {
+                        start++;
+                    }
+                    while (end > start && Character.isWhitespace(masked.charAt(end - 1))) {
+                        end--;
+                    }
+                }
+                int index = Collections.binarySearch(starts, start);
+                int row = index >= 0 ? index : -index - 2;
+                int column = start - starts.get(row);
+                int limit = end - starts.get(row);
+                if (limit <= lines[row].length() && document.regionMatches(start, masked, start, end - start)) {
+                    result.addKey(document.substring(start, end), file, row + 1, column, limit, lines[row]);
+                }
             }
         }
     }
