@@ -6,6 +6,7 @@ import javafx.beans.property.ReadOnlyBooleanProperty;
 
 import org.jabref.logic.undo.UndoManager;
 import org.jabref.logic.undo.UndoStep;
+import org.jabref.logic.undo.UndoSuspension;
 
 import org.jspecify.annotations.NullMarked;
 
@@ -39,8 +40,14 @@ public interface GuiUndoManager extends UndoManager {
 
     boolean canRedo();
 
+    /// Reads the current journal state, including changes whose JavaFX notification is still queued.
+    boolean hasChanged();
+
     /// Marks the current position as saved.
     void markUnchanged();
+
+    /// Marks a completed save if the written revision is still current and only the save holds undo.
+    void markSaved(UndoSuspension saveSuspension, long savedRevision);
 
     /// See [org.jabref.logic.undo.JabRefUndoManager#isApplying].
     boolean isApplying();

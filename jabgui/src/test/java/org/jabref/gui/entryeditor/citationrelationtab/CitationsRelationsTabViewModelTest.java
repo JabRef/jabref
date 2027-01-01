@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.StateManager;
@@ -24,6 +25,7 @@ import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.database.DuplicateCheck;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ImporterPreferences;
+import org.jabref.logic.importer.fetcher.CrossRef;
 import org.jabref.logic.importer.fetcher.citation.CitationFetcher;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.OwnerPreferences;
@@ -36,6 +38,7 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
@@ -705,6 +708,49 @@ class CitationsRelationsTabViewModelTest {
         BibEntry entryWithDoi = new BibEntry(StandardEntryType.Article).withField(StandardField.DOI, "10.1000/182");
         viewModel.updateForEntry(entryWithDoi);
         assertNotEquals(CitationsRelationsTabViewModel.SciteStatus.DOI_MISSING, viewModel.statusProperty().get());
+    }
+
+    @Test
+    void lookUpDoiRecordsChangeInLibraryOfEntryWhenLibraryIsSwitchedDuringLookup() {
+        BibDatabaseContext otherLibrary = new BibDatabaseContext(new BibDatabase());
+        GuiUndoManager otherUndoManager = new HeadlessGuiUndoManager();
+        when(stateManager.getUndoManager(otherLibrary)).thenReturn(otherUndoManager);
+        GuiUndoManager undoManager = new HeadlessGuiUndoManager();
+        when(stateManager.getUndoManager(bibDatabaseContext)).thenReturn(undoManager);
+        when(stateManager.getOpenDatabases()).thenReturn(FXCollections.observableArrayList(bibDatabaseContext, otherLibrary));
+
+        lookUpDoiWhile(() -> when(stateManager.getActiveDatabase()).thenReturn(Optional.of(otherLibrary)));
+
+        assertEquals(Optional.of("10.1000/182"), existingEntry.getField(StandardField.DOI));
+        assertFalse(otherUndoManager.hasChanged());
+        assertTrue(undoManager.hasChanged());
+
+        undoManager.undo();
+
+        assertEquals(Optional.empty(), existingEntry.getField(StandardField.DOI));
+    }
+
+    @Test
+    void lookUpDoiDoesNotRequestUndoManagerWhenLibraryIsClosedDuringLookup() {
+        ObservableList<BibDatabaseContext> openDatabases = FXCollections.observableArrayList(bibDatabaseContext);
+        when(stateManager.getOpenDatabases()).thenReturn(openDatabases);
+
+        lookUpDoiWhile(openDatabases::clear);
+
+        verify(stateManager, never()).getUndoManager(bibDatabaseContext);
+    }
+
+    /// Runs the given action after the lookup has started and before its result is applied.
+    private void lookUpDoiWhile(Runnable duringLookup) {
+        viewModel.updateForEntry(existingEntry);
+        try (MockedConstruction<CrossRef> _ = mockConstruction(CrossRef.class, (crossRef, _) ->
+                when(crossRef.findIdentifier(existingEntry)).thenAnswer(_ -> {
+                    duringLookup.run();
+                    return DOI.parse("10.1000/182");
+                }))) {
+            viewModel.lookUpDoi(existingEntry, () -> {
+            });
+        }
     }
 
     @Test

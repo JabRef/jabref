@@ -11,6 +11,7 @@ import org.jabref.gui.JabRefGuiStateManager;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
+import org.jabref.gui.undo.HeadlessGuiUndoManager;
 import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.util.TaskExecutor;
@@ -61,12 +62,16 @@ class AutosaveUiManagerTest {
         LibraryTab libraryTab = mock(LibraryTab.class);
         when(libraryTab.getBibDatabaseContext()).thenReturn(context);
         when(libraryTab.getAutosaveFileState()).thenReturn(Optional.of(loadedState));
+        JabRefGuiStateManager stateManager = mock(JabRefGuiStateManager.class);
+        HeadlessGuiUndoManager undoManager = new HeadlessGuiUndoManager();
+        undoManager.markChanged();
+        when(stateManager.getUndoManager(context)).thenReturn(undoManager);
         AutosaveUiManager autosaveUiManager = new AutosaveUiManager(
                 libraryTab,
                 mock(DialogService.class),
                 mock(GuiPreferences.class),
                 new BibEntryTypesManager(),
-                new JabRefGuiStateManager(),
+                stateManager,
                 mock(JournalAbbreviationRepository.class));
 
         assertTrue(autosaveUiManager.save());

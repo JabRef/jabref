@@ -385,6 +385,8 @@ public class CitationsRelationsTabViewModel {
     public void lookUpDoi(BibEntry entry, Runnable onDoiFound) {
         cancelDoiLookup();
 
+        // The user may switch libraries while the lookup is running, but the entry stays in this one.
+        Optional<BibDatabaseContext> libraryOfEntry = stateManager.getActiveDatabase();
         CrossRef doiFetcher = new CrossRef(preferences.getImporterPreferences());
 
         doiLookupTask = BackgroundTask.wrap(() -> doiFetcher.findIdentifier(entry))
@@ -395,7 +397,9 @@ public class CitationsRelationsTabViewModel {
                                           }
                                           identifier.ifPresentOrElse(
                                                   doi -> {
-                                                      entry.setField(StandardField.DOI, doi.asString());
+                                                      entry.setField(StandardField.DOI, doi.asString())
+                                                           .ifPresent(change -> libraryOfEntry.filter(this::isOpen)
+                                                                                              .ifPresent(databaseContext -> recordLinkChange(change, databaseContext)));
                                                       onDoiFound.run();
                                                   },
                                                   () -> {
@@ -413,6 +417,12 @@ public class CitationsRelationsTabViewModel {
                                           dialogService.notify(Localization.lang("Error while looking up DOI: %0", ex.getLocalizedMessage()));
                                       })
                                       .executeWith(taskExecutor);
+    }
+
+    /// Asking for the undo manager of a closed library would create a new one that is never removed.
+    private boolean isOpen(BibDatabaseContext databaseContext) {
+        return stateManager.getOpenDatabases().stream()
+                           .anyMatch(openDatabase -> openDatabase.getUid().equals(databaseContext.getUid()));
     }
 
     public ObjectProperty<SciteStatus> statusProperty() {

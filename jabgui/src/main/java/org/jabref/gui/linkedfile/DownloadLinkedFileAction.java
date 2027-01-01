@@ -260,7 +260,8 @@ public class DownloadLinkedFileAction extends SimpleCommand {
 
     void attachDownloadedFile(LinkedFile downloadedFile) {
         if (linkToReplace.equals(linkedFile.getLink())) {
-            entry.replaceDownloadedFile(linkToReplace, downloadedFile);
+            entry.replaceDownloadedFile(linkToReplace, downloadedFile)
+                 .ifPresent(change -> undoManager.addEdit(new UndoableFieldChange(change)));
             return;
         }
 

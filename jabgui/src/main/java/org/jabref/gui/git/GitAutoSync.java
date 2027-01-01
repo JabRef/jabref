@@ -23,11 +23,13 @@ import org.jabref.logic.git.util.GitHandlerRegistry;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,28 +70,36 @@ public class GitAutoSync {
     /// Commits the library if it is inside a Git repository.
     /// does nothing if the library file is unchanged
     public void commit(Path bibFilePath, BibDatabaseContext databaseContext) {
-        commit(bibFilePath, databaseContext, false);
+        commit(bibFilePath, databaseContext, null);
+    }
+
+    public void commit(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState) {
+        commit(bibFilePath, databaseContext, expectedState, false);
     }
 
     /// Commits the library if it is inside a Git repository, and pushes afterwards.
     /// does nothing if the library file is unchanged
-    public void commitAndPush(Path bibFilePath, BibDatabaseContext databaseContext) {
-        commit(bibFilePath, databaseContext, true);
+    public void commitAndPush(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState) {
+        commit(bibFilePath, databaseContext, expectedState, true);
     }
 
-    private void commit(Path bibFilePath, BibDatabaseContext databaseContext, boolean pushAfterCommit) {
-        gitHandlerRegistry.fromAnyPath(bibFilePath).ifPresent(gitHandler ->
-                BackgroundTask.wrap(() -> doCommit(gitHandler, bibFilePath))
-                              .onSuccess(committed -> {
-                                  if (committed && pushAfterCommit) {
-                                      pullThenPush(bibFilePath, databaseContext);
-                                  }
-                              })
-                              .onFailure(this::showCommitError)
-                              .executeWith(taskExecutor));
+    private void commit(Path bibFilePath, BibDatabaseContext databaseContext, @Nullable FileSnapshot expectedState, boolean pushAfterCommit) {
+        BackgroundTask.wrap(() -> doCommit(bibFilePath, expectedState))
+                      .onSuccess(committed -> {
+                          if (committed && pushAfterCommit) {
+                              pullThenPush(bibFilePath, databaseContext);
+                          }
+                      })
+                      .onFailure(this::showCommitError)
+                      .executeWith(taskExecutor);
     }
 
-    private boolean doCommit(GitHandler gitHandler, Path bibFilePath) throws JabRefException, GitAPIException, IOException {
+    private boolean doCommit(Path bibFilePath, @Nullable FileSnapshot expectedState) throws JabRefException, GitAPIException, IOException {
+        Optional<GitHandler> handler = gitHandlerRegistry.fromAnyPath(bibFilePath);
+        if (handler.isEmpty() || (expectedState != null && !expectedState.matches(bibFilePath))) {
+            return false;
+        }
+        GitHandler gitHandler = handler.orElseThrow();
         if (GitStatusChecker.checkStatus(gitHandler).conflict()) {
             throw new JabRefException(Localization.lang("Commit aborted: Local repository has unresolved merge conflicts."));
         }

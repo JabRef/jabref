@@ -40,6 +40,7 @@ import javafx.scene.layout.HBox;
 import org.jabref.gui.clipboard.ClipBoardManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.dialogs.AutosaveUiManager;
+import org.jabref.gui.exporter.SaveDatabaseAction;
 import org.jabref.gui.externalfiletype.ExternalFileTypes;
 import org.jabref.gui.frame.ExternalApplicationsPreferences;
 import org.jabref.gui.groups.GroupsPreferences;
@@ -79,6 +80,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.search.SearchDisplayMode;
 import org.jabref.model.search.query.SearchQuery;
+import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.model.util.FileUpdateMonitor;
 
@@ -105,6 +107,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /// Closing a library has to release the tab that showed it.
@@ -439,6 +442,8 @@ class LibraryTabRetentionTest {
         Path file = tempDir.resolve("library.bib");
         LibraryTab tab = openTabWithSaveAction(file);
         AutosaveUiManager autosave = createAutosave(tab);
+        stateManager.getUndoManager(tab.getBibDatabaseContext()).markChanged();
+        JavaFxExtension.awaitEvents();
         List<CompletableFuture<Boolean>> runningAutosave = new ArrayList<>();
 
         JavaFxExtension.invokeAndWait(() -> {
@@ -456,6 +461,65 @@ class LibraryTabRetentionTest {
         assertTrue(Files.readString(file).contains("{uppercase title}"));
         assertFalse(tab.isSaving());
         assertFalse(hasUndoManager);
+    }
+
+    // [utest->req~jabgui.save.skip-unchanged-library~1]
+    @Test
+    void savingAnEditedLibraryClearsTheModifiedMarkerAndLetsItClose(@TempDir Path tempDir) throws IOException {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        BibDatabaseContext context = tab.getBibDatabaseContext();
+        GuiUndoManager journal = stateManager.getUndoManager(context);
+        BibEntry entry = context.getEntries().getFirst();
+        SaveDatabaseAction save = new SaveDatabaseAction(tab, dialogService, preferences, new BibEntryTypesManager(), stateManager, mock(JournalAbbreviationRepository.class));
+
+        JavaFxExtension.invokeAndWait(() -> {
+            journal.applyEdit(new UndoableFieldChange(entry, StandardField.TITLE, "UPPERCASE TITLE", "Edited Title"));
+            assertTrue(tab.isModified());
+            assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, save.save());
+        });
+        assertTrue(Files.readString(file).contains("{edited title}"));
+
+        JavaFxExtension.invokeAndWait(() -> {
+            assertFalse(tab.isModified());
+            assertTrue(tab.requestClose());
+            assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, save.save());
+        });
+        verify(dialogService).notify(Localization.lang("Library saved"));
+        verify(dialogService).notify(Localization.lang("No changes to save"));
+        closeTab(tab);
+    }
+
+    // [utest->req~jabgui.save.skip-unchanged-library~1]
+    @Test
+    void autosaveWritesAnEditBeforeTheFxDirtyFlagUpdates(@TempDir Path tempDir) throws Exception {
+        setUpTabPane();
+        Path file = tempDir.resolve("library.bib");
+        LibraryTab tab = openTabWithSaveAction(file);
+        AutosaveUiManager autosave = createAutosave(tab);
+        GuiUndoManager journal = stateManager.getUndoManager(tab.getBibDatabaseContext());
+        JavaFxExtension.awaitEvents();
+        AtomicReference<CompletableFuture<Boolean>> runningAutosave = new AtomicReference<>();
+
+        JavaFxExtension.invokeAndWait(() -> {
+            CompletableFuture.runAsync(journal::markChanged).orTimeout(10, TimeUnit.SECONDS).join();
+            assertTrue(journal.hasChanged());
+            assertFalse(tab.isModified());
+
+            CompletableFuture<Boolean> save = CompletableFuture.supplyAsync(autosave::save);
+            runningAutosave.set(save);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            // The save action must enter the write path while the FX refresh is still queued.
+            while (!tab.isSaving() && !save.isDone() && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertTrue(tab.isSaving());
+            assertFalse(tab.isModified());
+        });
+
+        assertFalse(runningAutosave.get().get(10, TimeUnit.SECONDS));
+        assertTrue(Files.readString(file).contains("{uppercase title}"));
     }
 
     /// The autosave was due, but had not started yet when the tab was closed.

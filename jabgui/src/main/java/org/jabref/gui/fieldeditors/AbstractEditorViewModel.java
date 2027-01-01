@@ -85,6 +85,13 @@ public class AbstractEditorViewModel extends AbstractViewModel {
                 });
     }
 
+    /// Writes a value this editor looked up, as a step of its own. Typing reaches the journal through
+    /// the binding; a value set on the entry directly would bypass it and leave the library looking saved.
+    protected void setFieldRecorded(BibEntry targetEntry, String value) {
+        targetEntry.setField(field, value)
+                   .ifPresent(change -> undoManager.addEdit(new UndoableFieldChange(change)));
+    }
+
     public Collection<?> complete(AutoCompletionBinding.ISuggestionRequest request) {
         return suggestionProvider.provideSuggestions(request);
     }

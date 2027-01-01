@@ -68,7 +68,7 @@ public class CitationCountEditorViewModel extends AbstractEditorViewModel {
                           LOGGER.error("Error while fetching citation count", e);
                       })
                       .onSuccess(identifier -> {
-                          entry.setField(field, String.valueOf(identifier));
+                          setFieldRecorded(entry, String.valueOf(identifier));
                       }).executeWith(taskExecutor);
     }
 }

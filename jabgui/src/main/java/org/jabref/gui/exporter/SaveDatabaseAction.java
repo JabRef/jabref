@@ -57,6 +57,7 @@ import org.jabref.model.metadata.SaveOrder;
 import org.jabref.model.metadata.SelfContainedSaveOrder;
 
 import com.airhacks.afterburner.injection.Injector;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,6 +92,10 @@ public class SaveDatabaseAction {
     /// should try again later.
     public enum SaveResult {
         SUCCESS, FAILURE, ALREADY_SAVING, DEFERRED
+    }
+
+    @NullMarked
+    private record SavedLibrary(@Nullable FileSnapshot diskState, long journalRevision) {
     }
 
     public SaveDatabaseAction(LibraryTab libraryTab,
@@ -179,7 +184,8 @@ public class SaveDatabaseAction {
     public void saveSelectedAsPlain() {
         askForSavePath().ifPresent(path -> {
             try {
-                saveDatabase(path, true, StandardCharsets.UTF_8, BibDatabaseWriter.SaveType.PLAIN_BIBTEX, getSaveOrder(), null);
+                GuiUndoManager undoManager = stateManager.getUndoManager(libraryTab.getBibDatabaseContext());
+                saveDatabase(path, true, StandardCharsets.UTF_8, BibDatabaseWriter.SaveType.PLAIN_BIBTEX, getSaveOrder(), null, undoManager);
                 preferences.getLastFilesOpenedPreferences().getFileHistory().newFile(path);
                 dialogService.notify(Localization.lang("Saved selected to '%0'.", path.toString()));
             } catch (SaveException ex) {
@@ -294,7 +300,53 @@ public class SaveDatabaseAction {
             return savePath.filter(path -> saveAs(path, mode, mayAutoCommit)).isPresent() ? SaveResult.SUCCESS : SaveResult.FAILURE;
         }
 
-        return save(databasePath.get(), mode, mayAutoCommit);
+        Path targetPath = databasePath.get();
+        // [impl->req~jabgui.save.skip-unchanged-library~1]
+        boolean unchanged;
+        synchronized (libraryTab) {
+            if (libraryTab.isSaving()) {
+                return SaveResult.ALREADY_SAVING;
+            }
+            if (mode == SaveDatabaseMode.SILENT && libraryTab.isClosingOrClosed()) {
+                return SaveResult.FAILURE;
+            }
+            unchanged = !stateManager.getUndoManager(bibDatabaseContext).hasChanged();
+        }
+        if (unchanged && !writesUnmodifiedLibraryDifferently(bibDatabaseContext, targetPath)) {
+            // A previous save may have written the file without committing it. Retry only for the disk version
+            // the change monitor has accepted, including when a file watcher event has not arrived yet.
+            if (mayAutoCommit && bibDatabaseContext.getMetaData().isGitAutoCommit()) {
+                libraryTab.getAutosaveFileState()
+                          .filter(FileSnapshot::exists)
+                          .ifPresent(state -> commitToGit(targetPath, state));
+            }
+            if (mode == SaveDatabaseMode.NORMAL) {
+                dialogService.notify(Localization.lang("No changes to save"));
+            }
+            return SaveResult.SUCCESS;
+        }
+
+        return save(targetPath, mode, mayAutoCommit);
+    }
+
+    /// Whether writing a library without unsaved changes would still change the file, or has to ask the user first.
+    private boolean writesUnmodifiedLibraryDifferently(BibDatabaseContext bibDatabaseContext, Path targetPath) {
+        // The file vanished from disk: saving recreates it.
+        if (Files.notExists(targetPath)) {
+            return true;
+        }
+        // The user has to decide between the external changes and this library; "nothing to save" would hide that.
+        if (libraryTab.isReviewPending()) {
+            return true;
+        }
+        // The file may have been written by another program, or before the preference was switched on.
+        if (preferences.getLibraryPreferences().shouldAlwaysReformatOnSave()) {
+            return true;
+        }
+        // The order follows the main table, and sorting it differently is not a change of the library.
+        return bibDatabaseContext.getMetaData().getSaveOrder()
+                                 .filter(saveOrder -> saveOrder.getOrderType() == SaveOrder.OrderType.TABLE)
+                                 .isPresent();
     }
 
     /// Saving over external changes the user has not reviewed yet would lose them, so the user decides first.
@@ -374,13 +426,13 @@ public class SaveDatabaseAction {
             if (savingOriginal) {
                 libraryTab.rememberDeletedCopyItems();
             }
-            FileSnapshot committedState = saveDatabase(targetPath, false, encoding, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, getSaveOrder(), expectedState);
+            SavedLibrary saved = saveDatabase(targetPath, false, encoding, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, getSaveOrder(), expectedState, undoManager);
 
-            undoManager.markUnchanged();
-            libraryTab.resetChangedProperties(committedState);
+            undoManager.markSaved(suspended, saved.journalRevision());
+            libraryTab.markConsistentWithDisk(saved.diskState());
             libraryTab.offerDeletionOfSavedConflictedCopies(targetPath);
             if (mayAutoCommit) {
-                commitToGit(targetPath);
+                commitToGit(targetPath, saved.diskState());
             }
             dialogService.notify(Localization.lang("Library saved"));
             return SaveResult.SUCCESS;
@@ -407,7 +459,7 @@ public class SaveDatabaseAction {
         }
     }
 
-    private void commitToGit(Path targetPath) {
+    private void commitToGit(Path targetPath, @Nullable FileSnapshot committedState) {
         BibDatabaseContext databaseContext = libraryTab.getBibDatabaseContext();
         if (!databaseContext.getMetaData().isGitAutoCommit()) {
             return;
@@ -419,21 +471,20 @@ public class SaveDatabaseAction {
                 stateManager,
                 nativeDesktop);
         if (databaseContext.getMetaData().isGitAutoPush()) {
-            gitAutoSync.commitAndPush(targetPath, databaseContext);
+            gitAutoSync.commitAndPush(targetPath, databaseContext, committedState);
         } else {
-            gitAutoSync.commit(targetPath, databaseContext);
+            gitAutoSync.commit(targetPath, databaseContext, committedState);
         }
     }
 
-    /// @return the state of the file as committed by this save (or by its encoding retry), `null` when unreadable
-    @Nullable
-    private FileSnapshot saveDatabase(Path file, boolean selectedOnly, Charset encoding, BibDatabaseWriter.SaveType saveType, SelfContainedSaveOrder saveOrder, @Nullable FileSnapshot expectedState) throws SaveException {
+    private SavedLibrary saveDatabase(Path file, boolean selectedOnly, Charset encoding, BibDatabaseWriter.SaveType saveType, SelfContainedSaveOrder saveOrder, @Nullable FileSnapshot expectedState, GuiUndoManager undoManager) throws SaveException {
         // if this code is adapted, please also adapt org.jabref.logic.autosaveandbackup.BackupManager.performBackup
         SelfContainedSaveConfiguration saveConfiguration
                 = new SelfContainedSaveConfiguration(saveOrder, false, saveType, preferences.getLibraryPreferences().shouldAlwaysReformatOnSave());
         BibDatabaseContext bibDatabaseContext = libraryTab.getBibDatabaseContext();
         synchronized (bibDatabaseContext) {
             Set<Character> encodingProblems = Set.of();
+            long writtenRevision;
             AtomicFileWriter fileWriter = createFileWriter(file, encoding, saveConfiguration.shouldMakeBackup(), expectedState);
             try (fileWriter) {
                 BibWriter bibWriter = new BibWriter(fileWriter, bibDatabaseContext.getDatabase().getNewLineSeparator());
@@ -448,6 +499,7 @@ public class SaveDatabaseAction {
                                 preferences.getAbbreviationPreferences().shouldUseFJournalField())
                         .withMutationScheduler(SaveDatabaseAction::runSaveMutation);
 
+                writtenRevision = undoManager.getHistoryRevision();
                 try {
                     if (selectedOnly) {
                         databaseWriter.writePartOfDatabase(bibDatabaseContext, libraryTab.getSelectedEntries());
@@ -459,7 +511,10 @@ public class SaveDatabaseAction {
                     throw exception;
                 }
 
-                libraryTab.registerUndoableChanges(databaseWriter.getSaveActionsFieldChanges());
+                // Save actions are included in the written content and are recorded as one undo step.
+                if (libraryTab.registerUndoableChanges(databaseWriter.getSaveActionsFieldChanges())) {
+                    writtenRevision++;
+                }
 
                 encodingProblems = fileWriter.getEncodingProblems();
             } catch (UnsupportedCharsetException ex) {
@@ -473,12 +528,12 @@ public class SaveDatabaseAction {
             // Deliberately outside the try-with-resources: the retry must run after the writer above committed its
             // content, otherwise the writer's close() would overwrite the re-encoded file with the problematic one
             if (!encodingProblems.isEmpty()) {
-                FileSnapshot retriedState = saveWithDifferentEncoding(file, selectedOnly, encoding, encodingProblems, saveType, saveOrder, committedState);
-                if (retriedState != null) {
-                    committedState = retriedState;
+                SavedLibrary retriedSave = saveWithDifferentEncoding(file, selectedOnly, encoding, encodingProblems, saveType, saveOrder, committedState, undoManager);
+                if (retriedSave != null) {
+                    return retriedSave;
                 }
             }
-            return committedState;
+            return new SavedLibrary(committedState, writtenRevision);
         }
     }
 
@@ -500,7 +555,7 @@ public class SaveDatabaseAction {
 
     /// @return the state committed by the retry, or `null` when no retry happened and the first write stands
     @Nullable
-    private FileSnapshot saveWithDifferentEncoding(Path file, boolean selectedOnly, Charset encoding, Set<Character> encodingProblems, BibDatabaseWriter.SaveType saveType, SelfContainedSaveOrder saveOrder, @Nullable FileSnapshot committedState) throws SaveException {
+    private SavedLibrary saveWithDifferentEncoding(Path file, boolean selectedOnly, Charset encoding, Set<Character> encodingProblems, BibDatabaseWriter.SaveType saveType, SelfContainedSaveOrder saveOrder, @Nullable FileSnapshot committedState, GuiUndoManager undoManager) throws SaveException {
         DialogPane pane = new DialogPane();
         VBox vbox = new VBox();
         vbox.getChildren().addAll(
@@ -529,7 +584,7 @@ public class SaveDatabaseAction {
 
                 // The committed state of the first write is the retry's expected baseline, so its writer detects a
                 // save that another program completed while the dialogs above were open
-                return saveDatabase(file, selectedOnly, newEncoding.get(), saveType, saveOrder, committedState);
+                return saveDatabase(file, selectedOnly, newEncoding.get(), saveType, saveOrder, committedState, undoManager);
             }
         }
         // No retry happened ("Ignore", or the encoding choice was cancelled), so the first write is the result of the

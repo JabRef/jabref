@@ -77,6 +77,7 @@ import org.jabref.model.groups.ExplicitGroup;
 import org.jabref.model.groups.GroupEntryChanger;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.undo.UndoableInsertEntries;
+import org.jabref.model.undo.UndoableInsertString;
 import org.jabref.model.undo.UndoableRemoveEntries;
 import org.jabref.model.util.FileUpdateMonitor;
 import org.jabref.model.util.OptionalUtil;
@@ -991,6 +992,7 @@ public class ImportHandler {
                 ConstantsItemModel checker = new ConstantsItemModel(stringConstantToAdd.getName(), stringConstantToAdd.getContent());
                 if (checker.combinedValidationValidProperty().get()) {
                     targetBibDatabaseContext.getDatabase().addString(stringConstantToAdd);
+                    undoManager.addEdit(new UndoableInsertString(targetBibDatabaseContext.getDatabase(), stringConstantToAdd));
                 } else {
                     failures.add(Localization.lang("String constant \"%0\" was not imported because it is not a valid string constant", stringConstantToAdd.getName()));
                 }

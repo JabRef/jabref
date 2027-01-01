@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -137,6 +138,22 @@ class DownloadLinkedFileActionTest {
 
         assertEquals(List.of(new LinkedFile(Path.of("downloaded.pdf")),
                 new LinkedFile("Edited description", Path.of("missing.pdf"), "PDF")), entry.getFiles());
+    }
+
+    @Test
+    void attachingDownloadedFileMarksLibraryAsChangedAndCanBeUndone() {
+        LinkedFile online = new LinkedFile("", "https://example.org/article.pdf", "PDF");
+        LinkedFile downloaded = new LinkedFile("", Path.of("downloaded.pdf"), "PDF");
+        JabRefUndoManager undoManager = new JabRefUndoManager();
+        DownloadLinkedFileAction action = new DownloadLinkedFileAction(databaseContext, entry, online, online.getLink(), dialogService,
+                externalApplicationsPreferences, filePreferences, new CurrentThreadTaskExecutor(), undoManager);
+
+        action.attachDownloadedFile(downloaded);
+
+        assertEquals(List.of(downloaded), entry.getFiles());
+        assertTrue(undoManager.hasChanged());
+        undoManager.undo();
+        assertEquals(List.of(), entry.getFiles());
     }
 
     private DownloadLinkedFileAction replacementAction(JabRefUndoManager undoManager) {

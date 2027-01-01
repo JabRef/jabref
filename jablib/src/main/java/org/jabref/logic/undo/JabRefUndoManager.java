@@ -539,16 +539,28 @@ public class JabRefUndoManager implements UndoManager {
     /// marker from [#hasChanged] has to hear about the one moment the answer turns false.
     public void markUnchanged() {
         synchronized (this) {
-            if (suspensions.isEmpty()) {
-                savedId = currentPosition();
-                historyRevision++;
-            } else {
-                // A mid-command save cannot be represented by a journal position. Keep the
-                // command's group open, including when a periodic autosave wrote the partial state.
-                savedId = NEVER_SAVED;
-            }
+            updateSavedPosition(suspensions.isEmpty());
         }
         notifyListeners();
+    }
+
+    /// Marks a completed save if the journal still has the revision the save wrote.
+    /// The save's own suspension may remain active to protect the position from undo and redo.
+    public void markSaved(UndoSuspension saveSuspension, long savedRevision) {
+        synchronized (this) {
+            updateSavedPosition(savedRevision == historyRevision && suspensions.size() == 1 && suspensions.contains(saveSuspension));
+        }
+        notifyListeners();
+    }
+
+    private void updateSavedPosition(boolean matchesCurrentPosition) {
+        if (matchesCurrentPosition) {
+            savedId = currentPosition();
+            historyRevision++;
+        } else {
+            // A partial save has no known journal position. Keep any command's group open.
+            savedId = NEVER_SAVED;
+        }
     }
 
     /// Whether this journal is applying a change on this thread right now.
