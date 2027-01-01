@@ -251,7 +251,11 @@ public class InMemoryChatHistoryCache {
         List<ChatMessage> messages;
         try {
             synchronized (repository) {
-                messages = identifier.map(repository::getAllMessages).orElseGet(List::of);
+                messages = identifier.map(repository::getAllMessages).orElseGet(List::of)
+                                     .stream()
+                                     // JabRef 6.0 persisted the system prompt as part of the conversation
+                                     .filter(message -> message.role() != ChatMessage.Role.SYSTEM)
+                                     .toList();
                 cached.writerHistory.addAll(messages);
             }
         } catch (RuntimeException e) {
