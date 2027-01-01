@@ -26,7 +26,9 @@ class BstPurifierTest {
                 Arguments.of("Jonathan Meyer and Charles Louis Xavier Joseph de la Vallee Poussin", "Jonathan Meyer and Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin"),
                 Arguments.of("e", "{\\'e}"),
                 Arguments.of("Edouard Masterly", "{\\'{E}}douard Masterly"),
-                Arguments.of("Ulrich Underwood and Ned Net and Paul Pot", "Ulrich {\\\"{U}}nderwood and Ned {\\~N}et and Paul {\\={P}}ot")
+                Arguments.of("Ulrich Underwood and Ned Net and Paul Pot", "Ulrich {\\\"{U}}nderwood and Ned {\\~N}et and Paul {\\={P}}ot"),
+                Arguments.of("On the Origin", "On the {\\it Origin}"),
+                Arguments.of("Large Text", "Large {\\Large Text}")
         );
     }
 }
