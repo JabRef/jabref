@@ -183,19 +183,40 @@ public class JabRefFrameViewModel {
             return false;
         }
 
-        new SharedDatabaseSessionService(preferences.getSharedDatabasePreferences()).persistConnections(sharedDatabases);
+        boolean connectionsStored = runAfterLibrariesClosed("storing the shared database connections",
+                () -> new SharedDatabaseSessionService(preferences.getSharedDatabasePreferences()).persistConnections(sharedDatabases));
+        // Without stored connection settings, the next start could not reconnect: such databases are not remembered.
+        Collection<String> storedSharedDatabaseIds = connectionsStored ? sharedDatabases.keySet() : List.of();
         // Shared databases still loading or failed to reconnect have no library tab, but their connection settings are
         // still stored and must stay in the list so that the next start tries them again.
-        List<String> sharedDatabaseIds = Stream.of(sharedDatabases.keySet(), loadingSharedDatabaseIds, unconnectedSharedDatabaseIds)
+        List<String> sharedDatabaseIds = Stream.of(storedSharedDatabaseIds, loadingSharedDatabaseIds, unconnectedSharedDatabaseIds)
                                                .flatMap(Collection::stream)
                                                .distinct()
                                                .toList();
-        storeLastOpenedFiles(openedLibraries, focusedLibraries, sharedDatabaseIds); // store only if successfully having closed the libraries
-
-        ProcessingLibraryDialog processingLibraryDialog = new ProcessingLibraryDialog(dialogService);
-        processingLibraryDialog.showAndWait(tabContainer.getLibraryTabs());
+        runAfterLibrariesClosed("storing the last opened libraries",
+                () -> storeLastOpenedFiles(openedLibraries, focusedLibraries, sharedDatabaseIds)); // store only if successfully having closed the libraries
+        runAfterLibrariesClosed("waiting for saving to finish",
+                () -> new ProcessingLibraryDialog(dialogService).showAndWait(tabContainer.getLibraryTabs()));
 
         return true;
+    }
+
+    /// Runs a step of quitting that comes after the libraries were closed. From then on, quitting must succeed: a
+    /// failing step would otherwise leave JabRef open behind an "Uncaught exception" dialog that reappears on every
+    /// further attempt to quit, so the step's failure is only logged.
+    ///
+    /// [LinkageError] is caught because the typical failure is a [NoClassDefFoundError] when the classpath vanished
+    /// under a running JVM. Other [Error]s, such as an [OutOfMemoryError], are not recoverable and propagate.
+    ///
+    /// @return whether the step succeeded
+    private static boolean runAfterLibrariesClosed(String step, Runnable action) {
+        try {
+            action.run();
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.error("Problem when {} while quitting", step, e);
+            return false;
+        }
     }
 
     /// Handles commands submitted by the command line or by the remote host to be executed in the ui

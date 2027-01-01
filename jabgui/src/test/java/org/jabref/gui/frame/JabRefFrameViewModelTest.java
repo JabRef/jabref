@@ -19,6 +19,7 @@ import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.gui.undo.GuiUndoManager;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -26,6 +27,7 @@ import org.jabref.model.util.FileUpdateMonitor;
 
 import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
+import com.tobiasdiez.easybind.EasyBinding;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
@@ -164,5 +166,39 @@ class JabRefFrameViewModelTest extends JavaFxTest {
         interact(() -> assertTrue(viewModel.close()));
 
         verify(preferences.getLastFilesOpenedPreferences()).setLastSharedDatabasesOpened(List.of("shared-1"));
+    }
+
+    @Test
+    void quittingSucceedsWhenAStepAfterClosingTheLibrariesFails() {
+        @SuppressWarnings("unchecked")
+        EasyBinding<Boolean> noTasksRunning = mock(EasyBinding.class);
+        when(noTasksRunning.getValue()).thenReturn(false);
+        when(stateManager.getAnyTasksThatWillNotBeRecoveredRunning()).thenReturn(noTasksRunning);
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList());
+        when(tabContainer.closeTabs(any(), eq(false))).thenReturn(true);
+        when(preferences.getWorkspacePreferences()).thenThrow(new NoClassDefFoundError("org/jabref/logic/preferences/WorkspacePreferences"));
+
+        assertTrue(viewModel.close());
+    }
+
+    @Test
+    void sharedDatabaseIsNotRememberedWhenStoringItsConnectionFails() {
+        BibDatabaseContext sharedContext = mock(BibDatabaseContext.class, Answers.RETURNS_DEEP_STUBS);
+        when(sharedContext.getLocation()).thenReturn(DatabaseLocation.SHARED);
+        when(sharedContext.getDatabasePath()).thenReturn(Optional.empty());
+        when(sharedContext.getDatabase().getSharedDatabaseID()).thenReturn(Optional.of("shared-1"));
+        LibraryTab sharedTab = mock(LibraryTab.class);
+        when(sharedTab.getBibDatabaseContext()).thenReturn(sharedContext);
+        when(stateManager.getAnyTasksThatWillNotBeRecoveredRunning()).thenReturn(EasyBind.map(new SimpleBooleanProperty(false), Boolean::booleanValue));
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList(sharedTab));
+        when(tabContainer.getCurrentLibraryTab()).thenReturn(null);
+        when(tabContainer.closeTabs(any(), eq(false))).thenReturn(true);
+        when(tabContainer.getUnconnectedSharedDatabaseIds()).thenReturn(List.of("shared-2"));
+        when(preferences.getWorkspacePreferences().shouldOpenLastEdited()).thenReturn(true);
+        when(preferences.getSharedDatabasePreferences()).thenThrow(new IllegalStateException("preferences not writable"));
+
+        interact(() -> assertTrue(viewModel.close()));
+
+        verify(preferences.getLastFilesOpenedPreferences()).setLastSharedDatabasesOpened(List.of("shared-2"));
     }
 }
