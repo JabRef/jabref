@@ -11,6 +11,8 @@ import org.jabref.model.entry.Keyword;
 import org.jabref.model.entry.KeywordList;
 import org.jabref.model.entry.field.Field;
 
+import org.jspecify.annotations.Nullable;
+
 @AllowedToUseLogic("Uses StringUtil temporarily")
 public class AutomaticKeywordGroup extends AutomaticGroup {
 
@@ -47,7 +49,7 @@ public class AutomaticKeywordGroup extends AutomaticGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -67,10 +69,15 @@ public class AutomaticKeywordGroup extends AutomaticGroup {
     @Override
     public Set<GroupTreeNode> createSubgroups(BibEntry entry) {
         KeywordList keywordList = entry.getFieldAsKeywords(field, keywordDelimiter);
-        return keywordList.stream()
-                          .filter(keyword -> StringUtil.isNotBlank(keyword.get()))
-                          .map(this::createGroup)
-                          .collect(Collectors.toSet());
+        Set<GroupTreeNode> subgroups = keywordList.stream()
+                                                  .filter(keyword -> StringUtil.isNotBlank(keyword.get()))
+                                                  .map(this::createGroup)
+                                                  .collect(Collectors.toSet());
+        if (subgroups.isEmpty()) {
+            // [impl->req~groups.automatic-keyword.missing-value-subgroup~1]
+            return Set.of(new GroupTreeNode(new MissingKeywordGroup(GroupHierarchyType.INDEPENDENT, field, keywordDelimiter)));
+        }
+        return subgroups;
     }
 
     private GroupTreeNode createGroup(Keyword keywordChain) {

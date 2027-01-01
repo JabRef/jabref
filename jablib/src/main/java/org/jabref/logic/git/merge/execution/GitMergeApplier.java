@@ -1,6 +1,13 @@
 package org.jabref.logic.git.merge.execution;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import org.jabref.logic.git.model.MergePlan;
 import org.jabref.model.database.BibDatabaseContext;
@@ -23,10 +30,30 @@ public class GitMergeApplier {
                     });
                 })
         );
-        for (String key : plan.deletedEntryKeys()) {
-            bibDatabaseContext.getDatabase().getEntryByCitationKey(key).ifPresent(entry ->
-                    bibDatabaseContext.getDatabase().removeEntry(entry)
-            );
+        removeEntriesByCitationKey(bibDatabaseContext, plan.deletedEntryKeys());
+    }
+
+    private static void removeEntriesByCitationKey(BibDatabaseContext context, List<String> citationKeys) {
+        if (citationKeys.isEmpty()) {
+            return;
+        }
+        if (citationKeys.size() == 1) {
+            context.getDatabase().getEntryByCitationKey(citationKeys.getFirst()).ifPresent(context.getDatabase()::removeEntry);
+            return;
+        }
+        Set<String> requestedKeys = new HashSet<>(citationKeys);
+        Map<String, ArrayDeque<BibEntry>> entriesByKey = new HashMap<>();
+        context.getDatabase().getEntries().forEach(entry -> entry.getCitationKey()
+                                                                 .filter(requestedKeys::contains)
+                                                                 .ifPresent(key -> entriesByKey.computeIfAbsent(key, _ -> new ArrayDeque<>()).add(entry)));
+        List<BibEntry> entriesToDelete = new ArrayList<>();
+        for (String key : citationKeys) {
+            Optional.ofNullable(entriesByKey.get(key))
+                    .flatMap(entries -> Optional.ofNullable(entries.poll()))
+                    .ifPresent(entriesToDelete::add);
+        }
+        if (!entriesToDelete.isEmpty()) {
+            context.getDatabase().removeEntries(entriesToDelete);
         }
     }
 

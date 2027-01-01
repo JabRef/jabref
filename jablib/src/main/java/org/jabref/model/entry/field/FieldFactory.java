@@ -21,11 +21,9 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.util.OptionalUtil;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 @AllowedToUseLogic("Uses StringUtil temporarily")
-@NullMarked
 public class FieldFactory {
 
     /// Character separating field names that are to be used in sequence as fallbacks for a single column
@@ -40,6 +38,9 @@ public class FieldFactory {
     private static final String FIELD_PROPERTY_SEPARATOR = ",";
 
     private static final Pattern UNKNOWNFIELD_PATTERN = Pattern.compile("UnknownField\\{name='(?<fieldName>[^']+)'");
+    private static final Set<FieldProperty> NON_LATEX_PROPERTIES = Set.of(
+            FieldProperty.VERBATIM, FieldProperty.MARKDOWN, FieldProperty.NUMERIC, FieldProperty.DATE,
+            FieldProperty.SINGLE_ENTRY_LINK, FieldProperty.MULTIPLE_ENTRY_LINK);
 
     // region parsing
 
@@ -194,7 +195,7 @@ public class FieldFactory {
 
     /// Checks whether the given field contains LaTeX code or something else
     public static boolean isLatexField(Field field) {
-        return Collections.disjoint(field.getProperties(), Set.of(FieldProperty.VERBATIM, FieldProperty.MARKDOWN, FieldProperty.NUMERIC, FieldProperty.DATE, FieldProperty.SINGLE_ENTRY_LINK, FieldProperty.MULTIPLE_ENTRY_LINK));
+        return Collections.disjoint(field.getProperties(), NON_LATEX_PROPERTIES);
     }
 
     /// Returns a collection of StandardFields where the content should not be interpreted as "plain" text, but something else (such as links to other fields, numbers, ...)

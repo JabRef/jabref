@@ -54,7 +54,7 @@ public class DefaultLatexParser implements LatexParser {
     public LatexParserResult parse(String citeString) {
         Path path = Path.of("");
         LatexParserResult latexParserResult = new LatexParserResult(path);
-        String[] citeStrings = citeString.split(System.lineSeparator());
+        String[] citeStrings = citeString.split("\\R");
         for (int line = 0; line < citeStrings.length; line++) {
             matchCitation(path, line + 1, citeStrings[line], latexParserResult);
         }
@@ -121,7 +121,7 @@ public class DefaultLatexParser implements LatexParser {
         while (bibliographyMatch.find()) {
             for (String bibString : bibliographyMatch.group(BIBLIOGRAPHY_GROUP).split(",")) {
                 bibString = bibString.trim();
-                Path bibFile = file.getParent().resolve(
+                Path bibFile = file.resolveSibling(
                         bibString.endsWith(BIB_EXT)
                         ? bibString
                         : "%s%s".formatted(bibString, BIB_EXT)).normalize();
@@ -142,7 +142,7 @@ public class DefaultLatexParser implements LatexParser {
             String texFileName = filenamePassedToInclude.endsWith(TEX_EXT)
                                  ? filenamePassedToInclude
                                  : "%s%s".formatted(filenamePassedToInclude, TEX_EXT);
-            Path nestedFile = texFile.getParent().resolve(texFileName).normalize();
+            Path nestedFile = texFile.resolveSibling(texFileName).normalize();
             if (Files.exists(nestedFile)) {
                 latexParserResult.addNestedFile(nestedFile);
             }

@@ -12,6 +12,7 @@ import javafx.collections.FXCollections;
 import javafx.scene.control.TreeItem;
 
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.FileNodeViewModel;
 import org.jabref.logic.FilePreferences;
@@ -32,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-public class UnlinkedFilesDialogViewModelTest {
+class UnlinkedFilesDialogViewModelTest {
     @TempDir
     Path tempDir;
     @TempDir
@@ -53,7 +54,7 @@ public class UnlinkedFilesDialogViewModelTest {
     private UnlinkedFilesDialogViewModel viewModel;
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
 
         // Mock a base directory
@@ -81,12 +82,13 @@ public class UnlinkedFilesDialogViewModelTest {
                 null,
                 guiPreferences,
                 stateManager,
-                taskExecutor
+                taskExecutor,
+                mock(NativeDesktop.class)
         );
     }
 
     @Test
-    public void startImportWithValidFilesTest() throws IOException {
+    void startImportWithValidFilesTest() throws IOException {
         // Create temporary test files
         tempDir = Files.createTempDirectory("testDir");
         subDir = tempDir.resolve("subdir");

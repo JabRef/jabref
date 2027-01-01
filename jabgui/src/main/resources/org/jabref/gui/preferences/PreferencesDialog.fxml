@@ -5,29 +5,22 @@
 <?import javafx.scene.control.ButtonType?>
 <?import javafx.scene.control.DialogPane?>
 <?import javafx.scene.control.Label?>
-<?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.TreeView?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <?import org.jabref.gui.icon.JabRefIconView?>
-<?import org.controlsfx.control.textfield.CustomTextField?>
 <DialogPane prefHeight="700.0" prefWidth="1100.0" minHeight="400" minWidth="600"
             xmlns="http://javafx.com/javafx/8.0.212" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.jabref.gui.preferences.PreferencesDialogView"
             id="preferences-dialog" styleClass="preferences-dialog">
     <content>
         <SplitPane dividerPositions="0.2">
-            <VBox id="preferences-sidepane" styleClass="preferences-sidepane">
-                <CustomTextField fx:id="searchBox" promptText="%Search" VBox.vgrow="NEVER">
-                    <VBox.margin>
-                        <Insets bottom="3.0" left="3.0" right="3.0" top="3.0"/>
-                    </VBox.margin>
-                </CustomTextField>
-                <ListView fx:id="preferencesTabList" styleClass="preferences-tab-list" VBox.vgrow="ALWAYS"/>
-                <VBox prefHeight="10.0" VBox.vgrow="SOMETIMES"/>
+            <VBox fx:id="sidePane" id="preferences-sidepane" styleClass="preferences-sidepane">
+                <TreeView fx:id="preferencesTabList" styleClass="preferences-tab-list" showRoot="false" VBox.vgrow="ALWAYS"/>
                 <HBox alignment="BOTTOM_LEFT" spacing="3.0">
                     <padding>
                         <Insets bottom="3.0" left="3.0" right="3.0" top="3.0"/>
@@ -75,11 +68,14 @@
                 </HBox>
             </VBox>
             <VBox>
-                <Label fx:id="tabTitle" styleClass="h3,padding-bottom-4">
+                <HBox alignment="BASELINE_LEFT" spacing="8.0">
                     <padding>
                         <Insets bottom="4.0" left="10.0" right="10.0" top="10.0"/>
                     </padding>
-                </Label>
+                    <Label fx:id="groupTitle" styleClass="h3,preferences-group-title"/>
+                    <Label fx:id="groupSeparator" styleClass="h3,preferences-group-title"/>
+                    <Label fx:id="tabTitle" styleClass="h3,padding-bottom-4"/>
+                </HBox>
                 <ScrollPane fx:id="preferencesContainer" fitToWidth="true" VBox.vgrow="ALWAYS"/>
             </VBox>
         </SplitPane>

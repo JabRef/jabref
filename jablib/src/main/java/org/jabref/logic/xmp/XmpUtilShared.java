@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
+
+import org.jabref.model.strings.LatexToUnicodeAdapter;
 
 import org.apache.xmpbox.XMPMetadata;
 import org.apache.xmpbox.xml.DomXmpParser;
@@ -17,24 +20,18 @@ public class XmpUtilShared {
 
     public static final String BIBTEX_DI_FIELD_NAME_PREFIX = "bibtex/";
 
+    private static final Pattern ORDINAL_IN_SUPERSCRIPT = Pattern.compile("(?<=\\d\\}?)\\\\textsuperscript\\{(st|nd|rd|th)\\}");
+
     private static final Logger LOGGER = LoggerFactory.getLogger(XmpUtilShared.class);
 
-    private DomXmpParser DOM_XMP_PARSER;
-
-    public XmpUtilShared() {
-        try {
-            DOM_XMP_PARSER = new DomXmpParser();
-        } catch (XmpParsingException e) {
-            LOGGER.error("Could not initialize DomXmpParser", e);
-            DOM_XMP_PARSER = null;
-        }
+    static String toPlainText(String value) {
+        String plainOrdinals = ORDINAL_IN_SUPERSCRIPT.matcher(value).replaceAll("$1");
+        return LatexToUnicodeAdapter.format(plainOrdinals);
     }
 
     public XMPMetadata parseXmpMetadata(InputStream is) throws IOException {
-        XMPMetadata meta;
         try {
-            meta = DOM_XMP_PARSER.parse(is);
-            return meta;
+            return new DomXmpParser().parse(is);
         } catch (XmpParsingException e) {
             // bad style to catch Exception but as this is called in a loop we do not want to break here when any schema encounters an error
             throw new IOException(e);
@@ -57,7 +54,7 @@ public class XmpUtilShared {
             LOGGER.info("Encryption not supported by XMPUtil");
             return false;
         } catch (IOException _) {
-            XmpUtilShared.LOGGER.debug("No metadata was found. Path: {}", path.toString());
+            XmpUtilShared.LOGGER.debug("No metadata was found. Path: {}", path);
             return false;
         }
     }

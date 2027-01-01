@@ -6,19 +6,19 @@
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
 // mavenlocal is listed first so a locally built jablib (./gradlew :jablib:publishToMavenLocal)
-// takes precedence over the published 6.0-SNAPSHOT - needed when testing unreleased jablib changes.
+// takes precedence over the published 6.1-SNAPSHOT - needed when testing unreleased jablib changes.
 // raw is for https://github.com/unicode-org/icu/pull/2127
 //REPOS mavenlocal,mavencentral,mavencentralsnapshots=https://central.sonatype.com/repository/maven-snapshots/,raw=https://raw.githubusercontent.com/JabRef/jabref/refs/heads/main/jablib/lib/
 
-//DEPS org.jabref:jablib:6.0-SNAPSHOT
+//DEPS org.jabref:jablib:6.1-SNAPSHOT
 
 // from jabls-cli
 //DEPS info.picocli:picocli:4.7.7
 
 // from jabls
-//DEPS com.fasterxml.jackson.core:jackson-annotations:2.22
+//DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS info.picocli:picocli:4.7.7
-//DEPS org.apache.commons:commons-lang3:3.21.0
+//DEPS org.apache.commons:commons-lang3:3.22.0
 //DEPS org.apache.logging.log4j:log4j-to-slf4j:2.26.1
 //DEPS org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0
 //DEPS org.slf4j:jul-to-slf4j:2.0.20

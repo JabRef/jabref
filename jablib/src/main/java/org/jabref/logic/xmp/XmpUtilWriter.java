@@ -14,7 +14,6 @@ import java.util.stream.Collectors;
 import javax.xml.transform.TransformerException;
 
 import org.jabref.logic.exporter.AtomicFileOutputStream;
-import org.jabref.logic.formatter.casechanger.UnprotectTermsFormatter;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -44,7 +43,6 @@ public class XmpUtilWriter {
 
     private static final XmpUtilShared XMP_UTIL_SHARED = new XmpUtilShared();
 
-    private final UnprotectTermsFormatter unprotectTermsFormatter = new UnprotectTermsFormatter();
     private final XmpPreferences xmpPreferences;
 
     public XmpUtilWriter(XmpPreferences xmpPreferences) {
@@ -64,7 +62,7 @@ public class XmpUtilWriter {
     ///
     /// @param file     The path to write to.
     /// @param entry    The entry to write.
-    /// @param database An optional database which the given bibtex entries belong to, which will be used to resolve strings. If the database is null the strings will not be resolved.
+    /// @param database The database which the given bibtex entries belong to, which will be used to resolve strings.
     /// @throws TransformerException If the entry was malformed or unsupported.
     /// @throws IOException          If the file could not be written to or could not be found.
     public void writeXmp(Path file,
@@ -90,19 +88,9 @@ public class XmpUtilWriter {
     ///
     /// @param document The pdf document to write to.
     /// @param entries  The BibTeX entries that are written as schemas
-    /// @param database An optional database which the given BibTeX entries belong to, which will be used to esolve strings. If the database is null the strings will not be resolved.
     private void writeDublinCore(PDDocument document,
-                                 List<BibEntry> entries,
-                                 BibDatabase database)
+                                 List<BibEntry> entries)
             throws IOException, TransformerException {
-
-        List<BibEntry> resolvedEntries;
-        if (database == null) {
-            resolvedEntries = entries;
-        } else {
-            resolvedEntries = database.resolveForStrings(entries, false);
-        }
-
         PDDocumentCatalog catalog = document.getDocumentCatalog();
         PDMetadata metaRaw = catalog.getMetadata();
 
@@ -123,7 +111,7 @@ public class XmpUtilWriter {
         // Remove all current Dublin-Core schemas
         meta.removeSchema(meta.getDublinCoreSchema());
 
-        for (BibEntry entry : resolvedEntries) {
+        for (BibEntry entry : entries) {
             DublinCoreSchema dcSchema = DublinCoreSchemaCustom.copyDublinCoreSchema(meta.createAndAddDublinCoreSchema());
             writeToDCSchema(dcSchema, entry);
         }
@@ -189,15 +177,12 @@ public class XmpUtilWriter {
     ///
     /// @param document The pdf document to write to.
     /// @param entry    The BibEntry that is written into the PDF properties.
-    /// @param database An optional database which the given bibtex entries belong to, which will be used to resolve strings. If the database is null the strings will not be resolved.
     private void writeDocumentInformation(PDDocument document,
-                                          BibEntry entry,
-                                          BibDatabase database) {
+                                          BibEntry entry) {
         PDDocumentInformation di = document.getDocumentInformation();
-        BibEntry resolvedEntry = getDefaultOrDatabaseEntry(entry, database);
 
         boolean useXmpPrivacyFilter = xmpPreferences.shouldUseXmpPrivacyFilter();
-        for (Field field : resolvedEntry.getFields()) {
+        for (Field field : entry.getFields()) {
             if (useXmpPrivacyFilter && xmpPreferences.getXmpPrivacyFilter().contains(field)) {
                 // erase field instead of adding it
                 switch (field) {
@@ -220,27 +205,27 @@ public class XmpUtilWriter {
             }
 
             // LaTeX content is removed from the string for "standard" fields in the PDF
-            String value = unprotectTermsFormatter.format(resolvedEntry.getField(field).orElse(""));
+            String value = entry.getField(field).orElseThrow();
 
             switch (field) {
                 case StandardField.AUTHOR ->
-                        di.setAuthor(value);
+                        di.setAuthor(XmpUtilShared.toPlainText(value));
                 case StandardField.TITLE ->
-                        di.setTitle(value);
+                        di.setTitle(XmpUtilShared.toPlainText(value));
                 case StandardField.KEYWORDS ->
-                        di.setKeywords(value);
+                        di.setKeywords(XmpUtilShared.toPlainText(value));
                 case StandardField.ABSTRACT ->
-                        di.setSubject(value);
+                        di.setSubject(XmpUtilShared.toPlainText(value));
                 case StandardField.FILE -> {
                     // do not write file field
                 }
                 case null,
                      default ->
                     // We hit the case of an PDF-unsupported field --> write it directly
-                        resolvedEntry.getField(field).ifPresent(val -> di.setCustomMetadataValue(XmpUtilShared.BIBTEX_DI_FIELD_NAME_PREFIX + field.getName(), val));
+                        entry.getField(field).ifPresent(val -> di.setCustomMetadataValue(XmpUtilShared.BIBTEX_DI_FIELD_NAME_PREFIX + field.getName(), val));
             }
         }
-        di.setCustomMetadataValue("bibtex/entrytype", resolvedEntry.getType().getDisplayName());
+        di.setCustomMetadataValue("bibtex/entrytype", entry.getType().getDisplayName());
     }
 
     /// Try to write the given BibTexEntry in the XMP-stream of the given
@@ -256,19 +241,14 @@ public class XmpUtilWriter {
     ///
     /// @param path          The file to write the entries to.
     /// @param bibtexEntries The entries to write to the file. *
-    /// @param database      An optional database which the given bibtex entries belong to, which will be used to resolve strings. If the database is null the strings will not be resolved.
+    /// @param database      The database which the given bibtex entries belong to, which will be used to resolve strings.
     /// @throws TransformerException If the entry was malformed or unsupported.
     /// @throws IOException          If the file could not be written to or could not be found.
     public void writeXmp(Path path,
                          List<BibEntry> bibtexEntries,
                          BibDatabase database)
             throws IOException, TransformerException {
-        List<BibEntry> resolvedEntries;
-        if (database == null) {
-            resolvedEntries = bibtexEntries;
-        } else {
-            resolvedEntries = database.resolveForStrings(bibtexEntries, false);
-        }
+        List<BibEntry> resolvedEntries = database.resolveForStrings(bibtexEntries, false);
 
         // The document is saved into the atomic stream's temporary file and committed only after the
         // document (and thus PDFBox's read handle on the original) is closed: PDFBox cannot write into
@@ -286,8 +266,8 @@ public class XmpUtilWriter {
 
                 // Write schemas (PDDocumentInformation and DublinCoreSchema) to the document metadata
                 if (!resolvedEntries.isEmpty()) {
-                    writeDocumentInformation(document, resolvedEntries.getFirst(), null);
-                    writeDublinCore(document, resolvedEntries, null);
+                    writeDocumentInformation(document, resolvedEntries.getFirst());
+                    writeDublinCore(document, resolvedEntries);
                 }
 
                 try {
@@ -339,14 +319,6 @@ public class XmpUtilWriter {
             if (!committed) {
                 out.abort();
             }
-        }
-    }
-
-    private BibEntry getDefaultOrDatabaseEntry(BibEntry defaultEntry, BibDatabase database) {
-        if (database == null) {
-            return defaultEntry;
-        } else {
-            return database.resolveForStrings(defaultEntry, false);
         }
     }
 }

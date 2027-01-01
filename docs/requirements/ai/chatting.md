@@ -299,6 +299,13 @@ Covers:
 
 - feat~ai.chatting.groups~1
 
+### Group AI chats must retain pending messages when the keyword separator changes
+`req~ai.chat.groups.separator-migration-preserves-history~1`
+
+This applies to a group at any depth when its definition is replaced during separator migration.
+
+Needs: impl, utest
+
 ### AI group chat dialog title must display library and group names
 `req~ai.chat.groups.display-names~1`
 

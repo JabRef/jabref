@@ -46,6 +46,7 @@ import org.jabref.model.groups.GroupHierarchyType;
 import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.groups.event.GroupUpdatedEvent;
 import org.jabref.model.metadata.MetaData;
+import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 import org.jabref.support.DatabaseTest;
 
@@ -56,6 +57,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -102,10 +105,10 @@ class DBMSSynchronizerTest {
         FieldPreferences fieldPreferences = mock(FieldPreferences.class);
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
 
-        dbmsSynchronizer = new DBMSSynchronizer(context, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor());
+        dbmsSynchronizer = new DBMSSynchronizer(context, dbmsConnection, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor());
         bibDatabase.registerListener(dbmsSynchronizer);
 
-        dbmsSynchronizer.openSharedDatabase(dbmsConnection);
+        dbmsSynchronizer.openSharedDatabase();
     }
 
     @AfterEach
@@ -115,11 +118,24 @@ class DBMSSynchronizerTest {
     }
 
     @Test
-    void entryAddedEventListener() throws SQLException {
+    void closingBeforeOpeningReleasesTheConnection() throws Exception {
+        DBMSConnection connection = connectorTest.getTestDBMSConnection();
+        DBMSSynchronizer synchronizer = new DBMSSynchronizer(
+                new BibDatabaseContext(), connection, ',', mock(FieldPreferences.class), pattern,
+                new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor());
+
+        synchronizer.closeSharedDatabase();
+
+        assertTrue(connection.getConnection().isClosed());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EntriesEventSource.class, names = {"LOCAL", "LOCAL_FILE_IMPORT"})
+    void entryAddedEventListener(EntriesEventSource source) throws SQLException {
         BibEntry expectedEntry = createExampleBibEntry(1);
         BibEntry furtherEntry = createExampleBibEntry(1);
 
-        bibDatabase.insertEntry(expectedEntry);
+        bibDatabase.insertEntry(expectedEntry, source);
         // should not add into shared database.
         bibDatabase.insertEntry(furtherEntry, EntriesEventSource.SHARED);
 
@@ -135,6 +151,7 @@ class DBMSSynchronizerTest {
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer synchronizer = new DBMSSynchronizer(
                 context,
+                dbmsConnection,
                 ',',
                 fieldPreferences,
                 pattern,
@@ -142,9 +159,6 @@ class DBMSSynchronizerTest {
                 "UserAndHost",
                 new VirtualThreadTaskExecutor());
 
-        synchronizer.setDBName("shared-library");
-
-        assertEquals("shared-library", synchronizer.getDBName());
         assertDoesNotThrow(synchronizer::closeSharedDatabase);
     }
 
@@ -212,6 +226,7 @@ class DBMSSynchronizerTest {
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer remoteSynchronizer = new DBMSSynchronizer(
                 remoteContext,
+                connectorTest.getTestDBMSConnection(),
                 ',',
                 fieldPreferences,
                 pattern,
@@ -220,7 +235,7 @@ class DBMSSynchronizerTest {
                 new VirtualThreadTaskExecutor(),
                 remoteUpdates::add);
         remoteDatabase.registerListener(remoteSynchronizer);
-        remoteSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        remoteSynchronizer.openSharedDatabase();
 
         try {
             BibEntry localEntry = createExampleBibEntry(1);
@@ -253,10 +268,10 @@ class DBMSSynchronizerTest {
         FieldPreferences fieldPreferences = mock(FieldPreferences.class);
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer synchronizer = new DBMSSynchronizer(
-                new BibDatabaseContext(remoteDatabase), ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(),
+                new BibDatabaseContext(remoteDatabase), connectorTest.getTestDBMSConnection(), ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(),
                 "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdates::add, Runnable::run, offlineChangesDirectory);
         remoteDatabase.registerListener(synchronizer);
-        synchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        synchronizer.openSharedDatabase();
         try {
             BibEntry entry = createExampleBibEntry(1);
             remoteDatabase.insertEntry(entry);
@@ -283,6 +298,7 @@ class DBMSSynchronizerTest {
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer remoteSynchronizer = new DBMSSynchronizer(
                 remoteContext,
+                connectorTest.getTestDBMSConnection(),
                 ',',
                 fieldPreferences,
                 pattern,
@@ -293,7 +309,7 @@ class DBMSSynchronizerTest {
                 pendingDatabaseTasks::add,
                 offlineChangesDirectory);
         remoteDatabase.registerListener(remoteSynchronizer);
-        remoteSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        remoteSynchronizer.openSharedDatabase();
 
         try {
             remoteSynchronizer.handleRemoteMetaDataChange();
@@ -331,6 +347,7 @@ class DBMSSynchronizerTest {
         try (ExecutorService taskExecutor = Executors.newVirtualThreadPerTaskExecutor()) {
             DBMSSynchronizer remoteSynchronizer = new DBMSSynchronizer(
                     remoteContext,
+                    connectorTest.getTestDBMSConnection(),
                     ',',
                     fieldPreferences,
                     pattern,
@@ -359,7 +376,7 @@ class DBMSSynchronizerTest {
                 }
             };
             remoteDatabase.registerListener(remoteSynchronizer);
-            remoteSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+            remoteSynchronizer.openSharedDatabase();
             remoteContext.getMetaData().registerListener(new Object() {
                 @Subscribe
                 public void onGroupUpdated(GroupUpdatedEvent event) {
@@ -401,6 +418,7 @@ class DBMSSynchronizerTest {
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer remoteSynchronizer = new DBMSSynchronizer(
                 remoteContext,
+                connectorTest.getTestDBMSConnection(),
                 ',',
                 fieldPreferences,
                 pattern,
@@ -411,7 +429,7 @@ class DBMSSynchronizerTest {
                 pendingDatabaseTasks::add,
                 offlineChangesDirectory);
         remoteContext.getMetaData().registerListener(remoteSynchronizer);
-        remoteSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        remoteSynchronizer.openSharedDatabase();
 
         try {
             Map<String, String> initialSnapshot = dbmsProcessor.getSharedMetaData();
@@ -446,6 +464,7 @@ class DBMSSynchronizerTest {
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer remoteSynchronizer = new DBMSSynchronizer(
                 remoteContext,
+                connectorTest.getTestDBMSConnection(),
                 ',',
                 fieldPreferences,
                 pattern,
@@ -456,7 +475,7 @@ class DBMSSynchronizerTest {
                 Runnable::run,
                 offlineChangesDirectory);
         remoteContext.getMetaData().registerListener(remoteSynchronizer);
-        remoteSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        remoteSynchronizer.openSharedDatabase();
 
         try {
             Map<String, String> changedSnapshot = new HashMap<>(dbmsProcessor.getSharedMetaData());
@@ -490,6 +509,7 @@ class DBMSSynchronizerTest {
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         DBMSSynchronizer remoteSynchronizer = new DBMSSynchronizer(
                 remoteContext,
+                connectorTest.getTestDBMSConnection(),
                 ',',
                 fieldPreferences,
                 pattern,
@@ -505,7 +525,7 @@ class DBMSSynchronizerTest {
             }
         };
         remoteContext.getMetaData().registerListener(remoteSynchronizer);
-        remoteSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        remoteSynchronizer.openSharedDatabase();
 
         try {
             GroupTreeNode groupRoot = new GroupTreeNode(new ExplicitGroup("All entries", GroupHierarchyType.INDEPENDENT, ','));
@@ -550,6 +570,98 @@ class DBMSSynchronizerTest {
         actualEntries = dbmsProcessor.getSharedEntries();
         assertEquals(1, actualEntries.size());
         assertEquals(bibEntry, actualEntries.getFirst());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntryUpdatesTheExistingSharedEntry() throws SQLException {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        int sharedId = entry.getSharedBibEntryData().getSharedIdAsInt();
+        BibEntry original = new BibEntry(entry);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+        UndoableReplaceEntry change = new UndoableReplaceEntry(bibDatabase, entry, replacement);
+
+        change.apply();
+        assertEquals(List.of(replacement), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 2), dbmsProcessor.getSharedIDVersionMapping());
+
+        change.inverted().apply();
+        assertEquals(List.of(original), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 3), dbmsProcessor.getSharedIDVersionMapping());
+
+        change.apply();
+        assertEquals(List.of(replacement), dbmsProcessor.getSharedEntries());
+        assertEquals(Map.of(sharedId, 4), dbmsProcessor.getSharedIDVersionMapping());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntryWithOutdatedVersionIsReportedAsConflict() throws Exception {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        BibEntry remoteEntry = dbmsProcessor.getSharedEntries().getFirst();
+        remoteEntry.setField(StandardField.TITLE, "Changed by another client");
+        dbmsProcessor.updateEntry(remoteEntry);
+        SynchronizationEventListenerTest events = new SynchronizationEventListenerTest();
+        dbmsSynchronizer.registerListener(events);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+
+        new UndoableReplaceEntry(bibDatabase, entry, replacement).apply();
+
+        assertEquals(List.of(remoteEntry), dbmsProcessor.getSharedEntries());
+        assertEquals(List.of(replacement), bibDatabase.getEntries());
+        assertNotNull(events.getUpdateRefusedEvent());
+        assertEquals(replacement, events.getUpdateRefusedEvent().localBibEntry());
+        assertEquals(remoteEntry, events.getUpdateRefusedEvent().sharedBibEntry());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void undoingReplacementKeepsPulledChangeOfAnotherClient() throws Exception {
+        BibEntry entry = createExampleBibEntry(1);
+        bibDatabase.insertEntry(entry);
+        BibEntry replacement = new BibEntry(entry).withField(StandardField.TITLE, "Accepted title");
+        UndoableReplaceEntry change = new UndoableReplaceEntry(bibDatabase, entry, replacement);
+        change.apply();
+        BibEntry remoteEntry = dbmsProcessor.getSharedEntries().getFirst();
+        remoteEntry.setField(StandardField.TITLE, "Changed by another client");
+        dbmsProcessor.updateEntry(remoteEntry);
+        dbmsSynchronizer.synchronizeLocalDatabase();
+
+        assertFalse(change.inverted().apply().complete());
+
+        assertEquals(List.of(remoteEntry), bibDatabase.getEntries());
+        assertEquals(List.of(remoteEntry), dbmsProcessor.getSharedEntries());
+    }
+
+    // [utest->req~shared-database.atomic-entry-replacement~1]
+    @Test
+    void replacingEntriesWhileDisconnectedIsSynchronizedAfterReconnect() throws Exception {
+        BibDatabase database = new BibDatabase();
+        DBMSConnection connection = connectorTest.getTestDBMSConnection();
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database), connection);
+        synchronizer.openSharedDatabase();
+        try {
+            BibEntry sharedEntry = createExampleBibEntry(1);
+            database.insertEntry(sharedEntry);
+            int sharedId = sharedEntry.getSharedBibEntryData().getSharedIdAsInt();
+            connection.getConnection().close();
+            BibEntry unsharedEntry = new BibEntry(StandardEntryType.Book).withField(StandardField.TITLE, "Added offline");
+            database.insertEntry(unsharedEntry);
+
+            BibEntry sharedReplacement = new BibEntry(sharedEntry).withField(StandardField.TITLE, "Accepted title");
+            BibEntry unsharedReplacement = new BibEntry(unsharedEntry).withField(StandardField.TITLE, "Accepted offline title");
+            new UndoableReplaceEntry(database, sharedEntry, sharedReplacement).apply();
+            new UndoableReplaceEntry(database, unsharedEntry, unsharedReplacement).apply();
+
+            waitUntil(() -> OfflineChanges.load(offlineChangesDirectory, connection.getProperties()).isEmpty());
+            assertEquals(List.of(sharedReplacement, unsharedReplacement), dbmsProcessor.getSharedEntries());
+            assertEquals(Optional.of(sharedReplacement), dbmsProcessor.getSharedEntry(sharedId));
+            assertEquals(List.of(sharedReplacement, unsharedReplacement), database.getEntries());
+        } finally {
+            synchronizer.closeSharedDatabase();
+        }
     }
 
     @Test
@@ -669,9 +781,9 @@ class DBMSSynchronizerTest {
         FieldPreferences fieldPreferences = mock(FieldPreferences.class);
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         // Database work synchronous, model updates captured
-        DBMSSynchronizer synchronizer = new DBMSSynchronizer(context, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdates::add, Runnable::run, offlineChangesDirectory);
+        DBMSSynchronizer synchronizer = new DBMSSynchronizer(context, connectorTest.getTestDBMSConnection(), ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdates::add, Runnable::run, offlineChangesDirectory);
         database.registerListener(synchronizer);
-        synchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+        synchronizer.openSharedDatabase();
 
         try {
             // The fetch happens now, the apply is captured
@@ -699,10 +811,10 @@ class DBMSSynchronizerTest {
         }
     }
 
-    private DBMSSynchronizer newSynchronousSynchronizer(BibDatabaseContext context) {
+    private DBMSSynchronizer newSynchronousSynchronizer(BibDatabaseContext context, DatabaseConnection connection) {
         FieldPreferences fieldPreferences = mock(FieldPreferences.class);
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
-        DBMSSynchronizer synchronizer = new DBMSSynchronizer(context, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), Runnable::run, Runnable::run, offlineChangesDirectory);
+        DBMSSynchronizer synchronizer = new DBMSSynchronizer(context, connection, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), Runnable::run, Runnable::run, offlineChangesDirectory);
         context.getDatabase().registerListener(synchronizer);
         return synchronizer;
     }
@@ -710,9 +822,9 @@ class DBMSSynchronizerTest {
     @Test
     void changesMadeWhileDisconnectedAreSynchronizedAfterReconnect() throws Exception {
         BibDatabase database = new BibDatabase();
-        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database));
         DBMSConnection connection = connectorTest.getTestDBMSConnection();
-        synchronizer.openSharedDatabase(connection);
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database), connection);
+        synchronizer.openSharedDatabase();
         try {
             BibEntry entry = createExampleBibEntry(1);
             database.insertEntry(entry);
@@ -760,8 +872,8 @@ class DBMSSynchronizerTest {
         recorded.recordInsert(List.of(createExampleBibEntry(2)));
 
         BibDatabase database = new BibDatabase();
-        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database));
-        synchronizer.openSharedDatabase(connection);
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database), connection);
+        synchronizer.openSharedDatabase();
         try {
             assertEquals(2, database.getEntryCount());
             assertEquals(Optional.of("Edited in an earlier session"), dbmsProcessor.getSharedEntry(sharedId).map(shared -> shared.getField(StandardField.TITLE).orElseThrow()));
@@ -785,10 +897,10 @@ class DBMSSynchronizerTest {
         dbmsProcessor.updateEntry(sharedEntry);
 
         BibDatabase database = new BibDatabase();
-        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database));
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(new BibDatabaseContext(database), connection);
         SynchronizationEventListenerTest events = new SynchronizationEventListenerTest();
         synchronizer.registerListener(events);
-        synchronizer.openSharedDatabase(connection);
+        synchronizer.openSharedDatabase();
         try {
             assertNotNull(events.getUpdateRefusedEvent());
             assertEquals(Optional.of("Edited offline"), events.getUpdateRefusedEvent().localBibEntry().getField(StandardField.TITLE));
@@ -815,8 +927,8 @@ class DBMSSynchronizerTest {
                       .recordMetaData(Map.of("databaseType", "bibtex;"), base);
 
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase());
-        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(context);
-        synchronizer.openSharedDatabase(connection);
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(context, connection);
+        synchronizer.openSharedDatabase();
         try {
             assertFalse(dbmsProcessor.getSharedMetaData().containsKey(MetaData.GROUPSTREE));
             assertEquals(Optional.empty(), context.getMetaData().getGroups());
@@ -826,31 +938,34 @@ class DBMSSynchronizerTest {
     }
 
     @Test
-    void remoteGroupDeletionBeforeRestartIsAppliedLocally() throws Exception {
+    void remoteGroupAndMigrationChoiceDeletionBeforeRestartIsAppliedLocally() throws Exception {
         GroupTreeNode groupRoot = new GroupTreeNode(new ExplicitGroup("All entries", GroupHierarchyType.INDEPENDENT, ','));
         groupRoot.addSubgroup(new ExplicitGroup("Group A", GroupHierarchyType.INDEPENDENT, ','));
         MetaData groupedMetaData = new MetaData();
         groupedMetaData.setGroups(groupRoot);
+        groupedMetaData.setSkippedMigrations(List.of("markings"));
         Map<String, String> groupedSnapshot = MetaDataSerializer.getSerializedStringMap(groupedMetaData, pattern);
         dbmsProcessor.setSharedMetaData(groupedSnapshot);
 
-        DBMSSynchronizer initialSynchronizer = newSynchronousSynchronizer(new BibDatabaseContext(new BibDatabase()));
+        DBMSSynchronizer initialSynchronizer = newSynchronousSynchronizer(new BibDatabaseContext(new BibDatabase()), connectorTest.getTestDBMSConnection());
         try {
-            initialSynchronizer.openSharedDatabase(connectorTest.getTestDBMSConnection());
+            initialSynchronizer.openSharedDatabase();
         } finally {
             initialSynchronizer.closeSharedDatabase();
         }
 
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase());
         context.getMetaData().setGroups(groupRoot);
+        context.getMetaData().setSkippedMigrations(List.of("markings"));
         // Another client deletes the groups while this library is closed.
         dbmsProcessor.setSharedMetaData(Map.of("databaseType", "bibtex;"));
 
         DBMSConnection connection = connectorTest.getTestDBMSConnection();
-        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(context);
-        synchronizer.openSharedDatabase(connection);
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(context, connection);
+        synchronizer.openSharedDatabase();
         try {
             assertEquals(Optional.empty(), context.getMetaData().getGroups());
+            assertEquals(List.of(), context.getMetaData().getSkippedMigrations());
         } finally {
             synchronizer.closeSharedDatabase();
         }
@@ -868,8 +983,8 @@ class DBMSSynchronizerTest {
         dbmsProcessor.setSharedMetaData(Map.of("databaseType", "bibtex;", "keypatterndefault", "[auth];"));
 
         BibDatabaseContext context = new BibDatabaseContext(new BibDatabase());
-        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(context);
-        synchronizer.openSharedDatabase(connection);
+        DBMSSynchronizer synchronizer = newSynchronousSynchronizer(context, connection);
+        synchronizer.openSharedDatabase();
         try {
             Map<String, String> sharedMetaData = new HashMap<>(dbmsProcessor.getSharedMetaData());
             sharedMetaData.remove("VersionDBStructure");

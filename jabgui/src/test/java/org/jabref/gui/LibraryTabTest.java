@@ -72,7 +72,7 @@ class LibraryTabTest {
                 },
                 _ -> {
                 });
-        LibraryTab.SharedDatabaseLoadingTask task = new LibraryTab.SharedDatabaseLoadingTask(() -> connectedContext, callbacks);
+        LibraryTab.SharedDatabaseLoadingTask task = new LibraryTab.SharedDatabaseLoadingTask(() -> connectedContext, "literature", callbacks);
 
         task.cancel();
         task.call();
@@ -91,12 +91,31 @@ class LibraryTabTest {
                 (_, _) -> {
                 },
                 handledFailures::add);
-        LibraryTab.SharedDatabaseLoadingTask task = new LibraryTab.SharedDatabaseLoadingTask(() -> mock(BibDatabaseContext.class), callbacks);
+        LibraryTab.SharedDatabaseLoadingTask task = new LibraryTab.SharedDatabaseLoadingTask(() -> mock(BibDatabaseContext.class), "literature", callbacks);
 
         task.cancel();
         callbacks.onDatabaseLoadingFailed(new SQLException("Connection refused"));
 
         assertEquals(List.of(), handledFailures);
+    }
+
+    /// The tab still holds the empty placeholder; closing it as a loaded library could offer to save it
+    @Test
+    void failedConnectionClosesTheTabWhileItIsStillLoading() {
+        LibraryTab tab = mock(LibraryTab.class);
+        SQLException failure = new SQLException("Connection refused");
+        List<Exception> handledFailures = new ArrayList<>();
+        LibraryTab.SharedDatabaseLoadingCallbacks callbacks = new LibraryTab.SharedDatabaseLoadingCallbacks(
+                tab,
+                mock(TaskExecutor.class),
+                (_, _) -> {
+                },
+                handledFailures::add);
+
+        callbacks.onDatabaseLoadingFailed(failure);
+
+        verify(tab).closeWhileLoading();
+        assertEquals(List.of(failure), handledFailures);
     }
 
     @Test
@@ -109,7 +128,7 @@ class LibraryTabTest {
                 mock(LibraryTab.class), executor, (_, _) -> {
         }, _ -> {
         });
-        LibraryTab.SharedDatabaseLoadingTask task = new LibraryTab.SharedDatabaseLoadingTask(() -> connectedContext, callbacks);
+        LibraryTab.SharedDatabaseLoadingTask task = new LibraryTab.SharedDatabaseLoadingTask(() -> connectedContext, "literature", callbacks);
 
         task.call();
         task.cancel();

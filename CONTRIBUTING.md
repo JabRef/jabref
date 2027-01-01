@@ -259,11 +259,11 @@ Expected :[]
 Actual   :[Opens\ JabRef's\ Twitter\ page (src\main\java\org\jabref\gui\JabRefFrame.java LANG)]
 ```
 
-Add the above snippet to the English translation file located at `src/main/resources/l10n/JabRef_en.properties`.
+Add the above snippet to the English translation file located at `jablib/src/main/resources/l10n/JabRef_en.properties`.
 [Crowdin](https://crowdin.com/project/jabref) will automatically pick up the new string and add it to the other translations.
 
 You can also directly run the specific test in your IDE.
-The test "`LocalizationConsistencyTest`" is placed under `src/test/java/org.jabref.logic.l10n/LocalizationConsistencyTest.java`.
+The test "`LocalizationConsistencyTest`" is placed under `jablib/src/test/java/org/jabref/logic/l10n/LocalizationConsistencyTest.java`.
 Find more information in the [JabRef developer docs](https://devdocs.jabref.org/code-howtos/localization).
 
 #### **Format of keyboard shortcuts**

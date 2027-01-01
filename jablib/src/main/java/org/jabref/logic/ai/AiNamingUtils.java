@@ -21,8 +21,12 @@ public final class AiNamingUtils {
                     "Mistral AI";
             case GEMINI ->
                     "Gemini";
+            case ANTHROPIC ->
+                    "Anthropic";
             case HUGGING_FACE ->
                     "Hugging Face";
+            case DEBUG ->
+                    Localization.lang("Debug");
         };
     }
 

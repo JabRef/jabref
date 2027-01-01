@@ -8,15 +8,11 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.jabref.architecture.AllowedToUseStandardStreams;
-
-import org.jspecify.annotations.NonNull;
 import org.slf4j.LoggerFactory;
 
 /// Provides handling for messages and menu entries in the preferred language of the user.
@@ -32,11 +28,11 @@ import org.slf4j.LoggerFactory;
 ///
 /// The access to this is given by the functions [#lang(String, Object...)] and
 /// that developers should use whenever they use strings for the e.g. GUI that need to be translatable.
-@AllowedToUseStandardStreams("Needs to have access to System.err because it's called very early before our loggers")
 public class Localization {
     static final String RESOURCE_PREFIX = "l10n/JabRef";
-    private static Locale locale;
-    private static LocalizationBundle localizedMessages;
+    /// The keys are the English messages. Thus, an empty bundle provides English until [#setLanguage(Language)] is called.
+    private static LocalizationBundle localizedMessages = new LocalizationBundle(Map.of());
+    private static Locale locale = Locale.ENGLISH;
 
     private Localization() {
     }
@@ -47,10 +43,6 @@ public class Localization {
     /// @param params Replacement strings for parameters %0, %1, etc.
     /// @return The message with replaced parameters
     public static String lang(String key, Object... params) {
-        if (localizedMessages == null) {
-            System.err.println("Messages are not initialized before accessing key: " + key);
-            setLanguage(Language.ENGLISH);
-        }
         String[] stringParams = Arrays.stream(params).map(Object::toString).toArray(String[]::new);
         return lookup(localizedMessages, key, stringParams);
     }
@@ -69,7 +61,7 @@ public class Localization {
         }
         // avoid reinitialization of the language bundles
         final Locale langLocale = knownLanguage.get();
-        if ((locale != null) && locale.equals(langLocale) && locale.equals(defaultLocale)) {
+        if (locale.equals(langLocale) && locale.equals(defaultLocale)) {
             return;
         }
         locale = langLocale;
@@ -88,10 +80,6 @@ public class Localization {
     ///
     /// @return The internally cashed bundle.
     public static LocalizationBundle getMessages() {
-        // avoid situations where this function is called before any language was set
-        if (locale == null) {
-            setLanguage(Language.ENGLISH);
-        }
         return localizedMessages;
     }
 
@@ -102,7 +90,6 @@ public class Localization {
     /// @param locale Localization to use.
     private static void createResourceBundles(Locale locale) {
         ResourceBundle messages = ResourceBundle.getBundle(RESOURCE_PREFIX, locale);
-        Objects.requireNonNull(messages, "Could not load " + RESOURCE_PREFIX + " resource.");
         localizedMessages = new LocalizationBundle(createLookupMap(messages));
     }
 
@@ -127,7 +114,7 @@ public class Localization {
     /// @param key    The lookup key.
     /// @param params The parameters that should be inserted into the message
     /// @return The final message with replaced parameters.
-    private static String lookup(@NonNull LocalizationBundle bundle, @NonNull String key, String... params) {
+    private static String lookup(LocalizationBundle bundle, String key, String... params) {
         String translation = bundle.containsKey(key) ? bundle.getString(key) : "";
         if (translation.isEmpty()) {
             LoggerFactory.getLogger(Localization.class).warn("Warning: could not get translation for \"{}\" for locale {}", key, Locale.getDefault());
@@ -146,9 +133,8 @@ public class Localization {
         }
 
         @Override
-        public final Object handleGetObject(@NonNull String key) {
-            return Optional.ofNullable(lookup.get(key))
-                           .orElse(key);
+        public final Object handleGetObject(String key) {
+            return lookup.getOrDefault(key, key);
         }
 
         @Override

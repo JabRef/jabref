@@ -3,7 +3,9 @@ package org.jabref.gui.frame;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
@@ -19,6 +21,7 @@ import javafx.event.Event;
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
@@ -43,6 +46,7 @@ import org.jabref.gui.entryeditor.EntryEditor;
 import org.jabref.gui.importer.NewEntryAction;
 import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.keyboard.KeyBinding;
+import org.jabref.gui.keyboard.KeyBindingDispatcher;
 import org.jabref.gui.keyboard.KeyBindingRepository;
 import org.jabref.gui.keyboard.SearchShortcutTarget;
 import org.jabref.gui.libraryproperties.LibraryPropertiesAction;
@@ -73,6 +77,7 @@ import org.jabref.logic.util.BuildInfo;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
+import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 import org.jabref.model.util.FileUpdateMonitor;
 
@@ -80,7 +85,7 @@ import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.EasyObservableList;
 import com.tobiasdiez.easybind.Subscription;
-import org.fxmisc.richtext.CodeArea;
+import jfx.incubator.scene.control.richtext.CodeArea;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -95,6 +100,17 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
     public static final String FRAME_TITLE = "JabRef";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(JabRefFrame.class);
+
+    private static final Map<KeyBinding, EntryType> NEW_ENTRY_KEY_BINDINGS = Map.of(
+            KeyBinding.NEW_ARTICLE, StandardEntryType.Article,
+            KeyBinding.NEW_BOOK, StandardEntryType.Book,
+            KeyBinding.NEW_INBOOK, StandardEntryType.InBook,
+            KeyBinding.NEW_INPROCEEDINGS, StandardEntryType.InProceedings,
+            KeyBinding.NEW_MASTERSTHESIS, StandardEntryType.MastersThesis,
+            KeyBinding.NEW_PHDTHESIS, StandardEntryType.PhdThesis,
+            KeyBinding.NEW_PROCEEDINGS, StandardEntryType.Proceedings,
+            KeyBinding.NEW_TECHREPORT, StandardEntryType.TechReport,
+            KeyBinding.NEW_UNPUBLISHED, StandardEntryType.Unpublished);
 
     private final GuiPreferences preferences;
     private final AiService aiService;
@@ -114,11 +130,13 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
     private final GitHandlerRegistry gitHandlerRegistry;
     private final JournalAbbreviationRepository journalAbbreviationRepository;
     private final OAuthSessionRegistry oAuthSessionRegistry;
+    private final NativeDesktop nativeDesktop;
 
     private final JabRefFrameViewModel viewModel;
     private final GuiPushToApplicationCommand pushToApplicationCommand;
     private final SplitPane horizontalSplit = new SplitPane();
     private final SidePane sidePane;
+    private final ScrollPane sidePaneScroll = new ScrollPane();
     private final SplitPane verticalSplit = new SplitPane();
     private final TabPane tabbedPane = new TabPane();
     private final EntryEditor entryEditor;
@@ -139,7 +157,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                        TaskExecutor taskExecutor,
                        GitHandlerRegistry gitHandlerRegistry,
                        JournalAbbreviationRepository journalAbbreviationRepository,
-                       OAuthSessionRegistry oAuthSessionRegistry) {
+                       OAuthSessionRegistry oAuthSessionRegistry,
+                       NativeDesktop nativeDesktop) {
         this.mainStage = mainStage;
         this.dialogService = dialogService;
         this.fileUpdateMonitor = fileUpdateMonitor;
@@ -152,6 +171,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         this.gitHandlerRegistry = gitHandlerRegistry;
         this.journalAbbreviationRepository = journalAbbreviationRepository;
         this.oAuthSessionRegistry = oAuthSessionRegistry;
+        this.nativeDesktop = nativeDesktop;
 
         setId("frame");
 
@@ -166,7 +186,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryTypesManager,
                 fileUpdateMonitor,
                 clipBoardManager,
-                taskExecutor);
+                taskExecutor,
+                nativeDesktop);
         Injector.setModelOrService(UiMessageHandler.class, this);
 
         FrameDndHandler frameDndHandler = new FrameDndHandler(
@@ -199,7 +220,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 fileUpdateMonitor,
                 entryTypesManager,
                 clipBoardManager,
-                gitHandlerRegistry);
+                gitHandlerRegistry,
+                nativeDesktop);
 
         this.pushToApplicationCommand = new GuiPushToApplicationCommand(
                 stateManager,
@@ -242,7 +264,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryTypesManager,
                 clipBoardManager,
                 journalAbbreviationRepository,
-                gitHandlerRegistry);
+                gitHandlerRegistry,
+                nativeDesktop);
 
         MainMenu mainMenu = new MainMenu(
                 this,
@@ -262,7 +285,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryEditor,
                 gitHandlerRegistry,
                 journalAbbreviationRepository,
-                oAuthSessionRegistry
+                oAuthSessionRegistry,
+                nativeDesktop
         );
 
         VBox head = new VBox(0, mainMenu, mainToolBar);
@@ -275,7 +299,14 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         horizontalSplit.getItems().addAll(verticalSplit);
         horizontalSplit.setOrientation(Orientation.HORIZONTAL);
 
-        SplitPane.setResizableWithParent(sidePane, false);
+        sidePaneScroll.setContent(sidePane);
+        sidePaneScroll.setFitToWidth(true);
+        sidePaneScroll.setFitToHeight(true);
+        sidePaneScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        sidePaneScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        sidePaneScroll.getStyleClass().add("side-pane-scroll");
+
+        SplitPane.setResizableWithParent(sidePaneScroll, false);
         sidePane.widthProperty().addListener(_ -> updateSidePane());
         sidePane.getChildren().addListener((InvalidationListener) _ -> updateSidePane());
         updateSidePane();
@@ -285,11 +316,11 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
     private void updateSidePane() {
         if (sidePane.getChildren().isEmpty()) {
             unsubscribeHorizontalDivider();
-            horizontalSplit.getItems().remove(sidePane);
+            horizontalSplit.getItems().remove(sidePaneScroll);
         } else {
-            if (!horizontalSplit.getItems().contains(sidePane)) {
+            if (!horizontalSplit.getItems().contains(sidePaneScroll)) {
                 horizontalSplit.setVisible(false);
-                horizontalSplit.getItems().addFirst(sidePane);
+                horizontalSplit.getItems().addFirst(sidePaneScroll);
                 Platform.runLater(() -> {
                     updateHorizontalDividerPosition();
                     horizontalSplit.setVisible(true);
@@ -371,95 +402,56 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
     }
 
     private void initKeyBindings() {
+        KeyBindingDispatcher keyBindingDispatcher = new KeyBindingDispatcher(preferences.getKeyBindingRepository())
+                .on(KeyBinding.FOCUS_ENTRY_TABLE, () -> getCurrentLibraryTab().getMainTable().requestFocus())
+                .on(KeyBinding.FOCUS_GROUP_LIST, () -> sidePane.getSidePaneComponent(SidePaneType.GROUPS).requestFocus())
+                .on(KeyBinding.NEXT_LIBRARY, () -> tabbedPane.getSelectionModel().selectNext())
+                .on(KeyBinding.PREVIOUS_LIBRARY, () -> tabbedPane.getSelectionModel().selectPrevious())
+                .onWithoutConsuming(KeyBinding.OPEN_GLOBAL_SEARCH_DIALOG, globalSearchBar::openGlobalSearchDialog)
+                .onConditionally(KeyBinding.BACK, () -> navigateHistory(LibraryTab::back))
+                .onConditionally(KeyBinding.FORWARD, () -> navigateHistory(LibraryTab::forward))
+                // Handled here so that it also fires when the keyboard focus is outside the entry editor
+                .onConditionally(KeyBinding.JUMP_TO_FIELD, this::jumpToField)
+                .on(KeyBinding.CLOSE_DATABASE, () -> {
+                    if (getCurrentLibraryTab() == null) {
+                        closeSelectedNonLibraryTab(tabbedPane);
+                    } else {
+                        new CloseDatabaseAction(this, stateManager).execute();
+                    }
+                });
+        NEW_ENTRY_KEY_BINDINGS.forEach((keyBinding, entryType) -> keyBindingDispatcher.onWithoutConsuming(keyBinding,
+                () -> new NewEntryAction(entryType, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute()));
+
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            // Check search before the switch, which only sees the first matching key binding.
+            // Check search before the dispatcher, which only sees the first matching key binding.
             if (handleSearchKeyBinding(event, preferences.getKeyBindingRepository(), globalSearchBar::requestFocus)) {
                 return;
             }
-            Optional<KeyBinding> keyBinding = preferences.getKeyBindingRepository().mapToKeyBinding(event);
-            if (keyBinding.isPresent()) {
-                switch (keyBinding.get()) {
-                    case FOCUS_ENTRY_TABLE:
-                        getCurrentLibraryTab().getMainTable().requestFocus();
-                        event.consume();
-                        break;
-                    case FOCUS_GROUP_LIST:
-                        sidePane.getSidePaneComponent(SidePaneType.GROUPS).requestFocus();
-                        event.consume();
-                        break;
-                    case NEXT_LIBRARY:
-                        tabbedPane.getSelectionModel().selectNext();
-                        event.consume();
-                        break;
-                    case PREVIOUS_LIBRARY:
-                        tabbedPane.getSelectionModel().selectPrevious();
-                        event.consume();
-                        break;
-                    case OPEN_GLOBAL_SEARCH_DIALOG:
-                        globalSearchBar.openGlobalSearchDialog();
-                        break;
-                    case NEW_ARTICLE:
-                        new NewEntryAction(StandardEntryType.Article, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_BOOK:
-                        new NewEntryAction(StandardEntryType.Book, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_INBOOK:
-                        new NewEntryAction(StandardEntryType.InBook, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_MASTERSTHESIS:
-                        new NewEntryAction(StandardEntryType.MastersThesis, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_PHDTHESIS:
-                        new NewEntryAction(StandardEntryType.PhdThesis, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_PROCEEDINGS:
-                        new NewEntryAction(StandardEntryType.Proceedings, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_TECHREPORT:
-                        new NewEntryAction(StandardEntryType.TechReport, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_UNPUBLISHED:
-                        new NewEntryAction(StandardEntryType.Unpublished, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case NEW_INPROCEEDINGS:
-                        new NewEntryAction(StandardEntryType.InProceedings, this::getCurrentLibraryTab, dialogService, preferences, stateManager).execute();
-                        break;
-                    case BACK:
-                        if (!(getScene().getFocusOwner() instanceof TextInputControl)
-                                && !(getScene().getFocusOwner() instanceof CodeArea)) {
-                            Optional.ofNullable(getCurrentLibraryTab()).ifPresent(LibraryTab::back);
-                            event.consume();
-                        }
-                        break;
-                    case FORWARD:
-                        if (!(getScene().getFocusOwner() instanceof TextInputControl)
-                                && !(getScene().getFocusOwner() instanceof CodeArea)) {
-                            Optional.ofNullable(getCurrentLibraryTab()).ifPresent(LibraryTab::forward);
-                            event.consume();
-                        }
-                        break;
-                    case JUMP_TO_FIELD:
-                        // Handled here so that it also fires when the keyboard focus is outside the entry editor
-                        if (!stateManager.getSelectedEntries().isEmpty()) {
-                            // Jumping to a field is only meaningful with a visible editor, so open it if it is closed
-                            stateManager.getEditorShowing().set(true);
-                            entryEditor.openJumpToFieldDialog();
-                            event.consume();
-                        }
-                        break;
-                    case CLOSE_DATABASE:
-                        if (getCurrentLibraryTab() == null) {
-                            closeSelectedNonLibraryTab(tabbedPane);
-                        } else {
-                            new CloseDatabaseAction(this, stateManager).execute();
-                        }
-                        event.consume();
-                        break;
-                    default:
-                }
-            }
+            keyBindingDispatcher.handle(event);
         });
+    }
+
+    /// History navigation keys are left to text inputs, where they move the caret.
+    ///
+    /// @return whether the navigation was performed
+    private boolean navigateHistory(Consumer<LibraryTab> navigation) {
+        Node focusOwner = getScene().getFocusOwner();
+        if (focusOwner instanceof TextInputControl || focusOwner instanceof CodeArea) {
+            return false;
+        }
+        Optional.ofNullable(getCurrentLibraryTab()).ifPresent(navigation);
+        return true;
+    }
+
+    /// @return whether the jump to field dialog was opened
+    private boolean jumpToField() {
+        if (stateManager.getSelectedEntries().isEmpty()) {
+            return false;
+        }
+        // Jumping to a field is only meaningful with a visible editor, so open it if it is closed
+        stateManager.getEditorShowing().set(true);
+        entryEditor.openJumpToFieldDialog();
+        return true;
     }
 
     private void initBindings() {
@@ -519,8 +511,9 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                                                   .noneMatch(ltab -> ((LibraryTab) ltab).getBibDatabaseContext()
                                                                                         .getUid()
                                                                                         .equals(activeUID));
-                    if (wasClosed) {
-                        tabbedPane.getSelectionModel().selectNext();
+                    if (wasClosed && selectNextTab(tabbedPane)) {
+                        // The nested selection change already set the state for the newly selected tab; continuing would clear it again
+                        return;
                     }
                 }
 
@@ -566,6 +559,15 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                                 .orElse(new SimpleBooleanProperty(false))
                 )
         );
+    }
+
+    /// Selects the tab after the currently selected one.
+    ///
+    /// @return `false` if there is no such tab, so the selection did not change
+    static boolean selectNextTab(TabPane tabbedPane) {
+        Tab previouslySelected = tabbedPane.getSelectionModel().getSelectedItem();
+        tabbedPane.getSelectionModel().selectNext();
+        return tabbedPane.getSelectionModel().getSelectedItem() != previouslySelected;
     }
 
     /// Closes the selected tab if it is no [LibraryTab] (the welcome tab): [CloseDatabaseAction] only knows library tabs, so the close shortcut would do nothing there.
@@ -644,7 +646,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 gitHandlerRegistry,
                 fileHistory,
                 Injector.instantiateModelOrService(BuildInfo.class),
-                preferences.getWorkspacePreferences());
+                nativeDesktop);
         tabbedPane.getTabs().add(welcomeTab);
         tabbedPane.getSelectionModel().select(welcomeTab);
     }
@@ -702,12 +704,12 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 factory.createMenuItem(StandardActions.LIBRARY_PROPERTIES,
                         new LibraryPropertiesAction(tab::getBibDatabaseContext, stateManager)),
                 factory.createMenuItem(StandardActions.OPEN_DATABASE_FOLDER,
-                        new OpenDatabaseFolder(dialogService, stateManager, preferences, tab::getBibDatabaseContext)),
+                        new OpenDatabaseFolder(dialogService, stateManager, nativeDesktop, tab::getBibDatabaseContext)),
                 factory.createMenuItem(StandardActions.OPEN_CONSOLE,
                         new OpenConsoleAction(() -> {
                             LibraryTab currentTab = getCurrentLibraryTab();
                             return (currentTab == null) ? null : currentTab.getBibDatabaseContext();
-                        }, stateManager, preferences, dialogService)),
+                        }, stateManager, preferences, dialogService, nativeDesktop)),
                 factory.createMenuItem(StandardActions.SORT_TABS_ALPHABETICALLY, new SimpleCommand() {
                     @Override
                     public void execute() {
@@ -736,6 +738,17 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         return closeTabs(List.of(tab), true);
     }
 
+    /// Asks each library whether it can be closed. If one of them stays open, all of them do.
+    static boolean requestCloseOfAll(List<LibraryTab> libraryTabs) {
+        for (LibraryTab libraryTab : libraryTabs) {
+            if (!libraryTab.requestClose()) {
+                libraryTabs.forEach(LibraryTab::cancelClose);
+                return false;
+            }
+        }
+        return true;
+    }
+
     public boolean closeTabs(@NonNull List<LibraryTab> tabs, boolean showWelcomeTab) {
         // Only accept library tabs that are shown in the tab container
         List<LibraryTab> toClose = tabs.stream()
@@ -749,10 +762,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         }
 
         // Ask before closing any tab, if any tab has changes
-        for (LibraryTab libraryTab : toClose) {
-            if (!libraryTab.requestClose()) {
-                return false;
-            }
+        if (!requestCloseOfAll(toClose)) {
+            return false;
         }
 
         // Close after checking for changes and saving all databases
@@ -783,7 +794,8 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
                 entryTypesManager,
                 clipBoardManager,
                 taskExecutor,
-                gitHandlerRegistry);
+                gitHandlerRegistry,
+                nativeDesktop);
     }
 
     /// Refreshes the ui after preferences changes
@@ -800,7 +812,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         }
 
         // [impl->req~shared-database.reopen-on-startup~1]
-        SharedDatabaseSessionService sessionService = new SharedDatabaseSessionService();
+        SharedDatabaseSessionService sessionService = new SharedDatabaseSessionService(preferences.getSharedDatabasePreferences());
         for (SharedDatabaseSessionService.Reconnection reconnection : sessionService.getDatabasesToReconnect(preferences.getLastFilesOpenedPreferences())) {
             reconnectSharedDatabase(sessionService, reconnection);
         }
@@ -813,15 +825,16 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
             showLibraryTab(existingTab.orElseThrow());
             return;
         }
-        SharedDatabaseUIManager manager = new SharedDatabaseUIManager(this, dialogService, preferences, aiService, stateManager, entryTypesManager, fileUpdateMonitor, clipBoardManager, taskExecutor, gitHandlerRegistry);
+        SharedDatabaseUIManager manager = new SharedDatabaseUIManager(this, dialogService, preferences, aiService, stateManager, entryTypesManager, fileUpdateMonitor, clipBoardManager, taskExecutor, gitHandlerRegistry, nativeDesktop);
         // Connecting blocks on the network; on the JavaFX thread an unreachable server would stall the whole startup.
         // The callbacks check the stage so a connection that completes during shutdown is closed with its loading tab.
-        BibDatabaseContext dummyContext = manager.createDummyContext(reconnection.connectionProperties());
+        BibDatabaseContext placeholderContext = manager.createPlaceholderContext();
         // The id keeps the database remembered if JabRef quits while this tab is still loading
-        dummyContext.getDatabase().setSharedDatabaseID(reconnection.sharedDatabaseId());
+        placeholderContext.getDatabase().setSharedDatabaseID(reconnection.sharedDatabaseId());
         LibraryTab newTab = LibraryTab.createLibraryTab(
                 () -> manager.connect(reconnection.connectionProperties()),
-                dummyContext,
+                placeholderContext,
+                reconnection.connectionProperties().getDatabase(),
                 dialogService,
                 aiService,
                 preferences,
@@ -1001,11 +1014,11 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
 
         private final Supplier<BibDatabaseContext> databaseContext;
         private final DialogService dialogService;
-        private final GuiPreferences preferences;
+        private final NativeDesktop nativeDesktop;
 
-        public OpenDatabaseFolder(DialogService dialogService, StateManager stateManager, GuiPreferences preferences, Supplier<BibDatabaseContext> databaseContext) {
+        public OpenDatabaseFolder(DialogService dialogService, StateManager stateManager, NativeDesktop nativeDesktop, Supplier<BibDatabaseContext> databaseContext) {
             this.dialogService = dialogService;
-            this.preferences = preferences;
+            this.nativeDesktop = nativeDesktop;
             this.databaseContext = databaseContext;
             this.executable.bind(needsSavedLocalDatabase(stateManager));
         }
@@ -1014,7 +1027,7 @@ public class JabRefFrame extends BorderPane implements LibraryTabContainer, UiMe
         public void execute() {
             Optional.of(databaseContext.get()).flatMap(BibDatabaseContext::getDatabasePath).ifPresent(path -> {
                 try {
-                    NativeDesktop.openFolderAndSelectFile(path, preferences.getExternalApplicationsPreferences(), dialogService);
+                    nativeDesktop.openFolderAndSelectFile(path, dialogService);
                 } catch (IOException e) {
                     LOGGER.info("Could not open folder", e);
                 }

@@ -11,7 +11,6 @@ import java.util.regex.Pattern;
 import org.jabref.logic.util.strings.StringUtil;
 
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 
 /// URL utilities for URLs in the JabRef logic.
 ///
@@ -24,8 +23,21 @@ public class URLUtil {
     public static final Pattern URL_PATTERN = Pattern.compile(URL_REGEX, Pattern.CASE_INSENSITIVE);
 
     private static final String URL_EXP = "^(https?|ftp)://.+";
+    // Matches the query part ("?...") and/or the fragment part ("#...") at the end of a URL
+    private static final Pattern QUERY_AND_FRAGMENT = Pattern.compile("[?#].*$");
     // Detect Google search URL
     private static final String GOOGLE_SEARCH_EXP = "^https?://(?:www\\.)?google\\.[\\.a-z]+?/url.*";
+
+    /// Removes the query (e.g., `?utm_source=newsletter`) and the fragment (e.g., `#section`) from a URL.
+    ///
+    /// Example: `https://doi.org/10.1371/journal.pone.0000308?utm_source=newsletter` becomes
+    /// `https://doi.org/10.1371/journal.pone.0000308`
+    ///
+    /// @param url the URL string
+    /// @return the URL without query and fragment
+    public static String removeQueryAndFragment(String url) {
+        return QUERY_AND_FRAGMENT.matcher(url).replaceFirst("");
+    }
 
     /// Cleans URLs returned by Google search.
     /// <h4>Example</h4>
@@ -36,7 +48,7 @@ public class URLUtil {
     ///
     /// @param url the Google search URL string
     /// @return the cleaned Google URL or `url` if no search URL was detected
-    public static String cleanGoogleSearchURL(@NonNull String url) {
+    public static String cleanGoogleSearchURL(String url) {
         if (!url.matches(GOOGLE_SEARCH_EXP)) {
             return url;
         }
@@ -77,7 +89,7 @@ public class URLUtil {
     /// @param url the String to check for a URL
     /// @return true if `url` contains a valid URL
     public static boolean isURL(String url) {
-        if (url == null || url.isBlank()) {
+        if (url.isBlank()) {
             return false;
         }
 
@@ -99,7 +111,7 @@ public class URLUtil {
     /// @param url the URL string to be converted into a [URL].
     /// @return the [URL] object created from the string URL.
     /// @throws MalformedURLException if the URL is malformed and cannot be converted to a [URL].
-    public static @NonNull URL create(@NonNull String url) throws MalformedURLException {
+    public static URL create(String url) throws MalformedURLException {
         String trimmedUrl = url.trim();
         if (trimmedUrl.isEmpty()) {
             throw new MalformedURLException("URL must not be empty.");

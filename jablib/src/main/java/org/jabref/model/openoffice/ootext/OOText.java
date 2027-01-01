@@ -1,31 +1,21 @@
 package org.jabref.model.openoffice.ootext;
 
-import org.jspecify.annotations.NonNull;
-
-/// Text with HTML-like markup as understood by OOTextIntoOO.write
+/// Text with HTML-like markup interpreted by [org.jabref.logic.openoffice.uno.OOTextWriter].
 ///
 /// Some of the tags can be added using OOFormat methods. Others come from the layout engine, either by interpreting LaTeX markup or from settings in the jstyle file.
 public class OOText {
 
     private final String data;
 
-    private OOText(@NonNull String data) {
+    private OOText(String data) {
         this.data = data;
     }
 
-    /// @return null for null input, otherwise the argument wrapped into a new OOText
     public static OOText fromString(String string) {
-        if (string == null) {
-            return null;
-        }
         return new OOText(string);
     }
 
-    /// @return null for null input, otherwise the string inside the argument
     public static String toString(OOText ootext) {
-        if (ootext == null) {
-            return null;
-        }
         return ootext.data;
     }
 

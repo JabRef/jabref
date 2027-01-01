@@ -16,7 +16,6 @@ import java.util.regex.Pattern;
 
 import org.jabref.logic.util.strings.StringUtil;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// A PostgreSQL connection URL as handed out by hosting providers or used with JDBC, e.g.
@@ -25,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 /// libpq's keyword form (`host=… port=… dbname=… user=… password=…`).
 ///
 /// @param query the query part without `user`, `password`, `ssl`, and `sslmode=require`, which map to dedicated settings; empty if none
-@NullMarked
 public record DBMSConnectionUrl(DBMSType type,
                                 String host,
                                 int port,
@@ -40,7 +38,7 @@ public record DBMSConnectionUrl(DBMSType type,
 
     // [impl->req~shared-database.connection-url~1]
     public static Optional<DBMSConnectionUrl> parse(@Nullable String text) {
-        if (StringUtil.isBlank(text)) {
+        if (text == null || text.isBlank()) {
             return Optional.empty();
         }
         Matcher urlMatcher = URL_IN_TEXT.matcher(text);

@@ -53,16 +53,6 @@ class StringUtilTest {
     }
 
     @Test
-    void quoteNullQuotation() {
-        assertEquals("a::", StringUtil.quote("a:", null, ':'));
-    }
-
-    @Test
-    void quoteNullString() {
-        assertEquals("", StringUtil.quote(null, ";", ':'));
-    }
-
-    @Test
     void quoteQuotationCharacter() {
         assertEquals("a:::;", StringUtil.quote("a:;", ";", ':'));
     }
@@ -83,20 +73,6 @@ class StringUtilTest {
             """)
     void unifyLineBreaks(String input, String expected) {
         assertEquals(expected, StringUtil.unifyLineBreaks(input, expected));
-    }
-
-    @ParameterizedTest
-    @CsvSource(textBlock = """
-            aa,     bib, aa.bib
-            .login, bib, .login.bib
-            a.bib,  bib, a.bib
-            a.bib,  BIB, a.bib
-            a,      bib, a.bib
-            a.bb,   bib, a.bb
-            '',     bib, .bib
-            """)
-    void getCorrectFileName(String filename, String extension, String expected) {
-        assertEquals(expected, StringUtil.getCorrectFileName(filename, extension));
     }
 
     @ParameterizedTest
@@ -145,11 +121,6 @@ class StringUtilTest {
         assertEquals(expected, StringUtil.shaveString(input));
     }
 
-    @Test
-    void shaveStringReturnsEmptyWhenNull() {
-        assertEquals("", StringUtil.shaveString(null));
-    }
-
     @ParameterizedTest
     @CsvSource(textBlock = """
             'ab\\cd\\ed', 'ab;cd;ed', 0, 3
@@ -188,6 +159,8 @@ class StringUtilTest {
             '',      'A closed mouth catches no }flies}',     25, false
             # Get the word from the end of the sentence
             bite,    'Barking dogs seldom bite',              19, true
+            # Escaped braces do not end the group
+            'A\\{B\\}C', '{A\\{B\\}C} D',                         0,  true
             """)
     void getPart(String expected, String input, int startIndex, boolean forward) {
         assertEquals(expected, StringUtil.getPart(input, startIndex, forward));
@@ -322,46 +295,11 @@ class StringUtilTest {
     }
 
     @ParameterizedTest
-    @CsvSource(textBlock = """
-            1, 1
-            2, 2
-            8, 8
-            """)
-    void intValueOfWithNullSingleDigit(int expected, String input) {
-        assertEquals(Optional.of(expected), StringUtil.intValueOfOptional(input));
-    }
-
-    @Test
-    void intValueOfWithNullLongString() {
-        assertEquals(Optional.of(1234567890), StringUtil.intValueOfOptional("1234567890"));
-    }
-
-    @Test
-    void intValueOfWithNullStartWithZeros() {
-        assertEquals(Optional.of(1234), StringUtil.intValueOfOptional("001234"));
-    }
-
-    @Test
-    void intValueOfWithNullExceptionIfStringContainsLetter() {
-        assertEquals(Optional.empty(), StringUtil.intValueOfOptional("12A2"));
-    }
-
-    @Test
-    void intValueOfWithNullExceptionIfStringNull() {
-        assertEquals(Optional.empty(), StringUtil.intValueOfOptional(null));
-    }
-
-    @Test
-    void intValueOfWithNullExceptionfIfStringEmpty() {
-        assertEquals(Optional.empty(), StringUtil.intValueOfOptional(""));
-    }
-
-    @ParameterizedTest
     @CsvSource({
             "'Test', 'Test', 20",
             "'...', 'Test', 3",
             "'TestTes...', 'TestTestTestTestTest', 10",
-            "'', , 10"
+            "'', '', 10"
     })
     void limitStringLength(String expected, String input, int maxLength) {
         assertEquals(expected, StringUtil.limitStringLength(input, maxLength));
@@ -384,21 +322,6 @@ class StringUtilTest {
     @Test
     void replaceSpecialCharactersWithNonNormalizedUnicode() {
         assertEquals("Modele", StringUtil.replaceSpecialCharacters("Modèle"));
-    }
-
-    @Test
-    void boldHTML() {
-        assertEquals("<b>AA</b>", StringUtil.boldHTML("AA"));
-    }
-
-    @Test
-    void boldHTMLReturnsOriginalTextIfNonNull() {
-        assertEquals("<b>AA</b>", StringUtil.boldHTML("AA", "BB"));
-    }
-
-    @Test
-    void boldHTMLReturnsAlternativeTextIfNull() {
-        assertEquals("<b>BB</b>", StringUtil.boldHTML(null, "BB"));
     }
 
     @ParameterizedTest
@@ -484,5 +407,15 @@ class StringUtilTest {
                 """.replace("\n", OS.NEWLINE);
 
         assertEquals(expected, StringUtil.alignStringTable(given));
+    }
+
+    @Test
+    void substringBetweenReturnsTextBetweenDelimiters() {
+        assertEquals(Optional.of("b"), StringUtil.substringBetween("a<b>c", "<", ">"));
+    }
+
+    @Test
+    void substringBetweenIsEmptyIfDelimiterIsMissing() {
+        assertEquals(Optional.empty(), StringUtil.substringBetween("a<b", "<", ">"));
     }
 }

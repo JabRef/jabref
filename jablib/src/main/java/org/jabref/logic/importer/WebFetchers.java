@@ -15,6 +15,7 @@ import org.jabref.logic.importer.fetcher.ApsFetcher;
 import org.jabref.logic.importer.fetcher.ArXivFetcher;
 import org.jabref.logic.importer.fetcher.AstrophysicsDataSystem;
 import org.jabref.logic.importer.fetcher.BaseSearchFetcher;
+import org.jabref.logic.importer.fetcher.BibSonomyFetcher;
 import org.jabref.logic.importer.fetcher.BiodiversityLibrary;
 import org.jabref.logic.importer.fetcher.BvbFetcher;
 import org.jabref.logic.importer.fetcher.CompositeSearchBasedFetcher;
@@ -55,6 +56,7 @@ import org.jabref.logic.importer.fetcher.SwhidFetcher;
 import org.jabref.logic.importer.fetcher.TitleFetcher;
 import org.jabref.logic.importer.fetcher.UnpaywallFetcher;
 import org.jabref.logic.importer.fetcher.WileyFetcher;
+import org.jabref.logic.importer.fetcher.WorldCatFetcher;
 import org.jabref.logic.importer.fetcher.ZbMATH;
 import org.jabref.logic.importer.fetcher.isbntobibtex.IsbnFetcher;
 import org.jabref.logic.importer.fileformat.pdf.PdfMergeMetadataImporter;
@@ -165,6 +167,7 @@ public class WebFetchers {
         searchBasedFetchers.add(new GvkFetcher(importFormatPreferences));
         searchBasedFetchers.add(new DnbFetcher(importFormatPreferences));
         searchBasedFetchers.add(new BvbFetcher());
+        searchBasedFetchers.add(new BibSonomyFetcher(importFormatPreferences, importerPreferences));
         searchBasedFetchers.add(new MedlineFetcher(importerPreferences));
         searchBasedFetchers.add(new AstrophysicsDataSystem(importFormatPreferences, importerPreferences));
         searchBasedFetchers.add(new MathSciNet(importFormatPreferences));
@@ -189,6 +192,7 @@ public class WebFetchers {
         searchBasedFetchers.add(new ScholarArchiveFetcher());
         searchBasedFetchers.add(new EuropePmcFetcher());
         searchBasedFetchers.add(new Scopus(importerPreferences));
+        searchBasedFetchers.add(new WorldCatFetcher(importerPreferences));
         // Even though Unpaywall is used differently, adding it here enables "smooth" setting of the email (as fetcher key) in the preferences UI
         searchBasedFetchers.add(new UnpaywallFetcher(importerPreferences));
 
@@ -306,6 +310,7 @@ public class WebFetchers {
         Set<CustomizableKeyFetcher> fetchers = Set.of(
                 new AstrophysicsDataSystem(importFormatPreferences, importerPreferences),
                 new BaseSearchFetcher(importerPreferences),
+                new BibSonomyFetcher(importFormatPreferences, importerPreferences),
                 new BiodiversityLibrary(importerPreferences),
                 new CrossRef(importerPreferences),
                 new IEEE(importFormatPreferences, importerPreferences),
@@ -316,7 +321,8 @@ public class WebFetchers {
                 new Scopus(importerPreferences),
                 new SpringerNatureWebFetcher(importerPreferences),
                 new UnpaywallFetcher(importerPreferences),
-                new WileyFetcher(importerPreferences)
+                new WileyFetcher(importerPreferences),
+                new WorldCatFetcher(importerPreferences)
         );
 
         return fetchers;

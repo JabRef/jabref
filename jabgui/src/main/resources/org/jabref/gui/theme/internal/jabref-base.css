@@ -34,9 +34,10 @@
     -color-match-4-even: derive(-fx-control-inner-background, -60%);
     -color-match-4-text-color: derive(-color-fg-default, -60%);
 
-    -color-ai-message-user: derive(-color-accent-subtle, 50%);
+    -color-ai-message-user: derive(-color-accent-subtle, -10%);
     -color-ai-message-user-border: -color-accent;
-    -color-ai-message-ai: derive(-color-accent-subtle, 80%);
+    -color-ai-message-ai: derive(-color-accent-subtle, 20%);
+    -color-ai-message-ai: -color-accent-subtle;
     -color-ai-message-ai-border: -color-accent;
     -color-ai-message-error: -color-danger;
     -color-ai-message-error-border: derive(-color-danger, -40%);
@@ -68,19 +69,19 @@
 .h5 { -fx-font-size: 1.1em; }
 .h6 { -fx-font-size: 1em; }
 
-.font-size-8 > * { -fx-font-size: 8pt; }
-.font-size-9 > * { -fx-font-size: 9pt; }
-.font-size-10 > * { -fx-font-size: 10pt; }
-.font-size-11 > * { -fx-font-size: 11pt; }
-.font-size-12 > * { -fx-font-size: 12pt; }
-.font-size-13 > * { -fx-font-size: 13pt; }
-.font-size-14 > * { -fx-font-size: 14pt; }
-.font-size-15 > * { -fx-font-size: 15pt; }
-.font-size-16 > * { -fx-font-size: 16pt; }
-.font-size-17 > * { -fx-font-size: 17pt; }
-.font-size-18 > * { -fx-font-size: 18pt; }
-.font-size-19 > * { -fx-font-size: 19pt; }
-.font-size-20 > * { -fx-font-size: 20pt; }
+.font-size-8.root { -fx-font-size: 8pt; }
+.font-size-9.root { -fx-font-size: 9pt; }
+.font-size-10.root { -fx-font-size: 10pt; }
+.font-size-11.root { -fx-font-size: 11pt; }
+.font-size-12.root { -fx-font-size: 12pt; }
+.font-size-13.root { -fx-font-size: 13pt; }
+.font-size-14.root { -fx-font-size: 14pt; }
+.font-size-15.root { -fx-font-size: 15pt; }
+.font-size-16.root { -fx-font-size: 16pt; }
+.font-size-17.root { -fx-font-size: 17pt; }
+.font-size-18.root { -fx-font-size: 18pt; }
+.font-size-19.root { -fx-font-size: 19pt; }
+.font-size-20.root { -fx-font-size: 20pt; }
 
 /* Padding: all sides */
 .padding-0 { -fx-padding: 0; }
@@ -99,7 +100,9 @@
 .padding-top-4 { -fx-padding: 0.333em 0 0 0; }
 .padding-top-12 { -fx-padding: 1em 0 0 0; }
 
-.padding-right-4 { -fx-padding: 0 0.333em 0 0; }
+.padding-right-4,
+.table-row-cell > .table-cell.padding-right-4,
+.tree-table-row-cell > .tree-table-cell.padding-right-4 { -fx-padding: 0 0.333em 0 0; }
 
 .padding-bottom-4 { -fx-padding: 0 0 0.333em 0; }
 
@@ -110,10 +113,17 @@
 .gap-8 { -fx-hgap: 0.667em; -fx-vgap: 0.667em; }
 .gap-12 { -fx-hgap: 1em; -fx-vgap: 1em; }
 
+/* Spacing between the children of a VBox / HBox */
+.spacing-4 { -fx-spacing: 0.333em; }
+.spacing-8 { -fx-spacing: 0.667em; }
+.spacing-12 { -fx-spacing: 1em; }
+
 /* Alignment */
 .align-center { -fx-alignment: center; }
 .align-center-left { -fx-alignment: center-left; }
-.align-center-right { -fx-alignment: center-right; }
+.align-center-right,
+.table-row-cell > .table-cell.align-center-right,
+.tree-table-row-cell > .tree-table-cell.align-center-right { -fx-alignment: center-right; }
 .align-top-left { -fx-alignment: top-left; }
 .align-top-center { -fx-alignment: top-center; }
 .align-baseline-left { -fx-alignment: baseline-left; }
@@ -147,15 +157,82 @@
     -fx-font-size: 9pt;
 }
 
-.btn-transparent {
-    -fx-background: transparent;
-    -fx-background-color: transparent;
+/* Icon sizing with the font. */
+
+/* Here we set ikonli as well, as it is used GemsFX, but we have our own wrapper. */
+.ikonli-font-icon,
+.glyph-icon {
+    -fx-font-size: 1.25em;
+    -fx-bounds-type: logical_vertical_center;
+    -fx-fill: -fx-text-base-color;
+    -fx-icon-color: -fx-text-base-color;
+}
+
+.quick-settings-button .glyph-icon {
+    -fx-font-size: 1.25em;
+    -fx-icon-color: -color-accent;
+    -fx-fill: -color-accent;
+}
+
+.search-field-icon {
+    -fx-font-size: 1.75em;
+    -fx-icon-color: -fx-text-base-color;
+}
+
+.mainToolbar .glyph-icon {
+    -fx-font-size: 1.75em;
+    -fx-fill: -color-accent;
+    -fx-text-fill: -color-accent;
+    -fx-icon-color: -color-accent;
+}
+
+.sidePaneComponentHeader .glyph-icon {
+    -fx-font-size: 1.0em;
+    -fx-fill: -color-accent;
+    -fx-text-fill: -color-accent;
+    -fx-icon-color: -color-accent;
+}
+
+.error-console .info-section .glyph-icon,
+.error-console .exception .glyph-icon,
+.error-console .output .glyph-icon,
+.error-console .log .glyph-icon {
+    -fx-font-size: 1.75em;
+}
+
+.walkthrough-quit-button .glyph-icon {
+    -fx-font-size: 2em;
+    -fx-fill: -color-fg-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-icon-color: -color-fg-emphasis;
+}
+
+.walkthrough-info-container .glyph-icon {
+    -fx-font-size: 2em;;
+    -fx-icon-color: -color-accent;
+}
+
+.three-way-merge .field-name .glyph-icon {
+    -fx-font-size: 1.75em;
+    -fx-icon-color: -color-accent;
+}
+
+.merge-field-value .action-icon {
+    -fx-font-size: 1.25em;
+    -fx-icon-color: -fx-text-background-color;
+}
+
+.entry-editor .icon-button .glyph-icon {
+    -fx-font-size: 1.0em;
+    -fx-fill: -color-accent;
+    -fx-text-fill: -color-accent;
 }
 
 /* JavaFX with custom components */
+
 .tab-pane > .tab-header-area > .headers-region > .tab .glyph-icon,
 .tab-pane > .tab-header-area > .headers-region > .tab:selected .glyph-icon {
-    -glyph-size: 0.812em;
+    -fx-font-size: 0.875em;
     -fx-fill: -color-fg-muted;
     -fx-text-fill: -color-fg-muted;
 }
@@ -169,6 +246,32 @@
 .tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-icon {
     -fx-icon-color: -color-accent;
 }
+
+/* Icon, title and count are in the graphic, so the tab's own text is hidden */
+.tab-pane > .tab-header-area > .headers-region > .tab.library-tab .tab-label {
+    -fx-content-display: graphic-only;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-graphic {
+    -fx-alignment: center-left;
+    -fx-spacing: 0.4em;
+}
+
+/* Entry count, looks like the counters on GitHub */
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-entry-count {
+    -fx-background-color: -color-border-light;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.1em 0.5em;
+    -fx-min-width: 1.8em;
+    -fx-alignment: center;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-entry-count {
+    -fx-background-color: -color-accent-subtle;
+}
+
 .tab-pane > .tab-header-area > .headers-region > .tab.drop {
     -fx-border-color: -color-drag-target;
     -fx-background-color: -color-drag-target-hover;
@@ -190,6 +293,28 @@
 .tree-table-row-cell:selected > .tree-table-cell > .glyph-icon {
     -fx-fill: -color-fg-emphasis;
     -fx-text-fill: -color-fg-emphasis;
+}
+
+.list-view,
+.tree-view,
+.table-view,
+.tree-table-view {
+    -fx-fixed-cell-size: 2em;
+}
+
+/* For lists whose cells have different heights, e.g. multi-line content. */
+.variable-cell-size {
+    -fx-fixed-cell-size: -1;
+}
+
+/* Keeps the cell content vertically centered in rows of fixed size.
+   - JavaFX switches a cell with unstyled alignment to top-left as soon as the row is taller than 24px
+     (TableRowSkinBase, JDK-8115536). With an em-based cell size that happens at larger fonts and with wrapped text.
+   - TableCellSkinBase subtracts the bottom padding twice, so any vertical padding moves the content up. */
+.table-row-cell > .table-cell,
+.tree-table-row-cell > .tree-table-cell {
+    -fx-alignment: center-left;
+    -fx-padding: 0 1em 0 1em;
 }
 
 .table-view .groupColumnBackground {
@@ -223,8 +348,6 @@
 
 .table-cell .glyph-icon,
 .tree-table-cell .glyph-icon {
-    -fx-cell-size: 4.0em;
-    -fx-padding: 0.5em 1em 0.5em 1em;
     -fx-fill: -fx-text-background-color;
     -fx-text-fill: -fx-text-background-color;
 }
@@ -250,17 +373,23 @@
 
 /* Custom styles */
 
-.unchanged,
+.btn-transparent {
+    -fx-background: transparent;
+    -fx-background-color: transparent;
+}
+
 .text-unchanged {
     -fx-fill: -color-fg-emphasis;
 }
 
-.addition {
-    -rtfx-background-color: -color-success;
+.diff-text-area .text-highlight-3,
+.three-way-merge .diff-text-area .text-highlight-3 {
+    -fx-fill: -color-success;
 }
 
-.deletion {
-    -rtfx-background-color: -color-danger;
+.diff-text-area .text-highlight-1,
+.three-way-merge .diff-text-area .text-highlight-1 {
+    -fx-fill: -color-danger;
 }
 
 .merge-header-cell {
@@ -273,16 +402,24 @@
     -fx-background-color: -color-bg-secondary;
 }
 
-.global-search-bar .toggle-button .glyph-icon {
-    -fx-icon-color: derive(-fx-text-base-color, 80%);
-}
-
 .rating > .container > .button {
-    -fx-icon-color: derive(-fx-text-base-color, 85%);
+    -fx-icon-code: "mdi2s-star-outline";
+    -fx-icon-color: -color-accent;
+    -fx-opacity: 0.6;
 }
 
 .rating > .container > .button.strong {
-    -fx-icon-color: -fx-text-base-color;
+    -fx-icon-code: "mdi2s-star";
+    -fx-opacity: 1;
+}
+
+.table-row-cell:selected .rating > .container > .button {
+    -fx-icon-color: -color-fg-default;
+    -fx-opacity: 1;
+}
+
+.table-row-cell:selected .rating > .container > .button.strong {
+    -fx-opacity: 1;
 }
 
 .file-row-text {
@@ -302,22 +439,9 @@
     -fx-fill: -color-bg-tertiary !important;
 }
 
-.updated {
-    -rtfx-background-color: -color-info;
-}
-
-.glyph-icon {
-    /* This adjusts text alignment within the bounds of text nodes so that
-       the text is always vertically centered within the bounds. Based on
-       the cap height of the text. */
-    -fx-bounds-type: logical_vertical_center;
-
-    /* The base color of icons should always be the same as the text. */
-    -fx-fill: -fx-text-base-color;
-}
-
-.ikonli-font-icon {
-    -fx-icon-color: -fx-text-base-color;
+.diff-text-area .text-highlight-2,
+.three-way-merge .diff-text-area .text-highlight-2 {
+    -fx-fill: -color-info;
 }
 
 .icon-button {
@@ -376,11 +500,6 @@
     -fx-background-color: derive(-color-success, 70%);
 }
 
-.merge-field-value .action-icon {
-    -fx-icon-size: 14;
-    -fx-icon-color: -fx-text-background-color;
-}
-
 .merge-field-value:disabled .action-icon {
     -fx-opacity: 0%;
 }
@@ -392,14 +511,8 @@
     -fx-highlight-text-fill: -fx-text-background-color;
 }
 
-.lib-change-text-area .text {
+.lib-change-text-area Text {
     -fx-fill: -fx-text-background-color;
-}
-
-.lib-change-scroll-pane,
-.lib-change-scroll-pane > .viewport {
-    -fx-background: -color-bg-secondary;
-    -fx-background-color: -color-bg-secondary;
 }
 
 .duplicate-entry {
@@ -416,7 +529,7 @@
    where a translucent black fill would sink into the panel background. */
 .linked-files-list .list-cell:auto-found {
     -fx-background-color: -color-selection-inactive;
-    -fx-background-radius: 4px;
+    -fx-background-radius: 0.25em;
 }
 
 /* The suggestion background must not mask the list's interaction affordances
@@ -429,7 +542,7 @@
 .linked-files-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
     -fx-background-color: -color-bg-secondary, -color-selection;
     -fx-background-insets: 0;
-    -fx-background-radius: 4px;
+    -fx-background-radius: 0.25em;
 }
 
 /* Sidepane */
@@ -448,14 +561,6 @@
     -fx-padding: 0.3em 0.9em 0.3em 0.9em;
 }
 
-.sidePaneComponentHeader .glyph-icon,
-.sidePaneComponentHeader .ikonli-font-icon {
-    -fx-fill: -color-accent;
-    -fx-text-fill: -color-accent;
-    -fx-font-size: 1.0em;
-    -fx-icon-color: -color-accent;
-}
-
 .mainMenu {
     -fx-background-color: -color-bg-tertiary;
     -fx-background-insets: 0;
@@ -469,19 +574,6 @@
     -fx-background-color: -color-bg-tertiary;
     -fx-border-color: derive(-color-bg-tertiary, 50%);
     -fx-border-width: 0;
-}
-
-/*
- * -fx-icon-size is intentionally omitted to prevent a rendering loop. The library sets font size
- * based on the computed icon size, which is itself relative to the font size.
- */
-.mainToolbar .glyph-icon,
-.mainToolbar .ikonli-font-icon {
-    /* `!important` is override library's default font size */
-    -fx-font-size: 1.8em !important;
-    -fx-fill: -color-accent;
-    -fx-text-fill: -color-accent;
-    -fx-icon-color: -color-accent;
 }
 
 .mainToolbar .progress-indicator {
@@ -503,27 +595,31 @@
     -fx-icon-color: -fx-text-base-color;
 }
 
-/*
- * The magnifying glass icon left of the search text field.
- * Currently, hits "Web search" and "Groups" only (not the searchbar on the top).
-*/
-.search-field-icon {
-    -fx-icon-color: -fx-text-base-color;
-    -fx-font-size: 1.8em;
-}
-
 /* search modifier buttons */
-.global-search-bar .toggle-button:selected {
+.global-search-bar .toggle-button,
+.global-search-bar .toggle-button:selected,
+.global-search-bar .toggle-button:hover,
+.global-search-bar .toggle-button:selected:hover,
+.global-search-bar .toggle-button:armed,
+.global-search-bar .toggle-button:pressed {
     -fx-background-color: transparent;
 }
 
-.global-search-bar .toggle-button:hover,
-.global-search-bar .toggle-button:selected:hover {
-    -fx-background-color: -color-overlay-hover;
+.global-search-bar .toggle-button .glyph-icon {
+    -fx-icon-color: -color-fg-default;
+    -fx-fill: -color-fg-default;
+    -fx-opacity: 0.55;
 }
 
 .global-search-bar .toggle-button:selected .glyph-icon {
-    -fx-icon-color: -fx-text-base-color;
+    -fx-opacity: 1;
+}
+
+.global-search-bar .toggle-button {
+    -fx-padding: 0.25em;
+    -fx-min-width: 2em;
+    -fx-pref-width: 2em;
+    -fx-min-height: 2em;
 }
 
 /* search text */
@@ -566,10 +662,6 @@ We want to have a look that matches our icons in the tool-bar */
 
 .code-area .text {
     -fx-fill: -fx-text-background-color;
-}
-
-.code-area .lineno {
-    -fx-text-fill: -color-fg-default;
 }
 
 .source-preview-code-area {
@@ -622,8 +714,11 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .tags-field > .flow-pane > .tag-view:selected {
-    -fx-background-color: derive(-color-button-default, -20%);
-    -fx-text-fill: -color-fg-emphasis;
+    -fx-background: -color-button-default;
+    -fx-background-color: -color-fg-default, -color-button-default;
+    /* 2px outline at the default 12px root font; em so it scales with the font size */
+    -fx-background-insets: 0, 0.166667em;
+    -fx-text-fill: -fx-text-background-color;
 }
 
 .tags-field > .flow-pane > .tag-view:drag-over {
@@ -643,7 +738,6 @@ We want to have a look that matches our icons in the tool-bar */
 
 .rating {
     -fx-skin: "org.jabref.gui.util.CustomRatingSkin";
-    -fx-padding: 0.5em 0.0em 0.0em 0.0em;
 }
 
 .table-column .rotated > .label {
@@ -685,6 +779,14 @@ We want to have a look that matches our icons in the tool-bar */
 
 /* MainTable */
 
+.main-table:wrap-text {
+    -fx-fixed-cell-size: 3em;
+}
+
+.main-table:wrap-text .table-row-cell > .table-cell {
+    -fx-wrap-text: true;
+}
+
 .main-table .column-icon {
     -fx-alignment: baseline-center;
     -fx-padding: 0;
@@ -724,7 +826,7 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .main-table .table-row-cell:matching-search-and-groups > .table-cell,
-.main-table .table-row-cell:matching-search-and-groups > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:matching-search-and-groups > .table-cell > .glyph-icon {
     -fx-text-fill: -color-match-1-text-color;
 }
 
@@ -734,9 +836,9 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: derive(-color-match-1-text-color, 10%);
 }
 
-.main-table .table-row-cell:matching-search-and-groups:focused:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:matching-search-and-groups:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:matching-search-and-groups:selected:focused:hover > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:matching-search-and-groups:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-and-groups:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-and-groups:selected:focused:hover > .table-cell > .glyph-icon {
     -fx-icon-color: derive(-color-match-1-text-color, 10%);
 }
 
@@ -751,7 +853,7 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .main-table .table-row-cell:matching-search-not-groups > .table-cell,
-.main-table .table-row-cell:matching-search-not-groups > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:matching-search-not-groups > .table-cell > .glyph-icon {
     -fx-text-fill: -color-match-2-text-color;
 }
 
@@ -761,9 +863,9 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: derive(-color-match-2-text-color, 10%);
 }
 
-.main-table .table-row-cell:matching-search-not-groups:focused:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:matching-search-not-groups:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:matching-search-not-groups:selected:focused:hover > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:matching-search-not-groups:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-not-groups:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-search-not-groups:selected:focused:hover > .table-cell > .glyph-icon {
     -fx-icon-color: derive(-color-match-2-text-color, 10%);
 }
 
@@ -778,7 +880,7 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .main-table .table-row-cell:matching-groups-not-search > .table-cell,
-.main-table .table-row-cell:matching-groups-not-search > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:matching-groups-not-search > .table-cell > .glyph-icon {
     -fx-text-fill: -color-match-3-text-color;
 }
 
@@ -788,9 +890,9 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: derive(-color-match-3-text-color, 10%);
 }
 
-.main-table .table-row-cell:matching-groups-not-search:focused:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:matching-groups-not-search:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:matching-groups-not-search:selected:focused:hover > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:matching-groups-not-search:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-groups-not-search:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:matching-groups-not-search:selected:focused:hover > .table-cell > .glyph-icon {
     -fx-icon-color: derive(-color-match-3-text-color, 10%);
 }
 
@@ -805,7 +907,7 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .main-table .table-row-cell:not-matching-search-and-groups > .table-cell,
-.main-table .table-row-cell:not-matching-search-and-groups > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:not-matching-search-and-groups > .table-cell > .glyph-icon {
     -fx-text-fill: -color-match-4-text-color;
 }
 
@@ -815,9 +917,9 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: derive(-color-match-4-text-color, 10%);
 }
 
-.main-table .table-row-cell:not-matching-search-and-groups:focused:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:not-matching-search-and-groups:hover > .table-cell > .ikonli-font-icon,
-.main-table .table-row-cell:not-matching-search-and-groups:selected:focused:hover > .table-cell > .ikonli-font-icon {
+.main-table .table-row-cell:not-matching-search-and-groups:focused:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:not-matching-search-and-groups:hover > .table-cell > .glyph-icon,
+.main-table .table-row-cell:not-matching-search-and-groups:selected:focused:hover > .table-cell > .glyph-icon {
     -fx-icon-color: derive(-color-match-4-text-color, 10%);
 }
 
@@ -845,6 +947,7 @@ We want to have a look that matches our icons in the tool-bar */
 
 .rating > .container {
     -fx-spacing: 2;
+    -fx-alignment: center;
 }
 
 .rating > .container > .button {
@@ -870,9 +973,31 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-accent;
 }
 
+/* Leaves room for four sections side by side, but stops growing on ultra-wide screens to keep lines readable. */
 .welcome-main-container {
-    -fx-max-width: 96em;
-    -fx-padding: 2em;
+    -fx-max-width: 112em;
+    -fx-padding: 1.5em;
+}
+
+/* ResponsiveColumnsPane derives its column breakpoints from the section width and horizontal gap. */
+.welcome-sections {
+    -fx-hgap: 3em;
+}
+
+.welcome-sections > .row-spacer {
+    -fx-min-height: 2.5em;
+    -fx-pref-height: 2.5em;
+    -fx-max-height: 8em;
+}
+
+.welcome-section {
+    -fx-pref-width: 24em;
+}
+
+.welcome-block-spacer {
+    -fx-min-height: 2em;
+    -fx-pref-height: 2em;
+    -fx-max-height: 5em;
 }
 
 /* Welcome Community  */
@@ -950,11 +1075,6 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-font-weight: normal;
 }
 
-.entry-editor .entry-type-label .tooltip {
-    -fx-font-size: 1em;
-    -fx-font-weight: normal;
-}
-
 .entry-editor .icon-button.narrow {
     -fx-padding: 0.1em;
 }
@@ -972,19 +1092,11 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-insets: 0;
 }
 
-.entry-editor .icon-button .glyph-icon,
-.entry-editor .icon-button .ikonli-font-icon {
-    -glyph-size: 1.0em;
-    -fx-fill: -color-accent;
-    -fx-text-fill: -color-accent;
-}
-
 .entry-editor .field-remove-button {
     -fx-background-color: transparent;
 }
 
-.entry-editor .field-remove-button .glyph-icon,
-.entry-editor .field-remove-button .ikonli-font-icon {
+.entry-editor .field-remove-button .glyph-icon {
     -fx-fill: -color-fg-subtle;
     -fx-text-fill: -color-fg-subtle;
 }
@@ -1051,13 +1163,6 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-info-subtle;
 }
 
-.error-console .info-section .glyph-icon,
-.error-console .exception .glyph-icon,
-.error-console .output .glyph-icon,
-.error-console .log .glyph-icon {
-    -fx-font-size: 1.8em;
-}
-
 .error-console .exception .glyph-icon {
     -fx-icon-color: -color-danger;
 }
@@ -1094,7 +1199,7 @@ We want to have a look that matches our icons in the tool-bar */
 /* MultiMergeEntries */
 
 .multi-merge-entries .text-changed {
-    -fx-fill: -color-warning;
+    -fx-fill: -color-info;
 }
 
 .multi-merge-entries .text-unchanged {
@@ -1109,12 +1214,96 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-fill: -color-danger-emphasis;
 }
 
-.multi-merge-entries .toggle-button {
-    -fx-border-insets: 0;
+.multi-merge-entries .split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.multi-merge-entries .split-pane > .split-pane-divider {
+    -fx-padding: 0 1 0 1;
+    -fx-background-color: -color-border-light;
+}
+
+.multi-merge-entries .scroll-pane {
+    -fx-padding: 0;
     -fx-background-insets: 0;
-    -fx-border-image-insets: 0;
-    -fx-background-radius: 0.25em;
-    -fx-border-radius: 0.25em;
+}
+
+.multi-merge-entries .scroll-pane,
+.multi-merge-entries .scroll-pane > .viewport {
+    -fx-background-color: -color-bg-secondary;
+}
+
+.multi-merge-entries .merge-field-value .action-icon {
+    -fx-icon-color: -color-fg-default;
+}
+
+.multi-merge-entries .merge-header {
+    -fx-border-color: -color-border-light;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-color: -color-bg-secondary;
+}
+
+.multi-merge-entries .merge-header-cell {
+    -fx-background-color: -color-bg-secondary;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell {
+    -fx-border-width: 0;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:selected {
+    -fx-background-color: derive(-color-accent-subtle, 15%);
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:focused {
+    -fx-background-color: -color-accent, -color-bg-secondary;
+    -fx-background-insets: 0, 2;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:selected:focused {
+    -fx-background-color: -color-accent, derive(-color-accent-subtle, 15%);
+    -fx-background-insets: 0, 2;
+}
+
+.multi-merge-entries .merge-header .merge-header-cell:disabled {
+    -fx-opacity: 0.4;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:selected {
+    -fx-background-color: derive(-color-accent-subtle, 15%);
+    -fx-border-color: -color-accent-subtle;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:focused {
+    -fx-border-color: -color-accent;
+}
+
+.multi-merge-entries .merge-field-value .selection-box:disabled {
+    -fx-opacity: 0.4;
+}
+
+.multi-merge-entries .merged-field .text-input {
+    -fx-background-color: -color-border-light, -color-bg-secondary;
+    -fx-background-insets: 0, 1;
+    -fx-prompt-text-fill: -color-fg-muted;
+}
+
+.multi-merge-entries .merged-field .text-input:focused {
+    -fx-highlight-fill: derive(-color-accent-subtle, 20%);
+    -fx-background-color: -color-accent, -color-bg-secondary;
+    -fx-background-insets: 0, 2;
+    -fx-highlight-text-fill: -fx-text-inner-color;
 }
 
 /* ParseLatexResult */
@@ -1133,6 +1322,18 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-fill: -color-accent-subtle;
 }
 
+/* GroupDialog */
+
+.popover.group-icon-picker > .border {
+    -fx-fill: -color-bg-secondary;
+    -fx-stroke: -color-border-light;
+}
+
+.group-icon-picker .grid-cell:filled {
+    -fx-border-color: -color-border-light;
+    -fx-border-width: 1;
+}
+
 /* GroupTree */
 
 .group-tree {
@@ -1144,12 +1345,12 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 .group-tree > .virtual-flow > .clipped-container > .sheet > .tree-table-row-cell > .tree-table-cell {
-    -fx-padding: 0.35em 0em 0.25em 0em;
+    -fx-padding: 0;
 }
 
-.group-tree .numberColumn {
+.group-tree .tree-table-row-cell > .numberColumn {
     -fx-alignment: center-right;
-    -fx-padding: 0.35em 0.2em 0.25em 0em;
+    -fx-padding: 0 0.2em 0 0;
 }
 
 .group-tree .numberColumn > .hits {
@@ -1174,29 +1375,21 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-alignment: center;
 }
 
-.group-tree .tree-table-row-cell:sub > .tree-table-cell {
-    -fx-padding: 0.20em 0em 0.20em 0em;
-}
-
-.group-tree .tree-table-row-cell:sub > .numberColumn {
-    -fx-padding: 0.20em 0.2em 0.20em 0em;
-}
-
 .group-tree .tree-table-row-cell:root {
     -fx-border-width: 0 0 1 0;
     -fx-border-color: -color-border-muted;
 }
 
 .group-tree .tree-table-row-cell:root > .tree-table-cell {
-    -fx-padding: 0.65em 0em 0.65em 1em;
+    -fx-padding: 0 0 0 1em;
 }
 
 .group-tree .tree-table-row-cell:root > .numberColumn {
-    -fx-padding: 0.40em 0.2em 0.40em 0em;
+    -fx-padding: 0 0.2em 0 0;
 }
 
 .group-tree .tree-table-row-cell:root > .expansionNodeColumn {
-    -fx-padding: 0.45em 0.2em 0.45em 0.2em;
+    -fx-padding: 0 0.2em 0 0.2em;
 }
 
 .group-tree .tree-table-row-cell:empty {
@@ -1224,14 +1417,6 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-translate-x: -0.4em;
 }
 
-.group-filter-bar .glyph-icon {
-    -fx-font-size: 2em;
-}
-
-.group-bar .glyph-icon {
-    -fx-font-size: 2em;
-}
-
 .group-tree .numberColumn > .hits:all-selected {
     -fx-background-color: -color-success;
 }
@@ -1247,14 +1432,54 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-bg-sidepane;
 }
 
+/* Headings are taller than tabs, so the rows do not share the fixed height of other trees. */
 .preferences-dialog .preferences-tab-list {
     -fx-background-color: transparent;
+    -fx-fixed-cell-size: -1;
 }
 
-.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .list-cell {
-    -fx-padding: 0.667em;
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell {
     -fx-background: transparent;
     -fx-text-fill: -color-fg-default;
+}
+
+/* The side pane sets its own padding, so that its rows look alike in all themes (Primer, for one,
+   pads tree cells 0.5em above and below). */
+.preferences-tab-list .tree-cell {
+    -fx-padding: 0.333em 0.25em;
+}
+
+/* Only group headings open and close: tabs have no arrow, and take no room for one. */
+.preferences-tab-list .tree-cell > .tree-disclosure-node {
+    -fx-padding: 0;
+    visibility: hidden;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node {
+    -fx-padding: 0.333em 0.5em 0.333em 0;
+    visibility: visible;
+}
+
+.preferences-tab-list .tree-cell:group > .tree-disclosure-node > .arrow {
+    -fx-background-color: -color-fg-muted;
+}
+
+/* A heading has more space above than below, to set the groups apart. That extra space acts as a
+   margin: the background (selection, hover) leaves it out, so that it sits evenly around the text. */
+.preferences-tab-list .tree-cell:group,
+.preferences-tab-list > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected,
+.preferences-tab-list:focused > .virtual-flow > .clipped-container > .sheet > .tree-cell:group:filled:selected {
+    -fx-background-insets: 0.333em 0 0 0;
+}
+
+.preferences-tab-list .tree-cell:group {
+    -fx-font-weight: bold;
+    -fx-padding: 0.666em 0.25em 0.333em 0.25em;
+}
+
+/* The group in the heading above a tab's content, before the tab's own title. */
+.preferences-dialog .preferences-group-title {
+    -fx-text-fill: -color-fg-muted;
 }
 
 .preferences-dialog .button-bar > .container {
@@ -1262,7 +1487,170 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-color: -color-bg-primary;
 }
 
+/* A setting tile: one setting per row, caption left, control right, settings that depend on its
+   switch below (see SettingTile). A card holds the elements of a section that are no setting of
+   their own. Tiles and cards are transparent: the tile group they sit in draws the surface. The
+   overlay tokens tint whatever lies beneath, so this works in light and dark color schemes alike. */
+.preferences-dialog .setting-tile-header {
+    -fx-min-height: 34;
+    -fx-padding: 3 12 3 16;
+    -fx-background-radius: 6;
+}
+
+.preferences-dialog .setting-tile-header:hover {
+    -fx-background-color: -color-overlay-armed;
+}
+
+/* The expander row takes keyboard focus. Its border is always there, only coloured when focused,
+   and its padding is one less, so focusing does not shift the row. */
+.preferences-dialog .setting-tile-expander {
+    -fx-padding: 2 11 2 15;
+    -fx-border-width: 1;
+    -fx-border-color: transparent;
+    -fx-border-radius: 6;
+}
+
+.preferences-dialog .setting-tile-expander:focused {
+    -fx-border-color: -color-accent;
+}
+
+/* The settings that depend on a tile's switch sit indented on a slightly darker band below its row.
+   A vertical line runs along the band in the indent, like a tree connecting them to the row above
+   (SettingTile places it). Its rows are divided like the rows of a section, the divider starting at
+   the indent. */
+.preferences-dialog .setting-tile-details {
+    -fx-padding: 0;
+    -fx-background-color: -color-overlay-hover;
+    -fx-background-radius: 0 0 6 6;
+}
+
+.preferences-dialog .setting-subrow-divider {
+    -fx-min-height: 1;
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+    -fx-background-insets: 0 16 0 32;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-subrow-divider {
+    -fx-background-insets: 0 16 0 48;
+}
+
+.preferences-dialog .setting-card {
+    -fx-padding: 12 16 12 16;
+}
+
+/* All rows of a tile group share one surface, divided by a thin line between neighbors. */
+.preferences-dialog .setting-tile-group {
+    -fx-background-color: -color-overlay-hover;
+    -fx-background-radius: 8;
+}
+
+.preferences-dialog .setting-row-divider {
+    -fx-min-height: 1;
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+    -fx-background-insets: 0 16 0 16;
+}
+
+/* A tile inside a card is a plain row of it. */
+.preferences-dialog .setting-card .setting-tile-header {
+    -fx-min-height: 0;
+    -fx-padding: 4 12 4 16;
+}
+
+/* The rows of a tile's details carry the indent themselves (the details have no padding), so that a
+   row's hover covers the row edge to edge, as for every other setting row. A second level indents
+   once more. */
+.preferences-dialog .setting-tile-details .setting-tile-header {
+    -fx-min-height: 0;
+    -fx-padding: 4 12 4 32;
+    -fx-background-radius: 0;
+}
+
+.preferences-dialog .setting-tile-details .setting-card {
+    -fx-padding: 6 12 6 32;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-tile-header {
+    -fx-padding: 4 12 4 48;
+}
+
+.preferences-dialog .setting-tile-details .setting-tile-details .setting-card {
+    -fx-padding: 6 12 6 48;
+}
+
+/* A searchable combo box wraps a second combo box; its own padding around that makes it taller
+   than its neighbors. */
+.preferences-dialog .setting-tile .searchable-combo-box {
+    -fx-padding: 0;
+}
+
+.preferences-dialog .setting-tile-description {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+
+.preferences-dialog .setting-tile .toggle-switch:selected .thumb-area {
+    -fx-background-color: -color-accent;
+}
+
+/* ThemeGalleryView: one card per theme, the selected one framed in the accent color. */
+/* The preview and the style source sit on the dialog's background, as the preview does in the entry
+   editor, rather than on the tinted surface of the section around them. */
+.preferences-dialog .preview-editor > .tab-content-area {
+    -fx-background-color: -color-bg-overlay;
+}
+
+.theme-gallery .theme-card {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-border-width: 2;
+    -fx-padding: 6;
+    -fx-graphic-text-gap: 6;
+    -fx-text-fill: -color-fg-default;
+}
+
+.theme-gallery .theme-card-custom {
+    -fx-background-color: -color-overlay-hover;
+    -fx-background-radius: 4;
+}
+
+.theme-gallery .theme-card:hover {
+    -fx-background-color: -color-overlay-hover;
+}
+
+.theme-gallery .theme-card:selected {
+    -fx-background-color: -color-overlay-hover;
+    -fx-border-color: -color-accent;
+}
+
+/* The card rules above replace the default focus ring, so keyboard focus needs its own mark:
+   dashed, to tell it apart from the solid border of the selected card. */
+.theme-gallery .theme-card:focused {
+    -fx-border-color: -color-accent;
+    -fx-border-style: segments(4, 3);
+}
+
+.theme-gallery .theme-card:selected:focused {
+    -fx-border-style: solid;
+    -fx-background-color: -color-overlay-armed;
+}
+
+/* As specific as the card states above, so a search match shows on a hovered or selected card too. */
+.theme-gallery .theme-card:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
 .preferences-dialog *:search-highlight {
+    -fx-background-color: -color-danger;
+}
+
+/* A match in a setting marks its whole row, as the hover does. */
+.preferences-dialog .setting-tile-header:search-highlight {
     -fx-background-color: -color-danger;
 }
 
@@ -1275,7 +1663,7 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-fill: -fx-text-background-color;
 }
 
-.preferences-dialog .code-area .lineno .text {
+.preferences-dialog .code-area .line-number-decorator {
     -fx-fill: -color-fg-default;
 }
 
@@ -1355,17 +1743,21 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 /* ThreeWayMergeView */
-.three-way-merge .merged-field .styled-text-area {
+.three-way-merge .merged-field .rich-text-area {
     -fx-background-color: -color-border-light, -color-bg-secondary;
     -fx-background-insets: 0, 1;
     -fx-prompt-text-fill: -color-fg-muted;
 }
 
-.three-way-merge .merged-field .styled-text-area:focused {
+.three-way-merge .merged-field .rich-text-area:focused {
     -fx-highlight-fill: derive(-color-accent-subtle, 20%);
     -fx-background-color: -color-accent, -color-bg-secondary;
     -fx-background-insets: 0, 2;
     -fx-highlight-text-fill: -fx-text-inner-color;
+}
+
+.three-way-merge .tags-field > .flow-pane {
+    -fx-alignment: center-left;
 }
 
 .three-way-merge .merge-field-value:selected .selection-box {
@@ -1373,7 +1765,8 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-color: -color-accent-subtle;
 }
 
-.three-way-merge .merge-field-value .selection-box {
+.three-way-merge .merge-field-value .selection-box,
+.multi-merge-entries .merge-field-value .selection-box {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
     -fx-border-radius: 8;
@@ -1381,31 +1774,29 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-width: 2.5;
 }
 
-.three-way-merge .styled-text-area .text {
+.three-way-merge .rich-text-area Text {
     -fx-fill: -fx-text-background-color;
 }
 
-.three-way-merge .field-cell:odd {
+.three-way-merge .field-cell:odd,
+.multi-merge-entries .field-cell:odd {
     -fx-background-color: -color-bg-alt;
 }
 
-.three-way-merge .field-cell:even {
+.three-way-merge .field-cell:even,
+.multi-merge-entries .field-cell:even {
     -fx-background-color: -color-bg-secondary;
 }
 
-.three-way-merge .merge-toolbox {
+.three-way-merge .merge-toolbox,
+.multi-merge-entries .merge-toolbox {
     -fx-background-color: -color-bg-tertiary;
 }
 
-.three-way-merge .merge-header-cell .label {
+.three-way-merge .merge-header-cell .label,
+.multi-merge-entries .merge-header-cell .label {
     -fx-font-weight: bold;
     -fx-padding: 0.167em 0 0.167em 0;
-}
-
-.three-way-merge .field-name .glyph-icon,
-.three-way-merge .field-name .ikonli-font-icon {
-    -fx-icon-size: 18;
-    -fx-icon-color: -color-accent;
 }
 
 /* Miscellaneous */
@@ -1468,13 +1859,6 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-bg-alt, -color-button-pressed;
 }
 
-.quick-settings-button .glyph-icon,
-.quick-settings-button .ikonli-font-icon {
-    -fx-icon-color: -color-accent;
-    -fx-fill: -color-accent;
-    -fx-font-size: 1.1em;
-}
-
 .quick-settings-dialog-container {
     -fx-pref-width: 42.667em;
 }
@@ -1510,8 +1894,7 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-fg-emphasis;
 }
 
-.detected-application .glyph-icon,
-.detected-application .ikonli-font-icon {
+.detected-application .glyph-icon {
     -fx-icon-color: -color-accent;
     -fx-fill: -color-accent;
 }
@@ -1519,14 +1902,6 @@ We want to have a look that matches our icons in the tool-bar */
 /* Walkthrough Styles */
 .walkthrough-panel {
     -fx-background-color: -color-bg-overlay;
-}
-
-.walkthrough-tooltip-title > *,
-.walkthrough-title > * {
-    -fx-text-fill: -color-accent!important;
-    -fx-fill: -color-accent!important;
-    -fx-font-weight: bold;
-    -fx-font-size: 1.75em;
 }
 
 .walkthrough-side-panel-vertical {
@@ -1547,10 +1922,10 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-border-width: 0 0 0 0.15em;
 }
 
-.walkthrough-info-container .ikonli-font-icon {
-    -fx-icon-color: -color-accent;
-    /* 20px is used, since using em seems to lead infinite icon size growth */
-    -fx-icon-size: 24px;
+.walkthrough-tooltip-title > *,
+.walkthrough-title > * {
+    -fx-text-fill: -color-accent!important;
+    -fx-fill: -color-accent!important;
 }
 
 .walkthrough-info-text {
@@ -1569,14 +1944,6 @@ We want to have a look that matches our icons in the tool-bar */
 
 .walkthrough-quit-button:armed {
     -fx-background-color: derive(-color-accent, -15%);
-}
-
-.walkthrough-quit-button .glyph-icon,
-.walkthrough-quit-button .ikonli-font-icon {
-    -fx-icon-color: -color-fg-emphasis;
-    -fx-fill: -color-fg-emphasis;
-    -fx-text-fill: -color-fg-emphasis;
-    -fx-font-size: 2em;
 }
 
 .text-flow-more-link {
@@ -1661,6 +2028,29 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-text-fill: -color-link-hover;
 }
 
+.chat-bubble:ai .markdown-link {
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link, 60%) 49%, derive(-color-link, -60%) 50%);
+    -fx-underline: true;
+}
+.chat-bubble:user .markdown-link {
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link, 60%) 49%, derive(-color-link, -60%) 50%);
+    -fx-underline: true;
+}
+
+.chat-bubble:ai .markdown-link:hover {
+    -fx-text-fill: ladder(-color-ai-message-ai, derive(-color-link-hover, 30%) 49%, derive(-color-link-hover, -30%) 50%);
+}
+.chat-bubble:user .markdown-link:hover {
+    -fx-text-fill: ladder(-color-ai-message-user, derive(-color-link-hover, 30%) 49%, derive(-color-link-hover, -30%) 50%);
+}
+
+.chat-bubble:ai .markdown-textflow > * {
+    -fx-fill: ladder(-color-ai-message-ai, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
+}
+.chat-bubble:user .markdown-textflow > * {
+    -fx-fill: ladder(-color-ai-message-user, derive(-color-fg-default, 50%) 49%, derive(-color-fg-default, 10%) 50%);
+}
+
 .invalid-path {
     -fx-background-color: -color-danger-subtle;
     -fx-border-color: -color-danger;
@@ -1712,6 +2102,12 @@ We want to have a look that matches our icons in the tool-bar */
 
 .info-center-view .donation-notification > .content > .text-container > .actions-box .button:last-child:armed {
     -fx-background-color: -color-accent, -color-button-pressed;
+}
+
+.info-center-view .donation-notification .dismiss-forever-link {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.85em;
+    -fx-padding: 0;
 }
 
 /* Row height for the linked-files ListView. Expressed in em so theming and font scaling adjust it;
@@ -1807,4 +2203,40 @@ We want to have a look that matches our icons in the tool-bar */
 
 .flashing-danger {
     -fx-background-color: -color-danger;
+}
+
+.side-pane-scroll {
+    -fx-padding: 0;
+}
+
+.side-pane-scroll > .scroll-bar:vertical {
+    -fx-padding: 0 4 0 4;
+}
+
+/* Citations tab: add/review split button */
+.citation-import-button:focused,
+.citation-import-button:focused > .label,
+.citation-import-button:focused > .arrow-button {
+    -fx-background-insets: 0,1;
+}
+
+.citation-import-menu {
+    -fx-padding: 0;
+}
+
+/* Same indent as the button's label */
+.citation-import-menu .menu-item {
+    -fx-padding: 0.333em 0.667em;
+}
+
+/* No border on hover, like the main button */
+.citation-import-menu .menu-item:focused {
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+}
+
+/* Same icon size in the button and in the dropdown */
+.citation-import-button .glyph-icon,
+.citation-import-menu .menu-item .glyph-icon {
+    -fx-font-size: 1em;
 }

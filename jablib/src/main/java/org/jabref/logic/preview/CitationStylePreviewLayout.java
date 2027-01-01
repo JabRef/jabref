@@ -42,6 +42,11 @@ public record CitationStylePreviewLayout(
     }
 
     @Override
+    public String getPersistenceKey() {
+        return getFilePath();
+    }
+
+    @Override
     public String getShortTitle() {
         return citationStyle.getShortTitle();
     }

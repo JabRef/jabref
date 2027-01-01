@@ -38,6 +38,7 @@ import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
 import org.jabref.model.TreeNode;
 import org.jabref.model.database.BibDatabase;
@@ -180,6 +181,87 @@ class BibtexParserTest {
                 .withCitationKey("test")
                 .withField(StandardField.AUTHOR, "Ed von Test");
         assertEquals(List.of(expected), result.getDatabase().getEntries());
+    }
+
+    @Test
+    void parseReadsJsonMetaDataComment() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @Comment{jabref-meta-0.1.0
+                {
+                  "somethingElse": {"a": [1, 2]}
+                }
+                }
+                """));
+
+        assertEquals(Map.of("somethingElse", "{\"a\":[1,2]}"),
+                result.getMetaData().getUnknownJsonMetaData());
+    }
+
+    /// Both comments are dropped from the text, so a key only the earlier one states has to survive
+    /// in what is read -- and the user has to learn that one of them lost where both state a key.
+    @Test
+    void parseMergesASecondJsonMetaDataCommentIntoTheFirst() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @Comment{jabref-meta-0.1.0
+                {"onlyEarlier": 1, "both": 1}
+                }
+                @Comment{jabref-meta-0.1.0
+                {"both": 2, "onlyLater": 2}
+                }
+                """));
+
+        assertEquals(Map.of("onlyEarlier", "1", "both", "2", "onlyLater", "2"),
+                result.getMetaData().getUnknownJsonMetaData());
+        assertEquals(List.of(Localization.lang("More than one JSON metadata comment in BIB file. Where they state the same setting, the later one is kept.")),
+                result.warnings());
+    }
+
+    /// The text of the JSON comment is dropped once it is read, so a `jabref-meta:` item that fails
+    /// to parse must not take it along: the next save would lose it.
+    @Test
+    void parseKeepsTheJsonMetaDataWhereAMetaDataItemIsUnreadable() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @Comment{jabref-meta: databaseType:bibtex;biblatex;}
+                @Comment{jabref-meta-0.1.0
+                {"somethingElse": 1}
+                }
+                """));
+
+        assertEquals(Map.of("somethingElse", "1"), result.getMetaData().getUnknownJsonMetaData());
+    }
+
+    @Test
+    void parseForgetsTheJsonMetaDataOfAnEarlierCall() throws IOException {
+        parser.parse(Reader.of("""
+                @Comment{jabref-meta-0.1.0
+                {"somethingElse": 1}
+                }
+                """));
+
+        ParserResult result = parser.parse(Reader.of("@article{test,author={Ed von Test}}"));
+
+        assertEquals(Map.of(), result.getMetaData().getUnknownJsonMetaData());
+    }
+
+    /// A missing comma is no reason to delete what somebody wrote, so the comment stays in the file
+    /// as text -- which is to say, it reaches the entry after it as a comment of that entry.
+    @Test
+    void parseKeepsAnUnreadableJsonMetaDataCommentAsText() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @Comment{jabref-meta-0.1.0
+                {
+                  "somethingElse":
+                }
+                }
+                @Article{test,
+                  author = {Ed von Test},
+                }
+                """));
+
+        assertTrue(result.hasWarnings(), "an unreadable comment has to be reported");
+        assertEquals(Map.of(), result.getMetaData().getUnknownJsonMetaData());
+        assertTrue(result.getDatabase().getEntries().getFirst().getUserComments().contains("jabref-meta-0.1.0"),
+                result.getDatabase().getEntries().getFirst().getUserComments());
     }
 
     @Test
@@ -453,6 +535,62 @@ class BibtexParserTest {
         assertEquals(followingEntry, result.getDatabase().getEntries().get(1).getParsedSerialization());
         assertEquals("", result.getDatabase().getEntries().get(1).getUserComments());
         assertEquals(List.of(), result.warnings());
+    }
+
+    // [utest->req~import.bibtex.key-missing-comma~1]
+    @ParameterizedTest
+    @MethodSource
+    void parseRecognizesCitationKeyWhenCommaIsMissing(String entry, int keyLine) throws IOException {
+        ParserResult result = parser.parse(Reader.of(entry));
+
+        BibEntry expected = new BibEntry(StandardEntryType.Article)
+                .withCitationKey("key")
+                .withField(StandardField.TITLE, "x");
+        assertEquals(List.of(expected), result.getDatabase().getEntries());
+        assertEquals(entry, result.getDatabase().getEntries().getFirst().getParsedSerialization());
+        assertEquals(List.of("Line " + keyLine + ": Found corrupted citation key key (comma missing)."), result.warnings());
+    }
+
+    private static Stream<Arguments> parseRecognizesCitationKeyWhenCommaIsMissing() {
+        return Stream.of(
+                Arguments.of("@article{key title = {x}}", 1),
+                Arguments.of("@article{key title={x}}", 1),
+                Arguments.of("@article{key\n title = {x}}", 1),
+                Arguments.of("@article{key\ntitle={x}}", 1),
+                Arguments.of("@article{key\r\n  title = {x}}", 1),
+                Arguments.of("@article{key \t title\n = {x}}", 1),
+                Arguments.of("@article{\nkey title = {x}}", 2),
+                Arguments.of("@article(key title = {x})", 1));
+    }
+
+    // [utest->req~import.bibtex.key-missing-comma~1]
+    @Test
+    void parseKeepsFollowingEntryIntactAfterMissingComma() throws IOException {
+        String entry = "@article{key title = {x}}\n";
+        String followingEntry = "@article{next, title = {y}}";
+
+        ParserResult result = parser.parse(Reader.of(entry + followingEntry));
+
+        assertEquals(entry, result.getDatabase().getEntries().getFirst().getParsedSerialization());
+        assertEquals(followingEntry, result.getDatabase().getEntries().get(1).getParsedSerialization());
+        assertEquals(List.of("Line 1: Found corrupted citation key key (comma missing)."), result.warnings());
+    }
+
+    // [utest->req~import.bibtex.key-missing-comma~1]
+    @ParameterizedTest
+    @MethodSource
+    void parseEndsCitationKeyRangeBeforeSeparatorWhenCommaIsMissing(String entry) throws IOException {
+        ParserResult result = parser.parse(Reader.of(entry));
+
+        BibEntry parsedEntry = result.getDatabase().getEntries().getFirst();
+        assertEquals(new ParserResult.Range(1, 10, 1, 13), result.getFieldRange(parsedEntry, InternalField.KEY_FIELD));
+    }
+
+    private static Stream<Arguments> parseEndsCitationKeyRangeBeforeSeparatorWhenCommaIsMissing() {
+        return Stream.of(
+                Arguments.of("@article{key title = {x}}"),
+                Arguments.of("@article{key\n title = {x}}"),
+                Arguments.of("@article{key\r\n title = {x}}"));
     }
 
     @Test
@@ -739,6 +877,38 @@ class BibtexParserTest {
         assertEquals(List.of(), result.getDatabase().getEntries());
     }
 
+    // [utest->req~import.bibtex.digit-leading-string-names~1]
+    @Test
+    void warnsAboutDigitLeadingStringNamesWhilePreservingLibraryContents() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @string{2024edition = "Invalid name"}
+                @misc{sample, title = 2024edition, note = {Issue #2024edition#}, year = 2024}
+                """));
+
+        assertEquals(List.of("BibTeX string name '2024edition' cannot start with a digit", "Undefined BibTeX string '2024edition'"),
+                result.warnings().stream().sorted().toList());
+        BibDatabase database = result.getDatabase();
+        assertEquals("Invalid name", database.getStringByName("2024edition").orElseThrow().getContent());
+        BibEntry entry = database.getEntries().getFirst();
+        assertEquals(Optional.of("2024edition"), entry.getField(StandardField.TITLE));
+        assertEquals(Optional.of("Issue #2024edition#"), entry.getField(StandardField.NOTE));
+        assertEquals(Optional.of("2024"), entry.getField(StandardField.YEAR));
+    }
+
+    @Test
+    void acceptsNumericStringValuesAndNonAsciiDigitPrefixes() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @string{edition2024 = "2024"}
+                @string{２０２４edition = "Unicode macro"}
+                @misc{sample, title = edition2024 # { } # ２０２４edition}
+                """));
+
+        assertEquals(List.of(), result.warnings());
+        BibDatabase database = result.getDatabase();
+        String title = database.getEntries().getFirst().getField(StandardField.TITLE).orElseThrow();
+        assertEquals("2024 Unicode macro", database.resolveForStrings(title));
+    }
+
     @Test
     void parseNotWarnsAboutEntryWithoutCitationKey() throws IOException {
         ParserResult result = parser
@@ -755,6 +925,30 @@ class BibtexParserTest {
                 .parse(Reader.of("@article{test,author={author missing bracket}"));
         assertTrue(result.hasWarnings());
         assertEquals(List.of(), result.getDatabase().getEntries());
+    }
+
+    @Test
+    void parseIgnoresAndWarnsAboutEntryWithUnclosedFieldBraceFollowedByFurtherFields() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @Article{Centeno2022,
+                author={Centeno, Eduarda Gervini Zampieri and Moreni, Giulia and Vriend, Chris and Douw, Linda and Santos,
+                Fernando Antônio Nóbrega,
+                title={A hands-on tutorial on network and topological neuroscience},
+                journaltitle={Brain Structure and Function},
+                date={2022-04-01},
+                volume={227},
+                number={3},
+                pages={741--762},
+                abstract={The brain is an extraordinarily complex system.},
+                issn={1863-2661},
+                doi={10.1007/s00429-021-02435-0},
+                }
+                """));
+
+        assertEquals(List.of(), result.getDatabase().getEntries());
+        assertTrue(result.hasSkippedEntries());
+        assertEquals(List.of("Error occurred when parsing entry: 'Error in line 14: EOF in mid-string'. \n\nJabRef skipped the entry."),
+                result.warnings());
     }
 
     @Test
@@ -1744,6 +1938,72 @@ class BibtexParserTest {
                 ((ExplicitGroup) root.getChildren().get(2).getGroup()).getLegacyEntryKeys());
     }
 
+    // [utest->req~import.xml-external-entities~1]
+    @Test
+    void bibDeskGroupsDoNotLoadExternalDtd() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist SYSTEM "file:///nonexistent-jabref-test.dtd">
+                <plist><array><dict>
+                <key>group name</key><string>Safe group</string>
+                <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+    }
+
+    // [utest->req~import.xml-external-entities~1]
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<!ENTITY injected 'Unsafe group'>",
+            "<!ENTITY injected SYSTEM 'file:///nonexistent-jabref-entity.txt'>",
+            "<!ENTITY % external SYSTEM 'file:///nonexistent-jabref-parameter.dtd'>%external;<!ENTITY injected 'Unsafe group'>"
+    })
+    void bibDeskGroupsDoNotExpandEntities(String declaration) throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist [%s]>
+                <plist><array><dict>
+                <key>group name</key><string>Safe &injected;group</string>
+                <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """.formatted(declaration)));
+
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+    }
+
+    // [utest->req~import.xml-external-entities~1]
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<key>&label;</key><string>test</string>",
+            "<key>keys</key>",
+            "<key>keys</key><integer>1</integer>",
+            "<key>keys</key><integer>1</integer><string>test</string>"
+    })
+    void incompleteBibDeskGroupsDoNotDiscardEntriesOrValidGroups(String keys) throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test, title={Retained entry}}
+                @comment{BibDesk Static Groups{
+                <!DOCTYPE plist [<!ENTITY label 'keys'>]>
+                <plist><array>
+                <dict><key>group name</key><string>Incomplete group</string>%s</dict>
+                <dict><key>group name</key><string>Safe group</string><key>keys</key><string>test</string></dict>
+                </array></plist>
+                }}
+                """.formatted(keys)));
+
+        assertEquals(List.of("Retained entry"), result.getDatabase().getEntries().stream()
+                                                      .map(entry -> entry.getField(StandardField.TITLE).orElseThrow()).toList());
+        assertEquals(Optional.of("Safe group"), result.getMetaData().getGroups()
+                                                      .flatMap(TreeNode::getFirstChild).flatMap(TreeNode::getFirstChild).map(GroupTreeNode::getName));
+        assertEquals(List.of(Localization.lang("Skipped incomplete BibDesk group")), result.getWarningsMap().values().stream().toList());
+    }
+
     /// Checks that BibDesk Static Groups are available after parsing the library
     @Test
     void integrationTestBibDeskStaticGroup() throws IOException {
@@ -2135,6 +2395,22 @@ class BibtexParserTest {
                 .parse(Reader.of("@comment{jabref-meta: protectedFlag:true;}"));
 
         assertTrue(result.getMetaData().isProtected());
+    }
+
+    @Test
+    void integrationTestSynchronizeWithFile() throws IOException {
+        ParserResult result = parser
+                .parse(Reader.of("@comment{jabref-meta: synchronizeWithFile:false;}"));
+
+        assertEquals(Optional.of(false), result.getMetaData().getSynchronizeWithFile());
+    }
+
+    @Test
+    void integrationTestMergeConflictedCopies() throws IOException {
+        ParserResult result = parser
+                .parse(Reader.of("@comment{jabref-meta: mergeConflictedCopies:true;}"));
+
+        assertEquals(Optional.of(true), result.getMetaData().getMergeConflictedCopies());
     }
 
     @Test

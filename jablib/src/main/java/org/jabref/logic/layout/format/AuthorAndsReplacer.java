@@ -11,9 +11,6 @@ public class AuthorAndsReplacer implements LayoutFormatter {
      */
     @Override
     public String format(String fieldText) {
-        if (fieldText == null) {
-            return null;
-        }
         String[] authors = fieldText.split(" and ");
         // CHECKSTYLE:OFF
         String s = switch (authors.length) {

@@ -17,11 +17,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /// Tests based on a BibEntry are contained in [CitationKeyGeneratorTest]
 ///
@@ -106,6 +105,84 @@ class BracketedPatternTest {
     @MethodSource
     void authorsAlpha(String expected, AuthorList list) {
         assertEquals(expected, BracketedPattern.authorsAlpha(list));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "auth", "authForeIni", "authFirstFull", "author", "authors", "authorsAlpha", "authorsAlphaLNI",
+            "authorLast", "authorLastForeIni", "authorIni", "auth.auth.ea", "auth.etal", "authEtAl", "authshort",
+            "authIni2", "auth3_1", "auth3", "authors2",
+            "pureauth", "pureauthForeIni", "pureauthFirstFull", "pureauthor", "pureauthors", "pureauthorsAlpha",
+            "pureauthorsAlphaLNI", "pureauthorLast", "pureauthorLastForeIni", "pureauthorIni",
+            "pureauth.auth.ea", "pureauth.etal", "pureauthEtAl", "pureauthshort",
+            "pureauthIni2", "pureauth3_1", "pureauth3", "pureauthors2",
+            "edtr", "edtrForeIni", "editor", "editors", "editorLast", "editorLastForeIni", "editorIni",
+            "edtr.edtr.ea", "edtrshort", "edtrIni2", "edtr3_1", "edtr3",
+            "firstpage", "pageprefix", "lastpage", "title", "fulltitle", "shorttitle", "shorttitleINI",
+            "veryshorttitle", "camel3", "camel", "year", "shortyear", "keyword1", "keyword0", "keywords", "keywords2",
+            "journal", "publisher"
+    })
+    void fieldPatternExpandsToEmptyStringForBlankArticle(String marker) {
+        BibEntry entry = new BibEntry(StandardEntryType.Article);
+        assertEquals("", new BracketedPattern("[" + marker + "]").expand(entry));
+    }
+
+    @Test
+    void entryTypePatternExpandsToArticleForBlankArticle() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article);
+        assertEquals("Article", new BracketedPattern("[entrytype]").expand(entry));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "auth2147483648", "authIni2147483648", "authors2147483648", "auth2147483648_1", "auth3_2147483648",
+            "pureauth2147483648", "pureauthIni2147483648", "pureauthors2147483648",
+            "pureauth2147483648_1", "pureauth3_2147483648",
+            "edtr2147483648", "edtrIni2147483648", "edtr2147483648_1", "edtr3_2147483648",
+            "camel2147483648", "keyword2147483648", "keywords2147483648"
+    })
+    void numericMarkerWithOverflowingArgumentExpandsToEmptyString(String marker) {
+        assertEquals("2017", new BracketedPattern("[" + marker + "][year]").expand(bibentry));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "auth-1, ''",
+            "auth0, ''",
+            "auth2147483647, Newton",
+            "authIni0, ''",
+            "authIni2147483647, NewtonMaxwell",
+            "authors0, EtAl",
+            "authors2147483647, NewtonMaxwell",
+            "auth3_0, ''",
+            "auth3_2147483647, ''",
+            "auth2147483647_2, Maxwell",
+            "edtr0, ''",
+            "edtr2147483647, Bohr",
+            "edtrIni0, ''",
+            "edtrIni2147483647, BohrPlanck",
+            "edtr3_0, ''",
+            "edtr3_2147483647, ''",
+            "edtr2147483647_2, Planck",
+            "camel0, ''",
+            "camel2147483647, FirstSecond",
+            "keyword0, ''",
+            "keyword2147483647, ''",
+            "keywords2147483647, alphabeta",
+            "fulltitle:camel0, ''",
+            "fulltitle:camel2147483647, FirstSecond",
+            "fulltitle:truncate-1, First Second",
+            "fulltitle:truncate0, ''",
+            "fulltitle:truncate2147483647, First Second"
+    })
+    void numericPatternsHandleBoundaryValues(String pattern, String expected) {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.AUTHOR, "Isaac Newton and James Maxwell")
+                .withField(StandardField.EDITOR, "Niels Bohr and Max Planck")
+                .withField(StandardField.TITLE, "First Second")
+                .withField(StandardField.KEYWORDS, "alpha; beta");
+
+        assertEquals(expected, new BracketedPattern("[" + pattern + "]").expand(entry));
     }
 
     static Stream<Arguments> authorsAlphaLNI() {
@@ -448,13 +525,6 @@ class BracketedPatternTest {
     }
 
     @Test
-    void nullDatabaseExpansionTest() {
-        BibDatabase another_database = null;
-        BracketedPattern pattern = new BracketedPattern("[year]_[auth]_[firstpage]");
-        assertEquals("2017_Kitsune_213", pattern.expand(bibentry, another_database));
-    }
-
-    @Test
     void pureauthReturnsAuthorIfEditorIsAbsent() {
         BibDatabase emptyDatabase = new BibDatabase();
         BracketedPattern pattern = new BracketedPattern("[pureauth]");
@@ -491,6 +561,20 @@ class BracketedPatternTest {
         BibDatabase another_database = new BibDatabase();
         BracketedPattern pattern = new BracketedPattern("[year]_[auth]_[firstpage]");
         assertEquals("2017_Kitsune_213", pattern.expand(bibentry, another_database));
+    }
+
+    @Test
+    void expansionWithoutDatabaseResolvesOnlyBuiltInStrings() {
+        BibEntry entry = new BibEntry()
+                .withField(StandardField.MONTH, "#jul#")
+                .withField(StandardField.JOURNAL, "#venue#");
+        BracketedPattern pattern = new BracketedPattern("[month] [journal]");
+        BibDatabase database = new BibDatabase();
+        database.addString(new BibtexString("venue", "#journalname#"));
+        database.addString(new BibtexString("journalname", "Software Engineering"));
+
+        assertEquals("July #venue#", pattern.expand(entry));
+        assertEquals("July Software Engineering", pattern.expand(entry, database));
     }
 
     @Test
@@ -533,7 +617,7 @@ class BracketedPatternTest {
 
     @Test
     void suppliedBibentryBracketExpansionTest() {
-        BibDatabase another_database = null;
+        BibDatabase another_database = new BibDatabase();
         BracketedPattern pattern = new BracketedPattern("[year]_[auth]_[firstpage]");
         BibEntry another_bibentry = new BibEntry()
                 .withField(StandardField.AUTHOR, "Gražulis, Saulius")
@@ -544,9 +628,9 @@ class BracketedPatternTest {
 
     @Test
     void bracketedExpressionDefaultConstructorTest() {
-        BibDatabase another_database = null;
+        BibDatabase another_database = new BibDatabase();
         BracketedPattern pattern = new BracketedPattern();
-        assertThrows(NullPointerException.class, () -> pattern.expand(bibentry, ';', another_database));
+        assertEquals("", pattern.expand(bibentry, ';', another_database));
     }
 
     @Test
@@ -659,6 +743,20 @@ class BracketedPatternTest {
                 BracketedPattern.expandBrackets("[fulltitle:truncate]", ';', dbentry, database));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "camelCase",
+            "notcamel",
+            "camel-1",
+            "camelcamel",
+            "camel99999999999",
+            "truncate99999999999"
+    })
+    void expandBracketsIgnoresMalformedNumericModifiers(String modifier) {
+        assertEquals("Open Source Software and the \"Private-Collective\" Innovation Model: Issues for Organization Science",
+                BracketedPattern.expandBrackets("[fulltitle:" + modifier + "]", ';', dbentry, database));
+    }
+
     /// Test the [:camel] modifier
     @ParameterizedTest
     @CsvSource({
@@ -672,7 +770,7 @@ class BracketedPatternTest {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.TITLE, title);
         assertEquals(expectedCitationKey,
-                BracketedPattern.expandBrackets("[title:camel]", ';', bibEntry, null));
+                BracketedPattern.expandBrackets("[title:camel]", ';', bibEntry, database));
     }
 
     /// Test the [:veryshorttitle] modifier
@@ -686,7 +784,7 @@ class BracketedPatternTest {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.TITLE, title);
         assertEquals(expectedCitationKey,
-                BracketedPattern.expandBrackets("[title:veryshorttitle]", ';', bibEntry, null));
+                BracketedPattern.expandBrackets("[title:veryshorttitle]", ';', bibEntry, database));
     }
 
     /// Test the [:shorttitle] modifier
@@ -701,7 +799,7 @@ class BracketedPatternTest {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.TITLE, title);
         assertEquals(expectedCitationKey,
-                BracketedPattern.expandBrackets("[title:shorttitle]", ';', bibEntry, null));
+                BracketedPattern.expandBrackets("[title:shorttitle]", ';', bibEntry, database));
     }
 
     /// Test the [:camelN] modifier
@@ -710,11 +808,11 @@ class BracketedPatternTest {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.TITLE, "Open Source Software And The Private Collective Innovation Model Issues");
         assertEquals("Open",
-                BracketedPattern.expandBrackets("[title:camel1]", ';', bibEntry, null));
+                BracketedPattern.expandBrackets("[title:camel1]", ';', bibEntry, database));
         assertEquals("OpenSourceSoftwareAnd",
-                BracketedPattern.expandBrackets("[title:camel4]", ';', bibEntry, null));
+                BracketedPattern.expandBrackets("[title:camel4]", ';', bibEntry, database));
         assertEquals("OpenSourceSoftwareAndThePrivateCollectiveInnovationModelIssues",
-                BracketedPattern.expandBrackets("[title:camel10]", ';', bibEntry, null));
+                BracketedPattern.expandBrackets("[title:camel10]", ';', bibEntry, database));
     }
 
     /// Test the [camelN] title marker.
@@ -733,93 +831,93 @@ class BracketedPatternTest {
         // Issue https://github.com/JabRef/jabref/issues/3920
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.AUTHOR, "Patrik {\\v{S}}pan{\\v{e}}l and Kseniya Dryahina and David Smith");
-        assertEquals("ŠpanělEtAl", BracketedPattern.expandBrackets("[authEtAl:latex_to_unicode]", null, bibEntry, null));
+        assertEquals("ŠpanělEtAl", BracketedPattern.expandBrackets("[authEtAl:latex_to_unicode]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsWithModifierContainingRegexCharacterClass() {
         BibEntry bibEntry = new BibEntry().withField(StandardField.TITLE, "Wickedness:Managing");
-        assertEquals("Wickedness.Managing", BracketedPattern.expandBrackets("[title:regex(\"[:]+\",\".\")]", null, bibEntry, null));
+        assertEquals("Wickedness.Managing", BracketedPattern.expandBrackets("[title:regex(\"[:]+\",\".\")]", ';', bibEntry, database));
     }
 
     @Test
     void regExForFirstWord() {
         BibEntry bibEntry = new BibEntry().withField(StandardField.TITLE, "First Second Third");
-        assertEquals("First", BracketedPattern.expandBrackets("[TITLE:regex(\"(\\w+).*\",\"$1\")]", null, bibEntry, null));
+        assertEquals("First", BracketedPattern.expandBrackets("[TITLE:regex(\"(\\w+).*\",\"$1\")]", ';', bibEntry, database));
     }
 
     @Test
     void regExWithComma() {
         BibEntry bibEntry = new BibEntry().withField(StandardField.TITLE, "First,Second,Third");
-        assertEquals("First+Second+Third", BracketedPattern.expandBrackets("[TITLE:regex(\",\",\"+\")]", null, bibEntry, null));
+        assertEquals("First+Second+Third", BracketedPattern.expandBrackets("[TITLE:regex(\",\",\"+\")]", ';', bibEntry, database));
     }
 
     @Test
     void regExWithEscapedQuote() {
         BibEntry bibEntry = new BibEntry().withField(StandardField.TITLE, "First\"Second\"Third");
-        assertEquals("First+Second+Third", BracketedPattern.expandBrackets("[TITLE:regex(\"\\\"\",\"+\")]", null, bibEntry, null));
+        assertEquals("First+Second+Third", BracketedPattern.expandBrackets("[TITLE:regex(\"\\\"\",\"+\")]", ';', bibEntry, database));
     }
 
     @Test
     void regExWithEtAlTwoAuthors() {
         // Example from https://docs.jabref.org/setup/citationkeypatterns#modifiers
         BibEntry bibEntry = new BibEntry().withField(StandardField.AUTHOR, "First Last and Second Last");
-        assertEquals("LastAndLast", BracketedPattern.expandBrackets("[auth.etal:regex(\"\\.etal\",\"EtAl\"):regex(\"\\.\",\"And\")]", null, bibEntry, null));
+        assertEquals("LastAndLast", BracketedPattern.expandBrackets("[auth.etal:regex(\"\\.etal\",\"EtAl\"):regex(\"\\.\",\"And\")]", ';', bibEntry, database));
     }
 
     @Test
     void regExWithEtAlThreeAuthors() {
         // Example from https://docs.jabref.org/setup/citationkeypatterns#modifiers
         BibEntry bibEntry = new BibEntry().withField(StandardField.AUTHOR, "First Last and Second Last and Third Last");
-        assertEquals("LastEtAl", BracketedPattern.expandBrackets("[auth.etal:regex(\"\\.etal\",\"EtAl\"):regex(\"\\.\",\"And\")]", null, bibEntry, null));
+        assertEquals("LastEtAl", BracketedPattern.expandBrackets("[auth.etal:regex(\"\\.etal\",\"EtAl\"):regex(\"\\.\",\"And\")]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsEmptyStringFromEmptyBrackets() {
         BibEntry bibEntry = new BibEntry();
-        assertEquals("", BracketedPattern.expandBrackets("[]", null, bibEntry, null));
+        assertEquals("", BracketedPattern.expandBrackets("[]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsInstitutionAbbreviationFromProvidedAbbreviation() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.AUTHOR, "{European Union Aviation Safety Agency ({EUASABRACKET})}");
-        assertEquals("EUASABRACKET", BracketedPattern.expandBrackets("[auth]", null, bibEntry, null));
+        assertEquals("EUASABRACKET", BracketedPattern.expandBrackets("[auth]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsInstitutionAbbreviationForAuthorContainingUnion() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.AUTHOR, "{European Union Aviation Safety Agency}");
-        assertEquals("EUASA", BracketedPattern.expandBrackets("[auth]", null, bibEntry, null));
+        assertEquals("EUASA", BracketedPattern.expandBrackets("[auth]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsLastNameForAuthorStartingWithOnlyLastNameStartingWithLowerCase() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.AUTHOR, "{eBay}");
-        assertEquals("eBay", BracketedPattern.expandBrackets("[auth]", null, bibEntry, null));
+        assertEquals("eBay", BracketedPattern.expandBrackets("[auth]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsLastNameWithChineseCharacters() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.AUTHOR, "杨秀群");
-        assertEquals("杨秀群", BracketedPattern.expandBrackets("[auth]", null, bibEntry, null));
+        assertEquals("杨秀群", BracketedPattern.expandBrackets("[auth]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsUnmodifiedStringFromLongFirstPageNumber() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.PAGES, "2325967120921344");
-        assertEquals("2325967120921344", BracketedPattern.expandBrackets("[firstpage]", null, bibEntry, null));
+        assertEquals("2325967120921344", BracketedPattern.expandBrackets("[firstpage]", ';', bibEntry, database));
     }
 
     @Test
     void expandBracketsUnmodifiedStringFromLongLastPageNumber() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.PAGES, "2325967120921344");
-        assertEquals("2325967120921344", BracketedPattern.expandBrackets("[lastpage]", null, bibEntry, null));
+        assertEquals("2325967120921344", BracketedPattern.expandBrackets("[lastpage]", ';', bibEntry, database));
     }
 
     @Test
@@ -867,7 +965,7 @@ class BracketedPatternTest {
     void expandBracketsWithoutProtectiveBracesUsingUnprotectTermsModifier() {
         BibEntry bibEntry = new BibEntry()
                 .withField(StandardField.JOURNAL, "{ACS} Medicinal Chemistry Letters");
-        assertEquals("ACS Medicinal Chemistry Letters", BracketedPattern.expandBrackets("[JOURNAL:unprotect_terms]", null, bibEntry, null));
+        assertEquals("ACS Medicinal Chemistry Letters", BracketedPattern.expandBrackets("[JOURNAL:unprotect_terms]", ';', bibEntry, database));
     }
 
     @ParameterizedTest
@@ -911,10 +1009,5 @@ class BracketedPatternTest {
             "'{Example with Several Tokens, Some Address}',EST"})
     void generateInstitutionKeyTest(String input, String expected) {
         assertEquals(expected, BracketedPattern.generateInstitutionKey(input));
-    }
-
-    @Test
-    void generateInstitutionKeyNullTest() {
-        assertNull(BracketedPattern.generateInstitutionKey(null));
     }
 }

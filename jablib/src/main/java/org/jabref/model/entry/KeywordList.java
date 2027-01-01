@@ -17,6 +17,7 @@ import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.util.strings.StringUtil;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /// Represents a list of keyword chains.
 /// For example, "Type > A, Type > B, Something else".
@@ -323,7 +324,7 @@ public class KeywordList implements Iterable<Keyword> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

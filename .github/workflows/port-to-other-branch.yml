@@ -171,7 +171,7 @@ jobs:
       - name: Cherry-pick into a port PR
         if: steps.target.outputs.exists == 'true'
         id: port
-        uses: korthout/backport-action@8560fb503c275d433c56f05a2f64850093baa9f7 # v4.7.0
+        uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
         with:
           # jabref-machine's PAT: it has to push to the other repository, and CI runs on the port PR
           github_token: ${{ secrets.GH_TOKEN_JABREF_MACHINE_PR_APPROVE }}

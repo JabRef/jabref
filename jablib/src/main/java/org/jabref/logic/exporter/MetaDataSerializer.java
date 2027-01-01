@@ -45,6 +45,8 @@ public class MetaDataSerializer {
         if (metaData.isProtected()) {
             stringyMetaData.put(MetaData.PROTECTED_FLAG_META, List.of("true"));
         }
+        metaData.getSynchronizeWithFile().ifPresent(synchronize -> stringyMetaData.put(MetaData.SYNCHRONIZE_WITH_FILE, List.of(String.valueOf(synchronize))));
+        metaData.getMergeConflictedCopies().ifPresent(merge -> stringyMetaData.put(MetaData.MERGE_CONFLICTED_COPIES, List.of(String.valueOf(merge))));
         if (metaData.isGitAutoPull()) {
             stringyMetaData.put(MetaData.GIT_AUTO_PULL, List.of("true"));
         }
@@ -72,6 +74,9 @@ public class MetaDataSerializer {
         metaData.getBlgFilePaths().forEach((user, path) -> stringyMetaData.put(MetaData.BLG_FILE_PATH + "-" + user, List.of(path.toString().trim())));
         metaData.getAiLibraryId().ifPresent(
                 id -> stringyMetaData.put(MetaData.AI_LIBRARY_ID, List.of(id)));
+        if (!metaData.getSkippedMigrations().isEmpty()) {
+            stringyMetaData.put(MetaData.SKIPPED_MIGRATIONS, metaData.getSkippedMigrations());
+        }
 
         for (ContentSelector selector : metaData.getContentSelectorsSorted()) {
             stringyMetaData.put(MetaData.SELECTOR_META_PREFIX + selector.getField().getName(), selector.getValues());
@@ -148,7 +153,7 @@ public class MetaDataSerializer {
                 stringyPattern.put(metaDataKey, data);
             }
         }
-        if ((citationKeyPattern.getDefaultValue() != null) && !citationKeyPattern.getDefaultValue().equals(CitationKeyPattern.NULL_CITATION_KEY_PATTERN)) {
+        if (!citationKeyPattern.getDefaultValue().equals(CitationKeyPattern.NULL_CITATION_KEY_PATTERN)) {
             List<String> data = new ArrayList<>();
             data.add(citationKeyPattern.getDefaultValue().stringRepresentation());
             stringyPattern.put(MetaData.KEYPATTERNDEFAULT, data);

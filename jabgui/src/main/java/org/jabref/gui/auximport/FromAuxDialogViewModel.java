@@ -13,6 +13,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.stage.Window;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTabContainer;
@@ -34,7 +35,8 @@ import com.tobiasdiez.easybind.EasyBind;
 
 public class FromAuxDialogViewModel {
 
-    private final BooleanProperty parseFailedProperty = new SimpleBooleanProperty(false);
+    // Initially true: nothing has been parsed yet, so there is no result to generate a library from
+    private final BooleanProperty parseFailedProperty = new SimpleBooleanProperty(true);
     private final StringProperty auxFileProperty = new SimpleStringProperty();
     private final StringProperty statusTextProperty = new SimpleStringProperty();
     private final ListProperty<String> notFoundList = new SimpleListProperty<>(FXCollections.observableArrayList());
@@ -64,6 +66,11 @@ public class FromAuxDialogViewModel {
                 parse();
             }
         });
+        // A changed AUX file path invalidates the previous parse result
+        EasyBind.listen(auxFileProperty, (_, _, _) -> {
+            auxParserResult = null;
+            parseFailedProperty.set(true);
+        });
     }
 
     public String getDatabaseName(BibDatabaseContext databaseContext) {
@@ -78,16 +85,17 @@ public class FromAuxDialogViewModel {
         return dbOpt.orElse(Localization.lang("untitled"));
     }
 
-    public void browse() {
+    public void browse(Window owner) {
         FileDialogConfiguration fileDialogConfiguration = new FileDialogConfiguration.Builder()
                 .addExtensionFilter(StandardFileType.AUX)
                 .withDefaultExtension(StandardFileType.AUX)
                 .withInitialDirectory(auxFileProperty.get() == null ? preferences.getFilePreferences().getWorkingDirectory().toString() : auxFileProperty.get()).build();
-        dialogService.showFileOpenDialog(fileDialogConfiguration).ifPresent(file -> auxFileProperty.setValue(file.toAbsolutePath().toString()));
+        dialogService.showFileOpenDialog(fileDialogConfiguration, owner).ifPresent(file -> auxFileProperty.setValue(file.toAbsolutePath().toString()));
     }
 
     public void parse() {
         parseFailedProperty.set(false);
+        auxParserResult = null;
         notFoundList.clear();
         statusTextProperty.setValue("");
         BibDatabase referenceDatabase = selectedLibraryProperty.get().getDatabase();
@@ -110,6 +118,9 @@ public class FromAuxDialogViewModel {
     }
 
     public void addResultToTabContainer() {
+        if (auxParserResult == null) {
+            return;
+        }
         BibDatabaseContext context = new BibDatabaseContext(auxParserResult.getGeneratedBibDatabase());
         tabContainer.addTab(context, true);
     }

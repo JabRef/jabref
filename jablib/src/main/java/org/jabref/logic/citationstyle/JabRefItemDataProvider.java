@@ -2,17 +2,18 @@ package org.jabref.logic.citationstyle;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.SequencedCollection;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jabref.logic.formatter.bibtexfields.RemoveNewlinesFormatter;
-import org.jabref.logic.integrity.PagesChecker;
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
-import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.BibEntryType;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -29,6 +30,7 @@ import de.undercouch.citeproc.helper.json.StringJsonBuilderFactory;
 import org.jbibtex.BibTeXEntry;
 import org.jbibtex.DigitStringValue;
 import org.jbibtex.Key;
+import org.jspecify.annotations.Nullable;
 
 /// Custom [ItemDataProvider] that allows to set the data so that we don't have to instantiate a new CSL object
 /// every time.
@@ -40,9 +42,8 @@ public class JabRefItemDataProvider implements ItemDataProvider {
 
     private final List<BibEntry> data = new ArrayList<>();
 
-    private BibDatabaseContext bibDatabaseContext;
-    private BibEntryTypesManager entryTypesManager;
-    private PagesChecker pagesChecker;
+    private BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
+    private BibEntryTypesManager entryTypesManager = new BibEntryTypesManager();
 
     public JabRefItemDataProvider() {
         stringJsonBuilderFactory = new StringJsonBuilderFactory();
@@ -103,6 +104,8 @@ public class JabRefItemDataProvider implements ItemDataProvider {
         RemoveNewlinesFormatter removeNewlinesFormatter = new RemoveNewlinesFormatter();
 
         Optional<BibEntryType> entryType = entryTypesManager.enrich(bibEntry.getType(), bibDatabaseContext.getMode());
+        BibDatabase database = bibDatabaseContext.getDatabase();
+        Set<Field> clearedFields = new HashSet<>();
 
         if (bibEntry.getType().equals(StandardEntryType.Article)) {
             // Patch bibEntry to contain the right BibTeX (not BibLaTeX) fields
@@ -110,35 +113,43 @@ public class JabRefItemDataProvider implements ItemDataProvider {
             // See BibTeXConverter
             if (bibDatabaseContext.isBiblatexMode()) {
                 // Map "number" to CSL "issue", unless no number exists
-                Optional<String> numberField = bibEntry.getField(StandardField.NUMBER);
+                Optional<String> numberField = bibEntry.getResolvedFieldOrAlias(StandardField.NUMBER, database);
                 numberField.ifPresent(number -> {
                             bibEntry.setField(StandardField.ISSUE, number);
                             bibEntry.clearField(StandardField.NUMBER);
+                            clearedFields.add(StandardField.NUMBER);
                         }
                 );
 
-                bibEntry.getField(StandardField.EID).ifPresent(eid -> {
-                    if (!bibEntry.hasField(StandardField.NUMBER)) {
+                bibEntry.getResolvedFieldOrAlias(StandardField.EID, database).ifPresent(eid -> {
+                    boolean hasNumber = !clearedFields.contains(StandardField.NUMBER)
+                            && bibEntry.getResolvedFieldOrAlias(StandardField.NUMBER, database).isPresent();
+                    if (!hasNumber) {
                         bibEntry.setField(StandardField.NUMBER, eid);
+                        clearedFields.remove(StandardField.NUMBER);
                         bibEntry.clearField(StandardField.EID);
+                        clearedFields.add(StandardField.EID);
                     }
                 });
             } else {
                 // BibTeX mode
-                bibEntry.getField(StandardField.NUMBER).ifPresent(number -> {
+                bibEntry.getResolvedFieldOrAlias(StandardField.NUMBER, database).ifPresent(number -> {
                     bibEntry.setField(StandardField.ISSUE, number);
                     bibEntry.clearField(StandardField.NUMBER);
+                    clearedFields.add(StandardField.NUMBER);
                 });
-                bibEntry.getField(StandardField.PAGES).ifPresent(pages -> {
+                bibEntry.getResolvedFieldOrAlias(StandardField.PAGES, database).ifPresent(pages -> {
                     if (pages.toLowerCase(Locale.ROOT).startsWith("article ")) {
                         pages = pages.substring("Article ".length());
                         bibEntry.setField(StandardField.NUMBER, pages);
+                        clearedFields.remove(StandardField.NUMBER);
                     }
                 });
-                bibEntry.getField(StandardField.EID).ifPresent(eid -> {
-                    if (!bibEntry.hasField(StandardField.PAGES)) {
+                bibEntry.getResolvedFieldOrAlias(StandardField.EID, database).ifPresent(eid -> {
+                    if (bibEntry.getResolvedFieldOrAlias(StandardField.PAGES, database).isEmpty()) {
                         bibEntry.setField(StandardField.PAGES, eid);
                         bibEntry.clearField(StandardField.EID);
+                        clearedFields.add(StandardField.EID);
                     }
                 });
             }
@@ -152,7 +163,10 @@ public class JabRefItemDataProvider implements ItemDataProvider {
             fields = bibEntry.getFields();
         }
         for (Field key : fields) {
-            bibEntry.getResolvedFieldOrAlias(key, bibDatabaseContext.getDatabase())
+            if (clearedFields.contains(key)) {
+                continue;
+            }
+            bibEntry.getResolvedFieldOrAlias(key, database)
                     .map(removeNewlinesFormatter::format)
                     .map(LatexToUnicodeAdapter::format)
                     .ifPresent(value -> {
@@ -176,16 +190,11 @@ public class JabRefItemDataProvider implements ItemDataProvider {
         this.data.addAll(data);
         this.bibDatabaseContext = bibDatabaseContext;
         this.entryTypesManager = entryTypesManager;
-
-        // Quick solution to always use BibLaTeX mode at the checker to allow pages ranges with single dash, too
-        // Example: pages = {1-2}
-        BibDatabaseContext ctx = new BibDatabaseContext();
-        ctx.setMode(BibDatabaseMode.BIBLATEX);
-        this.pagesChecker = new PagesChecker(ctx);
     }
 
+    /// @return null for an unknown ID, as citeproc's own item providers do
     @Override
-    public CSLItemData retrieveItem(String id) {
+    public @Nullable CSLItemData retrieveItem(String id) {
         return data.stream()
                    .filter(entry -> entry.getCitationKey().orElse("").equals(id))
                    .map(entry -> bibEntryToCSLItemData(entry, bibDatabaseContext, entryTypesManager))

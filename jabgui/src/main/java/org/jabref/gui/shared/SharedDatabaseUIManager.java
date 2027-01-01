@@ -15,6 +15,7 @@ import org.jabref.gui.LibraryTab;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
 import org.jabref.gui.clipboard.ClipBoardManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.mergeentries.threewaymerge.EntriesMergeResult;
 import org.jabref.gui.mergeentries.threewaymerge.MergeEntriesDialog;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -38,7 +39,6 @@ import org.jabref.logic.shared.event.SharedWriteFailedEvent;
 import org.jabref.logic.shared.event.UpdateRefusedEvent;
 import org.jabref.logic.shared.exception.InvalidDBMSConnectionPropertiesException;
 import org.jabref.logic.shared.exception.NotASharedDatabaseException;
-import org.jabref.logic.shared.prefs.SharedDatabasePreferences;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
@@ -53,9 +53,9 @@ public class SharedDatabaseUIManager {
     private static final Map<LibraryTabContainer, Map<SharedDatabaseIdentity, LibraryTab>> RESERVED_TABS = new WeakHashMap<>();
 
     private final LibraryTabContainer tabContainer;
-    private DatabaseSynchronizer dbmsSynchronizer;
     private final DialogService dialogService;
     private final GuiPreferences preferences;
+    private final NativeDesktop nativeDesktop;
     private final AiService aiService;
     private final StateManager stateManager;
     private final BibEntryTypesManager entryTypesManager;
@@ -73,10 +73,12 @@ public class SharedDatabaseUIManager {
                                    FileUpdateMonitor fileUpdateMonitor,
                                    ClipBoardManager clipBoardManager,
                                    TaskExecutor taskExecutor,
-                                   GitHandlerRegistry gitHandlerRegistry) {
+                                   GitHandlerRegistry gitHandlerRegistry,
+                                   NativeDesktop nativeDesktop) {
         this.tabContainer = tabContainer;
         this.dialogService = dialogService;
         this.preferences = preferences;
+        this.nativeDesktop = nativeDesktop;
         this.aiService = aiService;
         this.stateManager = stateManager;
         this.entryTypesManager = entryTypesManager;
@@ -127,7 +129,7 @@ public class SharedDatabaseUIManager {
         Optional<ButtonType> response = dialogService.showCustomButtonDialogAndWait(AlertType.CONFIRMATION, Localization.lang("Update refused"), message, ButtonType.CANCEL, merge);
 
         if (response.isPresent() && response.get().equals(merge)) {
-            MergeEntriesDialog dialog = new MergeEntriesDialog(localBibEntry, sharedBibEntry, preferences, stateManager);
+            MergeEntriesDialog dialog = new MergeEntriesDialog(localBibEntry, sharedBibEntry, preferences, stateManager, nativeDesktop);
             dialog.setTitle(Localization.lang("Update refused"));
             Optional<BibEntry> mergedEntry = dialogService.showCustomDialogAndWait(dialog).map(EntriesMergeResult::mergedEntry);
 
@@ -171,12 +173,8 @@ public class SharedDatabaseUIManager {
     public BibDatabaseContext connect(DBMSConnectionProperties dbmsConnectionProperties)
             throws SQLException, DatabaseNotSupportedException, InvalidDBMSConnectionPropertiesException {
         SharedDatabaseCleanup.awaitDatabase(dbmsConnectionProperties);
-        BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
-        dbmsSynchronizer = bibDatabaseContext.getDBMSSynchronizer();
-        assert dbmsSynchronizer != null;
-        // Before opening: replaying changes recorded by an earlier session may already ask for a merge
-        dbmsSynchronizer.registerListener(this);
-        dbmsSynchronizer.openSharedDatabase(new DBMSConnection(dbmsConnectionProperties));
+        BibDatabaseContext bibDatabaseContext = createPlaceholderContext();
+        convertToSharedDatabase(bibDatabaseContext, new DBMSConnection(dbmsConnectionProperties)).openSharedDatabase();
         return bibDatabaseContext;
     }
 
@@ -222,8 +220,9 @@ public class SharedDatabaseUIManager {
 
     /// Shows a database returned by [#connect(DBMSConnectionProperties)] in a new tab. JavaFX thread only.
     public LibraryTab openTab(BibDatabaseContext bibDatabaseContext) {
-        assert dbmsSynchronizer != null;
-        dialogService.notify(Localization.lang("Connection to %0 server established.", dbmsSynchronizer.getConnectionProperties().getType().toString()));
+        Optional.ofNullable(bibDatabaseContext.getDBMSSynchronizer())
+                .map(synchronizer -> synchronizer.getConnectionProperties().getType().toString())
+                .ifPresent(type -> dialogService.notify(Localization.lang("Connection to %0 server established.", type)));
 
         LibraryTab libraryTab = LibraryTab.createLibraryTab(
                 bibDatabaseContext,
@@ -252,37 +251,33 @@ public class SharedDatabaseUIManager {
         }
 
         String sharedDatabaseID = sharedDatabaseIDOptional.get();
-        DBMSConnectionProperties dbmsConnectionProperties = new DBMSConnectionProperties(new SharedDatabasePreferences(sharedDatabaseID));
+        DBMSConnectionProperties dbmsConnectionProperties = new DBMSConnectionProperties(preferences.getSharedDatabasePreferences().forConnection(sharedDatabaseID));
         SharedDatabaseCleanup.awaitDatabase(dbmsConnectionProperties);
 
-        BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
+        BibDatabaseContext bibDatabaseContext = createPlaceholderContext();
 
         bibDatabaseContext.getDatabase().setSharedDatabaseID(sharedDatabaseID);
-        bibDatabaseContext.setDatabasePath(parserResult.getDatabaseContext().getDatabasePath().orElse(null));
+        parserResult.getDatabaseContext().getDatabasePath().ifPresent(bibDatabaseContext::setDatabasePath);
 
-        dbmsSynchronizer = bibDatabaseContext.getDBMSSynchronizer();
-        assert dbmsSynchronizer != null;
-        dbmsSynchronizer.registerListener(this);
-        dbmsSynchronizer.openSharedDatabase(new DBMSConnection(dbmsConnectionProperties));
+        convertToSharedDatabase(bibDatabaseContext, new DBMSConnection(dbmsConnectionProperties)).openSharedDatabase();
         dialogService.notify(Localization.lang("Connection to %0 server established.", dbmsConnectionProperties.getType().toString()));
 
         parserResult.setDatabaseContext(bibDatabaseContext);
     }
 
+    /// The empty library a tab shows while it connects. It is not a shared library yet: only an established connection
+    /// makes it one.
     // [impl->req~shared-database.loading-indicator~1]
-    public BibDatabaseContext createDummyContext(DBMSConnectionProperties connectionProperties) {
-        BibDatabaseContext bibDatabaseContext = getBibDatabaseContextForSharedDatabase();
-        DatabaseSynchronizer synchronizer = bibDatabaseContext.getDBMSSynchronizer();
-        assert synchronizer != null;
-        synchronizer.setDBName(connectionProperties.getDatabase());
+    public BibDatabaseContext createPlaceholderContext() {
+        BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
+        bibDatabaseContext.setMode(preferences.getLibraryPreferences().getDefaultBibDatabaseMode());
         return bibDatabaseContext;
     }
 
-    private BibDatabaseContext getBibDatabaseContextForSharedDatabase() {
-        BibDatabaseContext bibDatabaseContext = new BibDatabaseContext();
-        bibDatabaseContext.setMode(preferences.getLibraryPreferences().getDefaultBibDatabaseMode());
+    private DatabaseSynchronizer convertToSharedDatabase(BibDatabaseContext bibDatabaseContext, DBMSConnection connection) {
         DBMSSynchronizer synchronizer = new DBMSSynchronizer(
                 bibDatabaseContext,
+                connection,
                 preferences.getBibEntryPreferences().getKeywordSeparator(),
                 preferences.getFieldPreferences(),
                 preferences.getCitationKeyPatternPreferences().getKeyPatterns(),
@@ -291,6 +286,8 @@ public class SharedDatabaseUIManager {
                 taskExecutor,
                 UiTaskExecutor::runNowOrInJavaFXThread);
         bibDatabaseContext.convertToSharedDatabase(synchronizer);
-        return bibDatabaseContext;
+        // Before opening: replaying changes recorded by an earlier session may already ask for a merge
+        synchronizer.registerListener(this);
+        return synchronizer;
     }
 }

@@ -1,13 +1,9 @@
 package org.jabref.logic.undo;
 
-import java.util.Objects;
 import java.util.Optional;
 
 import org.jabref.model.undo.BibChange;
 import org.jabref.model.undo.UndoableFieldChange;
-
-import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 
 /// Decides whether a change continues the step on top of the undo stack instead of starting a new
 /// one.
@@ -27,7 +23,6 @@ import org.jspecify.annotations.Nullable;
 /// [UndoManager#endStep]. A command that writes the field the user was typing in is therefore its
 /// own step, however well it would have fitted the rule below.
 @FunctionalInterface
-@NullMarked
 public interface CoalescingPolicy {
 
     /// Every change is its own step.
@@ -51,7 +46,7 @@ public interface CoalescingPolicy {
                 // The run has to be unbroken: if what the first change produced is not what the
                 // second takes as its prior value, something happened in between that a single
                 // change cannot describe.
-                && Objects.equals(first.after(), second.before())
+                && first.after().equals(second.before())
                 && !endsInWhitespace(first.after())) {
             return Optional.of(new UndoableFieldChange(first.entry(), first.field(), first.before(), second.after()));
         }
@@ -64,8 +59,7 @@ public interface CoalescingPolicy {
 
     /// Whether the run so far ends on a word boundary. An absent field counts as empty: there is
     /// no word to have finished.
-    private static boolean endsInWhitespace(@Nullable String value) {
-        String run = Objects.toString(value, "");
-        return !run.isEmpty() && Character.isWhitespace(run.charAt(run.length() - 1));
+    private static boolean endsInWhitespace(String value) {
+        return !value.isEmpty() && Character.isWhitespace(value.charAt(value.length() - 1));
     }
 }

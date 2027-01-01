@@ -222,8 +222,8 @@ class CleanupWorkerTest {
 
         List<FieldChange> changes = worker.cleanup(preset, entry);
         List<FieldChange> changeList = new ArrayList<>();
-        changeList.add(new FieldChange(entry, StandardField.DOI, null, "10.1016/0001-8708(80)90035-3"));
-        changeList.add(new FieldChange(entry, StandardField.URL, "http://dx.doi.org/10.1016/0001-8708(80)90035-3", null));
+        changeList.add(new FieldChange(entry, StandardField.DOI, "", "10.1016/0001-8708(80)90035-3"));
+        changeList.add(new FieldChange(entry, StandardField.URL, "http://dx.doi.org/10.1016/0001-8708(80)90035-3", ""));
         assertEquals(changeList, changes);
     }
 

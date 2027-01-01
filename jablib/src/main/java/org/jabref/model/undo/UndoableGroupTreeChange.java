@@ -6,8 +6,6 @@ import org.jabref.model.groups.GroupTreeNode;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.event.MetaDataChangeSource;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Replaces a library's group tree as a whole.
 ///
 /// Whole tree rather than one node, because that is how every group operation already reaches the
@@ -23,7 +21,6 @@ import org.jspecify.annotations.NullMarked;
 /// The generated `equals` and `hashCode` walk both trees and the metadata, whose hash changes as
 /// the library does — fine for comparing two changes, but do not put these in a hash-based
 /// collection.
-@NullMarked
 public record UndoableGroupTreeChange(MetaData metaData, Optional<GroupTreeNode> before, Optional<GroupTreeNode> after) implements BibChange {
 
     public UndoableGroupTreeChange {

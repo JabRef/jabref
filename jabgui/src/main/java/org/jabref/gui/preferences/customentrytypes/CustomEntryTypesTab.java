@@ -29,16 +29,20 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import org.jabref.gui.DialogService;
 import org.jabref.gui.DragAndDropDataFormats;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.CustomLocalDragboard;
 import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.gui.util.ViewModelTableRowFactory;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.database.BibDatabaseMode;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -49,7 +53,6 @@ import org.jabref.model.entry.field.FieldTextMapper;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
 
-import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import org.controlsfx.control.CheckComboBox;
 import org.controlsfx.control.textfield.TextFields;
@@ -68,8 +71,12 @@ public class CustomEntryTypesTab extends AbstractPreferenceTabView<CustomEntryTy
 
     private final CustomLocalDragboard localDragboard;
 
-    public CustomEntryTypesTab() {
-        StateManager stateManager = Injector.instantiateModelOrService(StateManager.class);
+    public CustomEntryTypesTab(GuiPreferences preferences,
+                               DialogService dialogService,
+                               TaskExecutor taskExecutor,
+                               NativeDesktop nativeDesktop,
+                               StateManager stateManager) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         BibDatabaseMode mode = stateManager.getActiveDatabase().map(BibDatabaseContext::getMode)
                                            .orElse(preferences.getLibraryPreferences().getDefaultBibDatabaseMode());
         BibEntryTypesManager entryTypesRepository = preferences.getCustomEntryTypesRepository();
@@ -145,11 +152,14 @@ public class CustomEntryTypesTab extends AbstractPreferenceTabView<CustomEntryTy
 
         fieldPropertyCheckComboBox.setPrefWidth(180.0);
 
+        addNewField.setMaxHeight(Double.MAX_VALUE);
+        fieldPropertyCheckComboBox.setMaxHeight(Double.MAX_VALUE);
+
         addNewFieldButton.setPrefWidth(100.0);
         addNewFieldButton.setOnAction(_ -> addNewField());
 
         HBox addFieldRow = new HBox(GAP, addNewField, fieldPropertyCheckComboBox, addNewFieldButton);
-        addFieldRow.setAlignment(Pos.BASELINE_CENTER);
+        addFieldRow.setAlignment(Pos.CENTER_LEFT);
 
         Button resetButton = new Button(Localization.lang("Reset to default"));
         resetButton.setGraphic(IconTheme.JabRefIcons.REFRESH.getGraphicNode());
@@ -159,7 +169,7 @@ public class CustomEntryTypesTab extends AbstractPreferenceTabView<CustomEntryTy
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox bottomRow = new HBox(GAP, new VBox(4, addFieldRow), spacer, resetButton);
-        bottomRow.setAlignment(Pos.BASELINE_LEFT);
+        bottomRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox column = new VBox(GAP, header, fields, bottomRow);
         HBox.setHgrow(column, Priority.ALWAYS);

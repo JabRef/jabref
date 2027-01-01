@@ -51,6 +51,18 @@ Headers use Title Case, as an exception to the sentence-case rule for UI text, s
 
 Needs: impl
 
+## Main table must update inherited values when cross-referenced entries change
+`req~maintable.crossref.updates~1`
+
+Updates include parent field changes and a previously missing parent becoming available.
+Changing a child's `crossref` must make subsequent updates follow its new parent.
+Inherited values must also update through `xdata` chains, including a cross-referenced parent's `xdata` and renamed sources in comma-separated lists.
+Updates must terminate even when `xdata` references form cycles.
+Bulk deletion must refresh inherited values only for parents whose entries changed or were removed.
+See <https://github.com/JabRef/jabref/issues/7730>.
+
+Needs: impl, utest
+
 ## GUI must display error dialog upon critical startup failure
 `req~ux.startup.critical-error-dialog~1`
 
@@ -125,6 +137,24 @@ Context: [Consistency-check output fixes](https://github.com/JabRef/jabref/pull/
 
 Needs: impl, utest
 
+## Consistency dialog can restrict field columns to a BibTeX style
+`req~ux.consistency.bst-field-columns~2`
+
+The user chooses a `.bst` file and can switch between all columns and the fields its `ENTRY` command declares, their supported aliases, and the implicit `crossref` field. Switching back and forth keeps the chosen style. A pending style load preserves a later choice to show all fields. Entry type and citation key stay visible; entry types without a visible column are not offered.
+
+Needs: impl, utest
+
+## Consistency check must compare only entries selected by an AUX file
+`req~ux.consistency.aux-entry-selection~2`
+
+The user chooses a LaTeX `.aux` file to select cited entries, including citations from nested AUX files. If exactly one `.aux` file lies next to the library file, it is chosen by default after the consistency dialog opens. The decision to open the dialog uses the full-library findings, regardless of the default AUX subset. A wildcard citation selects all library entries. The check recomputes differences within the selected entries and preserves the chosen field restriction. The user switches between all entries and the cited ones; switching keeps the chosen `.aux` file. Unknown citation keys do not select entries; a valid selection without matching entries produces an empty report. Uncited cross-reference parents do not participate in the comparison.
+
+Reading and checking run in the background. Superseded loads stop cooperatively when the selection changes or the dialog closes. Reports share immutable field-presence snapshots and derive cell symbols on demand. A read failure preserves the previous report. Automatic-load failures are logged without opening an error dialog; explicitly selected file failures are shown to the user. An older request cannot replace a newer selection. Exports use the selected-entry report, while entry navigation targets the original library entries.
+
+Context: [AUX selection for consistency checks](https://github.com/JabRef/jabref-issue-melting-pot/issues/1403).
+
+Needs: impl, utest
+
 ## Group creation must allow populating new explicit group from selection
 `req~ux.groups.create-explicit-from-selection~1`
 
@@ -138,7 +168,7 @@ Needs: impl
 Pressing the "Close dialog" key binding in a dialog closes it ([#8888](https://github.com/JabRef/jabref/issues/8888), [#15133](https://github.com/JabRef/jabref/issues/15133)).
 Its default is <kbd>Esc</kbd>; users can change it in the key binding preferences.
 Heavy-weight dialogs whose content the user builds up over time are exempt, so that a stray key press does not throw that state away.
-Currently, this is only the PDF viewer ("Document viewer").
+Currently, this is only the PDF viewer ("Document viewer") and the Citation Entry Review.
 
 Needs: impl, utest
 
@@ -148,13 +178,194 @@ Needs: impl, utest
 When a `combobox` or drop-down list (such as a `CheckComboBox`, `ComboBox`, or `ChoiceBox`) is open within a dialog and the user presses Escape, only the drop-down popup must be closed.
 The enclosing dialog must remain open ([#16596](https://github.com/JabRef/jabref/issues/16596)).
 
+## Accepted external entry change must update the existing entry in place when its citation key is unchanged
+`req~ux.external-library-changes.entry-in-place~1`
+
+When an external change to an entry is accepted and the citation key stays the same, the entry in the open library keeps its identity, so an open entry editor shows the accepted content and the main table keeps its selection.
+Undoing the change restores the previous content.
+A change of the citation key replaces the entry instead (`req~ux.external-library-changes.preserve-entry-links~1`), and so does any accepted change in a shared library (`req~shared-database.atomic-entry-replacement~1`).
+Origin: <https://github.com/JabRef/jabref/issues/8901>
+
+Needs: impl, utest
+
 ## Library save must maintain filesystem change detection after completion
 `req~ux.external-library-changes.after-save~1`
 
 When JabRef saves a library, it must keep observing filesystem changes, defer change detection until the save has finished, and then inspect the resulting file for external changes that require conflict resolution.
 Since inspecting a library file means parsing it completely, the inspection is skipped when the file's size and modification time show that it has not changed since the last state known to match the in-memory library.
 
-Needs: impl
+A comparison with the file that finishes while a save is running must not change the library; it is repeated after the save, unless the save succeeded.
+
+Needs: impl, utest
+
+## Automatically merging external changes into a library
+`req~ux.external-library-changes.automatic-merge~1`
+
+While a local library is set to automatically merge external changes (a per-library setting with a global default, off unless enabled), JabRef must merge changes made to the file outside JabRef without asking unless review is required. Unsaved in-memory changes must not be reported as external changes.
+Review is required when an external edit empties the monitored library or when an item (entry field, entry type, metadata, groups, preamble, string) was changed differently in memory and in the file, or was deleted on one side and changed on the other.
+Fields changed only in the file are taken over even when other fields of the same entry were changed in memory.
+
+Needs: impl, utest
+
+## An external edit that empties the monitored library must require review before deleting entries
+`req~ux.external-library-changes.review-empty-library~1`
+
+If the file at the library's original path contains no bibliography entries and the open library still has entries, JabRef must offer the deletions for review and keep the entries until the user accepts their deletion. This also applies when automatic merging is enabled, because an interrupted write can leave an empty file.
+
+Needs: impl, utest
+
+## External comparisons must report BibTeX entries skipped by the parser
+`req~ux.external-library-changes.skipped-entries~1`
+
+If the parser skips an entry after a parse error, JabRef reports the file as unreadable and defers merging until it can compare the complete file.
+
+Needs: impl, utest
+
+## Automatic library synchronization must merge changes to underscore-prefixed fields
+`req~ux.external-library-changes.underscore-fields~1`
+
+In a local library, automatic synchronization must take over a field addition, edit, or removal made only on disk even if the field name begins with an underscore and another field of the same entry was edited in memory.
+
+Needs: impl, utest
+
+## The external change monitor must track comparison progress in one explicit state
+`req~ux.external-library-changes.comparison-state~1`
+
+Each monitor must be in exactly one comparison state: due, recheck scheduled, running, failed, awaiting review, accounted for, or closed.
+A running comparison or pending review must identify its file snapshot and the undo history revision at which the comparison began.
+A stale result must leave the current comparison intact, and a closed monitor must stay closed.
+A failed comparison must report the problem and allow a later filesystem event to retry.
+Save suspension and the last file version eligible for autosave must be tracked independently of comparison progress.
+
+See [PR #18210](https://github.com/JabRef/jabref/pull/18210#follow-up-requirements).
+
+Needs: impl, utest
+
+## External change review must apply only to the latest file version
+`req~ux.external-library-changes.current-review~1`
+
+If the file changes again before a review is completed, JabRef must discard the older decisions, inform the user that none of them were applied, and offer the latest comparison.
+If a save is in progress, JabRef must leave the pending review available until the save finishes.
+If the user saved the library over the version under review, JabRef must still apply the decisions while its saved version is current, because the file no longer contains the external changes.
+If part of that review cannot be applied, JabRef must keep the unapplied edits available for another review using the changes it captured before the save.
+A save over an intervening external version must not make an older review actionable.
+If the review leaves the just-saved library unchanged, JabRef must keep the library marked as saved.
+Closing a notification without a review decision must leave the changes eligible for review on a subsequent autosave attempt.
+When the library is closed or saved to a different file, JabRef must withdraw a pending review, because its decisions could not be applied anymore.
+
+Needs: impl, utest
+
+## A comparison with an unverified file snapshot must be retried
+`req~ux.external-library-changes.retry-unverified-scan~1`
+
+When JabRef cannot confirm the file snapshot before or after a comparison, it must recheck the file even if the watcher reports no further events.
+
+Needs: impl, utest
+
+## Accepting an external entry edit must preserve links in other entries
+`req~ux.external-library-changes.preserve-entry-links~1`
+
+When accepting, undoing, or redoing an external entry replacement, preserve links to its original citation key even if the replacement uses a different key.
+When the citation key remains the same, dependent entries must resolve inherited values from the accepted or restored version.
+
+Needs: impl, utest
+
+## Saving must not silently overwrite unreviewed external changes
+`req~ux.external-library-changes.save-with-pending-review~1`
+
+While external changes are offered for review, saving the library to the same file must first ask whether to review the changes, overwrite them, or cancel saving.
+This also applies to saving when closing a library and before a Git commit, and does not depend on whether external changes are merged automatically.
+Autosave must wait until the review is completed or dismissed.
+A library file that cannot be parsed after an external change, for example because it contains merge conflict markers, must be reported and treated like a pending review. While the comparison fails, the save prompt offers overwrite or cancel.
+
+Needs: impl, utest
+
+## Refused external changes must be offered for review again
+`req~ux.external-library-changes.refused-changes~1`
+
+An accepted external change is refused if the library no longer holds what the change was compared with, for example because the user edited the entry meanwhile, or an edit of another client was pulled from the shared database.
+The other accepted changes are applied. The library must not be marked as saved, the user is told, and the remaining differences to the file on disk are presented again.
+
+Needs: impl, utest
+
+## Edits made after a comparison must keep the library marked as changed
+`req~ux.external-library-changes.later-edits~1`
+
+A review only shows the differences found when the library was compared with the file.
+If the library was edited after that comparison started, accepting all external changes must not mark the library as saved, because closing it would then discard the edit without asking.
+If an in-memory edit makes a comparison outdated, automatic merging must compare again in the background using the parsed file before advancing the baseline.
+
+Needs: impl, utest
+
+## Conflicted copies left by sync clients are merged
+`req~ux.external-library-changes.conflicted-copies~2`
+
+When a file synchronization client (Dropbox, Nextcloud, ownCloud, OneDrive, Syncthing) leaves a conflicted copy next to a library that is set to automatically merge external changes and to have such copies merged (a per-library setting with a global default, off unless enabled), JabRef must merge apparent additions and offer a review before replacing or removing existing content. Entries or strings that match a recorded deletion also require review. JabRef must record known deletions when saving the library so they can be recognized after reopening.
+
+For example, if A deletes an entry and saves while B's conflicted copy still contains it, JabRef must ask whether to keep the deletion or restore B's version. It must not restore the entry automatically based on its presence in only one file. If both versions omit the entry, there is nothing to review.
+
+The merge destination is the library with its original filename. The common ancestor is the last version shared by both computers before either edited it. For example, if A creates a library and only B edits it after syncing, A's unchanged version is the ancestor and the sync client can normally propagate B's edit directly. If both edit before syncing, the file at the original name may already contain one side's changes. The copy's filename and dates help identify and check the copy, but do not identify the shared version it came from. [JabRef's Git integration](../code-howtos/git.md) can use the merge-base commit when both versions are in Git history.
+
+JabRef must offer to delete the copy after review is complete and the merged library has been saved.
+Deleting is the user's decision; JabRef must not remove the copy on its own.
+JabRef must ignore a copy with no bibliography entries, leaving both the open library and the copy intact.
+JabRef must warn only once per unreadable copy version in an application session, even if the library is reopened.
+JabRef must discover copies on opening and when a matching sibling is created or modified. Discovery and snapshot reads must run in the background, and parsing must accept only regular files without following symbolic links.
+Once a copy has been fully merged or reviewed, the next library save must record its version so the same copy is skipped on reopen.
+Undoing a copy review must also undo its recorded version. A changed copy remains eligible for review.
+
+Needs: impl, utest
+
+## Library comparison must use customized entry types to match modified entries
+`req~ux.external-library-changes.custom-entry-types~1`
+
+When JabRef compares a library with another version of it (the file on disk, a backup, a library to merge, or a Git revision), it must judge whether two entries are the same publication by the required fields of the entry types configured by the user.
+Otherwise, a modified entry of a custom or modified entry type is reported as removed and added instead of as changed.
+
+When the snapshots use different modes, matching must consider the entry types of both modes.
+A candidate matching a configured entry type must be considered even when another candidate shares more fields.
+Each entry in the other snapshot may be matched only once.
+
+See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
+## Library comparison must run outside the JavaFX application thread
+`req~ux.library-comparison.background~1`
+
+Saved-file previews, Git previews, and backup reviews must compute their differences in the background.
+Dialogs must be created and shown on the JavaFX application thread.
+Saved-file previews must compare a detached snapshot of the in-memory library.
+Progress must start before live-state capture; constructing entries and installing the detached library's indexes must run on a worker.
+
+Needs: impl, utest
+
+## Diff preview buttons must indicate progress while rejecting repeated requests
+`req~ux.library-comparison.progress~1`
+
+While a saved-file or Git preview is being calculated, its initiating button must show an indeterminate progress indicator and a calculation message.
+The button must be disabled until success or failure, then regain its original label and graphic.
+
+Needs: impl, utest
+
+## Library comparison must use entry types customized after the library was opened
+`req~ux.external-library-changes.updated-entry-types~1`
+
+Saving the entry types in the preferences must take effect for libraries that are already open, without restarting JabRef.
+
+See <https://github.com/JabRef/jabref/issues/9566>.
+
+Needs: impl, utest
+
+## Links must follow every change of the linked entry's citation key
+`req~ux.entry-links.follow-linked-entry~1`
+
+When the citation key of an entry changes, all entries linking to it, for example with `crossref`, link to the new key.
+When the entry is deleted, these links are removed.
+This also applies to linking entries with identical content.
+See <https://github.com/JabRef/jabref/issues/18199>.
+
+Needs: impl, utest
 
 ## Bulk entry deletion must keep main table responsive
 `req~ux.large-library.bulk-entry-removal~1`
@@ -231,6 +442,39 @@ Walkthroughs that require preferences must open the preferences dialog directly,
 
 Needs: impl
 
+## Library tabs must display number of entries in library
+`req~ux.tabs.library-entry-count~1`
+
+Every library tab shows the number of entries in its library after the library's title. The number follows additions and removals of entries. It always counts the whole library; it does not change with the selection or the search. The user can switch the number off in the preferences ([JabRef issue #15246](https://github.com/JabRef/jabref/issues/15246)).
+
+Needs: impl
+
+## Preferences search must bring the first visible match in the selected tab into view
+`req~ux.preferences.search-scroll~1`
+
+When a selected tab contains visible matches for the search, the first match is brought into view, including on the first visit to the tab.
+
+See <https://github.com/JabRef/jabref/pull/17012>.
+
+Needs: impl, utest
+
+## Preferences side pane must list the tabs in collapsible groups
+`req~ux.preferences.grouped-navigation~1`
+
+The side pane lists every tab under the heading of its group. A group heading is no page of its own: clicking it, or pressing Enter or Space while it is selected, opens or closes the group; while it is selected, the tab shown before stays shown.
+Closing the group of the shown tab keeps that tab shown.
+While a search filters the side pane, all groups holding a match are open; once the search is cleared, the groups the user closed are closed again.
+
+Needs: impl, utest
+
+## API-key test results must apply only to the tested key
+`req~ux.preferences.api-key-test-result~1`
+
+In Web search preferences, a test result must not change the validation state or report a result for a different current key.
+Clearing the key remains allowed even if an earlier test fails.
+
+Needs: impl, utest
+
 ## Groups walkthrough must prepare example library and groups UI state
 `req~ux.walkthrough.groups-preparation~1`
 
@@ -238,6 +482,30 @@ The groups walkthrough must open its bundled example library, display the Groups
 
 Needs: impl
 
+## Text editing shortcuts must respect line boundaries
+`req~ux.text-editing.line-boundaries~2`
+
+In multiline entry fields, beginning-of-line and end-of-line shortcuts move within the current newline-delimited line.
+Document navigation shortcuts continue to move to the beginning or end of the whole field.
+In entry fields and the source editor, kill-line removes text from the caret to the next newline, preserving subsequent lines.
+At a line end, kill-line removes the newline and joins the following line; at the document end, it leaves the text unchanged.
+
+Needs: impl, utest
+
+## Vertical text navigation shortcuts must move across visible lines
+`req~ux.text-editing.visual-line-navigation~1`
+
+In multiline entry fields and the source editor, up and down shortcuts move the caret to the adjacent visible line, including within wrapped text.
+
+Needs: impl, utest
+
+## Donation prompt returns every six months
+`req~ux.donation.recurring-prompt~1`
+
+JabRef asks for a donation six months after the first launch and every six months afterwards.
+Dismissing the prompt hides it until the next time; "Dismiss forever" stops it for good.
+
+Needs: impl
 ## Library tab switches must preserve each library's selected groups
 `req~ux.groups.library-switch-preserves-selection~1`
 
@@ -259,5 +527,49 @@ When a user assigns a keyboard shortcut that is already used by other actions, J
 keep both or replace the existing assignments ([#17240](https://github.com/JabRef/jabref/issues/17240)).
 
 Needs: impl, utest
+
+## Finished tasks do not look like they are still running
+`req~ux.notifications.finished-task~1`
+
+A task notification never keeps a running progress bar after its task ended:
+
+- A successful task keeps its notification with full progress until the user dismisses it.
+- A failed task whose own error message is already shown to the user loses its notification.
+- Any other failed task turns into an error notification, without the exception text.
+- A cancelled task, and a finished task without a title, loses its notification.
+
+Needs: impl, utest
+
+## The default failure handler must log each failed UI background task once
+`req~ux.background-tasks.default-failure-logging~1`
+
+When a UI background task has no custom failure handler, the executor must leave logging to the default handler.
+
+Needs: impl, utest
+
+## The UI task executor must log the original stack trace for tasks with a custom failure handler
+`req~ux.background-tasks.custom-failure-logging~1`
+
+The stack trace must be available in the event log even when the custom handler only displays a dialog.
+
+Needs: impl, utest
+
+## macOS text inputs must provide native Control-key editing shortcuts by default
+`req~macos.text-editing-shortcuts~1`
+
+On macOS, text fields, text areas, and the BibTeX source editor must offer the standard macOS text-editing shortcuts as default key bindings: Control+A and Control+E (start and end of line), Control+F and Control+B (forward and backward one character), Control+P and Control+N (up and down one line), Control+O (insert a line break after the caret without moving the caret), Control+L (center the caret line in multi-line entry fields), and Control+T (transpose the characters around the caret).
+The default key bindings on other platforms remain unchanged.
+On macOS, the "macOS" key binding preset restores these shortcuts.
+Existing macOS settings receive these defaults for editor key bindings that are still unassigned, unless another action already uses the key combination.
+See <https://github.com/JabRef/jabref/issues/16529>.
+
+Needs: impl, utest
+
+### Display names in extended format
+`req~ui.names.display-extended~1`
+
+The main table displays the name `Jane Doe` for the BibLaTeX extended name `family=Doe, given=Jane`.
+
+Needs: impl
 
 <!-- markdownlint-disable-file MD022 -->

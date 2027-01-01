@@ -17,6 +17,7 @@ import javafx.scene.control.DialogPane;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTab;
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxExtension;
 import org.jabref.gui.undo.GuiUndoManager;
@@ -38,6 +39,7 @@ import org.jabref.logic.journals.AbbreviationPreferences;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.shared.DatabaseLocation;
 import org.jabref.logic.util.CurrentThreadTaskExecutor;
+import org.jabref.logic.util.io.FileSnapshot;
 import org.jabref.model.FieldChange;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -49,6 +51,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.SaveOrder;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,8 +59,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -123,6 +128,18 @@ class SaveDatabaseActionTest {
         saveDatabaseAction.save();
 
         verify(saveDatabaseAction, times(1)).saveAs(file, SaveDatabaseAction.SaveDatabaseMode.NORMAL, true);
+    }
+
+    @Test
+    void savingALoadingLibraryWritesNothing() {
+        when(dbContext.getDatabasePath()).thenReturn(Optional.empty());
+        when(libraryTab.isLoading()).thenReturn(true);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+        saveDatabaseAction.saveAs();
+
+        verify(dialogService, never()).showFileSaveDialog(any());
+        verify(saveDatabaseAction, never()).saveAs(any(), any(), anyBoolean());
     }
 
     @Test
@@ -199,7 +216,8 @@ class SaveDatabaseActionTest {
                 stateManager,
                 mock(JournalAbbreviationRepository.class),
                 new GitHandlerRegistry(mock(GitPreferences.class)),
-                new CurrentThreadTaskExecutor());
+                new CurrentThreadTaskExecutor(),
+                mock(NativeDesktop.class));
     }
 
     @Test
@@ -270,7 +288,7 @@ class SaveDatabaseActionTest {
 
         assertEquals("external content", Files.readString(file));
         assertEquals(SaveDatabaseAction.SaveResult.FAILURE, result);
-        verify(libraryTab, never()).resetChangedProperties();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
     }
 
     @Test
@@ -279,7 +297,7 @@ class SaveDatabaseActionTest {
         AtomicBoolean failSaveMutation = new AtomicBoolean();
         BibEntry entry = new BibEntry() {
             @Override
-            public Optional<FieldChange> setField(Field field, @Nullable String value, EntriesEventSource eventSource) {
+            public @NonNull Optional<FieldChange> setField(@NonNull Field field, @Nullable String value, @NonNull EntriesEventSource eventSource) {
                 if (failSaveMutation.get() && eventSource == EntriesEventSource.SAVE_ACTION) {
                     throw new IllegalArgumentException("expected failure");
                 }
@@ -301,6 +319,57 @@ class SaveDatabaseActionTest {
         verify(libraryTab, never()).registerUndoableChanges(any());
     }
 
+    // [utest->req~jabgui.autosaveandbackup.preserve-external-edits~1]
+    @Test
+    void autosavePreservesDiskEditsBeforeTheyAreCompared() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {External edit}}";
+        Files.writeString(file, external);
+
+        assertEquals(SaveDatabaseAction.SaveResult.DEFERRED, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab).resumeChangeMonitor();
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
+    }
+
+    @Test
+    void autosavePreservesDiskEditsAfterItsInitialCheckButBeforeTheWriterOpens() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.getAutosaveFileState()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {External edit}}";
+        when(metaData.getEncoding()).thenAnswer(_ -> {
+            Files.writeString(file, external);
+            return Optional.of(StandardCharsets.UTF_8);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.DEFERRED, saveDatabaseAction.save(SaveDatabaseAction.SaveDatabaseMode.SILENT));
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
+    }
+
+    // [utest->req~ux.external-library-changes.current-review~1]
+    @Test
+    void manualSavePreservesConcurrentExternalEditWhenReplacingReviewedVersion() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionForBibDatabase(
+                new BibDatabase(List.of(new BibEntry().withField(StandardField.TITLE, "Local edit"))));
+        when(libraryTab.suspendChangeMonitor()).thenReturn(Optional.ofNullable(FileSnapshot.read(file)));
+        String external = "@article{Key, title = {Newer external edit}}";
+        when(metaData.getEncoding()).thenAnswer(_ -> {
+            Files.writeString(file, external);
+            return Optional.of(StandardCharsets.UTF_8);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals(external, Files.readString(file));
+        verify(libraryTab, never()).resetChangedProperties(nullable(FileSnapshot.class));
+    }
+
     @Test
     void saveSuspendsAndResumesChangeMonitorAroundSuccessfulSave() throws Exception {
         BibDatabase database = new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first")));
@@ -314,5 +383,77 @@ class SaveDatabaseActionTest {
         var inOrder = inOrder(libraryTab);
         inOrder.verify(libraryTab).suspendChangeMonitor();
         inOrder.verify(libraryTab).resumeChangeMonitor();
+    }
+
+    // [utest->req~ux.external-library-changes.save-with-pending-review~1]
+    @Test
+    void savingWithAPendingReviewKeepsTheFileWhenCanceled() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        choosePendingReviewButton(2);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals("external content", Files.readString(file));
+    }
+
+    @Test
+    void savingWithAPendingReviewOverwritesTheFileOnRequest() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        choosePendingReviewButton(1);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+
+        assertNotEquals("external content", Files.readString(file));
+        verify(libraryTab, never()).reviewPendingChanges();
+    }
+
+    @Test
+    void savingGoesOnAfterThePendingReviewIsCompleted() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.reviewPendingChanges()).thenReturn(true);
+        choosePendingReviewButton(0);
+
+        assertEquals(SaveDatabaseAction.SaveResult.SUCCESS, saveDatabaseAction.save());
+
+        assertNotEquals("external content", Files.readString(file));
+    }
+
+    @Test
+    void savingStopsWhenThePendingReviewIsNotCompleted() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.reviewPendingChanges()).thenReturn(false);
+        choosePendingReviewButton(0);
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+
+        assertEquals("external content", Files.readString(file));
+    }
+
+    @Test
+    void savingOverAnUnreadableFileOffersOverwriteAndCancel() throws IOException {
+        saveDatabaseAction = createSaveDatabaseActionWithPendingReview();
+        when(libraryTab.hasUnreadableExternalChanges()).thenReturn(true);
+        when(dialogService.showCustomButtonDialogAndWait(any(), any(), any(),
+                any(ButtonType.class), any(ButtonType.class))).thenAnswer(invocation -> {
+            assertEquals("Overwrite", invocation.getArgument(3, ButtonType.class).getText());
+            assertEquals(ButtonType.CANCEL, invocation.getArgument(4));
+            return Optional.of(ButtonType.CANCEL);
+        });
+
+        assertEquals(SaveDatabaseAction.SaveResult.FAILURE, saveDatabaseAction.save());
+        assertEquals("external content", Files.readString(file));
+    }
+
+    private SaveDatabaseAction createSaveDatabaseActionWithPendingReview() throws IOException {
+        SaveDatabaseAction action = createSaveDatabaseActionForBibDatabase(new BibDatabase(List.of(new BibEntry().withField(StandardField.AUTHOR, "first"))));
+        Files.writeString(file, "external content");
+        when(libraryTab.isReviewPending()).thenReturn(true);
+        return action;
+    }
+
+    /// @param index the button to press: review, overwrite, or cancel
+    private void choosePendingReviewButton(int index) {
+        when(dialogService.showCustomButtonDialogAndWait(any(), any(), any(), any(ButtonType[].class)))
+                .thenAnswer(invocation -> Optional.of(invocation.getArgument(3 + index, ButtonType.class)));
     }
 }

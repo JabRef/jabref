@@ -69,7 +69,7 @@ class LayoutEntryTest {
         Reader reader = Reader.of(layoutFile.replace("__NEWLINE__", "\n"));
         Layout layout = new LayoutHelper(reader, mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class)).getLayoutFromText();
 
-        return layout.doLayout(entry, null);
+        return layout.doLayout(entry, new BibDatabase());
     }
 
     @ParameterizedTest
@@ -81,6 +81,15 @@ class LayoutEntryTest {
     void parseSingleMethodWithoutArguments(String expected, String input) {
         assertEquals(1, LayoutEntry.parseMethodsCalls(input).size());
         assertEquals(expected, LayoutEntry.parseMethodsCalls(input).getFirst().getFirst());
+    }
+
+    @Test
+    void persistedOOPreFormatterNameConvertsLatexToHtml() throws IOException {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "\\textit{Formatted title}");
+        Layout layout = new LayoutHelper(Reader.of("\\format[OOPreFormatter]{\\title}"),
+                LayoutFormatterPreferences.getDefault(), new JournalAbbreviationRepository()).getLayoutFromText();
+
+        assertEquals("<i>Formatted title</i>", layout.doLayout(entry, new BibDatabase(List.of(entry))));
     }
 
     @Test
@@ -112,7 +121,7 @@ class LayoutEntryTest {
         List<StringInt> parsedEntries = List.of(new StringInt("place_holder", 0),
                 new StringInt("testString", 0));
         BibDatabaseContext bibDatabaseContext = new BibDatabaseContext(new BibDatabase(), new MetaData(), null);
-        LayoutEntry layoutEntry = new LayoutEntry(parsedEntries, type, null, null, null);
+        LayoutEntry layoutEntry = new LayoutEntry(parsedEntries, type, List.of(), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class));
         assertThrows(UnsupportedOperationException.class, () -> layoutEntry.doLayout(bibDatabaseContext, StandardCharsets.UTF_8));
     }
 
@@ -128,7 +137,7 @@ class LayoutEntryTest {
         List<StringInt> parsedEntries = List.of(new StringInt("place_holder", 0),
                 new StringInt("testString", 0));
         BibDatabaseContext bibDatabaseContext = new BibDatabaseContext(new BibDatabase(), new MetaData(), null);
-        LayoutEntry layoutEntry = new LayoutEntry(parsedEntries, type, null, null, null);
+        LayoutEntry layoutEntry = new LayoutEntry(parsedEntries, type, List.of(), mock(LayoutFormatterPreferences.class), mock(JournalAbbreviationRepository.class));
         assertEquals(expectedValue, layoutEntry.doLayout(bibDatabaseContext, StandardCharsets.UTF_8));
     }
 }

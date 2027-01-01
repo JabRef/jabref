@@ -22,8 +22,6 @@ import javafx.util.Callback;
 
 import org.jabref.logic.util.strings.StringUtil;
 
-import org.reactfx.util.TriConsumer;
-
 /// Constructs a [javafx.scene.control.TreeTableCell] based on the view model of the row and a bunch of specified converter methods.
 ///
 /// @param <S> view model
@@ -162,9 +160,7 @@ public class ViewModelTableRowFactory<S> implements Callback<TableView<S>, Table
                     double y = anchorBounds.getMinY() + anchorBounds.getHeight() / 2;
                     Point2D screenPosition = row.getParent().localToScreen(x, y);
 
-                    if (row.getContextMenu() == null) {
-                        row.setContextMenu(contextMenuFactory.apply(row.getItem()));
-                    }
+                    row.setContextMenu(contextMenuFactory.apply(row.getItem()));
                     row.getContextMenu().show(row, screenPosition.getX(), screenPosition.getY());
                 }
             });

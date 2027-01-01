@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jabref.logic.journals.JournalAbbreviationLoader;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
@@ -26,16 +27,12 @@ import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.types.EntryType;
-import org.jabref.model.metadata.SaveOrder;
 import org.jabref.model.metadata.SelfContainedSaveOrder;
 
-import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Base class for export formats based on templates.
-@NullMarked
 public class TemplateExporter extends Exporter {
 
     static final String LAYOUT_PREFIX = "/resource/layout/";
@@ -105,7 +102,7 @@ public class TemplateExporter extends Exporter {
                             String directory,
                             FileType extension,
                             LayoutFormatterPreferences layoutPreferences,
-                            @Nullable SelfContainedSaveOrder saveOrder,
+                            SelfContainedSaveOrder saveOrder,
                             BlankLineBehaviour blankLineBehaviour) {
         super(consoleName, displayName, extension);
         if (lfFileName.endsWith(LAYOUT_EXTENSION)) {
@@ -115,7 +112,7 @@ public class TemplateExporter extends Exporter {
         }
         this.directory = directory;
         this.layoutPreferences = layoutPreferences;
-        this.saveOrder = saveOrder == null ? SaveOrder.getDefaultSaveOrder() : saveOrder;
+        this.saveOrder = saveOrder;
         this.blankLineBehaviour = blankLineBehaviour;
     }
 
@@ -180,28 +177,19 @@ public class TemplateExporter extends Exporter {
             return;
         }
 
-        try (AtomicFileWriter ps = new AtomicFileWriter(file, encodingToUse)) {
-            Layout beginLayout = null;
-
+        AtomicFileWriter ps = new AtomicFileWriter(file, encodingToUse);
+        boolean committed = false;
+        try {
             // Check if this export filter has bundled name formatters:
             // Add these to the preferences, so all layouts have access to the custom name formatters:
             readFormatterFile();
 
             List<String> missingFormatters = new ArrayList<>(1);
 
-            // Print header
-            try (Reader reader = getReader(lfFileName + BEGIN_INFIX + LAYOUT_EXTENSION)) {
-                LayoutHelper layoutHelper = new LayoutHelper(reader, fileDirForDatabase, layoutPreferences, abbreviationRepository);
-                beginLayout = layoutHelper.getLayoutFromText();
-            } catch (IOException _) {
-                // If an exception was cast, export filter doesn't have a begin
-                // file.
-            }
             // Write the header
-            if (beginLayout != null) {
-                ps.write(beginLayout.doLayout(databaseContext, encodingToUse));
-                missingFormatters.addAll(beginLayout.getMissingFormatters());
-            }
+            Optional<Layout> beginLayout = loadOptionalLayout(lfFileName + BEGIN_INFIX + LAYOUT_EXTENSION, fileDirForDatabase, abbreviationRepository);
+            ps.write(beginLayout.map(layout -> layout.doLayout(databaseContext, encodingToUse)).orElse(""));
+            beginLayout.ifPresent(layout -> missingFormatters.addAll(layout.getMissingFormatters()));
 
             /*
              * Write database entries; entries will be sorted as they appear on the
@@ -210,81 +198,67 @@ public class TemplateExporter extends Exporter {
             List<BibEntry> sorted = BibDatabaseWriter.getSortedEntries(entries, saveOrder);
 
             // Load default layout
-            Layout defLayout;
-            LayoutHelper layoutHelper;
-            try (Reader reader = getReader(lfFileName + LAYOUT_EXTENSION)) {
-                layoutHelper = new LayoutHelper(reader, fileDirForDatabase, layoutPreferences, abbreviationRepository);
-                defLayout = layoutHelper.getLayoutFromText();
-            }
-            if (defLayout != null) {
-                missingFormatters.addAll(defLayout.getMissingFormatters());
-                if (!missingFormatters.isEmpty()) {
-                    LOGGER.warn("Missing formatters found: {}", missingFormatters);
-                }
+            Layout defLayout = loadLayout(lfFileName + LAYOUT_EXTENSION, fileDirForDatabase, abbreviationRepository);
+            missingFormatters.addAll(defLayout.getMissingFormatters());
+            if (!missingFormatters.isEmpty()) {
+                LOGGER.warn("Missing formatters found: {}", missingFormatters);
             }
             Map<EntryType, Layout> layouts = new HashMap<>();
-            Layout layout;
 
             Number.serialExportNumber = 0;
             for (BibEntry entry : sorted) {
                 Number.serialExportNumber++; // Increment entry counter.
-                // Get the layout
-                EntryType type = entry.getType();
-                if (layouts.containsKey(type)) {
-                    layout = layouts.get(type);
-                } else {
-                    try (Reader reader = getReader(lfFileName + '.' + type.getName() + LAYOUT_EXTENSION)) {
-                        // We try to get a type-specific layout for this entry.
-                        layoutHelper = new LayoutHelper(reader, fileDirForDatabase, layoutPreferences, abbreviationRepository);
-                        layout = layoutHelper.getLayoutFromText();
-                        layouts.put(type, layout);
-                        if (layout != null) {
-                            missingFormatters.addAll(layout.getMissingFormatters());
-                        }
-                    } catch (IOException _) {
-                        // The exception indicates that no type-specific layout
-                        // exists, so we
-                        // go with the default one.
-                        layout = defLayout;
-                    }
-                }
+                Layout layout = layouts.computeIfAbsent(entry.getType(), type -> {
+                    Optional<Layout> typeLayout = loadOptionalLayout(lfFileName + '.' + type.getName() + LAYOUT_EXTENSION, fileDirForDatabase, abbreviationRepository);
+                    typeLayout.ifPresent(found -> missingFormatters.addAll(found.getMissingFormatters()));
+                    return typeLayout.orElse(defLayout);
+                });
 
                 // Write the entry
-                if (layout != null) {
-                    if (blankLineBehaviour == BlankLineBehaviour.DELETE_BLANKS) {
-                        String[] lines = layout.doLayout(entry, databaseContext.getDatabase()).split(BLANK_LINE_PATTERN);
-                        for (String line : lines) {
-                            if (!line.isBlank() && !line.isEmpty()) {
-                                ps.write(line + OS.NEWLINE);
-                            }
+                if (blankLineBehaviour == BlankLineBehaviour.DELETE_BLANKS) {
+                    String[] lines = layout.doLayout(entry, databaseContext.getDatabase()).split(BLANK_LINE_PATTERN);
+                    for (String line : lines) {
+                        if (!line.isBlank() && !line.isEmpty()) {
+                            ps.write(line + OS.NEWLINE);
                         }
-                    } else {
-                        ps.write(layout.doLayout(entry, databaseContext.getDatabase()));
                     }
+                } else {
+                    ps.write(layout.doLayout(entry, databaseContext.getDatabase()));
                 }
             }
 
-            // Print footer
-            Layout endLayout = null;
-            try (Reader reader = getReader(lfFileName + END_INFIX + LAYOUT_EXTENSION)) {
-                layoutHelper = new LayoutHelper(reader, fileDirForDatabase, layoutPreferences, abbreviationRepository);
-                endLayout = layoutHelper.getLayoutFromText();
-            } catch (IOException _) {
-                // If an exception was thrown, export filter doesn't have an end
-                // file.
-            }
-
-            // Write footer
-            if (endLayout != null) {
-                ps.write(endLayout.doLayout(databaseContext, encodingToUse));
-                missingFormatters.addAll(endLayout.getMissingFormatters());
-            }
+            // Write the footer
+            Optional<Layout> endLayout = loadOptionalLayout(lfFileName + END_INFIX + LAYOUT_EXTENSION, fileDirForDatabase, abbreviationRepository);
+            ps.write(endLayout.map(layout -> layout.doLayout(databaseContext, encodingToUse)).orElse(""));
+            endLayout.ifPresent(layout -> missingFormatters.addAll(layout.getMissingFormatters()));
 
             layoutPreferences.clearCustomExportNameFormatters();
 
             if (!missingFormatters.isEmpty() && LOGGER.isWarnEnabled()) {
                 LOGGER.warn("Formatters {} not found", String.join(", ", missingFormatters));
             }
+            ps.close();
+            committed = true;
+        } finally {
+            // [impl->req~logic.exporter.preserve-output-on-template-failure~1]
+            if (!committed) {
+                ps.abort();
+            }
+        }
+    }
+
+    private Layout loadLayout(String filename, List<Path> fileDirForDatabase, JournalAbbreviationRepository abbreviationRepository) throws IOException {
+        try (Reader reader = getReader(filename)) {
+            return new LayoutHelper(reader, fileDirForDatabase, layoutPreferences, abbreviationRepository).getLayoutFromText();
+        }
+    }
+
+    /// The header, the footer and the layouts for single entry types are optional: an export format does not have to provide them.
+    private Optional<Layout> loadOptionalLayout(String filename, List<Path> fileDirForDatabase, JournalAbbreviationRepository abbreviationRepository) {
+        try {
+            return Optional.of(loadLayout(filename, fileDirForDatabase, abbreviationRepository));
+        } catch (IOException _) {
+            return Optional.empty();
         }
     }
 

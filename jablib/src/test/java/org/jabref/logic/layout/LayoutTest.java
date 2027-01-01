@@ -2,11 +2,14 @@ package org.jabref.logic.layout;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.layout.format.NameFormatterPreferences;
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.field.StandardField;
@@ -16,6 +19,7 @@ import org.jabref.model.entry.types.UnknownEntryType;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
@@ -35,16 +39,20 @@ class LayoutTest {
         abbreviationRepository = mock(JournalAbbreviationRepository.class);
     }
 
-    private String layout(String layout, List<Path> fileDirForDatabase, BibEntry entry) throws IOException {
+    private String layout(String layout, List<Path> fileDirForDatabase, BibEntry entry, BibDatabase database) throws IOException {
         Reader layoutReader = Reader.of(layout.replace("__NEWLINE__", "\n"));
 
         return new LayoutHelper(layoutReader, fileDirForDatabase, layoutFormatterPreferences, abbreviationRepository)
                 .getLayoutFromText()
-                .doLayout(entry, null);
+                .doLayout(entry, database);
+    }
+
+    private String layout(String layout, List<Path> fileDirForDatabase, BibEntry entry) throws IOException {
+        return layout(layout, fileDirForDatabase, entry, new BibDatabase());
     }
 
     private String layout(String layout, BibEntry entry) throws IOException {
-        return layout(layout, List.of(), entry);
+        return layout(layout, List.of(), entry, new BibDatabase());
     }
 
     @Test
@@ -191,5 +199,32 @@ class LayoutTest {
         String layoutText = layout("\\author: \\author \\author+an", entry);
 
         assertEquals("Joe Doe and Mary Jane: Joe Doe and Mary Jane 1:corresponding,2:highlight", layoutText);
+    }
+
+    @Test
+    void xdataFieldsAreResolved() throws IOException {
+        BibEntry xdata = new BibEntry(new UnknownEntryType("xdata"))
+                .withCitationKey("CAT")
+                .withField(StandardField.PUBLISHER, "Addison-Wesley")
+                .withField(StandardField.ADDRESS, "Reading, MA")
+                .withField(StandardField.SERIES, "Computers and Typesetting");
+        BibEntry book = new BibEntry(StandardEntryType.Book)
+                .withCitationKey("Knuth")
+                .withField(StandardField.TITLE, "The TeX Book")
+                .withField(StandardField.XDATA, "CAT");
+        BibDatabase database = new BibDatabase(List.of(xdata, book));
+
+        String layoutText = layout("\\title\\begin{publisher}, \\publisher\\end{publisher} (\\address, \\series)", List.of(), book, database);
+
+        assertEquals("The TeX Book, Addison-Wesley (Reading, MA, Computers and Typesetting)", layoutText);
+    }
+
+    @Test
+    void mainFileDirectoryIsUsedWithoutDatabaseDirectories(@TempDir Path mainFileDirectory) throws IOException {
+        Path file = Files.createFile(mainFileDirectory.resolve("paper.pdf"));
+        when(layoutFormatterPreferences.getMainFileDirectory()).thenReturn(Optional.of(mainFileDirectory));
+        BibEntry entry = new BibEntry(StandardEntryType.Article).withField(StandardField.FILE, ":paper.pdf:PDF");
+
+        assertEquals(file.toString(), layout("\\format[FileLink]{\\file}", entry));
     }
 }

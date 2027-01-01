@@ -7,11 +7,15 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.GridPane;
 
 import org.jabref.gui.StateManager;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.mergeentries.threewaymerge.FieldRowViewModel.Selection;
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldNameCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.FieldValueCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.MergedFieldCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.MergedGroupsCell;
+import org.jabref.gui.mergeentries.threewaymerge.cell.ThreeWayMergeCell;
 import org.jabref.gui.mergeentries.threewaymerge.cell.sidebuttons.ToggleMergeUnmergeButton;
+import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffTextArea;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.SplitDiffHighlighter;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.UnifiedDiffHighlighter;
 import org.jabref.gui.mergeentries.threewaymerge.fieldsmerger.FieldMergerFactory;
@@ -21,9 +25,9 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldTextMapper;
+import org.jabref.model.entry.field.StandardField;
 
 import com.tobiasdiez.easybind.EasyBind;
-import org.fxmisc.richtext.StyleClassedTextArea;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,19 +41,19 @@ public class FieldRowView {
     private final FieldNameCell fieldNameCell;
     private final FieldValueCell leftValueCell;
     private final FieldValueCell rightValueCell;
-    private final MergedFieldCell mergedValueCell;
+    private final ThreeWayMergeCell mergedValueCell;
 
     private final ToggleGroup toggleGroup = new ToggleGroup();
 
     private GridPane parent;
 
-    public FieldRowView(Field field, BibEntry leftEntry, BibEntry rightEntry, BibEntry mergedEntry, FieldMergerFactory fieldMergerFactory, GuiPreferences preferences, StateManager stateManager, int rowIndex) {
+    public FieldRowView(Field field, BibEntry leftEntry, BibEntry rightEntry, BibEntry mergedEntry, FieldMergerFactory fieldMergerFactory, GuiPreferences preferences, NativeDesktop nativeDesktop, StateManager stateManager, int rowIndex) {
         viewModel = new FieldRowViewModel(field, leftEntry, rightEntry, mergedEntry, fieldMergerFactory);
 
         fieldNameCell = new FieldNameCell(FieldTextMapper.getDisplayName(field), rowIndex);
-        leftValueCell = new FieldValueCell(viewModel.getLeftFieldValue(), rowIndex, preferences, stateManager);
-        rightValueCell = new FieldValueCell(viewModel.getRightFieldValue(), rowIndex, preferences, stateManager);
-        mergedValueCell = new MergedFieldCell(viewModel.getMergedFieldValue(), rowIndex);
+        leftValueCell = new FieldValueCell(viewModel.getLeftFieldValue(), rowIndex, nativeDesktop, stateManager);
+        rightValueCell = new FieldValueCell(viewModel.getRightFieldValue(), rowIndex, nativeDesktop, stateManager);
+        mergedValueCell = createMergedValueCell(field, rowIndex, preferences, stateManager);
 
         // As a workaround we need to have a reference to the parent grid pane to be able to show/hide the row.
         // This won't be necessary when https://bugs.openjdk.org/browse/JDK-8136901 is fixed.
@@ -119,6 +123,13 @@ public class FieldRowView {
         });
     }
 
+    private ThreeWayMergeCell createMergedValueCell(Field field, int rowIndex, GuiPreferences preferences, StateManager stateManager) {
+        if (field == StandardField.GROUPS) {
+            return new MergedGroupsCell(viewModel.getMergedFieldValue(), rowIndex, preferences, stateManager);
+        }
+        return new MergedFieldCell(viewModel.getMergedFieldValue(), rowIndex);
+    }
+
     public void selectLeftValue() {
         viewModel.selectLeftValue();
     }
@@ -151,7 +162,7 @@ public class FieldRowView {
         return rightValueCell;
     }
 
-    public MergedFieldCell getMergedValueCell() {
+    public ThreeWayMergeCell getMergedValueCell() {
         return mergedValueCell;
     }
 
@@ -161,8 +172,8 @@ public class FieldRowView {
         }
         LOGGER.debug("Showing diffs...");
 
-        StyleClassedTextArea leftLabel = leftValueCell.getStyleClassedLabel();
-        StyleClassedTextArea rightLabel = rightValueCell.getStyleClassedLabel();
+        DiffTextArea leftLabel = leftValueCell.getDiffTextArea();
+        DiffTextArea rightLabel = rightValueCell.getDiffTextArea();
         // Clearing old diff styles based on previous diffConfig
         hideDiff();
         if (shouldShowDiffs.get()) {
@@ -195,13 +206,8 @@ public class FieldRowView {
 
         LOGGER.debug("Hiding diffs...");
 
-        int leftValueLength = getLeftValueCell().getStyleClassedLabel().getLength();
-        getLeftValueCell().getStyleClassedLabel().clearStyle(0, leftValueLength);
-        getLeftValueCell().getStyleClassedLabel().replaceText(viewModel.getLeftFieldValue());
-
-        int rightValueLength = getRightValueCell().getStyleClassedLabel().getLength();
-        getRightValueCell().getStyleClassedLabel().clearStyle(0, rightValueLength);
-        getRightValueCell().getStyleClassedLabel().replaceText(viewModel.getRightFieldValue());
+        leftValueCell.getDiffTextArea().setText(viewModel.getLeftFieldValue());
+        rightValueCell.getDiffTextArea().setText(viewModel.getRightFieldValue());
     }
 
     public boolean hasEqualLeftAndRightValues() {

@@ -2,10 +2,12 @@ package org.jabref.model.entry;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -19,6 +21,8 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import javafx.beans.Observable;
@@ -57,7 +61,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.eventbus.EventBus;
 import com.tobiasdiez.easybind.EasyBind;
 import com.tobiasdiez.easybind.optional.OptionalBinding;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,14 +109,28 @@ public class BibEntry {
     public static final String ENTRY_LINK_SEPARATOR = ",";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibEntry.class);
+    private static final Pattern LEADING_YEAR = Pattern.compile("^(\\d{4})[-/]");
 
-    private final SharedBibEntryData sharedBibEntryData;
+    private static final Set<Field> FORBIDDEN_INHERITANCE_FIELDS = Set.of(
+            StandardField.IDS,
+            StandardField.CROSSREF,
+            StandardField.XREF,
+            StandardField.ENTRYSET,
+            StandardField.RELATED,
+            StandardField.SORTKEY
+    );
+
+    // Volatile: replaced on the model thread, read by the shared database worker
+    private volatile SharedBibEntryData sharedBibEntryData;
 
     /// Map to store the words in every field
     private final Map<Field, Set<String>> fieldsAsWords = new HashMap<>();
 
     /// Cache that stores latex free versions of fields.
-    private final Map<Field, String> latexFreeFields = new ConcurrentHashMap<>();
+    private final Map<Field, LatexFreeField> latexFreeFields = new ConcurrentHashMap<>();
+
+    private record LatexFreeField(String source, String decoded) {
+    }
 
     /// Cache that stores the field as keyword lists (format &lt;Field, Separator, Keyword list>)
     private final MultiKeyMap<StandardField, Character, KeywordList> fieldsAsKeywords = new MultiKeyMap<>(StandardField.class);
@@ -196,12 +213,7 @@ public class BibEntry {
     /// @return the mapped field or null if there is no valid mapping available
     private Optional<Field> getSourceField(Field targetField, EntryType targetEntry, EntryType sourceEntry) {
         // 1. Sort out forbidden fields
-        if ((targetField == StandardField.IDS) ||
-                (targetField == StandardField.CROSSREF) ||
-                (targetField == StandardField.XREF) ||
-                (targetField == StandardField.ENTRYSET) ||
-                (targetField == StandardField.RELATED) ||
-                (targetField == StandardField.SORTKEY)) {
+        if (FORBIDDEN_INHERITANCE_FIELDS.contains(targetField)) {
             return Optional.empty();
         }
 
@@ -306,29 +318,30 @@ public class BibEntry {
         }
 
         // 3. Fallback to inherit the field with the same name.
-        return Optional.ofNullable(targetField);
+        return Optional.of(targetField);
     }
 
     /// Returns the text stored in the given field of the given bibtex entry
     /// which belongs to the given database.
     ///
-    /// If a database is given, this function will try to resolve any string
+    /// This function will try to resolve any string
     /// references in the field-value.
-    /// Also, if a database is given, this function will try to find values for
-    /// unset fields in the entry linked by the "crossref" ([StandardField#CROSSREF]) field, if any.
+    /// Also, this function will try to find values for
+    /// unset fields in entries linked by "xdata" ([StandardField#XDATA]) and
+    /// "crossref" ([StandardField#CROSSREF]), if any.
     ///
     /// @param field    The field to return the value of.
     /// @param database The database of the bibtex entry.
     /// @return The resolved field value or null if not found.
-    public Optional<String> getResolvedFieldOrAlias(Field field, @Nullable BibDatabase database) {
+    public Optional<String> getResolvedFieldOrAlias(Field field, BibDatabase database) {
         return genericGetResolvedFieldOrAlias(field, database, BibEntry::getFieldOrAlias);
     }
 
-    public Optional<String> getResolvedFieldOrAliasLatexFree(Field field, @Nullable BibDatabase database) {
+    public Optional<String> getResolvedFieldOrAliasLatexFree(Field field, BibDatabase database) {
         return genericGetResolvedFieldOrAlias(field, database, BibEntry::getFieldOrAliasLatexFree);
     }
 
-    private Optional<String> genericGetResolvedFieldOrAlias(Field field, @Nullable BibDatabase database, BiFunction<BibEntry, Field, Optional<String>> getFieldOrAlias) {
+    private Optional<String> genericGetResolvedFieldOrAlias(Field field, BibDatabase database, BiFunction<BibEntry, Field, Optional<String>> getFieldOrAlias) {
         if ((InternalField.TYPE_HEADER == field) || (InternalField.OBSOLETE_TYPE_HEADER == field)) {
             return Optional.of(type.get().getDisplayName());
         }
@@ -338,9 +351,12 @@ public class BibEntry {
         }
 
         Optional<String> result = getFieldOrAlias.apply(this, field);
+        if (result.isEmpty()) {
+            result = getFieldOrAliasFromXData(this, field, database, getFieldOrAlias);
+        }
         // If this field is not set, and the entry has a crossref, try to look up the
         // field in the referred entry, following the biblatex rules
-        if (result.isEmpty() && (database != null)) {
+        if (result.isEmpty()) {
             Optional<BibEntry> referred = database.getReferencedEntry(this);
             if (referred.isPresent()) {
                 EntryType sourceEntry = referred.get().type.get();
@@ -348,14 +364,67 @@ public class BibEntry {
                 Optional<Field> sourceField = getSourceField(field, targetEntry, sourceEntry);
 
                 if (sourceField.isPresent()) {
-                    result = getFieldOrAlias.apply(referred.get(), sourceField.get());
+                    result = getInheritableFieldOrAlias(referred.get(), sourceField.get(), getFieldOrAlias);
+                    if (result.isEmpty()) {
+                        result = getFieldOrAliasFromXData(referred.get(), sourceField.get(), database, getFieldOrAlias);
+                    }
                 }
             }
         }
 
-        return (database == null) || result.isEmpty() ?
-               result :
-               Optional.of(database.resolveForStrings(result.get()));
+        return result.map(database::resolveForStrings);
+    }
+
+    private Optional<String> getFieldOrAliasFromXData(BibEntry entry,
+                                                      Field field,
+                                                      BibDatabase database,
+                                                      BiFunction<BibEntry, Field, Optional<String>> getFieldOrAlias) {
+        if (FORBIDDEN_INHERITANCE_FIELDS.contains(field) || (field == StandardField.XDATA)) {
+            return Optional.empty();
+        }
+        Set<String> visitedKeys = new HashSet<>();
+        entry.getCitationKey().ifPresent(visitedKeys::add);
+        Deque<String> keysToVisit = new ArrayDeque<>();
+        pushXDataKeys(entry, keysToVisit, visitedKeys);
+
+        while (!keysToVisit.isEmpty()) {
+            String key = keysToVisit.pop();
+            if (!visitedKeys.add(key)) {
+                continue;
+            }
+            Optional<BibEntry> xdataEntry = database.getInheritanceSource(key);
+            Optional<String> directValue = xdataEntry.flatMap(target -> getInheritableFieldOrAlias(target, field, getFieldOrAlias));
+            if (directValue.isPresent()) {
+                return directValue;
+            }
+            xdataEntry.ifPresent(target -> pushXDataKeys(target, keysToVisit, visitedKeys));
+        }
+        return Optional.empty();
+    }
+
+    private static void pushXDataKeys(BibEntry sourceEntry, Deque<String> keysToVisit, Set<String> visitedKeys) {
+        Optional<String> xdataField = sourceEntry.getField(StandardField.XDATA);
+        if (xdataField.isEmpty()) {
+            return;
+        }
+        String[] rawKeys = xdataField.get().split(ENTRY_LINK_SEPARATOR);
+        for (int i = rawKeys.length - 1; i >= 0; i--) {
+            String key = rawKeys[i].trim();
+            if (!key.isEmpty() && !visitedKeys.contains(key)) {
+                keysToVisit.push(key);
+            }
+        }
+    }
+
+    private static Optional<String> getInheritableFieldOrAlias(BibEntry sourceEntry,
+                                                               Field field,
+                                                               BiFunction<BibEntry, Field, Optional<String>> getFieldOrAlias) {
+        Field alias = EntryConverter.FIELD_ALIASES.get(field);
+        if ((alias != null) && FORBIDDEN_INHERITANCE_FIELDS.contains(alias)
+                && sourceEntry.getField(field).filter(not(String::isEmpty)).isEmpty()) {
+            return Optional.empty();
+        }
+        return getFieldOrAlias.apply(sourceEntry, field);
     }
 
     /// Returns this entry's ID. It is used internally to distinguish different BibTeX entries.
@@ -375,7 +444,7 @@ public class BibEntry {
     ///
     /// @param id The ID to be used
     @VisibleForTesting
-    public void setId(@NonNull String id) {
+    public void setId(String id) {
         eventBus.post(new FieldChangedEvent(this, InternalField.INTERNAL_ID_FIELD, this.id, id));
         this.id = id;
         changed = true;
@@ -396,7 +465,6 @@ public class BibEntry {
     }
 
     /// If not present, [BibEntry#getAuthorTitleYear(int)] can be used
-    @NonNull
     public Optional<String> getCitationKey() {
         return Optional.ofNullable(fields.get(InternalField.KEY_FIELD))
                        .filter(StringUtil::isNotBlank);
@@ -427,7 +495,7 @@ public class BibEntry {
     /// Sets this entry's type and sets the changed flag to true
     ///
     /// If the new entry type equals the old entry type no changed flag is set.
-    public Optional<FieldChange> setType(@NonNull EntryType newType, EntriesEventSource eventSource) {
+    public Optional<FieldChange> setType(EntryType newType, EntriesEventSource eventSource) {
         EntryType oldType = type.get();
         if (newType.equals(oldType)) {
             return Optional.empty();
@@ -462,19 +530,17 @@ public class BibEntry {
             return getCitationKey();
         } else if (InternalField.TYPE_HEADER == field) {
             return Optional.of(type.get().getDisplayName());
-        } else if (latexFreeFields.containsKey(field)) {
-            return Optional.ofNullable(latexFreeFields.get(field));
-        } else {
-            Optional<String> fieldValue = getField(field);
-            if (fieldValue.isPresent()) {
-                // TODO: Do we need FieldFactory.isLaTeXField(field) here to filter?
-                String latexFreeValue = LatexToUnicodeAdapter.format(fieldValue.get()).intern();
-                latexFreeFields.put(field, latexFreeValue);
-                return Optional.of(latexFreeValue);
-            } else {
-                return Optional.empty();
-            }
         }
+
+        return getField(field).map(value -> {
+            // A search can finish decoding a field after an edit has invalidated its cache.
+            if (latexFreeFields.get(field) instanceof LatexFreeField cached && cached.source().equals(value)) {
+                return cached.decoded();
+            }
+            String decoded = LatexToUnicodeAdapter.format(value);
+            latexFreeFields.put(field, new LatexFreeField(value, decoded));
+            return decoded;
+        });
     }
 
     /// Returns true if the entry has the given field, or false if it is not set.
@@ -483,6 +549,8 @@ public class BibEntry {
     }
 
     /// Internal method used to get the content of a field (or its alias)
+    ///
+    /// Does some "intelligent" reading of date fields: DATE is treated as alias for YEAR, MONTH, DAY and vice versa.
     ///
     /// Used by [#getFieldOrAlias(Field)] and [#getFieldOrAliasLatexFree(Field)]
     ///
@@ -577,7 +645,7 @@ public class BibEntry {
 
     /// Sets a number of fields simultaneously. The given HashMap contains field
     /// names as keys, each mapped to the value to set.
-    public void setField(@NonNull Map<Field, String> fields) {
+    public void setField(Map<Field, String> fields) {
         fields.forEach(this::setField);
     }
 
@@ -586,19 +654,20 @@ public class BibEntry {
     /// @param field       The field to set
     /// @param value       The value to set - "null" for clear. Useful for cleaner code at fetchers.
     /// @param eventSource Source the event is sent from
-    public Optional<FieldChange> setField(@NonNull Field field,
+    public Optional<FieldChange> setField(Field field,
                                           @Nullable String value,
-                                          @NonNull EntriesEventSource eventSource) {
-        if (StringUtil.isNullOrEmpty(value)) {
+                                          EntriesEventSource eventSource) {
+        if ((value == null) || value.isEmpty()) {
             return clearField(field);
         }
 
-        String oldValue = getField(field).orElse(null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        String oldValue = getField(field).orElse("");
         if (value.equals(oldValue)) {
             return Optional.empty();
         }
 
-        boolean isNewField = oldValue == null;
+        boolean isNewField = !hasField(field);
         changed = true;
 
         invalidateFieldCache(field);
@@ -644,17 +713,17 @@ public class BibEntry {
         invalidateFieldCache(field);
         fields.remove(field);
 
-        FieldChange change = new FieldChange(this, field, oldValue.get(), null);
+        // [impl->req~logic.undo.absent-field-is-empty~1]
+        FieldChange change = new FieldChange(this, field, oldValue.get(), "");
         eventBus.post(new FieldAddedOrRemovedEvent(change, eventSource));
         return Optional.of(change);
     }
 
-    /// Determines whether this entry has all the given fields present. If a non-null
-    /// database argument is given, this method will try to look up missing fields in
-    /// entries linked by the "crossref" field, if any.
+    /// Determines whether this entry has all the given fields present. This method
+    /// will try to look up missing fields in entries linked by the "crossref" field, if any.
     ///
     /// @param fields   An array of field names to be checked.
-    /// @param database The database in which to look up crossref'd entries, if any. This argument can be null, meaning that no attempt will be made to follow crossrefs.
+    /// @param database The database in which to look up crossref'd entries, if any.
     /// @return true if all fields are set or could be resolved, false otherwise.
     public boolean allFieldsPresent(Collection<OrFields> fields, BibDatabase database) {
         return fields.stream().allMatch(field -> this.getResolvedFieldOrAlias(field, database).isPresent());
@@ -685,7 +754,7 @@ public class BibEntry {
     /// Method similar to [org.jabref.gui.entryeditor.SourceTab#getSourceString(BibEntry, BibDatabaseMode, FieldPreferences)]
     ///
     /// @return String representation - empty string in case of an error (to ease calling)
-    public @NonNull String getStringRepresentation(
+    public String getStringRepresentation(
             BibEntry entry,
             BibDatabaseMode type,
             BibEntryTypesManager entryTypesManager,
@@ -735,15 +804,9 @@ public class BibEntry {
         String formattedAuthors = AuthorList.fixAuthorLastNameOnlyCommas(authorField, false);
         String formattedTitle = LatexToUnicodeAdapter.format(titleField);
 
-        StringBuilder textBuilder = new StringBuilder();
-        textBuilder.append(formattedAuthors)
-                   .append(": \"")
-                   .append(formattedTitle)
-                   .append("\" (")
-                   .append(yearField)
-                   .append(')');
+        String textBuilder = formattedAuthors + ": \"" + formattedTitle + "\" (" + yearField + ')';
 
-        return StringUtil.limitStringLength(textBuilder.toString(), maxCharacters);
+        return StringUtil.limitStringLength(textBuilder, maxCharacters);
     }
 
     public String getKeyAuthorTitleYear(int maxCharacters) {
@@ -767,11 +830,26 @@ public class BibEntry {
         return getField(StandardField.ISBN).flatMap(ISBN::parse);
     }
 
-    /// Will return the publication date of the given bibtex entry conforming to ISO 8601, i.e. either YYYY or YYYY-MM.
+    /// Returns the publication date.
     ///
-    /// @return will return the publication date of the entry or null if no year was found.
+    /// The `date` field takes precedence.
+    /// If it is missing or cannot be parsed, the date is built from the `year`, `month`, and `day` fields.
+    /// If these do not yield a date either, the leading year of a malformed `date` (e.g. `2023-99-99`) is used.
     public Optional<Date> getPublicationDate() {
-        return getFieldOrAlias(StandardField.DATE).flatMap(Date::parse);
+        return getField(StandardField.DATE)
+                .flatMap(Date::parse)
+                .or(() -> Date.parse(
+                        getField(StandardField.YEAR),
+                        getField(StandardField.MONTH),
+                        getField(StandardField.DAY)))
+                .or(this::getLeadingYearOfDateField);
+    }
+
+    private Optional<Date> getLeadingYearOfDateField() {
+        return getField(StandardField.DATE)
+                .map(date -> LEADING_YEAR.matcher(date.strip()))
+                .filter(Matcher::find)
+                .flatMap(matcher -> Date.parse(Optional.of(matcher.group(1)), Optional.empty(), Optional.empty()));
     }
 
     public void setCommentsBeforeEntry(String parsedComments) {
@@ -782,11 +860,17 @@ public class BibEntry {
         return changed;
     }
 
+    /// Whether the BibTeX source this entry was read from can be written back as it is.
+    /// An entry that was not read from BibTeX has no source, so it has to be written from its fields even if it is unchanged.
+    public boolean hasReusableSource() {
+        return !changed && !parsedSerialization.isBlank();
+    }
+
     public void setChanged(boolean changed) {
         this.changed = changed;
     }
 
-    /// Required to trigger new serialization of the entry.
+    /// Required to trigger new serialization of an entry that was read from BibTeX, see [#hasReusableSource()].
     /// Reason: We don't have a `build()` command, we don't want to create a new serialization at each call,
     /// we need to construct a BibEntry with `changed=false` (which is the default) and thus we need a workaround.
     public BibEntry withChanged(boolean changed) {
@@ -794,11 +878,11 @@ public class BibEntry {
         return this;
     }
 
-    public Optional<FieldChange> putKeywords(List<String> keywords, @NonNull Character delimiter) {
+    public Optional<FieldChange> putKeywords(List<String> keywords, Character delimiter) {
         return putKeywords(new KeywordList(keywords), delimiter);
     }
 
-    public Optional<FieldChange> putKeywords(@NonNull KeywordList keywords, Character delimiter) {
+    public Optional<FieldChange> putKeywords(KeywordList keywords, Character delimiter) {
         Optional<String> oldValue = this.getField(StandardField.KEYWORDS);
 
         if (keywords.isEmpty()) {
@@ -818,7 +902,7 @@ public class BibEntry {
     /// Check if a keyword already exists (case insensitive), if not: add it
     ///
     /// @param keyword Keyword to add
-    public void addKeyword(@NonNull String keyword, Character delimiter) {
+    public void addKeyword(String keyword, Character delimiter) {
         if (keyword.isEmpty()) {
             return;
         }
@@ -835,7 +919,7 @@ public class BibEntry {
     /// Add multiple keywords to entry
     ///
     /// @param keywords Keywords to add
-    public void addKeywords(@NonNull Collection<String> keywords, Character delimiter) {
+    public void addKeywords(Collection<String> keywords, Character delimiter) {
         keywords.forEach(keyword -> addKeyword(keyword, delimiter));
     }
 
@@ -887,8 +971,16 @@ public class BibEntry {
         return sharedBibEntryData;
     }
 
+    /// Makes this entry another version of the given entry on the shared database.
+    ///
+    /// The data object itself is shared instead of copied: a write of the other entry that is still
+    /// queued assigns the shared id or increments the version later, and this entry has to see that.
+    public void shareSharedBibEntryDataWith(BibEntry other) {
+        this.sharedBibEntryData = other.sharedBibEntryData;
+    }
+
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
@@ -933,6 +1025,9 @@ public class BibEntry {
     }
 
     /// A copy is made of the parameter
+    ///
+    /// Unlike [#setField(Field,String)], this keeps empty values as they are. Callers should leave out
+    /// fields without a value, because [FieldChange] treats an empty value as an absent field.
     public BibEntry withFields(Map<Field, String> content) {
         this.fields = FXCollections.observableMap(new HashMap<>(content));
         this.setChanged(false);
@@ -1086,7 +1181,7 @@ public class BibEntry {
     ///
     /// Empty citation keys are not returned. There is no consistency check made.
     ///
-    /// @return List of citation keys; empty list if field is empty or not available.
+    /// @return Set of citation keys; empty list if field is empty or not available.
     public SequencedSet<String> getCites() {
         return this.getField(StandardField.CITES)
                    .stream()
@@ -1227,7 +1322,7 @@ public class BibEntry {
 
     /// Trims whitespaces at the beginning of the BibEntry
     public void trimLeft() {
-        this.parsedSerialization = parsedSerialization.trim(); // we should do "trimLeft", but currently, it is OK as is.
-        this.commentsBeforeEntry = commentsBeforeEntry.trim(); // we should do "trimLeft", but currently, it is OK as is.
+        this.parsedSerialization = parsedSerialization.stripLeading();
+        this.commentsBeforeEntry = commentsBeforeEntry.stripLeading();
     }
 }

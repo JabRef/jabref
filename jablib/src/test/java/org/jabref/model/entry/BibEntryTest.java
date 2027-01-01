@@ -27,6 +27,7 @@ import com.google.common.collect.Sets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -75,6 +76,25 @@ class BibEntryTest {
     void setFieldLeadsToAChangedEntry() {
         entry.setField(StandardField.AUTHOR, "value");
         assertTrue(entry.hasChanged());
+    }
+
+    @Test
+    void entryWithoutSourceHasNoReusableSource() {
+        entry.withField(StandardField.AUTHOR, "value");
+        assertFalse(entry.hasReusableSource());
+    }
+
+    @Test
+    void unchangedEntryWithSourceHasReusableSource() {
+        entry.setParsedSerialization("@Misc{key, author = {value}}");
+        assertTrue(entry.hasReusableSource());
+    }
+
+    @Test
+    void changedEntryWithSourceHasNoReusableSource() {
+        entry.setParsedSerialization("@Misc{key, author = {value}}");
+        entry.setField(StandardField.AUTHOR, "other value");
+        assertFalse(entry.hasReusableSource());
     }
 
     @Test
@@ -337,10 +357,10 @@ class BibEntryTest {
         List<OrFields> requiredFields = new ArrayList<>();
         requiredFields.add(new OrFields(StandardField.AUTHOR));
         requiredFields.add(new OrFields(StandardField.TITLE));
-        assertTrue(e.allFieldsPresent(requiredFields, null));
+        assertTrue(e.allFieldsPresent(requiredFields, new BibDatabase()));
 
         requiredFields.add(new OrFields(StandardField.YEAR));
-        assertFalse(e.allFieldsPresent(requiredFields, null));
+        assertFalse(e.allFieldsPresent(requiredFields, new BibDatabase()));
     }
 
     @Test
@@ -352,10 +372,10 @@ class BibEntryTest {
 
         List<OrFields> requiredFields = new ArrayList<>();
         requiredFields.add(new OrFields(StandardField.JOURNAL, StandardField.YEAR));
-        assertTrue(e.allFieldsPresent(requiredFields, null));
+        assertTrue(e.allFieldsPresent(requiredFields, new BibDatabase()));
 
         requiredFields.add(new OrFields(StandardField.YEAR, StandardField.ADDRESS));
-        assertFalse(e.allFieldsPresent(requiredFields, null));
+        assertFalse(e.allFieldsPresent(requiredFields, new BibDatabase()));
     }
 
     @Test
@@ -536,7 +556,7 @@ class BibEntryTest {
     void clearKeywordsReturnsChange() {
         entry.setField(StandardField.KEYWORDS, "Foo, Bar");
         Optional<FieldChange> change = entry.putKeywords(List.of(), ',');
-        assertEquals(Optional.of(new FieldChange(entry, StandardField.KEYWORDS, "Foo, Bar", null)), change);
+        assertEquals(Optional.of(new FieldChange(entry, StandardField.KEYWORDS, "Foo, Bar", "")), change);
     }
 
     @Test
@@ -864,5 +884,40 @@ class BibEntryTest {
     @MethodSource
     void isNotEmpty(BibEntry entry) {
         assertFalse(entry.isEmpty());
+    }
+
+    static Stream<Arguments> getPublicationDate() {
+        return Stream.of(
+                Arguments.of(Optional.of(new Date(2020, 5, 1)), new BibEntry().withField(StandardField.DATE, "2020-05-01")),
+                Arguments.of(Optional.of(new Date(2020, 5, 1)), new BibEntry()
+                        .withField(StandardField.YEAR, "2020")
+                        .withField(StandardField.MONTH, "#may#")
+                        .withField(StandardField.DAY, "1")),
+                Arguments.of(Optional.of(new Date(2020, 5)), new BibEntry()
+                        .withField(StandardField.DATE, "2020-05")
+                        .withField(StandardField.YEAR, "1999")),
+                Arguments.of(Optional.of(new Date(2023)), new BibEntry()
+                        .withField(StandardField.DATE, "2023-99-99")
+                        .withField(StandardField.YEAR, "2023")),
+                Arguments.of(Optional.of(new Date(2025, 2)), new BibEntry()
+                        .withField(StandardField.DATE, "garbage")
+                        .withField(StandardField.YEAR, "2025")
+                        .withField(StandardField.MONTH, "#feb#")),
+                Arguments.of(Optional.of(new Date(2025, 2)), new BibEntry()
+                        .withField(StandardField.YEAR, "2025")
+                        .withField(StandardField.MONTH, "#feb#")
+                        .withField(StandardField.DAY, "30")),
+                Arguments.of(Optional.of(new Date(2023)), new BibEntry().withField(StandardField.DATE, "2023-99-99")),
+                Arguments.of(Optional.of(new Date(2024)), new BibEntry()
+                        .withField(StandardField.DATE, "2023-99-99")
+                        .withField(StandardField.YEAR, "2024")),
+                Arguments.of(Optional.empty(), new BibEntry().withField(StandardField.DATE, "garbage")),
+                Arguments.of(Optional.empty(), new BibEntry()));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void getPublicationDate(Optional<Date> expected, BibEntry entry) {
+        assertEquals(expected, entry.getPublicationDate());
     }
 }

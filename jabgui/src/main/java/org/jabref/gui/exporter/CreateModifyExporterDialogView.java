@@ -51,6 +51,6 @@ public class CreateModifyExporterDialogView extends BaseDialog<ExporterViewModel
 
     @FXML
     private void browse(ActionEvent event) {
-        viewModel.browse();
+        viewModel.browse(getDialogPane().getScene().getWindow());
     }
 }

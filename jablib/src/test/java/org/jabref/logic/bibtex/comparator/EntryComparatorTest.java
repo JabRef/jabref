@@ -3,6 +3,7 @@ package org.jabref.logic.bibtex.comparator;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.StandardEntryType;
 
 import org.junit.jupiter.api.Test;
 
@@ -155,6 +156,19 @@ class EntryComparatorTest {
         BibEntry e2 = new BibEntry();
         assertEquals(1, new EntryComparator(false, false, StandardField.AUTHOR).compare(e1, e2));
     }
+
+    @Test
+    void articleIsBeforeBookWhenSortingByType() {
+        BibEntry article = new BibEntry(StandardEntryType.Article);
+        BibEntry book = new BibEntry(StandardEntryType.Book);
+        assertEquals(-1, new EntryComparator(false, false, InternalField.TYPE_HEADER).compare(article, book));
+    }
+
+    @Test
+    void nextComparatorDecidesIfFieldIsMissingInBothEntries() {
+        BibEntry e1 = new BibEntry().withField(StandardField.TITLE, "A");
+        BibEntry e2 = new BibEntry().withField(StandardField.TITLE, "B");
+        EntryComparator titleComparator = new EntryComparator(false, false, StandardField.TITLE);
+        assertEquals(-1, new EntryComparator(false, false, StandardField.AUTHOR, titleComparator).compare(e1, e2));
+    }
 }
-
-

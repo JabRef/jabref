@@ -10,6 +10,8 @@ extend-exclude = [
   "jablib/src/main/resources/icore/",
   "*.terms",
   "reachability-metadata.json",
+  # Generated DMG license contains Base64-encoded text
+  "jabgui/buildres/macos/JabRef-license.plist",
   # Translations are maintained at Crowdin
   "JabRef_*.properties",
   "**/src/test/resources/",
@@ -48,6 +50,7 @@ bigrading = "bigrading"
 nd = "nd"
 edn = "edn"
 thes = "thes"
+ths = "ths"
 rin = "rin"
 ein = "ein"
 ot = "ot"

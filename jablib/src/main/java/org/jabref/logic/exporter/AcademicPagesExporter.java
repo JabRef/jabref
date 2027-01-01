@@ -38,12 +38,9 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Exports JabRef entries to the [academicpages](https://academicpages.github.io) Jekyll template format.
 /// Each [BibEntry] is written as a separate Markdown file under `_publications/`.
 /// YAML front matter is rendered via JabRef's layout engine; file management and computed fields are handled in Java.
-@NullMarked
 public class AcademicPagesExporter extends Exporter {
 
     private static final String PUBLICATION_PATH = "publication";
@@ -89,9 +86,9 @@ public class AcademicPagesExporter extends Exporter {
         }
 
         String folderName = outputFile.getFileName().toString().replaceAll("\\.md$", "");
-        Path parent = outputFile.getParent() != null ? outputFile.getParent() : Path.of(".");
-        Path publicationsDir = parent.resolve(folderName).resolve("_publications");
-        Path filesDir = parent.resolve(folderName).resolve("files");
+        Path exportDir = outputFile.resolveSibling(folderName);
+        Path publicationsDir = exportDir.resolve("_publications");
+        Path filesDir = exportDir.resolve("files");
 
         try {
             Files.createDirectories(publicationsDir);

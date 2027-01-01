@@ -19,6 +19,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,20 +28,58 @@ public class ZoteroCitationMarkParser {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ZoteroCitationMarkParser.class);
 
+    @NullMarked
+    private enum CitationKeyPolicy {
+        ALLOW_ZOTERO_FALLBACK,
+        EXPLICIT_ONLY;
+
+        private Optional<String> getCitationKey(ZoteroCitationData.CitationItemData citationItem) {
+            return switch (this) {
+                case ALLOW_ZOTERO_FALLBACK ->
+                        ZoteroReferenceMark.getCitationKey(citationItem);
+                case EXPLICIT_ONLY ->
+                        ZoteroReferenceMark.getExplicitCitationKey(citationItem);
+            };
+        }
+    }
+
     private ZoteroCitationMarkParser() {
     }
 
     public static List<BibEntry> parseCslCitationJson(String cslJson) {
+        return parseCslCitationJson(cslJson, CitationKeyPolicy.ALLOW_ZOTERO_FALLBACK).stream()
+                                                                                     .map(ParsedEntry::entry)
+                                                                                     .toList();
+    }
+
+    /// Parses citation JSON for import while retaining each Zotero item's identity for deduplication.
+    /// The item identity is separate from the entry's citation key and is never assigned to that key.
+    public static List<ParsedEntry> parseCslCitationJsonForImportWithIdentity(String cslJson) {
+        return parseCslCitationJson(cslJson, CitationKeyPolicy.EXPLICIT_ONLY);
+    }
+
+    /// A parsed entry and its independent Zotero item identity, when the mark contains one.
+    @NullMarked
+    public record ParsedEntry(BibEntry entry, Optional<String> itemIdentity) {
+    }
+
+    private static List<ParsedEntry> parseCslCitationJson(String cslJson, CitationKeyPolicy citationKeyPolicy) {
         if (StringUtil.isBlank(cslJson)) {
             return List.of();
         }
 
         try {
             ZoteroCitationData citationData = GSON.fromJson(cslJson, ZoteroCitationData.class);
-            List<BibEntry> entries = new ArrayList<>();
-            List<ZoteroCitationData.CitationItemData> citationItemDataList = Optional.ofNullable(citationData.citationItems).orElse(List.of());
+            List<ParsedEntry> entries = new ArrayList<>();
+            List<ZoteroCitationData.CitationItemData> citationItemDataList = Optional.ofNullable(citationData)
+                                                                                     .map(data -> Optional.ofNullable(data.citationItems)
+                                                                                                          .orElse(List.of()))
+                                                                                     .orElse(List.of());
             for (ZoteroCitationData.CitationItemData citationItem : citationItemDataList) {
-                toBibEntry(citationItem).ifPresent(entries::add);
+                Optional.ofNullable(citationItem)
+                        .flatMap(item -> toBibEntry(item, citationKeyPolicy)
+                                .map(entry -> new ParsedEntry(entry, ZoteroReferenceMark.getItemIdentity(item))))
+                        .ifPresent(entries::add);
             }
 
             return entries;
@@ -85,10 +124,15 @@ public class ZoteroCitationMarkParser {
     }
 
     public static Optional<BibEntry> toBibEntry(ZoteroCitationData.CitationItemData citationItem) {
-        return toBibEntry(citationItem.itemData)
-                .map(entry -> ZoteroReferenceMark.getCitationKey(citationItem)
-                                                 .map(entry::withCitationKey)
-                                                 .orElse(entry));
+        return toBibEntry(citationItem, CitationKeyPolicy.ALLOW_ZOTERO_FALLBACK);
+    }
+
+    private static Optional<BibEntry> toBibEntry(ZoteroCitationData.CitationItemData citationItem, CitationKeyPolicy citationKeyPolicy) {
+        return Optional.ofNullable(citationItem.itemData)
+                       .flatMap(itemData -> toBibEntry(itemData)
+                               .map(entry -> citationKeyPolicy.getCitationKey(citationItem)
+                                                              .map(entry::withCitationKey)
+                                                              .orElse(entry)));
     }
 
     private static Optional<BibEntry> toBibEntry(ZoteroCitationData.ItemData itemData) {
@@ -100,7 +144,10 @@ public class ZoteroCitationMarkParser {
         List<ZoteroCitationData.AuthorData> authors = itemData.author == null ? List.of() : itemData.author;
         setAuthors(authors).ifPresent(value -> entry.withField(StandardField.AUTHOR, value));
         if (itemData.issued != null) {
-            setDate(entry, itemData.issued);
+            parseDate(itemData.issued).ifPresent(entry::withDate);
+        }
+        if (itemData.originalDate != null) {
+            parseDate(itemData.originalDate).ifPresent(date -> entry.withField(StandardField.ORIGDATE, date.getNormalized()));
         }
         for (Map.Entry<String, Field> fieldMapping : CSLItemTypeDefinitions.getFieldMappings(type, itemData).entrySet()) {
             setField(entry, fieldMapping.getValue(), itemData.getFieldValue(fieldMapping.getKey()));
@@ -125,22 +172,13 @@ public class ZoteroCitationMarkParser {
         return Optional.of(AuthorList.of(authors).getAsLastFirstNamesWithAnd(false));
     }
 
-    private static void setDate(BibEntry entry, ZoteroCitationData.IssuedData issuedData) {
-        if ((issuedData.dateParts == null) || issuedData.dateParts.isEmpty()) {
-            String rawDate = issuedData.raw;
-            if (rawDate != null && !StringUtil.isBlank(rawDate)) {
-                Date.parse(rawDate).ifPresent(entry::withDate);
-            }
-            return;
-        }
-
-        List<Object> dateParts = issuedData.dateParts.getFirst();
-        if ((dateParts == null) || dateParts.isEmpty()) {
-            String rawDate = issuedData.raw;
-            if (rawDate != null && !StringUtil.isBlank(rawDate)) {
-                Date.parse(rawDate).ifPresent(entry::withDate);
-            }
-            return;
+    private static Optional<Date> parseDate(ZoteroCitationData.DateData date) {
+        List<Object> dateParts = Optional.ofNullable(date.dateParts)
+                                         .filter(parts -> !parts.isEmpty())
+                                         .map(List::getFirst)
+                                         .orElse(List.of());
+        if (dateParts.isEmpty()) {
+            return Optional.ofNullable(date.raw).flatMap(Date::parse);
         }
 
         List<String> datePartStrings = new ArrayList<>();
@@ -152,8 +190,7 @@ public class ZoteroCitationMarkParser {
             }
         }
 
-        String dateString = String.join("-", datePartStrings);
-        Date.parse(dateString).ifPresent(entry::withDate);
+        return Date.parse(String.join("-", datePartStrings));
     }
 
     private static void setField(BibEntry entry, Field field, String value) {

@@ -1,15 +1,24 @@
 package org.jabref.gui.preferences.linkedfiles;
 
+import javafx.beans.property.SimpleBooleanProperty;
+
+import org.jabref.gui.DialogService;
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.walkthrough.declarative.WalkthroughNodeIds;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 
 public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabViewModel> {
 
-    public LinkedFilesTab() {
+    public LinkedFilesTab(GuiPreferences preferences,
+                          DialogService dialogService,
+                          TaskExecutor taskExecutor,
+                          NativeDesktop nativeDesktop) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new LinkedFilesTabViewModel(
                 dialogService,
                 preferences.getFilePreferences(),
@@ -31,7 +40,7 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
                                         mainDir -> mainDir
                                                 .configure(radio -> radio.setId(WalkthroughNodeIds.MAIN_FILE_DIRECTORY_RADIO))
                                                 .attachField(viewModel.mainFileDirectoryProperty(),
-                                                        path -> path.browse(viewModel::mainFileDirBrowse)
+                                                        path -> path.browse(() -> viewModel.mainFileDirBrowse(this.getContent().getScene().getWindow()))
                                                                     .disableWhen(viewModel.useBibLocationAsPrimaryProperty())
                                                                     .validate(viewModel.mainFileDirValidationStatus())))
                                 .radio(Localization.lang("Search and store files relative to library file location"),
@@ -66,17 +75,16 @@ public class LinkedFilesTab extends AbstractPreferenceTabView<LinkedFilesTabView
 
                 .section(Localization.lang("Attached files"), attached -> attached
                         .checkbox(Localization.lang("Show confirmation dialog when deleting attached files"), viewModel.confirmLinkedFileDeleteProperty())
-                        .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"), viewModel.moveToTrashProperty(),
-                                trash -> {
-                                    if (!NativeDesktop.get().moveToTrashSupported()) {
-                                        trash.disable();
-                                    }
-                                })
-                        .checkbox(Localization.lang("Update linked file paths during entry transfer if the files are accessible"), viewModel.adjustLinkedFilesOnTransferProperty())
-                        .checkbox(Localization.lang("Copy linked files on entry transfer when they would otherwise be inaccessible"), viewModel.copyLinkedFilesOnTransferProperty(),
-                                copy -> copy.disableWhen(viewModel.adjustLinkedFilesOnTransferProperty().not()))
-                        .checkbox(Localization.lang("Move linked files on entry transfer when they would otherwise be inaccessible"), viewModel.moveFilesOnTransferProperty(),
-                                move -> move.disableWhen(viewModel.adjustLinkedFilesOnTransferProperty().not())))
+                        // Without trash support files are deleted for good, whatever the preference says: the switch
+                        // then shows off, bound to a value of its own, and the stored preference stays untouched.
+                        .checkbox(Localization.lang("Move deleted files to trash (instead of deleting them)"),
+                                nativeDesktop.moveToTrashSupported() ? viewModel.moveToTrashProperty() : new SimpleBooleanProperty(false),
+                                trash -> trash.disableWhen(new SimpleBooleanProperty(!nativeDesktop.moveToTrashSupported()),
+                                        Localization.lang("Moving files to the trash is not supported on this system.")))
+                        .checkbox(Localization.lang("Update linked file paths during entry transfer if the files are accessible"), viewModel.adjustLinkedFilesOnTransferProperty(),
+                                adjust -> adjust.dependents(transfer -> transfer
+                                        .checkbox(Localization.lang("Copy linked files on entry transfer when they would otherwise be inaccessible"), viewModel.copyLinkedFilesOnTransferProperty())
+                                        .checkbox(Localization.lang("Move linked files on entry transfer when they would otherwise be inaccessible"), viewModel.moveFilesOnTransferProperty()))))
 
                 .build());
     }

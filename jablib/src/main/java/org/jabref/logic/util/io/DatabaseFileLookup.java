@@ -1,7 +1,6 @@
 package org.jabref.logic.util.io;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -11,8 +10,6 @@ import java.util.stream.Collectors;
 import org.jabref.logic.FilePreferences;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
-
-import org.jspecify.annotations.NonNull;
 
 /// Search class for files.
 ///
@@ -26,9 +23,8 @@ public class DatabaseFileLookup {
     private final Path pathOfDatabase;
 
     /// Creates an instance by passing a [org.jabref.model.database.BibDatabase] which will be used for the searches.
-    public DatabaseFileLookup(@NonNull BibDatabaseContext databaseContext, FilePreferences filePreferences) {
-        possibleFilePaths = Optional.ofNullable(databaseContext.getFileDirectories(filePreferences))
-                                    .orElse(new ArrayList<>());
+    public DatabaseFileLookup(BibDatabaseContext databaseContext, FilePreferences filePreferences) {
+        possibleFilePaths = databaseContext.getFileDirectories(filePreferences);
 
         for (BibEntry entry : databaseContext.getDatabase().getEntries()) {
             fileCache.addAll(parseFileField(entry));
@@ -50,7 +46,7 @@ public class DatabaseFileLookup {
         return fileCache.contains(pathname);
     }
 
-    private List<Path> parseFileField(@NonNull BibEntry entry) {
+    private List<Path> parseFileField(BibEntry entry) {
         return entry.getFiles().stream()
                     .filter(file -> !file.isOnlineLink()) // Do not query external file links (huge performance leak)
                     .map(file -> file.findIn(possibleFilePaths))

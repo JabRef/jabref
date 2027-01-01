@@ -1,6 +1,7 @@
 package org.jabref.gui.preferences.ai;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -39,7 +40,9 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.LocalizedNumbersUtils;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiDefaultEnums;
 import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.PredefinedChatModel;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.ai.summarization.SummarizatorKind;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
@@ -72,7 +75,10 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final BooleanProperty disableAutoGenerateSummaries = new SimpleBooleanProperty();
 
     private final ListProperty<AiProvider> aiProvidersList =
-            new SimpleListProperty<>(FXCollections.observableArrayList(AiProvider.values()));
+            new SimpleListProperty<>(FXCollections.observableArrayList(
+                    Arrays.stream(AiProvider.values())
+                          .filter(provider -> provider != AiProvider.DEBUG)
+                          .toList()));
     private final ObjectProperty<AiProvider> selectedAiProvider = new SimpleObjectProperty<>();
 
     private final ListProperty<String> chatModelsList =
@@ -83,16 +89,19 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final StringProperty openAiChatModel = new SimpleStringProperty();
     private final StringProperty mistralAiChatModel = new SimpleStringProperty();
     private final StringProperty geminiChatModel = new SimpleStringProperty();
+    private final StringProperty anthropicChatModel = new SimpleStringProperty();
     private final StringProperty huggingFaceChatModel = new SimpleStringProperty();
 
-    private final StringProperty currentApiKey = new SimpleStringProperty();
+    private final StringProperty currentApiKey = new SimpleStringProperty("");
 
-    private final StringProperty openAiApiKey = new SimpleStringProperty();
-    private final StringProperty mistralAiApiKey = new SimpleStringProperty();
-    private final StringProperty geminiAiApiKey = new SimpleStringProperty();
-    private final StringProperty huggingFaceApiKey = new SimpleStringProperty();
+    private final StringProperty openAiApiKey = new SimpleStringProperty("");
+    private final StringProperty mistralAiApiKey = new SimpleStringProperty("");
+    private final StringProperty geminiAiApiKey = new SimpleStringProperty("");
+    private final StringProperty anthropicApiKey = new SimpleStringProperty("");
+    private final StringProperty huggingFaceApiKey = new SimpleStringProperty("");
 
     private final BooleanProperty customizeExpertSettings = new SimpleBooleanProperty();
+    private final BooleanProperty enableAiDebugProvider = new SimpleBooleanProperty();
 
     private final ListProperty<String> embeddingModelsList =
             new SimpleListProperty<>(FXCollections.observableArrayList());
@@ -106,6 +115,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final StringProperty openAiApiBaseUrl = new SimpleStringProperty();
     private final StringProperty mistralAiApiBaseUrl = new SimpleStringProperty();
     private final StringProperty geminiApiBaseUrl = new SimpleStringProperty();
+    private final StringProperty anthropicApiBaseUrl = new SimpleStringProperty();
     private final StringProperty huggingFaceApiBaseUrl = new SimpleStringProperty();
 
     private final StringProperty chattingSystemMessageTemplate = new SimpleStringProperty();
@@ -132,12 +142,12 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final ListProperty<TokenEstimatorKind> tokenEstimationAlgorithmsProperty =
             new SimpleListProperty<>(FXCollections.observableArrayList(TokenEstimatorKind.values()));
 
-    private final StringProperty temperature = new SimpleStringProperty();
+    private final StringProperty temperature = new SimpleStringProperty("");
     private final IntegerProperty contextWindowSize = new SimpleIntegerProperty();
     private final IntegerProperty documentSplitterChunkSize = new SimpleIntegerProperty();
     private final IntegerProperty documentSplitterOverlapSize = new SimpleIntegerProperty();
     private final IntegerProperty ragMaxResultsCount = new SimpleIntegerProperty();
-    private final StringProperty ragMinScore = new SimpleStringProperty();
+    private final StringProperty ragMinScore = new SimpleStringProperty("");
 
     private final BooleanProperty disableBasicSettings = new SimpleBooleanProperty(true);
     private final BooleanProperty disableExpertSettings = new SimpleBooleanProperty(true);
@@ -238,10 +248,18 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         geminiAiApiKey.set(currentApiKey.get());
                         geminiApiBaseUrl.set(currentApiBaseUrl.get());
                     }
+                    case ANTHROPIC -> {
+                        anthropicChatModel.set(oldChatModel);
+                        anthropicApiKey.set(currentApiKey.get());
+                        anthropicApiBaseUrl.set(currentApiBaseUrl.get());
+                    }
                     case HUGGING_FACE -> {
                         huggingFaceChatModel.set(oldChatModel);
                         huggingFaceApiKey.set(currentApiKey.get());
                         huggingFaceApiBaseUrl.set(currentApiBaseUrl.get());
+                    }
+                    case DEBUG -> {
+                        // Will never be executed, as DEBUG should not appear in the AI provider selection.
                     }
                 }
             }
@@ -262,11 +280,23 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                     currentApiKey.set(geminiAiApiKey.get());
                     currentApiBaseUrl.set(geminiApiBaseUrl.get());
                 }
+                case ANTHROPIC -> {
+                    currentChatModel.set(anthropicChatModel.get());
+                    currentApiKey.set(anthropicApiKey.get());
+                    currentApiBaseUrl.set(anthropicApiBaseUrl.get());
+                }
                 case HUGGING_FACE -> {
                     currentChatModel.set(huggingFaceChatModel.get());
                     currentApiKey.set(huggingFaceApiKey.get());
                     currentApiBaseUrl.set(huggingFaceApiBaseUrl.get());
                 }
+                case DEBUG -> {
+                    // Will never be executed, as DEBUG should not appear in the AI provider selection.
+                }
+            }
+
+            if (customizeExpertSettings.get() && enableAiDebugProvider.get()) {
+                return;
             }
 
             new FetchAiModelsBackgroundTask(aiModelService, newValue, currentApiBaseUrl.get(), currentApiKey.get())
@@ -298,8 +328,13 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         mistralAiChatModel.set(newValue);
                 case GEMINI ->
                         geminiChatModel.set(newValue);
+                case ANTHROPIC ->
+                        anthropicChatModel.set(newValue);
                 case HUGGING_FACE ->
                         huggingFaceChatModel.set(newValue);
+                case DEBUG -> {
+                    // Will never be executed, as DEBUG should not appear in the AI provider selection.
+                }
             }
 
             contextWindowSize.set(PredefinedChatModelUtil.getContextWindowSize(aiProvider, newValue));
@@ -318,8 +353,13 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         mistralAiApiKey.set(newValue);
                 case GEMINI ->
                         geminiAiApiKey.set(newValue);
+                case ANTHROPIC ->
+                        anthropicApiKey.set(newValue);
                 case HUGGING_FACE ->
                         huggingFaceApiKey.set(newValue);
+                case DEBUG -> {
+                    // Will never be executed, as DEBUG should not appear in the AI provider selection.
+                }
             }
         });
 
@@ -336,13 +376,18 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                         mistralAiApiBaseUrl.set(newValue);
                 case GEMINI ->
                         geminiApiBaseUrl.set(newValue);
+                case ANTHROPIC ->
+                        anthropicApiBaseUrl.set(newValue);
                 case HUGGING_FACE ->
                         huggingFaceApiBaseUrl.set(newValue);
+                case DEBUG -> {
+                    // Will never be executed, as DEBUG should not appear in the AI provider selection.
+                }
             }
         });
 
         // A result only holds for the values it was tested with.
-        Stream.of(selectedAiProvider, currentChatModel, currentApiKey, currentApiBaseUrl, customizeExpertSettings)
+        Stream.of(selectedAiProvider, currentChatModel, currentApiKey, currentApiBaseUrl, customizeExpertSettings, enableAiDebugProvider)
               .forEach(property -> property.addListener((_, _, _) -> {
                   connectionTestState.set(ConnectionTestState.IDLE);
                   connectionTestDetails.set("");
@@ -368,15 +413,16 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 model -> !StringUtil.isBlank(model),
                 ValidationMessage.error(Localization.lang("Embedding model has to be provided")));
 
+        // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
         this.temperatureTypeValidator = new FunctionBasedValidator<>(
                 temperature,
-                temp -> LocalizedNumbersUtils.stringToDouble(temp).isPresent(),
+                temp -> StringUtil.isBlank(temp) || LocalizedNumbersUtils.stringToDouble(temp).isPresent(),
                 ValidationMessage.error(Localization.lang("Temperature must be a number")));
 
         // Source: https://platform.openai.com/docs/api-reference/chat/create#chat-create-temperature
         this.temperatureRangeValidator = new FunctionBasedValidator<>(
                 temperature,
-                temp -> LocalizedNumbersUtils.stringToDouble(temp).map(t -> t >= 0 && t <= 2).orElse(false),
+                temp -> StringUtil.isBlank(temp) || LocalizedNumbersUtils.stringToDouble(temp).map(t -> t >= 0 && t <= 2).orElse(false),
                 ValidationMessage.error(Localization.lang("Temperature must be between 0 and 2")));
 
         this.contextWindowSizeValidator = new FunctionBasedValidator<>(
@@ -435,25 +481,35 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         openAiApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.OPEN_AI));
         mistralAiApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.MISTRAL_AI));
         geminiAiApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.GEMINI));
+        anthropicApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.ANTHROPIC));
         huggingFaceApiKey.setValue(aiPreferences.getApiKeyForAiProvider(AiProvider.HUGGING_FACE));
 
         openAiApiBaseUrl.setValue(workingAiPreferences.getOpenAiApiBaseUrl());
         mistralAiApiBaseUrl.setValue(workingAiPreferences.getMistralAiApiBaseUrl());
         geminiApiBaseUrl.setValue(workingAiPreferences.getGeminiApiBaseUrl());
+        anthropicApiBaseUrl.setValue(workingAiPreferences.getAnthropicApiBaseUrl());
         huggingFaceApiBaseUrl.setValue(workingAiPreferences.getHuggingFaceApiBaseUrl());
 
         openAiChatModel.setValue(workingAiPreferences.getOpenAiChatModel());
         mistralAiChatModel.setValue(workingAiPreferences.getMistralAiChatModel());
         geminiChatModel.setValue(workingAiPreferences.getGeminiChatModel());
+        anthropicChatModel.setValue(workingAiPreferences.getAnthropicChatModel());
         huggingFaceChatModel.setValue(workingAiPreferences.getHuggingFaceChatModel());
 
         enableAi.setValue(workingAiPreferences.getAiFeaturesEnabledCurrently());
         autoGenerateSummaries.setValue(workingAiPreferences.getAutoGenerateSummaries());
         autoGenerateEmbeddings.setValue(workingAiPreferences.getAutoGenerateEmbeddings());
 
-        selectedAiProvider.setValue(workingAiPreferences.getAiProvider());
-
         customizeExpertSettings.setValue(workingAiPreferences.getCustomizeExpertSettings());
+        enableAiDebugProvider.setValue(workingAiPreferences.enableAiDebugProviderProperty().get());
+
+        AiProvider provider = workingAiPreferences.getAiProvider();
+        if (provider == AiProvider.DEBUG) {
+            // Will never be executed, as DEBUG should not appear in the AI provider selection.
+            selectedAiProvider.setValue(AiDefaultEnums.AI_PROVIDER);
+        } else {
+            selectedAiProvider.setValue(provider);
+        }
 
         selectedEmbeddingModel.setValue(workingAiPreferences.getEmbeddingModel());
 
@@ -473,7 +529,8 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         summarizationAlgorithmProperty.setValue(workingAiPreferences.getSummarizatorKind());
         tokenEstimationAlgorithmProperty.setValue(workingAiPreferences.getTokenEstimatorKind());
 
-        temperature.setValue(LocalizedNumbersUtils.doubleToString(workingAiPreferences.getTemperature()));
+        Double storedTemperature = workingAiPreferences.temperatureProperty().get();
+        temperature.setValue(storedTemperature == null ? "" : LocalizedNumbersUtils.doubleToString(storedTemperature));
         contextWindowSize.setValue(workingAiPreferences.getContextWindowSize());
         documentSplitterChunkSize.setValue(workingAiPreferences.getDocumentSplitterChunkSize());
         documentSplitterOverlapSize.setValue(workingAiPreferences.getDocumentSplitterOverlapSize());
@@ -491,25 +548,33 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setAutoGenerateEmbeddings(autoGenerateEmbeddings.get());
         workingAiPreferences.setAutoGenerateSummaries(autoGenerateSummaries.get());
 
-        workingAiPreferences.setAiProvider(selectedAiProvider.get());
+        if (selectedAiProvider.get() == AiProvider.DEBUG) {
+            // Will never be executed, as DEBUG should not appear in the AI provider selection.
+        } else if (selectedAiProvider.get() != null) {
+            workingAiPreferences.setAiProvider(selectedAiProvider.get());
+        }
 
         workingAiPreferences.setOpenAiChatModel(openAiChatModel.get() == null ? "" : openAiChatModel.get());
         workingAiPreferences.setMistralAiChatModel(mistralAiChatModel.get() == null ? "" : mistralAiChatModel.get());
         workingAiPreferences.setGeminiChatModel(geminiChatModel.get() == null ? "" : geminiChatModel.get());
+        workingAiPreferences.setAnthropicChatModel(anthropicChatModel.get() == null ? "" : anthropicChatModel.get());
         workingAiPreferences.setHuggingFaceChatModel(huggingFaceChatModel.get() == null ? "" : huggingFaceChatModel.get());
 
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.OPEN_AI, openAiApiKey.get() == null ? "" : openAiApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.MISTRAL_AI, mistralAiApiKey.get() == null ? "" : mistralAiApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.GEMINI, geminiAiApiKey.get() == null ? "" : geminiAiApiKey.get());
-        aiPreferences.storeAiApiKeyInKeyring(AiProvider.HUGGING_FACE, huggingFaceApiKey.get() == null ? "" : huggingFaceApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.OPEN_AI, openAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.MISTRAL_AI, mistralAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.GEMINI, geminiAiApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.ANTHROPIC, anthropicApiKey.get());
+        aiPreferences.storeAiApiKeyInKeyring(AiProvider.HUGGING_FACE, huggingFaceApiKey.get());
 
         workingAiPreferences.setCustomizeExpertSettings(customizeExpertSettings.get());
+        workingAiPreferences.setEnableAiDebugProvider(enableAiDebugProvider.get());
 
         workingAiPreferences.setEmbeddingModel(selectedEmbeddingModel.get());
 
         workingAiPreferences.setOpenAiApiBaseUrl(openAiApiBaseUrl.get() == null ? "" : openAiApiBaseUrl.get());
         workingAiPreferences.setMistralAiApiBaseUrl(mistralAiApiBaseUrl.get() == null ? "" : mistralAiApiBaseUrl.get());
         workingAiPreferences.setGeminiApiBaseUrl(geminiApiBaseUrl.get() == null ? "" : geminiApiBaseUrl.get());
+        workingAiPreferences.setAnthropicApiBaseUrl(anthropicApiBaseUrl.get() == null ? "" : anthropicApiBaseUrl.get());
         workingAiPreferences.setHuggingFaceApiBaseUrl(huggingFaceApiBaseUrl.get() == null ? "" : huggingFaceApiBaseUrl.get());
 
         workingAiPreferences.setChattingSystemMessageTemplate(chattingSystemMessageTemplate.get());
@@ -529,7 +594,9 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         workingAiPreferences.setTokenEstimatorKind(tokenEstimationAlgorithmProperty.get());
 
         // We already check the correctness of temperature and RAG minimum score in validators, so we don't need to check it here.
-        workingAiPreferences.setTemperature(LocalizedNumbersUtils.stringToDouble(oldLocale, temperature.get()).get());
+        workingAiPreferences.setTemperature(StringUtil.isBlank(temperature.get())
+                                            ? null
+                                            : LocalizedNumbersUtils.stringToDouble(oldLocale, temperature.get()).get());
         workingAiPreferences.setContextWindowSize(contextWindowSize.get());
         workingAiPreferences.setDocumentSplitterChunkSize(documentSplitterChunkSize.get());
         workingAiPreferences.setDocumentSplitterOverlapSize(documentSplitterOverlapSize.get());
@@ -541,11 +608,14 @@ public class AiTabViewModel implements PreferenceTabViewModel {
 
     /// Tests the connection with the values currently entered in the dialog, not the stored preferences.
     public BackgroundTask<String> testConnectionTask() {
-        AiProvider provider = selectedAiProvider.get();
-        String modelName = currentChatModel.get();
-        String apiKey = currentApiKey.get();
-        String baseUrl = customizeExpertSettings.get() ? currentApiBaseUrl.get() : provider.getApiUrl();
-        double temperatureValue = LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse((double) AiDefaultExpertSettings.TEMPERATURE);
+        boolean isDebug = customizeExpertSettings.get() && enableAiDebugProvider.get();
+        AiProvider provider = isDebug ? AiProvider.DEBUG : (selectedAiProvider.get() != null ? selectedAiProvider.get() : AiDefaultEnums.AI_PROVIDER);
+        String modelName = isDebug ? PredefinedChatModel.DEBUG.getName() : currentChatModel.get();
+        String apiKey = isDebug ? "" : currentApiKey.get();
+        String baseUrl = isDebug ? AiProvider.DEBUG.getApiUrl() : (customizeExpertSettings.get() ? currentApiBaseUrl.get() : provider.getApiUrl());
+        @Nullable Double temperatureValue = customizeExpertSettings.get()
+                                            ? LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null)
+                                            : null;
         int contextWindow = contextWindowSize.get();
         TokenEstimatorKind tokenEstimatorKind = tokenEstimationAlgorithmProperty.get();
         return BackgroundTask.wrap(() -> aiModelService.testConnection(provider, modelName, apiKey, temperatureValue, baseUrl, contextWindow, tokenEstimatorKind));
@@ -570,9 +640,12 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 .executeWith(taskExecutor);
     }
 
+    public void resetApiBaseUrl() {
+        currentApiBaseUrl.set(selectedAiProvider.get().getApiUrl());
+    }
+
     public void resetExpertSettings() {
-        String resetApiBaseUrl = selectedAiProvider.get().getApiUrl();
-        currentApiBaseUrl.set(resetApiBaseUrl);
+        resetApiBaseUrl();
 
         contextWindowSize.set(PredefinedChatModelUtil.getContextWindowSize(selectedAiProvider.get(), currentChatModel.get()));
 
@@ -588,6 +661,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         documentSplitterOverlapSize.set(AiDefaultExpertSettings.DOCUMENT_SPLITTER_OVERLAP_SIZE);
         ragMaxResultsCount.set(AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT);
         ragMinScore.set(LocalizedNumbersUtils.doubleToString(AiDefaultExpertSettings.RAG_MIN_SCORE));
+        enableAiDebugProvider.set(AiDefaultExpertSettings.ENABLE_AI_DEBUG_PROVIDER);
     }
 
     public void resetTemplates() {
@@ -723,6 +797,10 @@ public class AiTabViewModel implements PreferenceTabViewModel {
 
     public BooleanProperty customizeExpertSettingsProperty() {
         return customizeExpertSettings;
+    }
+
+    public BooleanProperty enableAiDebugProviderProperty() {
+        return enableAiDebugProvider;
     }
 
     public ReadOnlyListProperty<String> embeddingModelsProperty() {

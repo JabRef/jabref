@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.os.OS;
+import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
@@ -98,7 +99,7 @@ class FileUtilTest {
         entry.setField(StandardField.TITLE, "mytitle");
 
         assertEquals("1234 - mytitle",
-                FileUtil.createFileNameFromPattern(null, entry, fileNamePattern).get());
+                FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern).get());
     }
 
     @Test
@@ -109,7 +110,7 @@ class FileUtilTest {
         entry.setField(StandardField.TITLE, "mytitle");
 
         assertEquals("1234 - mytitle",
-                FileUtil.createFileNameFromPattern(null, entry, fileNamePattern).get());
+                FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern).get());
     }
 
     @Test
@@ -120,7 +121,7 @@ class FileUtilTest {
         entry.setField(StandardField.TITLE, "mytitle");
 
         assertEquals("1234",
-                FileUtil.createFileNameFromPattern(null, entry, fileNamePattern).get());
+                FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern).get());
     }
 
     @Test
@@ -130,7 +131,7 @@ class FileUtilTest {
         entry.setCitationKey("1234");
         entry.setField(StandardField.TITLE, "mytitle");
 
-        assertEquals("1234", FileUtil.createFileNameFromPattern(null, entry, fileNamePattern).get());
+        assertEquals("1234", FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern).get());
     }
 
     @Test
@@ -139,7 +140,7 @@ class FileUtilTest {
         BibEntry entry = new BibEntry();
         entry.setField(StandardField.TITLE, "mytitle");
 
-        assertEquals(Optional.empty(), FileUtil.createFileNameFromPattern(null, entry, fileNamePattern));
+        assertEquals(Optional.empty(), FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern));
     }
 
     @Test
@@ -148,7 +149,7 @@ class FileUtilTest {
         BibEntry entry = new BibEntry();
         entry.setCitationKey("1234");
 
-        assertEquals("1234", FileUtil.createFileNameFromPattern(null, entry, fileNamePattern).get());
+        assertEquals("1234", FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern).get());
     }
 
     @Test
@@ -156,7 +157,7 @@ class FileUtilTest {
         String fileNamePattern = "[title]";
         BibEntry entry = new BibEntry();
 
-        assertEquals(Optional.empty(), FileUtil.createFileNameFromPattern(null, entry, fileNamePattern));
+        assertEquals(Optional.empty(), FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern));
     }
 
     @Test
@@ -164,7 +165,7 @@ class FileUtilTest {
         String fileNamePattern = "-";
         BibEntry entry = new BibEntry();
 
-        assertEquals(Optional.empty(), FileUtil.createFileNameFromPattern(null, entry, fileNamePattern));
+        assertEquals(Optional.empty(), FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern));
     }
 
     @Test
@@ -175,7 +176,7 @@ class FileUtilTest {
         entry.setField(StandardField.YEAR, "1868");
         entry.setField(StandardField.PAGES, "567-579");
 
-        assertEquals("1868_Kitsune_567", FileUtil.createFileNameFromPattern(null, entry, fileNamePattern).get());
+        assertEquals("1868_Kitsune_567", FileUtil.createFileNameFromPattern(new BibDatabase(), entry, fileNamePattern).get());
     }
 
     @Test
@@ -185,7 +186,7 @@ class FileUtilTest {
                 .withCitationKey("BrayBuildingCommunity")
                 .withField(StandardField.TITLE, "Building \\mkbibquote{Community}");
         String expected = "BrayBuildingCommunity - Building Community";
-        Optional<String> result = FileUtil.createFileNameFromPattern(null, entry, pattern);
+        Optional<String> result = FileUtil.createFileNameFromPattern(new BibDatabase(), entry, pattern);
         assertEquals(expected, result.get());
     }
 
@@ -440,7 +441,7 @@ class FileUtilTest {
         entry.setField(StandardField.YEAR, "1998");
         entry.setField(StandardField.AUTHOR, "A. Åuthör and Author, Bete");
 
-        assertEquals("PDF/1998/Åuthör/1234 - mytitle", FileUtil.createDirNameFromPattern(null, entry, fileDirPattern));
+        assertEquals("PDF/1998/Åuthör/1234 - mytitle", FileUtil.createDirNameFromPattern(new BibDatabase(), entry, fileDirPattern));
     }
 
     @Test
@@ -451,7 +452,7 @@ class FileUtilTest {
         entry.setField(StandardField.YEAR, "1998");
         entry.setField(StandardField.AUTHOR, "A. Åuthör and Author, Bete");
 
-        assertEquals("", FileUtil.createDirNameFromPattern(null, entry, ""));
+        assertEquals("", FileUtil.createDirNameFromPattern(new BibDatabase(), entry, ""));
     }
 
     @Test
@@ -584,7 +585,7 @@ class FileUtilTest {
     }
 
     @Test
-    public void cTemp() {
+    void cTemp() {
         String fileName = "c:\\temp.pdf";
         if (OS.WINDOWS) {
             assertFalse(FileUtil.detectBadFileName(fileName));
@@ -722,13 +723,8 @@ class FileUtilTest {
 
     @ParameterizedTest
     @CsvSource({
-            "''                             ,                                     ,   ",
-            "''                             ,                                     , -3",
-            "''                             ,                                     ,  0",
-            "''                             ,                                     ,  3",
-            "''                             ,                                     ,  5",
-            "''                             ,                                     , 10",
-            "''                             , thisisatestfile.pdf                 ,   ",
+            "''                             , ''                                  ,  0",
+            "''                             , ''                                  , 10",
             "''                             , thisisatestfile.pdf                 , -5",
             "''                             , thisisatestfile.pdf                 ,  0",
             "...                            , thisisatestfile.pdf                 ,  3",
@@ -740,7 +736,7 @@ class FileUtilTest {
             "longfilename.extr...           , longfilename.extremelylongextension , 20",
             "lo...me.extremelylongextension , longfilename.extremelylongextension , 30",
     })
-    void shortenFileName(String expected, String fileName, Integer maxLength) {
+    void shortenFileName(String expected, String fileName, int maxLength) {
         assertEquals(expected, FileUtil.shortenFileName(fileName, maxLength));
     }
 
@@ -758,5 +754,13 @@ class FileUtilTest {
     @ValueSource(strings = {"/home/username/Downloads/test.bib"})
     void convertCygwinPathToWindowsShouldReturnOriginalFilePathWhenRunningOnWindows(String filePath) {
         assertEquals(Path.of(filePath), FileUtil.convertCygwinPathToWindows(filePath));
+    }
+
+    @Test
+    void getLinkedDirNameWithTraversalInAuthor() {
+        // End to end: BibTeX input producing safe directory name
+        BibEntry entry = new BibEntry();
+        entry.setField(StandardField.AUTHOR, "../../../../Desktop");
+        assertEquals("Desktop", FileUtil.createDirNameFromPattern(new BibDatabase(), entry, "[author]"));
     }
 }

@@ -1,19 +1,23 @@
 package org.jabref.gui.mergeentries.threewaymerge.cell;
 
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 
-import org.jabref.gui.util.BindingsHelper;
-
-import org.fxmisc.richtext.StyleClassedTextArea;
+import com.tobiasdiez.easybind.EasyBind;
+import jfx.incubator.scene.control.richtext.RichTextArea;
+import jfx.incubator.scene.control.richtext.TextPos;
+import jfx.incubator.scene.control.richtext.model.BasicTextModel;
 
 public class MergedFieldCell extends ThreeWayMergeCell {
-    private static final String DEFAULT_STYLE_CLASS = "merged-field";
+    static final String DEFAULT_STYLE_CLASS = "merged-field";
 
-    private final StyleClassedTextArea textArea = new StyleClassedTextArea();
+    private final RichTextArea textArea = new RichTextArea(new BasicTextModel());
+    private boolean updatingTextArea;
 
     public MergedFieldCell(String text, int rowIndex) {
         super(text, rowIndex);
@@ -27,20 +31,35 @@ public class MergedFieldCell extends ThreeWayMergeCell {
     }
 
     private void initializeTextArea() {
-        BindingsHelper.bindBidirectional(textArea.textProperty(),
-                textProperty(),
-                textArea::replaceText,
-                textProperty()::setValue);
+        EasyBind.subscribe(textProperty(), this::updateTextArea);
+        textArea.getModel().addListener(change -> {
+            if (change.isEdit() && !updatingTextArea) {
+                textProperty().set(getEditorText());
+            }
+        });
 
         setAlignment(Pos.CENTER);
         textArea.setWrapText(true);
-        textArea.setAutoHeight(true);
+        textArea.setUseContentHeight(true);
         textArea.setPadding(new Insets(8));
         HBox.setHgrow(textArea, Priority.ALWAYS);
+    }
 
-        textArea.addEventFilter(ScrollEvent.SCROLL, e -> {
-            e.consume();
-            MergedFieldCell.this.fireEvent(e.copyFor(e.getSource(), MergedFieldCell.this));
-        });
+    private void updateTextArea(String text) {
+        if (text.equals(getEditorText())) {
+            return;
+        }
+        updatingTextArea = true;
+        try {
+            textArea.replaceText(TextPos.ZERO, textArea.getDocumentEnd(), text);
+        } finally {
+            updatingTextArea = false;
+        }
+    }
+
+    private String getEditorText() {
+        return IntStream.range(0, textArea.getParagraphCount())
+                        .mapToObj(textArea::getPlainText)
+                        .collect(Collectors.joining("\n"));
     }
 }

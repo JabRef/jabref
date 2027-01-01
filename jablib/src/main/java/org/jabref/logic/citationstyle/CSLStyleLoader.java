@@ -10,8 +10,6 @@ import java.util.Optional;
 
 import org.jabref.logic.openoffice.OpenOfficePreferences;
 
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
@@ -37,16 +35,16 @@ public record CSLStyleLoader(
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CSLStyleLoader.class);
 
-    public CSLStyleLoader(@NonNull OpenOfficePreferences openOfficePreferences) {
+    public CSLStyleLoader(OpenOfficePreferences openOfficePreferences) {
         this.openOfficePreferences = openOfficePreferences;
         loadExternalStyles();
     }
 
-    /// Returns a list of all available citation styles (both internal and external).
+    /// Returns an unmodifiable snapshot of all available citation styles, with internal styles before external styles.
     public static List<CitationStyle> getStyles() {
         List<CitationStyle> result = new ArrayList<>(getInternalStyles());
         result.addAll(EXTERNAL_STYLES);
-        return result;
+        return List.copyOf(result);
     }
 
     /// Returns the default citation style which is currently set to [CSLStyleLoader#DEFAULT_STYLE].
@@ -79,19 +77,11 @@ public record CSLStyleLoader(
                         .forEach(key -> LOGGER.error("Citation style catalog has no '{}' entry. Please execute './gradlew jablib:clean jablib:build' to update the citation style cache.", key));
 
                 for (Map<String, Object> info : styleInfoList) {
-                    @NonNull
-                    String path = (String) info.get("path");
-                    @NonNull
-                    String title = (String) info.get("title");
-                    @NonNull
-                    String styleId = Optional.ofNullable((String) info.get("styleId")).orElse("");
-                    @NonNull
-                    String styleClass = Optional.ofNullable((String) info.get("styleClass")).orElse("");
-                    @Nullable
-                    String shortTitle = (String) info.get("shortTitle");
-                    if (shortTitle == null) {
-                        shortTitle = title;
-                    }
+                    String path = getString(info, "path", "");
+                    String title = getString(info, "title", "");
+                    String styleId = getString(info, "styleId", "");
+                    String styleClass = getString(info, "styleClass", "");
+                    String shortTitle = getString(info, "shortTitle", title);
                     boolean isNumeric = Boolean.TRUE.equals(info.get("isNumeric"));
                     boolean hasBibliography = Boolean.TRUE.equals(info.get("hasBibliography"));
                     boolean hasBibliographySortOrder = Boolean.TRUE.equals(info.get("hasBibliographySortOrder"));
@@ -132,6 +122,10 @@ public record CSLStyleLoader(
         }
     }
 
+    private static String getString(Map<String, Object> info, String key, String defaultValue) {
+        return info.get(key) instanceof String value ? value : defaultValue;
+    }
+
     static List<String> findMissingCatalogKeys(Map<String, Object> info) {
         return CATALOG_KEYS.stream()
                            .filter(key -> !info.containsKey(key))
@@ -149,10 +143,22 @@ public record CSLStyleLoader(
         }
     }
 
-    /// Adds a new external CSL style.
-    public void addExternalStyle(@NonNull CitationStyle citationStyle) {
+    /// Adds a new external CSL style unless it is internal or duplicates an existing title or nonblank short title.
+    ///
+    /// @return true if the style was added, false otherwise
+    public boolean addExternalStyle(CitationStyle citationStyle) {
+        if (citationStyle.isInternalStyle()) {
+            return false;
+        }
+        boolean duplicate = getStyles().stream()
+                                       .anyMatch(style -> style.getTitle().equals(citationStyle.getTitle())
+                                               || (!citationStyle.getShortTitle().isBlank() && style.getShortTitle().equals(citationStyle.getShortTitle())));
+        if (duplicate) {
+            return false;
+        }
         EXTERNAL_STYLES.add(citationStyle);
         storeExternalStyles();
+        return true;
     }
 
     /// Stores the current list of external styles to preferences.
@@ -166,13 +172,12 @@ public record CSLStyleLoader(
     /// Removes a style from the external styles list.
     ///
     /// @return true if the style was removed, false otherwise
-    public boolean removeStyle(@NonNull CitationStyle style) {
-        if (!style.isInternalStyle()) {
-            boolean result = EXTERNAL_STYLES.remove(style);
-            storeExternalStyles();
-            return result;
+    public boolean removeStyle(CitationStyle style) {
+        if (style.isInternalStyle() || !EXTERNAL_STYLES.remove(style)) {
+            return false;
         }
-        return false;
+        storeExternalStyles();
+        return true;
     }
 
     public static List<CitationStyle> getInternalStyles() {

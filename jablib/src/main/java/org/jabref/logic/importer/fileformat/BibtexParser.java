@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
@@ -34,9 +35,12 @@ import org.jabref.logic.importer.KeywordImportNormalizer;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.Parser;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.importer.util.JsonMetaDataParser;
 import org.jabref.logic.importer.util.MetaDataParser;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.os.OS;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.KeyCollisionException;
 import org.jabref.model.entry.BibEntry;
@@ -61,6 +65,7 @@ import com.dd.plist.NSArray;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSString;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -93,11 +98,14 @@ public class BibtexParser implements Parser {
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexParser.class);
     private static final int LOOKAHEAD = 1024;
     private static final String BIB_DESK_ROOT_GROUP_NAME = "BibDeskGroups";
-    private static final DocumentBuilderFactory DOCUMENT_BUILDER_FACTORY = DocumentBuilderFactory.newInstance();
     private static final Pattern EPILOG_PATTERN = Pattern.compile("\\w+\\s*=.*,");
+    private static final Pattern INTEGER_LITERAL = Pattern.compile("[0-9]+");
     private static final int INDEX_RELATIVE_PATH_IN_PLIST = 4;
     /// Git writes conflict markers as seven characters at the start of a line, but a botched merge can produce longer runs (https://github.com/JabRef/jabref/issues/9167).
     private static final int CONFLICT_MARKER_LENGTH = 7;
+    // BibDesk plists include Apple's DOCTYPE declaration, but never need its external DTD.
+    private static final @Nullable DocumentBuilderFactory BIB_DESK_FACTORY =
+            XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.ALLOW_DECLARATION);
     private final Deque<Character> pureTextFromFile = new LinkedList<>();
     private final Deque<Character> unreadCharacters = new ArrayDeque<>();
     private final ImportFormatPreferences importFormatPreferences;
@@ -122,6 +130,7 @@ public class BibtexParser implements Parser {
     private ParserResult parserResult;
     private final MetaDataParser metaDataParser;
     private final Map<String, String> parsedBibDeskGroups;
+    private JsonMetaDataParser jsonMetaData = new JsonMetaDataParser();
 
     private GroupTreeNode bibDeskGroupTreeNode;
 
@@ -228,6 +237,7 @@ public class BibtexParser implements Parser {
         entryTypes = new HashSet<>(); // To store custom entry types parsed.
         v2EntryTypeNames = new HashSet<>();
         parserResult = new ParserResult(database, new MetaData(), entryTypes);
+        jsonMetaData = new JsonMetaDataParser();
     }
 
     private void parseDatabaseID() throws IOException {
@@ -325,6 +335,10 @@ public class BibtexParser implements Parser {
         } catch (ParseException exception) {
             parserResult.addException(new ParserResult.Range(startLine, startColumn, line, column), exception);
         }
+        // After the `jabref-meta:` items, so that what a library says about itself in the newer
+        // form is what holds where it says it in both. Outside the try, since the text of the object
+        // is already dropped: an item that fails to parse must not take the object with it.
+        jsonMetaData.parse(parserResult.getMetaData());
 
         parseRemainingContent();
 
@@ -378,7 +392,7 @@ public class BibtexParser implements Parser {
             LOGGER.warn("Could not parse entry", ex);
             String errorMessage = Localization.lang("Error occurred when parsing entry") + ": '" + ex.getMessage()
                     + "'. " + "\n\n" + Localization.lang("JabRef skipped the entry.");
-            parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column), errorMessage);
+            parserResult.addSkippedEntryWarning(new ParserResult.Range(startLine, startColumn, line, column), errorMessage);
             dumpTextReadSoFarToString();
         }
     }
@@ -410,6 +424,24 @@ public class BibtexParser implements Parser {
 
                 // meta comments are always re-written by JabRef and not stored in the file
                 dumpTextReadSoFarToString();
+            }
+        } else if (comment.startsWith(MetaData.META_FLAG_V1)) {
+            boolean anEarlierOneWasRead = jsonMetaData.hasRead();
+            try {
+                jsonMetaData.read(comment.substring(MetaData.META_FLAG_V1.length()));
+                if (anEarlierOneWasRead) {
+                    LOGGER.warn("Found a second JSON metadata comment; where both state a key, the later one counts");
+                    parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column),
+                            Localization.lang("More than one JSON metadata comment in BIB file. Where they state the same setting, the later one is kept."));
+                }
+
+                // Like the meta comments above: JabRef writes this back itself, so the text is not
+                // kept. Only a comment that was read is dropped -- one that was not keeps its text,
+                // since a missing comma is no reason to delete what somebody wrote.
+                dumpTextReadSoFarToString();
+            } catch (ParseException e) {
+                LOGGER.warn("Keeping an unreadable JSON metadata comment as it stands", e);
+                parserResult.addException(new ParserResult.Range(startLine, startColumn, line, column), e);
             }
         } else if (comment.startsWith(MetaData.ENTRYTYPE_FLAG_V2) || comment.startsWith(MetaData.ENTRYTYPE_FLAG)) {
             // A custom entry type can also be stored in a
@@ -474,8 +506,8 @@ public class BibtexParser implements Parser {
     private void parseBibDeskComment(String comment, Map<String, String> meta) throws ParseException {
         String xml = comment.substring(MetaData.BIBDESK_STATIC_FLAG.length() + 1, comment.length() - 1);
         try {
-            // Build a document to handle the xml tags
-            Document doc = DOCUMENT_BUILDER_FACTORY.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes()));
+            DocumentBuilder builder = XmlParserFactory.createDocumentBuilder(BIB_DESK_FACTORY);
+            Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes()));
             doc.getDocumentElement().normalize();
 
             NodeList dictList = doc.getElementsByTagName("dict");
@@ -483,21 +515,32 @@ public class BibtexParser implements Parser {
             // Since each static group has their own dict element, we iterate through them
             for (int i = 0; i < dictList.getLength(); i++) {
                 Element dictElement = (Element) dictList.item(i);
-                NodeList keyList = dictElement.getElementsByTagName("key");
-                NodeList stringList = dictElement.getElementsByTagName("string");
-
+                NodeList children = dictElement.getChildNodes();
                 String groupName = null;
                 String citationKeys = null;
-
-                // Retrieves group name and group entries and adds these to the metadata
-                for (int j = 0; j < keyList.getLength(); j++) {
-                    if (keyList.item(j).getTextContent().matches("group name")) {
-                        groupName = stringList.item(j).getTextContent();
-                    } else if (keyList.item(j).getTextContent().matches("keys")) {
-                        citationKeys = stringList.item(j).getTextContent(); // adds group entries
+                String key = null;
+                for (int j = 0; j < children.getLength(); j++) {
+                    if (!(children.item(j) instanceof Element element)) {
+                        continue;
+                    }
+                    if ("key".equals(element.getTagName())) {
+                        key = element.getTextContent();
+                    } else {
+                        if ("string".equals(element.getTagName()) && key != null) {
+                            switch (key) {
+                                case "group name" ->
+                                        groupName = element.getTextContent();
+                                case "keys" ->
+                                        citationKeys = element.getTextContent();
+                            }
+                        }
+                        key = null;
                     }
                 }
-                // Adds the group name and citation keys to the field so all the entries can be added in the groups once parsed
+                if (groupName == null || citationKeys == null) {
+                    parserResult.addWarning(Localization.lang("Skipped incomplete BibDesk group"));
+                    continue;
+                }
                 parsedBibDeskGroups.putIfAbsent(groupName, citationKeys);
             }
         } catch (ParserConfigurationException | IOException | SAXException e) {
@@ -505,10 +548,15 @@ public class BibtexParser implements Parser {
         }
     }
 
+    // [impl->req~import.bibtex.digit-leading-string-names~1]
     private void parseBibtexString() throws IOException {
         int startLine = line;
         int startColumn = column;
         BibtexString bibtexString = parseString();
+        if (BibtexString.startsWithAsciiDigit(bibtexString.getName())) {
+            parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column),
+                    Localization.lang("BibTeX string name '%0' cannot start with a digit", bibtexString.getName()));
+        }
         try {
             database.addString(bibtexString);
         } catch (KeyCollisionException _) {
@@ -884,21 +932,28 @@ public class BibtexParser implements Parser {
                 // brackets to know when the string is finished.
                 StringBuilder text = parseBracketedFieldContent(true);
                 value.append(text.toString());
-            } else if (Character.isDigit((char) character)) { // value is a number
-                String number = parseTextToken();
-                value.append(number);
             } else if (character == '#') {
                 // Here, we hit the case of BibTeX string concatenation. E.g., "author = Kopp # Kolb".
                 // We did NOT hit org.jabref.logic.bibtex.FieldWriter#BIBTEX_STRING_START_END_SYMBOL
                 // See also ADR-0024
                 consume('#');
             } else {
+                int startLine = line;
+                int startColumn = column;
                 String textToken = parseTextToken();
                 if (textToken.isEmpty()) {
                     throw new IOException("Error in line " + line + " or above: "
                             + "Empty text token.\nThis could be caused " + "by a missing comma between two fields.");
                 }
-                value.append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL).append(textToken).append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL);
+                if (BibtexString.startsWithAsciiDigit(textToken)) {
+                    if (!INTEGER_LITERAL.matcher(textToken).matches()) {
+                        parserResult.addWarning(new ParserResult.Range(startLine, startColumn, line, column),
+                                Localization.lang("Undefined BibTeX string '%0'", textToken));
+                    }
+                    value.append(textToken);
+                } else {
+                    value.append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL).append(textToken).append(FieldWriter.BIBTEX_STRING_START_END_SYMBOL);
+                }
             }
             skipWhitespace();
         }
@@ -916,7 +971,7 @@ public class BibtexParser implements Parser {
                 return token.toString();
             }
 
-            if (Character.isLetterOrDigit((char) character) || (":-_*+./'".indexOf(character) >= 0)) {
+            if (isTextTokenCharacter(character)) {
                 token.append((char) character);
             } else {
                 unread(character);
@@ -1060,6 +1115,14 @@ public class BibtexParser implements Parser {
                             Localization.lang("Line %0: Found entry without citation key.", String.valueOf(line)));
                     return "";
                 } else if (Character.isWhitespace((char) character)) {
+                    // [impl->req~import.bibtex.key-missing-comma~1]
+                    if (isFieldsAssignmentNext()) {
+                        unread(character);
+                        parserResult.addWarning(new ParserResult.Range(line, column),
+                                Localization.lang("Line %0: Found corrupted citation key %1 (comma missing).",
+                                        String.valueOf(line), token.toString()));
+                        return token.toString();
+                    }
                     // We have encountered white space instead of the comma at
                     // the end of
                     // the key. Possibly the comma is missing, so we try to
@@ -1087,6 +1150,29 @@ public class BibtexParser implements Parser {
         }
         unreadBuffer(whitespace);
         return character == '=';
+    }
+
+    private boolean isFieldsAssignmentNext() throws IOException {
+        StringBuilder lookahead = new StringBuilder();
+        readWhitespace(lookahead);
+        int fieldNameLength = 0;
+        while (isTextTokenCharacter(peek())) {
+            lookahead.append((char) read());
+            fieldNameLength++;
+        }
+        boolean isFieldAssignment = (fieldNameLength > 0) && isEqualsSignNext();
+        unreadBuffer(lookahead);
+        return isFieldAssignment;
+    }
+
+    private void readWhitespace(StringBuilder target) throws IOException {
+        while (Character.isWhitespace((char) peek())) {
+            target.append((char) read());
+        }
+    }
+
+    private boolean isTextTokenCharacter(int character) {
+        return Character.isLetterOrDigit((char) character) || (":-_*+./'".indexOf(character) >= 0);
     }
 
     private String parseBracketedText() throws IOException {

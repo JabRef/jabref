@@ -1,6 +1,7 @@
 import java.awt.Image as AwtImage
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
+import org.graalvm.buildtools.gradle.tasks.BuildNativeImageTask
 import org.gradlex.javamodule.packaging.tasks.Jpackage
 import org.jabref.gradle.EmbeddedPostgresBinaries
 import org.jabref.gradle.VerifyJpackageJavaOptions
@@ -46,10 +47,26 @@ testModuleInfo {
 }
 
 tasks.named<Test>("test") {
+    // The full suite's ArchUnit import can exhaust the default test worker heap.
+    maxHeapSize = "1g"
+
+    if (project.hasProperty("crossrefProfile")) {
+        include("**/MainTableCrossrefPerformanceTest.class")
+        maxHeapSize = "4g"
+        maxParallelForks = 1
+        systemProperty("crossrefProfile", "true")
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+        testLogging.showStandardStreams = true
+    }
     if (project.hasProperty("sharedDatabaseProfile")) {
         maxHeapSize = "4g"
         systemProperty("sharedDatabaseProfile", "true")
         jvmArgs("-XX:StartFlightRecording=filename=/tmp/group-tree-shared-database-profile.jfr,settings=profile,dumponexit=true")
+    }
+    if (project.hasProperty("groupHighlightPerformance")) {
+        maxHeapSize = "4g"
+        systemProperty("groupHighlightPerformance", "true")
     }
 }
 
@@ -244,9 +261,8 @@ javaModulePackaging {
     }
     targetsWithOs("macos") {
         options.addAll(
-            // Needs to be listed everyhwere, because of https://github.com/gradlex-org/java-module-packaging/issues/104
-            "--license-file", "$projectDir/buildres/LICENSE_with_Privacy.md",
-
+            // PKG uses the RTF file. DMG takes its plain text from JabRef-license.plist.
+            "--license-file", "$projectDir/buildres/macos/LICENSE_with_Privacy.rtf",
             "--file-associations", "$projectDir/buildres/macos/bibtexAssociations.properties",
             "--resource-dir", layout.projectDirectory.dir("buildres").dir("macos").asFile.absolutePath,
 
@@ -418,6 +434,16 @@ val generateThemePreviews = tasks.register("generateThemePreviews") {
 sourceSets["main"].resources.srcDir(generateThemePreviews)
 // endregion
 
+// Release StaticFX libraries cannot represent the native code of an OpenJFX PR.
+tasks.withType<BuildNativeImageTask>().configureEach {
+    if (providers.gradleProperty("javafxPr").isPresent) {
+        throw GradleException(
+            "GUI native-image builds do not support -PjavafxPr: matching PR-built StaticFX libraries are unavailable. " +
+                "Remove -PjavafxPr for native-image builds, or use :jabgui:run to test the PR on the JVM."
+        )
+    }
+}
+
 // StaticFX (https://github.com/HebiRobotics/jfx-static-feature): JavaFX metadata, static libraries and Feature.
 // Only on the native-image classpath, so the JVM module path stays unchanged.
 val nativeImageOnly = configurations.create("nativeImageOnly")
@@ -431,6 +457,8 @@ val nativeImageFeatures = sourceSets.create("nativeImageFeatures")
 dependencies {
     "nativeImageFeaturesCompileOnly"("org.graalvm.sdk:nativeimage")
     "nativeImageFeaturesCompileOnly"("org.jspecify:jspecify")
+    // @TargetClass/@Substitute, used to keep javac out of the native image (see Target_ai_djl_util_ClassLoaderUtils)
+    "nativeImageFeaturesCompileOnly"("org.graalvm.nativeimage:svm")
 }
 
 graalvmNative {
@@ -438,6 +466,10 @@ graalvmNative {
         named("main") {
             classpath(nativeImageOnly, nativeImageFeatures.output)
             buildArgs.add("--features=org.jabref.nativeimage.JabRefViewsFeature")
+            // The substitution annotations live in a package the native-image builder does not export
+            buildArgs.add("--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.annotate=ALL-UNNAMED")
+            // Lucene closes its memory-mapped index files with Arena.ofShared, which native image disables by default
+            buildArgs.add("-H:+SharedArenaSupport")
             imageName.set("jabref")
             mainClass.set("org.jabref.Launcher")
             resources {

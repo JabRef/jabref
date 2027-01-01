@@ -21,6 +21,7 @@ import org.jabref.logic.shared.exception.OfflineLockException;
 import org.jabref.logic.shared.exception.SharedEntryNotPresentException;
 import org.jabref.logic.shared.notifications.NotificationListener;
 import org.jabref.logic.shared.notifications.Notifier;
+import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.event.EntriesEventSource;
 import org.jabref.model.entry.field.Field;
@@ -32,7 +33,6 @@ import org.jabref.model.metadata.MetaData;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import io.github.thibaultmeyer.cuid.CUID;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,9 +40,9 @@ import org.slf4j.LoggerFactory;
 /// Processes all incoming or outgoing bib data to external SQL Database and manages its structure.
 public class DBMSProcessor {
 
-    protected static final Logger LOGGER = LoggerFactory.getLogger(DBMSProcessor.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(DBMSProcessor.class);
 
-    private static final Set<String> GROUP_TREE_METADATA_KEYS = Set.of(MetaData.GROUPSTREE, MetaData.GROUPSTREE_LEGACY);
+    private static final Set<String> REMOVABLE_METADATA_KEYS = Set.of(MetaData.GROUPSTREE, MetaData.GROUPSTREE_LEGACY, MetaData.SKIPPED_MIGRATIONS);
 
     // Arbitrary application-wide id serializing the one-time data migration across clients
     private static final long MIGRATION_ADVISORY_LOCK_ID = 11_879L;
@@ -274,8 +274,9 @@ public class DBMSProcessor {
     }
 
     @FunctionalInterface
-    private interface SqlWork<T> {
-        T run() throws SQLException;
+    private interface SqlWork {
+        /// @return whether the work took effect
+        boolean run() throws SQLException;
     }
 
     @FunctionalInterface
@@ -286,16 +287,16 @@ public class DBMSProcessor {
     private void inTransaction(SqlAction work) throws SQLException {
         inTransaction(() -> {
             work.run();
-            return null;
+            return true;
         });
     }
 
     /// Runs the work as one transaction on the (otherwise auto-committing) connection.
     /// Any exception rolls back.
-    private <T> T inTransaction(SqlWork<T> work) throws SQLException {
+    private boolean inTransaction(SqlWork work) throws SQLException {
         connection.setAutoCommit(false);
         try {
-            T result = work.run();
+            boolean result = work.run();
             connection.commit();
             return result;
         } catch (SQLException | RuntimeException e) {
@@ -505,7 +506,7 @@ public class DBMSProcessor {
     /// Removes the shared bibEntry.
     ///
     /// @param bibEntries [BibEntry] to be deleted
-    public void removeEntries(@NonNull List<BibEntry> bibEntries) throws SQLException {
+    public void removeEntries(List<BibEntry> bibEntries) throws SQLException {
         // Chunked for the same reason as insertEntries: at most 65535 bind parameters per statement
         for (List<BibEntry> chunk : Lists.partition(bibEntries, 500)) {
             String query = "DELETE FROM ENTRY WHERE SHARED_ID IN (" +
@@ -539,7 +540,7 @@ public class DBMSProcessor {
     /// Queries the database for shared entries. Optionally, they are filtered by the given list of sharedIds
     ///
     /// @param sharedIDs the list of Ids to filter. If list is empty, then no filter is applied
-    public List<BibEntry> getSharedEntries(@NonNull List<Integer> sharedIDs) throws SQLException {
+    public List<BibEntry> getSharedEntries(List<Integer> sharedIDs) throws SQLException {
         List<BibEntry> sharedEntries = new ArrayList<>();
 
         StringBuilder query = new StringBuilder()
@@ -562,28 +563,33 @@ public class DBMSProcessor {
             }
 
             try (ResultSet selectEntryResultSet = preparedStatement.executeQuery()) {
-                BibEntry bibEntry = null;
-                int lastId = -1;
                 while (selectEntryResultSet.next()) {
                     // We get a list of field values of bib entries "grouped" by bib entries
-                    // Thus, the first change in the shared id leads to a new BibEntry
-                    if (selectEntryResultSet.getInt("SHARED_ID") > lastId) {
-                        int sharedId = selectEntryResultSet.getInt("shared_id");
+                    // Thus, each change in the shared id leads to a new BibEntry
+                    // [impl->req~shared-database.missing-entry-type~1]
+                    int sharedId = selectEntryResultSet.getInt("shared_id");
+                    if (sharedEntries.isEmpty() || sharedEntries.getLast().getSharedBibEntryData().getSharedIdAsInt() != sharedId) {
                         int version = selectEntryResultSet.getInt("version");
-                        EntryType entrytype = EntryTypeFactory.parse(selectEntryResultSet.getString("entrytype"));
+                        String entryTypeName = selectEntryResultSet.getString("entrytype");
+                        EntryType entryType = Optional.ofNullable(entryTypeName)
+                                                      .filter(StringUtil::isNotBlank)
+                                                      .map(EntryTypeFactory::parse)
+                                                      .orElseGet(() -> {
+                                                          LOGGER.warn("Shared entry {} has no entry type; using Misc", sharedId);
+                                                          return BibEntry.DEFAULT_TYPE;
+                                                      });
 
-                        bibEntry = new BibEntry(entrytype);
+                        BibEntry bibEntry = new BibEntry(entryType);
                         bibEntry.getSharedBibEntryData().setSharedId(sharedId);
                         bibEntry.getSharedBibEntryData().setVersion(version);
 
                         sharedEntries.add(bibEntry);
-                        lastId = sharedId;
                     }
 
-                    // In all cases, we set the field value of the newly created BibEntry object
+                    // In all cases, we set the field value of the most recently created BibEntry object
                     String value = selectEntryResultSet.getString("VALUE");
-                    if (value != null && bibEntry != null) {
-                        bibEntry.setField(FieldFactory.parseField(selectEntryResultSet.getString("NAME")), value, EntriesEventSource.SHARED);
+                    if (value != null) {
+                        sharedEntries.getLast().setField(FieldFactory.parseField(selectEntryResultSet.getString("NAME")), value, EntriesEventSource.SHARED);
                     }
                 }
             }
@@ -635,20 +641,20 @@ public class DBMSProcessor {
                     statement.execute();
                 }
             }
-            removeObsoleteGroupTreeMetaData(data.keySet());
+            removeOmittedMetaData(data.keySet());
         });
     }
 
-    /// Removes group tree formats which are no longer present after a group update.
-    private void removeObsoleteGroupTreeMetaData(Set<String> currentMetaDataKeys) throws SQLException {
+    /// Deletes snapshot keys whose absence represents a deliberate clear.
+    private void removeOmittedMetaData(Set<String> currentMetaDataKeys) throws SQLException {
         try (PreparedStatement deleteStatement = connection.prepareStatement("DELETE FROM metadata WHERE key = ?");
              PreparedStatement notifyStatement = connection.prepareStatement("SELECT pg_notify(?, ?)")) {
-            for (String groupTreeKey : GROUP_TREE_METADATA_KEYS) {
-                if (!currentMetaDataKeys.contains(groupTreeKey)) {
-                    deleteStatement.setString(1, groupTreeKey);
+            for (String key : REMOVABLE_METADATA_KEYS) {
+                if (!currentMetaDataKeys.contains(key)) {
+                    deleteStatement.setString(1, key);
                     if (deleteStatement.executeUpdate() > 0) {
                         notifyStatement.setString(1, Notifier.METADATA_CHANNEL);
-                        notifyStatement.setString(2, groupTreeKey);
+                        notifyStatement.setString(2, key);
                         notifyStatement.execute();
                     }
                 }

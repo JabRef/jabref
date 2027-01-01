@@ -23,17 +23,14 @@ import org.jabref.architecture.AllowedToUseLogic;
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.util.FileType;
 import org.jabref.logic.util.io.FileUtil;
-import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.database.BibDatabaseContext;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /// Represents the link to an external file (e.g. associated PDF file).
 /// This class is [Serializable] which is needed for drag and drop in gui
 /// The conversion from String ([org.jabref.model.entry.field.StandardField.FILE]) is done at [org.jabref.logic.importer.util.FileFieldParser#parse(String)]
 @AllowedToUseLogic("Uses FileUtil from logic")
-@NullMarked
 public class LinkedFile implements Serializable {
 
     private static final String REGEX_URL = "^((?:https?\\:\\/\\/|ftps?\\:\\/\\/|www\\.)(?:[-a-z0-9]+\\.)*[-a-z0-9]+.*)";
@@ -43,15 +40,15 @@ public class LinkedFile implements Serializable {
 
     // We have to mark the following properties as transient because they can't be serialized directly
 
-    private transient StringProperty description = new SimpleStringProperty();
+    private transient StringProperty description = new SimpleStringProperty("");
 
-    private transient StringProperty link = new SimpleStringProperty();
+    private transient StringProperty link = new SimpleStringProperty("");
 
     // This field is a {@link StringProperty}, and not an {@link ObjectProperty<FileType>}, as {@link LinkedFile} might
     // be a URI, where a file type might not be present.
-    private transient StringProperty fileType = new SimpleStringProperty();
+    private transient StringProperty fileType = new SimpleStringProperty("");
 
-    private transient StringProperty sourceURL = new SimpleStringProperty();
+    private transient StringProperty sourceURL = new SimpleStringProperty("");
 
     /// @param description The description of the linked file
     /// @param link        The path or URL to the linked file
@@ -217,7 +214,7 @@ public class LinkedFile implements Serializable {
                 "description='" + description.get() + '\'' +
                 ", link='" + link.get() + '\'' +
                 ", fileType='" + fileType.get() + '\'' +
-                (StringUtil.isNullOrEmpty(sourceURL.get()) ? "" : (", sourceUrl='" + sourceURL.get() + '\'')) +
+                (sourceURL.get().isEmpty() ? "" : (", sourceUrl='" + sourceURL.get() + '\'')) +
                 '}';
     }
 

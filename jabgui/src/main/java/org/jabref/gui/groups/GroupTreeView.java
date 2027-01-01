@@ -5,13 +5,15 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
@@ -21,7 +23,6 @@ import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
-import javafx.scene.control.Control;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollBar;
@@ -43,8 +44,10 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
+import javafx.util.Duration;
 
 import org.jabref.gui.DialogService;
 import org.jabref.gui.DragAndDropDataFormats;
@@ -52,6 +55,7 @@ import org.jabref.gui.StateManager;
 import org.jabref.gui.actions.ActionFactory;
 import org.jabref.gui.actions.SimpleCommand;
 import org.jabref.gui.actions.StandardActions;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.externalfiles.ImportHandler;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.keyboard.KeyBinding;
@@ -61,6 +65,7 @@ import org.jabref.gui.search.SearchTextField;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.ControlHelper;
 import org.jabref.gui.util.CustomLocalDragboard;
+import org.jabref.gui.util.DelayedExecution;
 import org.jabref.gui.util.RecursiveTreeItem;
 import org.jabref.gui.util.ViewModelTreeTableCellFactory;
 import org.jabref.gui.util.ViewModelTreeTableRowFactory;
@@ -75,8 +80,6 @@ import org.jabref.model.util.FileUpdateMonitor;
 import com.tobiasdiez.easybind.EasyBind;
 import org.controlsfx.control.textfield.CustomTextField;
 import org.controlsfx.control.textfield.TextFields;
-import org.reactfx.util.FxTimer;
-import org.reactfx.util.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -97,6 +100,7 @@ public class GroupTreeView extends BorderPane {
     private final DialogService dialogService;
     private final AiService aiService;
     private final TaskExecutor taskExecutor;
+    private final NativeDesktop nativeDesktop;
     private final GuiPreferences preferences;
     private final FileUpdateMonitor fileUpdateMonitor;
     private final KeyBindingRepository keyBindingRepository;
@@ -111,7 +115,6 @@ public class GroupTreeView extends BorderPane {
     private GroupTreeViewModel viewModel;
     private CustomLocalDragboard localDragboard;
     private DragExpansionHandler dragExpansionHandler;
-    private Timer scrollTimer;
     private double scrollVelocity = 0;
     private double scrollableAreaHeight;
     private double upperBorder;
@@ -125,7 +128,8 @@ public class GroupTreeView extends BorderPane {
                          DialogService dialogService,
                          AiService aiService,
                          FileUpdateMonitor fileUpdateMonitor,
-                         TaskExecutor taskExecutor) {
+                         TaskExecutor taskExecutor,
+                         NativeDesktop nativeDesktop) {
         this.stateManager = stateManager;
         this.entryTypesManager = entryTypesManager;
         this.preferences = preferences;
@@ -133,6 +137,7 @@ public class GroupTreeView extends BorderPane {
         this.aiService = aiService;
         this.fileUpdateMonitor = fileUpdateMonitor;
         this.taskExecutor = taskExecutor;
+        this.nativeDesktop = nativeDesktop;
         this.keyBindingRepository = preferences.getKeyBindingRepository();
         this.disableProperty().bind(groupsDisabledProperty());
         createNodes();
@@ -224,14 +229,14 @@ public class GroupTreeView extends BorderPane {
 
         // We try to prevent publishing changes in the search field directly to the search task that takes some time
         // for larger group structures.
-        final Timer searchTask = FxTimer.create(Duration.ofMillis(400), () -> {
+        final DelayedExecution searchTask = new DelayedExecution(Duration.millis(400), () -> {
             LOGGER.debug("Run group search {}", searchField.getText());
             // Ensure that group selection is changed only by the user
             final List<GroupNodeViewModel> previouslySelectedGroup = new ArrayList<>(viewModel.selectedGroupsProperty());
             viewModel.filterTextProperty().setValue(searchField.textProperty().getValue());
             viewModel.selectedGroupsProperty().setAll(previouslySelectedGroup);
         });
-        searchField.textProperty().addListener((_, _, _) -> searchTask.restart());
+        searchField.textProperty().addListener((_, _, _) -> searchTask.start());
 
         groupTree.rootProperty().bind(
                 EasyBind.map(viewModel.rootGroupProperty(),
@@ -390,7 +395,7 @@ public class GroupTreeView extends BorderPane {
         text.getStyleClass().setAll("text");
 
         node.getChildren().add(text);
-        node.setMaxWidth(Control.USE_PREF_SIZE);
+        node.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         return node;
     }
 
@@ -398,6 +403,7 @@ public class GroupTreeView extends BorderPane {
         ControlHelper.removeDroppingPseudoClasses(row);
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     private void handleOnDragDetected(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel groupViewModel, MouseEvent event) {
         List<String> groupsToMove = new ArrayList<>();
         for (TreeItem<GroupNodeViewModel> selectedItem : row.getTreeTableView().getSelectionModel().getSelectedItems()) {
@@ -406,26 +412,25 @@ public class GroupTreeView extends BorderPane {
             }
         }
 
-        if (!groupsToMove.isEmpty()) {
-            localDragboard.clearAll();
-        }
+        localDragboard.putGroupPaths(groupsToMove);
 
         // Put the group nodes as content
         Dragboard dragboard = row.startDragAndDrop(TransferMode.MOVE);
         // Display the group when dragging
         dragboard.setDragView(row.snapshot(null, null));
         ClipboardContent content = new ClipboardContent();
-        content.put(DragAndDropDataFormats.GROUP, groupsToMove);
+        content.put(DragAndDropDataFormats.GROUP, "group");
         dragboard.setContent(content);
         event.consume();
     }
 
+    // [impl->req~groups.drag-drop.no-native-deserialization~1]
     private void handleOnDragDropped(TreeTableRow<GroupNodeViewModel> row, GroupNodeViewModel originalItem, DragEvent event) {
         Dragboard dragboard = event.getDragboard();
         boolean success = false;
 
-        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && row.getItem().canAddGroupsIn()) {
-            List<String> pathToSources = (List<String>) dragboard.getContent(DragAndDropDataFormats.GROUP);
+        if (dragboard.hasContent(DragAndDropDataFormats.GROUP) && !localDragboard.getGroupPaths().isEmpty() && row.getItem().canAddGroupsIn()) {
+            List<String> pathToSources = localDragboard.getGroupPaths();
             List<GroupNodeViewModel> changedGroups = new LinkedList<>();
             // One drag is one undo step, however many groups it moved.
             viewModel.recordTreeChange(Localization.lang("Move group"), () -> {
@@ -461,11 +466,11 @@ public class GroupTreeView extends BorderPane {
                     stateManager.getUndoManager(database),
                     stateManager,
                     dialogService,
-                    taskExecutor);
+                    taskExecutor,
+                    nativeDesktop);
             List<Path> files = dragboard.getFiles().stream().map(File::toPath).collect(Collectors.toList());
             stateManager.setSelectedGroups(database, List.of(row.getItem().getGroupNode()));
-            importHandler.importFilesInBackground(files, event.getTransferMode())
-                         .executeWith(taskExecutor);
+            importHandler.importDroppedFiles(files, event.getTransferMode());
             success = true;
         }
         event.setDropCompleted(success);
@@ -545,18 +550,19 @@ public class GroupTreeView extends BorderPane {
         // see http://programmingtipsandtraps.blogspot.com/2015/10/drag-and-drop-in-treetableview-with.html
 
         // timer used to implement scrolling
-        scrollTimer = FxTimer.createPeriodic(Duration.ofMillis(100), () ->
+        Timeline scrollTimer = new Timeline(new KeyFrame(Duration.millis(100), _ ->
                 getVerticalScrollbar().ifPresent(scrollBar -> {
                     double newValue = scrollBar.getValue() + scrollVelocity;
                     newValue = Math.min(newValue, 1d);
                     newValue = Math.max(newValue, 0d);
                     scrollBar.setValue(newValue);
-                }));
+                })));
+        scrollTimer.setCycleCount(Animation.INDEFINITE);
 
         // Start
         groupTree.setOnDragEntered(_ -> {
             initScrolling();
-            scrollTimer.restart();
+            scrollTimer.playFromStart();
         });
 
         // During dragging

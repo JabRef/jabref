@@ -12,8 +12,12 @@ public enum AiProvider implements Serializable {
     MISTRAL_AI("https://api.mistral.ai/v1", "https://mistral.ai/terms/#privacy-policy"),
     // [impl->req~ai.llms.providers.gemini~1]
     GEMINI("https://generativelanguage.googleapis.com/v1beta/", "https://ai.google.dev/gemini-api/terms"),
+    // [impl->req~ai.llms.providers.anthropic~1]
+    ANTHROPIC("https://api.anthropic.com/v1", "https://www.anthropic.com/legal/privacy"),
     // [impl->req~ai.llms.providers.huggingface~1]
-    HUGGING_FACE("https://router.huggingface.co/v1", "https://huggingface.co/privacy");
+    HUGGING_FACE("https://router.huggingface.co/v1", "https://huggingface.co/privacy"),
+    // [impl->req~ai.llms.providers.debug~1]
+    DEBUG("http://localhost", "");
 
     private final String apiUrl;
     private final String privacyPolicyUrl;
