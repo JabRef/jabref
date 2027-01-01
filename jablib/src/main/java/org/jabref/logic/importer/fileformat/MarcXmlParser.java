@@ -195,34 +195,34 @@ public class MarcXmlParser implements Parser {
 
     private void putPersonalName(BibEntry bibEntry, Element datafield, String author, String relation) {
         AuthorList name = new AuthorListParser().parse(author);
-        Optional<StandardField> field = Optional.ofNullable(
-                switch (relation) {
-                    case "aut" ->
-                            StandardField.AUTHOR;
-                    case "edt" ->
-                            StandardField.EDITOR;
-                    case "pbl" ->
-                            StandardField.PUBLISHER;
-                    default ->
-                            null;
-                });
-
-        if (field.isPresent()) {
+        getPersonField(relation).ifPresent(field -> {
             String ind1 = datafield.getAttribute("ind1");
             String brackedName;
-            if (field.get() == StandardField.PUBLISHER && StringUtil.isNotBlank(ind1) && "2".equals(ind1)) {
+            if (field == StandardField.PUBLISHER && StringUtil.isNotBlank(ind1) && "2".equals(ind1)) {
                 // ind == 2 -> Corporate publisher
                 brackedName = "{" + name.getAsFirstLastNamesWithAnd() + "}";
             } else {
                 brackedName = name.getAsLastFirstNamesWithAnd(false);
             }
 
-            if (bibEntry.getField(field.get()).isPresent()) {
-                bibEntry.setField(field.get(), bibEntry.getField(field.get()).get().concat(" and " + brackedName));
-            } else {
-                bibEntry.setField(field.get(), brackedName);
-            }
-        }
+            bibEntry.setField(field, bibEntry.getField(field)
+                                            .map(existingNames -> existingNames + " and " + brackedName)
+                                            .orElse(brackedName));
+        });
+    }
+
+    /// Maps the relator code of a personal name (MARC subfield `4`) to the field the name belongs to
+    private static Optional<StandardField> getPersonField(String relation) {
+        return switch (relation) {
+            case "aut" ->
+                    Optional.of(StandardField.AUTHOR);
+            case "edt" ->
+                    Optional.of(StandardField.EDITOR);
+            case "pbl" ->
+                    Optional.of(StandardField.PUBLISHER);
+            default ->
+                    Optional.empty();
+        };
     }
 
     private void putConferenceDetail(BibEntry bibEntry, Element datafield) {
