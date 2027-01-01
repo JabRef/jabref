@@ -329,7 +329,19 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         }
     }
 
+    public void clearAndSelectForNavigation(List<BibEntry> bibEntries, BibEntry anchorEntry) {
+        this.citationMergeMode = false;
+        clearAndSelect(bibEntries, anchorEntry);
+    }
+
     public void clearAndSelect(List<BibEntry> bibEntries) {
+        if (bibEntries.isEmpty()) {
+            return;
+        }
+        clearAndSelect(bibEntries, bibEntries.getFirst());
+    }
+
+    public void clearAndSelect(List<BibEntry> bibEntries, BibEntry anchorEntry) {
         // check if entries merged from citation relations tab
         if (citationMergeMode) {
             // keep original entry selected and reset citation merge mode
@@ -343,16 +355,24 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                                               .toList();
 
             if (!indices.isEmpty()) {
-                // For multiple selections, clear once then select all
+                int focusIndex = findEntry(anchorEntry)
+                        .map(entry -> getItems().indexOf(entry))
+                        .filter(index -> (index >= 0) && (index < getItems().size()))
+                        .orElse(indices.getFirst());
+                // Select non-anchor entries first and the anchor last so selectedItem and focus both land on the anchor
                 getSelectionModel().clearSelection();
-                indices.forEach(index -> {
-                    if (index < getItems().size()) {
-                        getSelectionModel().select(index);
-                    } else {
-                        LOGGER.debug("Could not select entry at index {} since it is out of bounds", index);
-                    }
-                });
-                scrollTo(indices.getFirst());
+                indices.stream()
+                       .filter(index -> index != focusIndex)
+                       .forEach(index -> {
+                           if (index < getItems().size()) {
+                               getSelectionModel().select(index);
+                           } else {
+                               LOGGER.debug("Could not select entry at index {} since it is out of bounds", index);
+                           }
+                       });
+                getSelectionModel().select(focusIndex);
+                getFocusModel().focus(focusIndex);
+                scrollTo(focusIndex);
             }
         }
     }

@@ -97,7 +97,7 @@ public class EntryEditorViewModel extends AbstractViewModel {
         // [impl->req~entry-editor.keep-showing~1] — when selection becomes empty, keep the old entry showing
         stateManager.getSelectedEntries().addListener((InvalidationListener) _ -> {
             if (!stateManager.getSelectedEntries().isEmpty()) {
-                currentlyEditedEntry.set(stateManager.getSelectedEntries().getFirst());
+                currentlyEditedEntry.set(stateManager.getSelectedEntries().getLast());
             }
         });
 
