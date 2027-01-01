@@ -101,9 +101,12 @@ public class DOI implements Identifier {
     private static final String CHARS_TO_REMOVE = "[\\s+" // remove white space characters, i.e, \t, \n, \x0B, \f, \r . + is a greedy quantifier
             + "\\\\"            // remove backslashes
             + "{}"              // remove curly brackets
-            + "\\[\\]`|"        // remove square brackets, backticks, and pipes
+            + "`|"              // remove backticks and pipes
             + "[^\\x00-\\x7F]"  // strips off all non-ASCII characters
             + "]";
+
+    // Keep nonempty bracketed text in group 1, dropping wrapping, empty and stray brackets.
+    private static final Pattern SQUARE_BRACKETS = Pattern.compile("^\\[|(\\[[^\\[\\]]+\\])|[\\[\\]]");
 
     // DOI
     private final String doi;
@@ -163,6 +166,7 @@ public class DOI implements Identifier {
             cleanedDOI = cleanedDOI.replaceAll("\\^", "");
             cleanedDOI = formatter.format(cleanedDOI);
             cleanedDOI = cleanedDOI.replaceAll(CHARS_TO_REMOVE, "");
+            cleanedDOI = SQUARE_BRACKETS.matcher(cleanedDOI).replaceAll("$1");
 
             if (cleanedDOI.startsWith("_") && cleanedDOI.endsWith("_")) {
                 if (cleanedDOI.length() == 1) {
