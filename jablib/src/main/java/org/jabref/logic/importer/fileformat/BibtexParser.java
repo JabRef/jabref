@@ -201,7 +201,7 @@ public class BibtexParser implements Parser {
         } catch (ConflictMarkerFoundException exception) {
             // Parsing on would silently drop one side of the conflict or store the markers in an entry's serialization
             LOGGER.debug("Aborted parsing, because the file contains a merge conflict marker", exception);
-            return ParserResult.fromErrorMessage(exception.getMessage());
+            return ParserResult.fromError(exception);
         }
     }
 

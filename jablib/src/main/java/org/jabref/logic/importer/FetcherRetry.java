@@ -2,11 +2,9 @@ package org.jabref.logic.importer;
 
 import java.time.Duration;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 final class FetcherRetry {
 
     static final int MAX_RATE_LIMIT_RETRIES = 2;
