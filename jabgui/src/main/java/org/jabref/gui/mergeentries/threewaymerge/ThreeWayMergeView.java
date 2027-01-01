@@ -20,6 +20,7 @@ import org.jabref.logic.l10n.Localization;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
+import org.jabref.model.entry.field.InternalField;
 
 public class ThreeWayMergeView extends VBox {
     public static final int GRID_COLUMN_MIN_WIDTH = 250;
@@ -231,5 +232,13 @@ public class ThreeWayMergeView extends VBox {
             peer.getCitationKey().ifPresent(placeholder::withCitationKey);
         }
         return placeholder;
+    }
+
+    public void setCitationKeyHint(String hint) {
+        for (int i = 0; i < fieldRows.size(); i++) {
+            if (getFieldAtIndex(i) == InternalField.KEY_FIELD) {
+                fieldRows.get(i).setMergedValueHint(hint);
+            }
+        }
     }
 }

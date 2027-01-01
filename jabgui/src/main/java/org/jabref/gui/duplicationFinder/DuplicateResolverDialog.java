@@ -177,4 +177,8 @@ public class DuplicateResolverDialog extends BaseDialog<DuplicateResolverResult>
     public BibEntry getNewRightEntry() {
         return threeWayMerge.getRightEntry();
     }
+
+    public void setCitationKeyHint(String hint) {
+        threeWayMerge.setCitationKeyHint(hint);
+    }
 }
