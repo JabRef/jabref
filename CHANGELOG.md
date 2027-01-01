@@ -21,7 +21,6 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added support for Anthropic as an AI provider and made the AI temperature setting optional. [#18175](https://github.com/JabRef/jabref/pull/18175)
 - We added support for original-date in Zotero-compactability mode. [#18200](https://github.com/JabRef/jabref/pull/18200)
 
-
 ### Changed
 
 - We changed the multi-entry merge dialog styling to match the three-way merge dialog. [#18254](https://github.com/JabRef/jabref/pull/18254)
