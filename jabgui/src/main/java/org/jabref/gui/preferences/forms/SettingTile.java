@@ -39,7 +39,8 @@ import org.jspecify.annotations.Nullable;
 /// controls of all tiles line up whatever their captions; a control that shows more than a single
 /// value grows from there to the end of the row. A switch, or the chevron of a tile that expands,
 /// is no control of that kind: it sits at the end of the row, and a tile with nothing else lets its
-/// caption take the whole row.
+/// caption take the whole row. A choice among options is a tile whose options are listed below its
+/// caption (see [#options]).
 ///
 /// The caption follows the control's disabled state, so that a setting disabled by a condition
 /// reads as disabled as a whole and not only at its control. A switch tile toggles when clicked
@@ -65,6 +66,10 @@ final class SettingTile extends VBox {
     private int level;
 
     SettingTile(String titleText, Node control) {
+        this(titleText, control, false);
+    }
+
+    private SettingTile(String titleText, Node control, boolean listsOptions) {
         this.control = control;
         getStyleClass().add(STYLE_CLASS);
 
@@ -102,10 +107,19 @@ final class SettingTile extends VBox {
                     toggle.setSelected(!toggle.isSelected());
                 }
             });
+        } else if (listsOptions) {
+            control.getStyleClass().add("setting-tile-options");
+            captions.getChildren().add(control);
         } else {
             controls.getChildren().add(control);
         }
         fitCaption();
+    }
+
+    /// A tile whose control is `options`, listed below the caption so that every option can be read
+    /// at a glance: a choice among a few options, such as a radio group.
+    static SettingTile options(String titleText, VBox options) {
+        return new SettingTile(titleText, options, true);
     }
 
     Label title() {

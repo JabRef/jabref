@@ -10,6 +10,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -388,6 +389,62 @@ class PreferencesFormBuilderTest {
         List<Node> captions = childrenOf(tile.title().getParent());
         assertEquals("Chatting with entries.", ((Label) captions.get(1)).getText());
         assertEquals(List.of("Section", "Enable AI functionality", "Chatting with entries."), textsOf(form));
+    }
+
+    @Test
+    void radioGroupWithCaptionListsItsOptionsBelowTheCaptionOfOneTile() {
+        SimpleBooleanProperty ascending = new SimpleBooleanProperty(true);
+        SimpleBooleanProperty descending = new SimpleBooleanProperty(false);
+        PreferencesFormBuilder form = form();
+        form.section("Section", section -> section
+                .radioGroup("Order", order -> order
+                        .radio("Ascending", ascending)
+                        .radio("Descending", descending)));
+        VBox root = form.build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        List<Node> captions = childrenOf(tile.title().getParent());
+        VBox options = assertInstanceOf(VBox.class, captions.get(1));
+        assertEquals(2, options.getChildren().size());
+        assertEquals(List.of("Section", "Order", "Ascending", "Descending"), textsOf(form));
+
+        RadioButton descendingRadio = (RadioButton) ((HBox) options.getChildren().get(1)).getChildren().getFirst();
+        descendingRadio.setSelected(true);
+        assertFalse(ascending.get());
+        assertTrue(descending.get());
+    }
+
+    @Test
+    void hidingRadioGroupWithCaptionHidesItsWholeTile() {
+        SimpleBooleanProperty shown = new SimpleBooleanProperty(false);
+        VBox root = form()
+                .section("Section", section -> section
+                        .radioGroup("Order", order -> order
+                                        .radio("Ascending", new SimpleBooleanProperty(true)),
+                                order -> order.visibleWhen(shown)))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        assertFalse(tile.isVisible());
+        assertFalse(tile.isManaged());
+        shown.set(true);
+        assertTrue(tile.isVisible());
+    }
+
+    @Test
+    void disablingRadioGroupWithCaptionDisablesItsCaption() {
+        SimpleBooleanProperty disabled = new SimpleBooleanProperty(true);
+        VBox root = form()
+                .section("Section", section -> section
+                        .radioGroup("Order", order -> order
+                                        .radio("Ascending", new SimpleBooleanProperty(true)),
+                                order -> order.disableWhen(disabled)))
+                .build();
+
+        SettingTile tile = onlyTileIn(sectionGroup(root));
+        assertTrue(tile.title().isDisabled());
+        disabled.set(false);
+        assertFalse(tile.title().isDisabled());
     }
 
     @Test
