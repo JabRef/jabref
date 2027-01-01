@@ -26,3 +26,5 @@ ignorePatterns:
   - pattern: "www\\.w3\\.org"
   # Automated access blocked by OCLC (HTTP 403)
   - pattern: "oclc\\.org"
+  # Automated access blocked by Reddit (403)
+  - pattern: "reddit\\.com"
