@@ -68,6 +68,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where some failed DOI lookups did not show an error message. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed LibreOffice citations showing "null" between year letters when a custom JStyle has no `UniquefierSeparator`. [#18241](https://github.com/JabRef/jabref/pull/18241)
 - We fixed an issue where some AI chat errors were shown without any text. [#18246](https://github.com/JabRef/jabref/pull/18246)
+- We fixed system prompts appearing in AI chats after changing preferences or reopening a conversation. [#18273](https://github.com/JabRef/jabref/issues/18273)
 - We fixed an issue where `jabkit convert` failed when `--input-format` was not given. [#18264](https://github.com/JabRef/jabref/pull/18264)
 - We fixed an issue where some imported or fetched entries, such as from BIBFRAME, were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275). [#18281](https://github.com/JabRef/jabref/pull/18281)
 - We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)

@@ -56,21 +56,6 @@ public final class ChatHistoryUtils {
         return Optional.of(contentToRegenerate);
     }
 
-    /// Updates the system message in the chat history.
-    /// If a system message already exists, it is replaced. Otherwise, a new system message is added at the beginning.
-    ///
-    /// @param chatHistory      the chat history to update
-    /// @param newSystemMessage the new system message content
-    public static void updateSystemMessage(List<ChatMessage> chatHistory, String newSystemMessage) {
-        // Remove existing system message if present
-        chatHistory.removeIf(message -> message.role() == ChatMessage.Role.SYSTEM);
-
-        // Add new system message at the beginning
-        if (newSystemMessage != null && !newSystemMessage.isEmpty()) {
-            chatHistory.addFirst(ChatMessage.systemMessage(newSystemMessage));
-        }
-    }
-
     /// Finds the last user message in the chat history by iterating backwards.
     ///
     /// @param chatHistory the chat history to search
