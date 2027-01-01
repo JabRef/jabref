@@ -28,6 +28,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We changed the BibTeX source tab to highlight search matches faster in large libraries. [#18068](https://github.com/JabRef/jabref/pull/18068)
 - We changed the preferences dialog to list its pages in collapsible groups. [#18239](https://github.com/JabRef/jabref/pull/18239)
 - We changed regular expression file search to match expanded values, such as `July.pdf` when `[month]` refers to `jul`. [#18267](https://github.com/JabRef/jabref/issues/18267)
+- We changed the unlinked files wizard’s sort label, removed the question mark, and hid the heading during unlinked file searches. [#16158](https://github.com/JabRef/jabref/issues/16158)
 
 ### Fixed
 

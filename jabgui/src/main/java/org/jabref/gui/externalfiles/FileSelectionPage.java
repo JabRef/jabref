@@ -112,7 +112,6 @@ public class FileSelectionPage extends WizardPane {
         this.importFormatPreferences = importFormatPreferences;
         this.previewThrottler = taskExecutor.createThrottler(PREVIEW_REFRESH_DELAY);
 
-        setHeaderText(Localization.lang("Select files to import"));
         setGraphic(null);
         setupUI();
         setupBindings();
@@ -213,6 +212,7 @@ public class FileSelectionPage extends WizardPane {
         progressPane.visibleProperty().bind(viewModel.taskActiveProperty());
 
         unlinkedFilesList.rootProperty().bind(EasyBind.map(viewModel.treeRootProperty(), fileNode -> fileNode.map(fileNodeViewModel -> new RecursiveTreeItem<>(fileNodeViewModel, FileNodeViewModel::getChildren)).orElse(null)));
+        headerTextProperty().bind(unlinkedFilesList.rootProperty().map(_ -> Localization.lang("Select files to import")));
 
         EasyBind.subscribe(unlinkedFilesList.rootProperty(), root -> {
             if (root != null) {
