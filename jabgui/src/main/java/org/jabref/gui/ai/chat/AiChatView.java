@@ -247,10 +247,10 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
             @Override
             protected void updateItem(AgentComboItem item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty || !(item instanceof AgentComboItem.AgentChoice(AiAgent agent))) {
+                if (empty || !(item instanceof AgentComboItem.AgentChoice choice)) {
                     setText("");
                 } else {
-                    setText(agent.name());
+                    setText(choice.agent().name());
                 }
                 setGraphic(null);
             }
@@ -263,7 +263,8 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
                 if (empty || item == null) {
                     setText(null);
                     setGraphic(null);
-                } else if (item instanceof AgentComboItem.AgentChoice(AiAgent agent)) {
+                } else if (item instanceof AgentComboItem.AgentChoice choice) {
+                    AiAgent agent = choice.agent();
                     String providerLabel = preferences.getAiPreferences()
                                                       .getProvider(agent.providerId())
                                                       .map(LlmProvider::label)
@@ -292,8 +293,8 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
                 return;
             }
             switch (newValue) {
-                case AgentComboItem.AgentChoice(AiAgent agent) ->
-                        viewModel.selectedAgentProperty().set(agent);
+                case AgentComboItem.AgentChoice choice ->
+                        viewModel.selectedAgentProperty().set(choice.agent());
                 case AgentComboItem.ConfigureAgentsChoice _ ->
                         Platform.runLater(() -> {
                             syncSelectedAgentToCombo();

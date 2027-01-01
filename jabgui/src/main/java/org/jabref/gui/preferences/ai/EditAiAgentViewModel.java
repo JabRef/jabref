@@ -2,10 +2,7 @@ package org.jabref.gui.preferences.ai;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 
-import javafx.beans.binding.Bindings;
-import javafx.beans.binding.BooleanBinding;
 import javafx.beans.binding.BooleanExpression;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ListProperty;
@@ -20,6 +17,7 @@ import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import org.jabref.gui.util.BindingsHelper;
 import org.jabref.logic.ai.chatting.PredefinedChatModelUtil;
 import org.jabref.logic.ai.models.AiModelService;
 import org.jabref.logic.ai.models.FetchAiModelsBackgroundTask;
@@ -63,8 +61,8 @@ public class EditAiAgentViewModel {
     private final IntegerProperty ragMaxResultsCount = new SimpleIntegerProperty();
     private final StringProperty ragMinScore = new SimpleStringProperty("");
 
-    private final BooleanBinding disableChatModelAndConnection;
-    private final BooleanBinding disableConnectionTest;
+    private final BooleanExpression disableChatModelAndConnection;
+    private final BooleanExpression disableConnectionTest;
 
     private final ObjectProperty<ConnectionTestState> connectionTestState = new SimpleObjectProperty<>(ConnectionTestState.IDLE);
     private final StringProperty connectionTestDetails = new SimpleStringProperty("");
@@ -120,20 +118,20 @@ public class EditAiAgentViewModel {
                          }
                  );
 
-        this.disableChatModelAndConnection = Bindings.createBooleanBinding(
-                () -> selectedProvider.get() == null || selectedProvider.get().getType() == LlmProviderType.DEBUG,
-                selectedProvider
+        BooleanExpression hasInteractiveModelSelection = BooleanExpression.booleanExpression(
+                selectedProvider.map(provider -> provider.getType() != LlmProviderType.DEBUG).orElse(false)
+        );
+        BooleanExpression providerSupportsConnectionTest = BooleanExpression.booleanExpression(
+                selectedProvider.map(provider -> provider.getType().supportsConnectionTest()).orElse(false)
+        );
+        BooleanExpression chatModelBlank = BooleanExpression.booleanExpression(
+                chatModel.map(StringUtil::isBlank).orElse(true)
         );
 
-        this.disableConnectionTest = Bindings.createBooleanBinding(
-                () -> selectedProvider.get() == null
-                        || !selectedProvider.get().getType().supportsConnectionTest()
-                        || StringUtil.isBlank(chatModel.get())
-                        || connectionTestState.get() == ConnectionTestState.TESTING,
-                selectedProvider,
-                chatModel,
-                connectionTestState
-        );
+        this.disableChatModelAndConnection = hasInteractiveModelSelection.not();
+        this.disableConnectionTest = providerSupportsConnectionTest.not()
+                                                                   .or(chatModelBlank)
+                                                                   .or(connectionTestState.isEqualTo(ConnectionTestState.TESTING));
 
         this.selectedProvider.addListener((_, _, newProvider) -> onProviderChanged(newProvider));
         this.chatModel.addListener((_, _, newModel) -> {
@@ -151,11 +149,10 @@ public class EditAiAgentViewModel {
             }
         });
 
-        Stream.of(selectedProvider, chatModel, temperature, contextWindowSize)
-              .forEach(property -> property.addListener((_, _, _) -> {
-                  connectionTestState.set(ConnectionTestState.IDLE);
-                  connectionTestDetails.set("");
-              }));
+        BindingsHelper.listen(() -> {
+            connectionTestState.set(ConnectionTestState.IDLE);
+            connectionTestDetails.set("");
+        }, selectedProvider, chatModel, temperature, contextWindowSize);
 
         onProviderChanged(selectedProvider.get());
 
@@ -275,8 +272,8 @@ public class EditAiAgentViewModel {
 
         String modelName = chatModel.get();
         @Nullable Double tempValue = StringUtil.isBlank(temperature.get())
-                ? null
-                : LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null);
+                                     ? null
+                                     : LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null);
         int contextWindow = contextWindowSize.get();
 
         BackgroundTask.wrap(() -> aiModelService.testConnection(
@@ -296,8 +293,8 @@ public class EditAiAgentViewModel {
                       .onFailure(exception -> {
                           LOGGER.debug("AI agent connection test failed", exception);
                           connectionTestDetails.set(AiModelService.isModelNotFound(exception)
-                                  ? Localization.lang("The model %0 was not found on the server. If you use Ollama, download it with: %1", modelName, "ollama pull " + modelName)
-                                  : Objects.toString(exception.getMessage(), exception.getClass().getSimpleName()));
+                                                    ? Localization.lang("The model %0 was not found on the server. If you use Ollama, download it with: %1", modelName, "ollama pull " + modelName)
+                                                    : Objects.toString(exception.getMessage(), exception.getClass().getSimpleName()));
                           connectionTestState.set(ConnectionTestState.FAILED);
                       })
                       .executeWith(taskExecutor);
@@ -317,8 +314,8 @@ public class EditAiAgentViewModel {
         item.setChatModel(chatModel.get().trim());
         item.setSystemPrompt(systemPrompt.get());
         item.setTemperature(StringUtil.isBlank(temperature.get())
-                ? null
-                : LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null));
+                            ? null
+                            : LocalizedNumbersUtils.stringToDouble(temperature.get()).orElse(null));
         item.setContextWindowSize(contextWindowSize.get());
         item.setRagMaxResultsCount(ragMaxResultsCount.get());
         item.setRagMinScore(LocalizedNumbersUtils.stringToDouble(ragMinScore.get()).orElse(item.getRagMinScore()));

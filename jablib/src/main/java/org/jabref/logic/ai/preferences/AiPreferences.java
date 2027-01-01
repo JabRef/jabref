@@ -1,9 +1,13 @@
 package org.jabref.logic.ai.preferences;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
+import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
@@ -15,7 +19,6 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.collections.ObservableMap;
 
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.ai.AiAgent;
@@ -27,10 +30,14 @@ import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.ai.summarization.SummarizatorKind;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
+import org.jspecify.annotations.Nullable;
+
 /// Low-level persisted AI preferences.
 ///
 /// Stores scalar global preferences, persisted [LlmProvider] and [AiAgent] configurations,
-/// and in-memory/keyring-loaded API keys mapped by provider identifier (plus [#EMBEDDING_API_KEY_ID]).
+/// and lazily loaded API keys mapped by provider identifier (plus [#EMBEDDING_API_KEY_ID]).
+/// Keyring access is deferred via a supplier until an API key is actually requested (for example,
+/// when sending a chat request or editing provider credentials in preferences).
 // [impl->feat~ai.profiles~1]
 public class AiPreferences {
     public static final String EMBEDDING_API_KEY_ID = "embedding";
@@ -42,7 +49,11 @@ public class AiPreferences {
     private final ObservableList<LlmProvider> providers;
     private final ObservableList<AiAgent> agents;
     private final StringProperty defaultAgentId;
-    private final ObservableMap<String, String> apiKeys;
+
+    private final Object apiKeysLock = new Object();
+    private Supplier<Map<String, String>> apiKeysLoader;
+    private @Nullable Map<String, String> loadedApiKeys;
+    private final InvalidationTracker apiKeysObservable = new InvalidationTracker();
 
     private final ObjectProperty<EmbeddingProviderType> embeddingProviderType;
     private final StringProperty embeddingModel;
@@ -137,8 +148,8 @@ public class AiPreferences {
         this.providers = FXCollections.observableArrayList(providers);
         this.agents = FXCollections.observableArrayList(agents);
         this.defaultAgentId = new SimpleStringProperty(defaultAgentId);
-        this.apiKeys = FXCollections.observableHashMap();
-        this.apiKeys.putAll(apiKeys);
+        this.apiKeysLoader = Map::of;
+        this.loadedApiKeys = sanitizeApiKeys(apiKeys);
 
         this.embeddingProviderType = new SimpleObjectProperty<>(embeddingProviderType);
         this.embeddingModel = new SimpleStringProperty(embeddingModel);
@@ -166,6 +177,68 @@ public class AiPreferences {
         this.followUpQuestionsTemplate = new SimpleStringProperty(followUpQuestionsTemplate);
     }
 
+    public AiPreferences(
+            boolean aiEnabled,
+            boolean autoGenerateEmbeddings,
+            boolean autoGenerateSummaries,
+            List<LlmProvider> providers,
+            List<AiAgent> agents,
+            String defaultAgentId,
+            Supplier<Map<String, String>> apiKeysLoader,
+            EmbeddingProviderType embeddingProviderType,
+            String embeddingModel,
+            int embeddingMaxChunkSize,
+            String embeddingApiBaseUrl,
+            SummarizatorKind summarizatorKind,
+            TokenEstimatorKind tokenEstimatorKind,
+            ResponseEngineKind responseEngineKind,
+            DocumentSplitterKind documentSplitterKind,
+            int documentSplitterChunkSize,
+            int documentSplitterOverlapSize,
+            String chattingSystemMessageTemplate,
+            String chattingUserMessageTemplate,
+            String summarizationChunkSystemMessageTemplate,
+            String summarizationCombineSystemMessageTemplate,
+            String summarizationFullDocumentSystemMessageTemplate,
+            String citationParsingSystemMessageTemplate,
+            String markdownChatExportTemplate,
+            boolean generateFollowUpQuestions,
+            int followUpQuestionsCount,
+            String followUpQuestionsTemplate
+    ) {
+        this(
+                aiEnabled,
+                autoGenerateEmbeddings,
+                autoGenerateSummaries,
+                providers,
+                agents,
+                defaultAgentId,
+                Map.of(),
+                embeddingProviderType,
+                embeddingModel,
+                embeddingMaxChunkSize,
+                embeddingApiBaseUrl,
+                summarizatorKind,
+                tokenEstimatorKind,
+                responseEngineKind,
+                documentSplitterKind,
+                documentSplitterChunkSize,
+                documentSplitterOverlapSize,
+                chattingSystemMessageTemplate,
+                chattingUserMessageTemplate,
+                summarizationChunkSystemMessageTemplate,
+                summarizationCombineSystemMessageTemplate,
+                summarizationFullDocumentSystemMessageTemplate,
+                citationParsingSystemMessageTemplate,
+                markdownChatExportTemplate,
+                generateFollowUpQuestions,
+                followUpQuestionsCount,
+                followUpQuestionsTemplate
+        );
+        this.apiKeysLoader = apiKeysLoader;
+        this.loadedApiKeys = null;
+    }
+
     public static AiPreferences getDefault() {
         return new AiPreferences();
     }
@@ -187,7 +260,13 @@ public class AiPreferences {
         setProviders(other.getProviders());
         setAgents(other.getAgents());
         setDefaultAgentId(other.getDefaultAgentId());
-        setApiKeys(other.getApiKeys());
+        synchronized (other.apiKeysLock) {
+            if (other.loadedApiKeys != null) {
+                setApiKeys(other.loadedApiKeys);
+            } else {
+                resetApiKeysLoader(other::getApiKeys);
+            }
+        }
 
         setEmbeddingProviderType(other.getEmbeddingProviderType());
         setEmbeddingModel(other.getEmbeddingModel());
@@ -220,7 +299,7 @@ public class AiPreferences {
     }
 
     public boolean getAiEnabled() {
-        return aiEnabled.get();
+        return aiEnabledProperty().get();
     }
 
     public void setAiEnabled(boolean aiEnabled) {
@@ -309,33 +388,67 @@ public class AiPreferences {
         return validAgents.isEmpty() ? Optional.empty() : Optional.of(validAgents.getLast());
     }
 
-    public ObservableMap<String, String> getApiKeys() {
-        return apiKeys;
-    }
-
-    public void setApiKeys(Map<String, String> newApiKeys) {
-        this.apiKeys.clear();
-        newApiKeys.forEach((id, key) -> {
-            if (StringUtil.isNotBlank(id) && StringUtil.isNotBlank(key)) {
-                this.apiKeys.put(id, key);
+    private Map<String, String> ensureApiKeysLoaded() {
+        synchronized (apiKeysLock) {
+            if (loadedApiKeys == null) {
+                loadedApiKeys = sanitizeApiKeys(apiKeysLoader.get());
             }
-        });
-    }
-
-    public String getApiKeyForProvider(String providerId) {
-        return apiKeys.getOrDefault(providerId, "");
-    }
-
-    public void setApiKeyForProvider(String providerId, String apiKey) {
-        if (StringUtil.isBlank(apiKey)) {
-            apiKeys.remove(providerId);
-        } else {
-            apiKeys.put(providerId, apiKey);
+            return loadedApiKeys;
         }
     }
 
+    private static Map<String, String> sanitizeApiKeys(Map<String, String> source) {
+        Map<String, String> cleaned = new HashMap<>();
+        source.forEach((id, key) -> {
+            if (StringUtil.isNotBlank(id) && StringUtil.isNotBlank(key)) {
+                cleaned.put(id, key);
+            }
+        });
+        return cleaned;
+    }
+
+    public Map<String, String> getApiKeys() {
+        synchronized (apiKeysLock) {
+            return Map.copyOf(ensureApiKeysLoaded());
+        }
+    }
+
+    public void setApiKeys(Map<String, String> newApiKeys) {
+        synchronized (apiKeysLock) {
+            this.loadedApiKeys = sanitizeApiKeys(newApiKeys);
+        }
+        apiKeysObservable.fireInvalidated();
+    }
+
+    /// Replaces the lazy API key loader without triggering an immediate keyring read.
+    public void resetApiKeysLoader(Supplier<Map<String, String>> loader) {
+        synchronized (apiKeysLock) {
+            this.apiKeysLoader = loader;
+            this.loadedApiKeys = null;
+        }
+        apiKeysObservable.fireInvalidated();
+    }
+
+    public String getApiKeyForProvider(String providerId) {
+        synchronized (apiKeysLock) {
+            return ensureApiKeysLoaded().getOrDefault(providerId, "");
+        }
+    }
+
+    public void setApiKeyForProvider(String providerId, String apiKey) {
+        synchronized (apiKeysLock) {
+            Map<String, String> keys = ensureApiKeysLoaded();
+            if (StringUtil.isBlank(apiKey)) {
+                keys.remove(providerId);
+            } else {
+                keys.put(providerId, apiKey);
+            }
+        }
+        apiKeysObservable.fireInvalidated();
+    }
+
     public String getEmbeddingApiKey() {
-        return apiKeys.getOrDefault(EMBEDDING_API_KEY_ID, "");
+        return getApiKeyForProvider(EMBEDDING_API_KEY_ID);
     }
 
     public void setEmbeddingApiKey(String apiKey) {
@@ -480,7 +593,7 @@ public class AiPreferences {
                 providers,
                 agents,
                 defaultAgentId,
-                apiKeys,
+                apiKeysObservable,
                 tokenEstimatorKind
         );
     }
@@ -488,7 +601,7 @@ public class AiPreferences {
     public List<Observable> getChatModelProperties() {
         return List.of(
                 providers,
-                apiKeys,
+                apiKeysObservable,
                 tokenEstimatorKind
         );
     }
@@ -641,5 +754,23 @@ public class AiPreferences {
 
     public void setFollowUpQuestionsTemplate(String followUpQuestionsTemplate) {
         this.followUpQuestionsTemplate.set(followUpQuestionsTemplate);
+    }
+
+    private static final class InvalidationTracker implements Observable {
+        private final List<InvalidationListener> listeners = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void addListener(InvalidationListener listener) {
+            listeners.add(listener);
+        }
+
+        @Override
+        public void removeListener(InvalidationListener listener) {
+            listeners.remove(listener);
+        }
+
+        void fireInvalidated() {
+            listeners.forEach(listener -> listener.invalidated(this));
+        }
     }
 }

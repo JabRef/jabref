@@ -1,5 +1,7 @@
 package org.jabref.gui.preferences.ai;
 
+import java.util.function.Supplier;
+
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -21,9 +23,13 @@ public class LlmProviderItemViewModel {
     private final StringProperty apiBaseUrl = new SimpleStringProperty(AiDefaultEnums.LLM_PROVIDER_TYPE.getApiUrl());
     private final StringProperty apiKey = new SimpleStringProperty("");
     private final ObservableValue<String> typeDisplayName = type.map(AiNamingUtils::getDisplayName);
+    private final Supplier<String> apiKeySupplier;
+    private boolean apiKeyLoaded;
 
     public LlmProviderItemViewModel() {
         this.id = LlmProvider.newId();
+        this.apiKeySupplier = () -> "";
+        this.apiKeyLoaded = true;
     }
 
     public LlmProviderItemViewModel(LlmProvider provider, String apiKey) {
@@ -32,6 +38,17 @@ public class LlmProviderItemViewModel {
         this.type.set(provider.type());
         this.apiBaseUrl.set(provider.apiBaseUrl());
         this.apiKey.set(apiKey);
+        this.apiKeySupplier = () -> apiKey;
+        this.apiKeyLoaded = true;
+    }
+
+    public LlmProviderItemViewModel(LlmProvider provider, Supplier<String> apiKeySupplier) {
+        this.id = provider.id();
+        this.label.set(provider.label());
+        this.type.set(provider.type());
+        this.apiBaseUrl.set(provider.apiBaseUrl());
+        this.apiKeySupplier = apiKeySupplier;
+        this.apiKeyLoaded = false;
     }
 
     public String getId() {
@@ -78,15 +95,25 @@ public class LlmProviderItemViewModel {
         this.apiBaseUrl.set(apiBaseUrl);
     }
 
+    private void ensureApiKeyLoaded() {
+        if (!apiKeyLoaded) {
+            apiKeyLoaded = true;
+            apiKey.set(apiKeySupplier.get());
+        }
+    }
+
     public String getApiKey() {
+        ensureApiKeyLoaded();
         return apiKey.get();
     }
 
     public StringProperty apiKeyProperty() {
+        ensureApiKeyLoaded();
         return apiKey;
     }
 
     public void setApiKey(String apiKey) {
+        apiKeyLoaded = true;
         this.apiKey.set(apiKey);
     }
 

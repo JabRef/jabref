@@ -5,6 +5,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.beans.property.Property;
 
@@ -67,6 +68,28 @@ class AiPreferencesCopyFromTest {
         assertEquals(List.of(agent), target.getAgents());
         assertEquals(agent.id(), target.getDefaultAgentId());
         assertEquals(Map.of(provider.id(), "secret-key"), target.getApiKeys());
+    }
+
+    @Test
+    void lazyApiKeysLoaderIsDeferredUntilRequestedAndPreservedAcrossCopyOf() {
+        AtomicInteger keyLoads = new AtomicInteger();
+        AiPreferences source = AiPreferences.getDefault();
+        LlmProvider provider = new LlmProvider("OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        source.setProviders(List.of(provider));
+        source.resetApiKeysLoader(() -> {
+            keyLoads.incrementAndGet();
+            return Map.of(provider.id(), "deferred-secret");
+        });
+
+        assertEquals(0, keyLoads.get());
+
+        AiPreferences workingCopy = AiPreferences.copyOf(source);
+        assertEquals(0, keyLoads.get());
+
+        assertEquals("deferred-secret", workingCopy.getApiKeyForProvider(provider.id()));
+        assertEquals(1, keyLoads.get());
+        assertEquals("deferred-secret", source.getApiKeyForProvider(provider.id()));
+        assertEquals(1, keyLoads.get());
     }
 
     /// All JavaFX property fields of [AiPreferences].

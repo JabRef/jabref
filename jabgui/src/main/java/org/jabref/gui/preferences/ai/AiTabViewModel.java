@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 
+import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.binding.BooleanExpression;
@@ -128,6 +129,9 @@ public class AiTabViewModel implements PreferenceTabViewModel {
     private final Validator documentSplitterChunkSizeValidator;
     private final Validator documentSplitterOverlapSizeValidator;
 
+    private boolean loadingValues;
+    private boolean credentialsModified;
+
     public AiTabViewModel(
             CliPreferences preferences,
             AiPreferences workingAiPreferences,
@@ -168,6 +172,16 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         );
 
         this.selectedEmbeddingModel.addListener((_, _, newValue) -> updateSelectedEmbeddingModelMetadata(newValue));
+        this.providers.addListener((InvalidationListener) _ -> {
+            if (!loadingValues) {
+                credentialsModified = true;
+            }
+        });
+        this.embeddingApiKey.addListener((_, _, _) -> {
+            if (!loadingValues) {
+                credentialsModified = true;
+            }
+        });
 
         this.embeddingModelValidator = new FunctionBasedValidator<>(
                 selectedEmbeddingModel,
@@ -214,56 +228,64 @@ public class AiTabViewModel implements PreferenceTabViewModel {
 
     @Override
     public void setValues() {
-        enableAi.set(workingAiPreferences.getAiEnabled());
-        autoGenerateEmbeddings.set(workingAiPreferences.getAutoGenerateEmbeddings());
-        autoGenerateSummaries.set(workingAiPreferences.getAutoGenerateSummaries());
-        generateFollowUpQuestions.set(workingAiPreferences.getGenerateFollowUpQuestions());
-        followUpQuestionsCount.set(workingAiPreferences.getFollowUpQuestionsCount());
+        loadingValues = true;
+        try {
+            credentialsModified = false;
 
-        providers.setAll(
-                workingAiPreferences.getProviders().stream()
-                                    .map(provider -> new LlmProviderItemViewModel(
-                                            provider,
-                                            workingAiPreferences.getApiKeyForProvider(provider.id())))
-                                    .toList()
-        );
+            enableAi.set(workingAiPreferences.getAiEnabled());
+            autoGenerateEmbeddings.set(workingAiPreferences.getAutoGenerateEmbeddings());
+            autoGenerateSummaries.set(workingAiPreferences.getAutoGenerateSummaries());
+            generateFollowUpQuestions.set(workingAiPreferences.getGenerateFollowUpQuestions());
+            followUpQuestionsCount.set(workingAiPreferences.getFollowUpQuestionsCount());
 
-        String defaultAgentId = workingAiPreferences.getDefaultAgentId();
-        agents.setAll(
-                workingAiPreferences.getAgents().stream()
-                                    .map(agent -> new AiAgentItemViewModel(
-                                            agent,
-                                            resolveProviderLabel(agent.providerId())))
-                                    .toList()
-        );
-        AiAgentItemViewModel selectedDefault = agents.stream()
-                                                     .filter(agent -> agent.getId().equals(defaultAgentId))
-                                                     .findFirst()
-                                                     .orElse(agents.isEmpty() ? null : agents.getLast());
-        defaultAgent.set(selectedDefault);
+            providers.setAll(
+                    workingAiPreferences.getProviders().stream()
+                                        .map(provider -> new LlmProviderItemViewModel(
+                                                provider,
+                                                () -> workingAiPreferences.getApiKeyForProvider(provider.id())))
+                                        .toList()
+            );
 
-        selectedEmbeddingProviderType.set(workingAiPreferences.getEmbeddingProviderType());
-        selectedEmbeddingModel.set(workingAiPreferences.getEmbeddingModel());
-        selectedEmbeddingModelMaxChunkSize.set(workingAiPreferences.getEmbeddingMaxChunkSize());
-        embeddingApiBaseUrl.set(workingAiPreferences.getEmbeddingApiBaseUrl());
-        embeddingApiKey.set(workingAiPreferences.getEmbeddingApiKey());
-        updateSelectedEmbeddingModelMetadata(workingAiPreferences.getEmbeddingModel());
+            String defaultAgentId = workingAiPreferences.getDefaultAgentId();
+            agents.setAll(
+                    workingAiPreferences.getAgents().stream()
+                                        .map(agent -> new AiAgentItemViewModel(
+                                                agent,
+                                                resolveProviderLabel(agent.providerId())))
+                                        .toList()
+            );
+            AiAgentItemViewModel selectedDefault = agents.stream()
+                                                         .filter(agent -> agent.getId().equals(defaultAgentId))
+                                                         .findFirst()
+                                                         .orElse(agents.isEmpty() ? null : agents.getLast());
+            defaultAgent.set(selectedDefault);
 
-        responseEngineProperty.set(workingAiPreferences.getResponseEngineKind());
-        summarizationAlgorithmProperty.set(workingAiPreferences.getSummarizatorKind());
-        tokenEstimationAlgorithmProperty.set(workingAiPreferences.getTokenEstimatorKind());
+            EmbeddingProviderType providerType = workingAiPreferences.getEmbeddingProviderType();
+            selectedEmbeddingProviderType.set(providerType);
+            selectedEmbeddingModel.set(workingAiPreferences.getEmbeddingModel());
+            selectedEmbeddingModelMaxChunkSize.set(workingAiPreferences.getEmbeddingMaxChunkSize());
+            embeddingApiBaseUrl.set(workingAiPreferences.getEmbeddingApiBaseUrl());
+            embeddingApiKey.set(providerType == EmbeddingProviderType.LOCAL ? "" : workingAiPreferences.getEmbeddingApiKey());
+            updateSelectedEmbeddingModelMetadata(workingAiPreferences.getEmbeddingModel());
 
-        documentSplitterChunkSize.set(workingAiPreferences.getDocumentSplitterChunkSize());
-        documentSplitterOverlapSize.set(workingAiPreferences.getDocumentSplitterOverlapSize());
+            responseEngineProperty.set(workingAiPreferences.getResponseEngineKind());
+            summarizationAlgorithmProperty.set(workingAiPreferences.getSummarizatorKind());
+            tokenEstimationAlgorithmProperty.set(workingAiPreferences.getTokenEstimatorKind());
 
-        chattingSystemMessageTemplate.set(workingAiPreferences.getChattingSystemMessageTemplate());
-        chattingUserMessageTemplate.set(workingAiPreferences.getChattingUserMessageTemplate());
-        summarizationChunkSystemMessageTemplate.set(workingAiPreferences.getSummarizationChunkSystemMessageTemplate());
-        summarizationCombineSystemMessageTemplate.set(workingAiPreferences.getSummarizationCombineSystemMessageTemplate());
-        summarizationFullDocumentSystemMessageTemplate.set(workingAiPreferences.getSummarizationFullDocumentSystemMessageTemplate());
-        citationParsingSystemMessageTemplate.set(workingAiPreferences.getCitationParsingSystemMessageTemplate());
-        markdownChatExportTemplate.set(workingAiPreferences.getMarkdownChatExportTemplate());
-        followUpQuestionsTemplate.set(workingAiPreferences.getFollowUpQuestionsTemplate());
+            documentSplitterChunkSize.set(workingAiPreferences.getDocumentSplitterChunkSize());
+            documentSplitterOverlapSize.set(workingAiPreferences.getDocumentSplitterOverlapSize());
+
+            chattingSystemMessageTemplate.set(workingAiPreferences.getChattingSystemMessageTemplate());
+            chattingUserMessageTemplate.set(workingAiPreferences.getChattingUserMessageTemplate());
+            summarizationChunkSystemMessageTemplate.set(workingAiPreferences.getSummarizationChunkSystemMessageTemplate());
+            summarizationCombineSystemMessageTemplate.set(workingAiPreferences.getSummarizationCombineSystemMessageTemplate());
+            summarizationFullDocumentSystemMessageTemplate.set(workingAiPreferences.getSummarizationFullDocumentSystemMessageTemplate());
+            citationParsingSystemMessageTemplate.set(workingAiPreferences.getCitationParsingSystemMessageTemplate());
+            markdownChatExportTemplate.set(workingAiPreferences.getMarkdownChatExportTemplate());
+            followUpQuestionsTemplate.set(workingAiPreferences.getFollowUpQuestionsTemplate());
+        } finally {
+            loadingValues = false;
+        }
     }
 
     @Override
@@ -287,7 +309,9 @@ public class AiTabViewModel implements PreferenceTabViewModel {
         AiAgentItemViewModel selectedDefault = defaultAgent.get();
         workingAiPreferences.setDefaultAgentId(selectedDefault == null ? "" : selectedDefault.getId());
 
-        workingAiPreferences.setApiKeys(collectApiKeys());
+        if (credentialsModified) {
+            workingAiPreferences.setApiKeys(collectApiKeys());
+        }
 
         workingAiPreferences.setEmbeddingProviderType(selectedEmbeddingProviderType.get());
         workingAiPreferences.setEmbeddingModel(selectedEmbeddingModel.get());
@@ -315,6 +339,9 @@ public class AiTabViewModel implements PreferenceTabViewModel {
 
     @Override
     public Optional<CliPreferences.CredentialSave> prepareCredentialSave() {
+        if (!credentialsModified) {
+            return Optional.empty();
+        }
         return Optional.of(preferences.prepareAiApiKeysSave(collectApiKeys()));
     }
 
@@ -356,6 +383,7 @@ public class AiTabViewModel implements PreferenceTabViewModel {
                 taskExecutor
         ));
         if (saved.orElse(false)) {
+            credentialsModified = true;
             agents.stream()
                   .filter(agent -> agent.getProviderId().equals(item.getId()))
                   .forEach(agent -> agent.setProviderLabel(item.getLabel()));

@@ -78,7 +78,9 @@ public class AiService implements AutoCloseable {
     private final MVStoreChatHistoryRepository mvStoreChatHistoryRepository;
     private final InMemoryChatHistoryCache inMemoryChatHistoryCache;
     private final ObservableList<AiAgent> agents = FXCollections.observableArrayList();
+    // Can be null if AI features are turned off or there is no AI agent defined
     private final ObjectProperty<@Nullable AiAgent> defaultAgent = new SimpleObjectProperty<>();
+    // Can be null if AI features are turned off or there is no AI agent defined
     private final ObjectProperty<@Nullable ChatModel> defaultChatModel = new SimpleObjectProperty<>();
     private final AiModelService modelService;
 
@@ -187,7 +189,7 @@ public class AiService implements AutoCloseable {
                                                  .filter(agent -> aiPreferences.getProvider(agent.providerId()).isPresent())
                                                  .toList();
         agents.setAll(validAgents);
-        defaultAgent.set(aiPreferences.getDefaultAgent().orElse(null));
+        defaultAgent.set(aiPreferences.getAiEnabled() ? aiPreferences.getDefaultAgent().orElse(null) : null);
     }
 
     public void setupDatabase(BibDatabaseContext context, boolean isDummyContext) {

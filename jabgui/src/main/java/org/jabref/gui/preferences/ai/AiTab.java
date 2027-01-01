@@ -210,6 +210,8 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         TableColumn<LlmProviderItemViewModel, Boolean> editColumn = new TableColumn<>();
         editColumn.setMinWidth(40.0);
         editColumn.setMaxWidth(40.0);
+        editColumn.setResizable(false);
+        editColumn.setReorderable(false);
         editColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
         new ValueTableCellFactory<LlmProviderItemViewModel, Boolean>()
                 .withGraphic(_ -> IconTheme.JabRefIcons.EDIT.getGraphicNode())
@@ -219,6 +221,8 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         TableColumn<LlmProviderItemViewModel, Boolean> deleteColumn = new TableColumn<>();
         deleteColumn.setMinWidth(40.0);
         deleteColumn.setMaxWidth(40.0);
+        deleteColumn.setResizable(false);
+        deleteColumn.setReorderable(false);
         deleteColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
         new ValueTableCellFactory<LlmProviderItemViewModel, Boolean>()
                 .withGraphic(_ -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
@@ -256,6 +260,8 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         TableColumn<AiAgentItemViewModel, Boolean> editColumn = new TableColumn<>();
         editColumn.setMinWidth(40.0);
         editColumn.setMaxWidth(40.0);
+        editColumn.setResizable(false);
+        editColumn.setReorderable(false);
         editColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
         new ValueTableCellFactory<AiAgentItemViewModel, Boolean>()
                 .withGraphic(_ -> IconTheme.JabRefIcons.EDIT.getGraphicNode())
@@ -265,6 +271,8 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         TableColumn<AiAgentItemViewModel, Boolean> deleteColumn = new TableColumn<>();
         deleteColumn.setMinWidth(40.0);
         deleteColumn.setMaxWidth(40.0);
+        deleteColumn.setResizable(false);
+        deleteColumn.setReorderable(false);
         deleteColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
         new ValueTableCellFactory<AiAgentItemViewModel, Boolean>()
                 .withGraphic(_ -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())

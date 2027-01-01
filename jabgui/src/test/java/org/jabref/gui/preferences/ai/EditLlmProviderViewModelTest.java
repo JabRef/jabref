@@ -89,4 +89,33 @@ class EditLlmProviderViewModelTest {
         verify(aiModelService).testProviderConnection(LlmProviderType.OPEN_AI_COMPATIBLE, "http://localhost:11434/v1", "");
         assertEquals(ConnectionTestState.SUCCESS, viewModel.connectionTestStateProperty().get());
     }
+
+    @Test
+    void apiBaseUrlAndApiKeyValidatorsReactToProviderTypeAndInputs() {
+        LlmProviderItemViewModel item = new LlmProviderItemViewModel();
+        EditLlmProviderViewModel viewModel = new EditLlmProviderViewModel(
+                item,
+                existingProviders,
+                aiModelService,
+                new CurrentThreadTaskExecutor()
+        );
+        viewModel.labelProperty().set("Provider");
+
+        viewModel.typeProperty().set(LlmProviderType.OPEN_AI);
+        viewModel.apiKeyProperty().set("");
+        assertFalse(viewModel.apiKeyValidation().isValid());
+
+        viewModel.apiKeyProperty().set("sk-123");
+        assertTrue(viewModel.apiKeyValidation().isValid());
+
+        viewModel.typeProperty().set(LlmProviderType.OPEN_AI_COMPATIBLE);
+        viewModel.apiKeyProperty().set("");
+        viewModel.apiBaseUrlProperty().set("");
+        assertTrue(viewModel.apiKeyValidation().isValid());
+        assertFalse(viewModel.apiBaseUrlValidation().isValid());
+
+        viewModel.apiBaseUrlProperty().set("http://localhost:11434/v1");
+        assertTrue(viewModel.apiBaseUrlValidation().isValid());
+        assertTrue(viewModel.validationStatus().isValid());
+    }
 }

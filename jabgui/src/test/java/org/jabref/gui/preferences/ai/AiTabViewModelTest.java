@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jabref.gui.DialogService;
 import org.jabref.logic.ai.embedding.EmbeddingModelMetadata;
@@ -168,5 +169,27 @@ class AiTabViewModelTest {
         viewModel.documentSplitterChunkSizeProperty().set(256);
         viewModel.documentSplitterOverlapSizeProperty().set(0);
         assertTrue(viewModel.validateSettings());
+    }
+
+    @Test
+    void setValuesAndStoreSettingsDeferApiKeyLookupWhenCredentialsAreUntouched() {
+        AtomicInteger keyLoads = new AtomicInteger();
+        LlmProvider provider = new LlmProvider("prov-1", "Work OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        workingAiPreferences.setProviders(List.of(provider));
+        workingAiPreferences.resetApiKeysLoader(() -> {
+            keyLoads.incrementAndGet();
+            return Map.of("prov-1", "secret-1");
+        });
+
+        viewModel.setValues();
+        assertEquals(0, keyLoads.get());
+        assertEquals(Optional.empty(), viewModel.prepareCredentialSave());
+
+        viewModel.enableAi().set(true);
+        viewModel.storeSettings();
+        assertEquals(0, keyLoads.get());
+
+        assertEquals("secret-1", aiPreferences.getApiKeyForProvider("prov-1"));
+        assertEquals(1, keyLoads.get());
     }
 }

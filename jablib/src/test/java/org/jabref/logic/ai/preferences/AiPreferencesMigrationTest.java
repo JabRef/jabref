@@ -100,7 +100,7 @@ class AiPreferencesMigrationTest {
         assertTrue(savedAgents.isEmpty());
         assertTrue(migratedKeys.isEmpty());
         assertTrue(migratedLegacyTypes.isEmpty());
-        assertFalse(store.containsKey(JabRefCliPreferences.AI_DEFAULT_AGENT_ID));
+        assertFalse(store.containsKey(AiPreferencesMigration.AI_DEFAULT_AGENT_ID));
     }
 
     @Test
@@ -144,7 +144,7 @@ class AiPreferencesMigrationTest {
         assertEquals(16384, agent.contextWindowSize());
         assertEquals(7, agent.ragMaxResultsCount());
         assertEquals(0.6, agent.ragMinScore());
-        assertEquals(agent.id(), store.get(JabRefCliPreferences.AI_DEFAULT_AGENT_ID));
+        assertEquals(agent.id(), store.get(AiPreferencesMigration.AI_DEFAULT_AGENT_ID));
 
         // Second run is a no-op
         Map<String, String> secondKeys = new HashMap<>();

@@ -24,6 +24,10 @@ import org.jspecify.annotations.Nullable;
 public final class AiPreferencesMigration {
     public static final String AI_PROFILES_MIGRATED = "aiProfilesMigrated";
 
+    static final String AI_PROVIDER_ID = "aiProviderId";
+    static final String AI_AGENT_ID = "aiAgentId";
+    static final String AI_DEFAULT_AGENT_ID = "aiDefaultAgentId";
+
     static final String LEGACY_AI_ENABLED = "aiEnabled";
     static final String LEGACY_AI_PROVIDER = "aiProvider";
     static final String LEGACY_AI_CUSTOMIZE_SETTINGS = "aiCustomizeSettings";
@@ -118,8 +122,8 @@ public final class AiPreferencesMigration {
         }
 
         // Already populated with new profile keys -> mark migrated without overwriting
-        if (preferences.hasKey(JabRefCliPreferences.AI_PROVIDER_ID + "0")
-                || preferences.hasKey(JabRefCliPreferences.AI_AGENT_ID + "0")) {
+        if (preferences.hasKey(AI_PROVIDER_ID + "0")
+                || preferences.hasKey(AI_AGENT_ID + "0")) {
             preferences.putBoolean(AI_PROFILES_MIGRATED, true);
             return;
         }
@@ -255,7 +259,7 @@ public final class AiPreferencesMigration {
             preferences.storeAiAgents(migratedAgents);
         }
         if (StringUtil.isNotBlank(defaultAgentId)) {
-            preferences.put(JabRefCliPreferences.AI_DEFAULT_AGENT_ID, defaultAgentId);
+            preferences.put(AI_DEFAULT_AGENT_ID, defaultAgentId);
         }
 
         if (!migratedApiKeys.isEmpty() || !legacyProvidersWithKeys.isEmpty()) {

@@ -165,6 +165,8 @@ public class AiModelService {
         return switch (providerType) {
             case OPEN_AI,
                  OPEN_AI_COMPATIBLE ->
+                    // Local OpenAI-compatible servers (e.g., Ollama, vLLM) often do not require an API key,
+                    // while LangChain4j's OpenAiModelCatalog rejects blank keys, so a non-empty placeholder string is passed.
                     Optional.of(OpenAiModelCatalog.builder()
                                                   .apiKey(StringUtil.isBlank(apiKey) ? "not-needed" : apiKey)
                                                   .baseUrl(apiBaseUrl)

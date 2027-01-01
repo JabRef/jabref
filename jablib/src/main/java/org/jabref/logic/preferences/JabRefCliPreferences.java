@@ -310,11 +310,6 @@ public class JabRefCliPreferences implements CliPreferences {
     // String delimiter
     public static final Character STRINGLIST_DELIMITER = ';';
 
-    // AI profiles
-    public static final String AI_PROVIDER_ID = "aiProviderId";
-    public static final String AI_AGENT_ID = "aiAgentId";
-    public static final String AI_DEFAULT_AGENT_ID = "aiDefaultAgentId";
-
     private static final String DECLINED_CUSTOM_ENTRY_TYPES = "declinedCustomEntryTypes";
 
     // region (Linked)FilePreferences
@@ -403,11 +398,13 @@ public class JabRefCliPreferences implements CliPreferences {
 
     // region AiPreferences
     private static final String AI_PROVIDERS = "aiProviders";
+    private static final String AI_PROVIDER_ID = "aiProviderId";
     private static final String AI_PROVIDER_LABEL = "aiProviderLabel";
     private static final String AI_PROVIDER_TYPE = "aiProviderType";
     private static final String AI_PROVIDER_API_BASE_URL = "aiProviderApiBaseUrl";
 
     private static final String AI_AGENTS = "aiAgents";
+    private static final String AI_AGENT_ID = "aiAgentId";
     private static final String AI_AGENT_NAME = "aiAgentName";
     private static final String AI_AGENT_PROVIDER_ID = "aiAgentProviderId";
     private static final String AI_AGENT_CHAT_MODEL = "aiAgentChatModel";
@@ -416,6 +413,7 @@ public class JabRefCliPreferences implements CliPreferences {
     private static final String AI_AGENT_CONTEXT_WINDOW_SIZE = "aiAgentContextWindowSize";
     private static final String AI_AGENT_RAG_MAX_RESULTS_COUNT = "aiAgentRagMaxResultsCount";
     private static final String AI_AGENT_RAG_MIN_SCORE = "aiAgentRagMinScore";
+    private static final String AI_DEFAULT_AGENT_ID = "aiDefaultAgentId";
 
     private static final String AI_SAVED_API_KEY_IDS = "aiSavedApiKeyIds";
 
@@ -1234,7 +1232,7 @@ public class JabRefCliPreferences implements CliPreferences {
 
             // CiteDrive and AI API key maps are not registered in allBindings (they live in the keyring), so reload them explicitly.
             getCiteDrivePreferences().setAll(getCiteDrivePreferencesFromBackingStore(CiteDrivePreferences.getDefault()));
-            getAiPreferences().setApiKeys(getAiApiKeysFromKeyring());
+            getAiPreferences().resetApiKeysLoader(this::getAiApiKeysFromKeyring);
         } finally {
             replayingImportedPreferences = false;
         }
@@ -2436,7 +2434,7 @@ public class JabRefCliPreferences implements CliPreferences {
                 getAiProviders(),
                 getAiAgents(),
                 get(AI_DEFAULT_AGENT_ID, defaultValues.getDefaultAgentId()),
-                getAiApiKeysFromKeyring(),
+                this::getAiApiKeysFromKeyring,
                 EmbeddingProviderType.safeValueOf(get(AI_EMBEDDING_PROVIDER_TYPE, defaultValues.getEmbeddingProviderType().name())),
                 get(AI_EMBEDDING_MODEL, defaultValues.getEmbeddingModel()),
                 getInt(AI_EMBEDDING_MAX_CHUNK_SIZE, defaultValues.getEmbeddingMaxChunkSize()),

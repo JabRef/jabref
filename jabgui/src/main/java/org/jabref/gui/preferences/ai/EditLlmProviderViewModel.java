@@ -1,10 +1,7 @@
 package org.jabref.gui.preferences.ai;
 
 import java.util.Objects;
-import java.util.stream.Stream;
 
-import javafx.beans.binding.Bindings;
-import javafx.beans.binding.BooleanBinding;
 import javafx.beans.binding.BooleanExpression;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -15,6 +12,7 @@ import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import org.jabref.gui.util.BindingsHelper;
 import org.jabref.logic.ai.models.AiModelService;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.BackgroundTask;
@@ -48,9 +46,9 @@ public class EditLlmProviderViewModel {
 
     private final ObservableList<LlmProviderType> availableTypes = FXCollections.observableArrayList(LlmProviderType.values());
 
-    private final BooleanBinding disableApiBaseUrl;
-    private final BooleanBinding disableApiKey;
-    private final BooleanBinding disableConnectionTest;
+    private final BooleanExpression disableApiBaseUrl;
+    private final BooleanExpression disableApiKey;
+    private final BooleanExpression disableConnectionTest;
 
     private final ObjectProperty<ConnectionTestState> connectionTestState = new SimpleObjectProperty<>(ConnectionTestState.IDLE);
     private final StringProperty connectionTestDetails = new SimpleStringProperty("");
@@ -76,21 +74,29 @@ public class EditLlmProviderViewModel {
         this.apiBaseUrl.set(item.getApiBaseUrl());
         this.apiKey.set(item.getApiKey());
 
-        this.disableApiBaseUrl = Bindings.createBooleanBinding(
-                () -> type.get() == null || !type.get().supportsCustomApiBaseUrl(),
-                type
+        BooleanExpression supportsCustomApiBaseUrl = BooleanExpression.booleanExpression(
+                type.map(LlmProviderType::supportsCustomApiBaseUrl).orElse(false)
         );
-        this.disableApiKey = Bindings.createBooleanBinding(
-                () -> type.get() == null || !type.get().supportsApiKey(),
-                type
+        BooleanExpression supportsApiKey = BooleanExpression.booleanExpression(
+                type.map(LlmProviderType::supportsApiKey).orElse(false)
         );
-        this.disableConnectionTest = Bindings.createBooleanBinding(
-                () -> type.get() == null
-                        || !type.get().supportsConnectionTest()
-                        || connectionTestState.get() == ConnectionTestState.TESTING,
-                type,
-                connectionTestState
+        BooleanExpression requiresApiKey = BooleanExpression.booleanExpression(
+                type.map(LlmProviderType::requiresApiKey).orElse(false)
         );
+        BooleanExpression supportsConnectionTest = BooleanExpression.booleanExpression(
+                type.map(LlmProviderType::supportsConnectionTest).orElse(false)
+        );
+        BooleanExpression apiBaseUrlNotBlank = BooleanExpression.booleanExpression(
+                apiBaseUrl.map(StringUtil::isNotBlank).orElse(false)
+        );
+        BooleanExpression apiKeyNotBlank = BooleanExpression.booleanExpression(
+                apiKey.map(StringUtil::isNotBlank).orElse(false)
+        );
+
+        this.disableApiBaseUrl = supportsCustomApiBaseUrl.not();
+        this.disableApiKey = supportsApiKey.not();
+        this.disableConnectionTest = supportsConnectionTest.not()
+                                                           .or(connectionTestState.isEqualTo(ConnectionTestState.TESTING));
 
         this.type.addListener((_, oldType, newType) -> {
             if (newType == null) {
@@ -106,11 +112,10 @@ public class EditLlmProviderViewModel {
             }
         });
 
-        Stream.<javafx.beans.value.ObservableValue<?>>of(type, apiBaseUrl, apiKey)
-              .forEach(property -> property.addListener((_, _, _) -> {
-                  connectionTestState.set(ConnectionTestState.IDLE);
-                  connectionTestDetails.set("");
-              }));
+        BindingsHelper.listen(() -> {
+            connectionTestState.set(ConnectionTestState.IDLE);
+            connectionTestDetails.set("");
+        }, type, apiBaseUrl, apiKey);
 
         this.labelValidator = new FunctionBasedValidator<>(
                 label,
@@ -120,29 +125,15 @@ public class EditLlmProviderViewModel {
                 ValidationMessage.error(Localization.lang("A unique provider label has to be provided"))
         );
 
-        this.apiBaseUrlValidator = new ObservableRuleBasedValidator(Bindings.createObjectBinding(
-                () -> {
-                    LlmProviderType currentType = type.get();
-                    if (currentType != null && currentType.supportsCustomApiBaseUrl() && StringUtil.isBlank(apiBaseUrl.get())) {
-                        return ValidationMessage.error(Localization.lang("API base URL has to be provided"));
-                    }
-                    return null;
-                },
-                type,
-                apiBaseUrl
-        ));
+        this.apiBaseUrlValidator = new ObservableRuleBasedValidator(
+                supportsCustomApiBaseUrl.not().or(apiBaseUrlNotBlank),
+                ValidationMessage.error(Localization.lang("API base URL has to be provided"))
+        );
 
-        this.apiKeyValidator = new ObservableRuleBasedValidator(Bindings.createObjectBinding(
-                () -> {
-                    LlmProviderType currentType = type.get();
-                    if (currentType != null && currentType.requiresApiKey() && StringUtil.isBlank(apiKey.get())) {
-                        return ValidationMessage.error(Localization.lang("An API key has to be provided"));
-                    }
-                    return null;
-                },
-                type,
-                apiKey
-        ));
+        this.apiKeyValidator = new ObservableRuleBasedValidator(
+                requiresApiKey.not().or(apiKeyNotBlank),
+                ValidationMessage.error(Localization.lang("An API key has to be provided"))
+        );
 
         compositeValidator.addValidators(labelValidator, apiBaseUrlValidator, apiKeyValidator);
     }
@@ -156,18 +147,18 @@ public class EditLlmProviderViewModel {
         String currentKey = currentType.supportsApiKey() ? apiKey.get() : "";
 
         BackgroundTask.wrap(() -> {
-            aiModelService.testProviderConnection(currentType, currentUrl, currentKey);
-            return null;
-        }).onRunning(() -> {
-            connectionTestState.set(ConnectionTestState.TESTING);
-            connectionTestDetails.set("");
-        }).onSuccess(_ -> connectionTestState.set(ConnectionTestState.SUCCESS))
-          .onFailure(exception -> {
-              LOGGER.debug("LLM provider connection test failed", exception);
-              connectionTestDetails.set(Objects.toString(exception.getMessage(), exception.getClass().getSimpleName()));
-              connectionTestState.set(ConnectionTestState.FAILED);
-          })
-          .executeWith(taskExecutor);
+                          aiModelService.testProviderConnection(currentType, currentUrl, currentKey);
+                          return null;
+                      }).onRunning(() -> {
+                          connectionTestState.set(ConnectionTestState.TESTING);
+                          connectionTestDetails.set("");
+                      }).onSuccess(_ -> connectionTestState.set(ConnectionTestState.SUCCESS))
+                      .onFailure(exception -> {
+                          LOGGER.debug("LLM provider connection test failed", exception);
+                          connectionTestDetails.set(Objects.toString(exception.getMessage(), exception.getClass().getSimpleName()));
+                          connectionTestState.set(ConnectionTestState.FAILED);
+                      })
+                      .executeWith(taskExecutor);
     }
 
     public void resetApiBaseUrl() {
