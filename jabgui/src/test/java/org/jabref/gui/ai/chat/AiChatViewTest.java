@@ -1,9 +1,11 @@
 package org.jabref.gui.ai.chat;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -29,11 +31,16 @@ import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.embedding.AsyncEmbeddingModel;
 import org.jabref.logic.ai.embedding.EmbeddingModelCache;
 import org.jabref.logic.ai.embedding.EmbeddingModelMetadataService;
+import org.jabref.logic.ai.ingestion.IngestionTaskAggregator;
+import org.jabref.logic.ai.ingestion.repositories.IngestedDocumentsRepository;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.util.TaskExecutor;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
@@ -63,8 +70,8 @@ class AiChatViewTest extends JavaFxTest {
     @Override
     public void start(Stage stage) {
         AiPreferences aiPreferences = spy(AiPreferences.getDefault());
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledCurrentlyProperty();
-        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiFeaturesEnabledProperty();
+        doReturn(new SimpleBooleanProperty(true)).when(aiPreferences).aiEnabledProperty();
+        aiPreferences.setProviders(List.of(new LlmProvider("prov-1", "OpenAI", LlmProviderType.DEBUG, "")));
 
         GuiPreferences preferences = mock(GuiPreferences.class);
         keyBindings = new KeyBindingRepository(List.of(), List.of());
@@ -80,9 +87,15 @@ class AiChatViewTest extends JavaFxTest {
 
         EmbeddingModelCache embeddingModelCache = mock(EmbeddingModelCache.class);
         when(embeddingModelCache.getOrCreate(aiPreferences.getEmbeddingModel())).thenReturn(mock(AsyncEmbeddingModel.class));
+        AiAgent agent = new AiAgent("agent-1", "Test Agent", "prov-1", "gpt-4o", "prompt", 0.7, 4096, 5, 0.5);
         AiService aiService = mock(AiService.class);
         when(aiService.getEmbeddingModelCache()).thenReturn(embeddingModelCache);
         when(aiService.getEmbeddingModelMetadataService()).thenReturn(mock(EmbeddingModelMetadataService.class));
+        when(aiService.getIngestionTaskAggregator()).thenReturn(mock(IngestionTaskAggregator.class));
+        when(aiService.getIngestedDocumentsRepository()).thenReturn(mock(IngestedDocumentsRepository.class));
+        when(aiService.getDefaultAgent()).thenReturn(Optional.of(agent));
+        when(aiService.defaultAgentProperty()).thenReturn(new SimpleObjectProperty<>(agent));
+        when(aiService.getAgents()).thenReturn(FXCollections.observableArrayList(agent));
 
         Injector.setModelOrService(GuiPreferences.class, preferences);
         Injector.setModelOrService(NativeDesktop.class, mock(NativeDesktop.class));

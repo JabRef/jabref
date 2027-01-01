@@ -1,15 +1,17 @@
 package org.jabref.gui.ai.chat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import javafx.application.Platform;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ListProperty;
 import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.Label;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
@@ -20,33 +22,39 @@ import javafx.scene.layout.StackPane;
 import org.jabref.gui.DialogService;
 import org.jabref.gui.ai.AiPrivacyNoticeView;
 import org.jabref.gui.ai.statuspane.UniversalStatusPaneView;
+import org.jabref.gui.icon.IconTheme;
+import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.gui.keyboard.SearchShortcutTarget;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.ScrollUtils;
+import org.jabref.gui.util.ViewModelListCellFactory;
 import org.jabref.gui.util.component.HistoryTextArea;
 import org.jabref.gui.util.component.ListScrollPane;
 import org.jabref.gui.util.component.MarkdownTextFlow;
 import org.jabref.gui.util.component.SimpleListView;
-import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 /// General AI chat component with [org.jabref.model.entry.BibEntry]. Can be used for chatting with one entry ([AiEntryChatView]) or with several entries (like [AiGroupChatView]).
 ///
 /// To set up this component, set or bind the [#entriesProperty()] and [#chatHistoryProperty()] properties.
 // [impl->feat~ai.chatting~1]
 public class AiChatView extends StackPane implements SearchShortcutTarget {
+    private static final AgentComboItem.ConfigureAgentsChoice CONFIGURE_AGENTS_CHOICE = new AgentComboItem.ConfigureAgentsChoice();
+
     @FXML private AiPrivacyNoticeView privacyNotice;
-    @FXML private UniversalStatusPaneView restartNeededPane;
+    @FXML private UniversalStatusPaneView noAgentConfiguredPane;
     @FXML private UniversalStatusPaneView noFilesErrorPane;
     @FXML private BorderPane mainContainer;
 
@@ -61,13 +69,13 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
     @FXML private SimpleListView<String> followUpQuestionsSimpleListView;
 
     @FXML private Button infoButton;
+    // [impl->req~ai.chat.model-visibility~1]
+    @FXML private ComboBox<AgentComboItem> agentComboBox;
     // [impl->feat~ai.chat.smart-prompt-field~1]
     @FXML private HistoryTextArea userMessageTextArea;
     @FXML private Button sendButton;
     @FXML private Button retryButton;
     @FXML private Button cancelButton;
-
-    @FXML private Label noticeText;
 
     @Inject private GuiPreferences preferences;
     @Inject private AiService aiService;
@@ -76,6 +84,15 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
 
     private AiChatViewModel viewModel;
     private Optional<Node> focusBeforeFind = Optional.empty();
+    private boolean updatingAgentCombo;
+
+    private sealed interface AgentComboItem {
+        record AgentChoice(AiAgent agent) implements AgentComboItem {
+        }
+
+        record ConfigureAgentsChoice() implements AgentComboItem {
+        }
+    }
 
     public AiChatView() {
         ViewLoader.view(this)
@@ -89,13 +106,11 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
                 preferences.getAiPreferences(),
                 preferences.getFilePreferences(),
                 dialogService,
-                aiService.getIngestionTaskAggregator(),
-                aiService.getIngestedDocumentsRepository(),
-                aiService.getEmbeddingsStore(),
-                aiService.getEmbeddingModelCache(),
+                aiService,
                 taskExecutor
         );
 
+        setupAgentComboBox();
         setupBindings();
         setupValues();
         setupFollowUpQuestions();
@@ -193,12 +208,13 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
 
         // [impl->req~ai.ingestion.trigger-on-demand.privacy-policy~1]
         privacyNotice.managedProperty().bind(privacyNotice.visibleProperty());
-        restartNeededPane.managedProperty().bind(restartNeededPane.visibleProperty());
+        noAgentConfiguredPane.managedProperty().bind(noAgentConfiguredPane.visibleProperty());
         noFilesErrorPane.managedProperty().bind(noFilesErrorPane.visibleProperty());
         mainContainer.managedProperty().bind(mainContainer.visibleProperty());
         loadingIndicator.managedProperty().bind(loadingIndicator.visibleProperty());
         transparentPane.managedProperty().bind(transparentPane.visibleProperty());
         infoButton.managedProperty().bind(infoButton.visibleProperty());
+        agentComboBox.managedProperty().bind(agentComboBox.visibleProperty());
         userMessageTextArea.managedProperty().bind(userMessageTextArea.visibleProperty());
         sendButton.managedProperty().bind(sendButton.visibleProperty());
         retryButton.managedProperty().bind(retryButton.visibleProperty());
@@ -206,31 +222,124 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
         followUpQuestionsArea.managedProperty().bind(followUpQuestionsArea.visibleProperty());
 
         BooleanBinding isAiTurnedOff = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.AI_TURNED_OFF);
-        BooleanBinding isRestartNeeded = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.RESTART_NEEDED);
+        BooleanBinding isNoAgentConfigured = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.NO_AGENT_CONFIGURED);
         BooleanBinding isNoFiles = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.NO_FILES);
         BooleanBinding isWaiting = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.WAITING_FOR_MESSAGE);
         BooleanBinding isError = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.ERROR);
         BooleanBinding isIdle = viewModel.stateProperty().isEqualTo(AiChatViewModel.State.IDLE);
 
         privacyNotice.visibleProperty().bind(isAiTurnedOff);
-        restartNeededPane.visibleProperty().bind(isRestartNeeded);
+        noAgentConfiguredPane.visibleProperty().bind(isNoAgentConfigured);
         noFilesErrorPane.visibleProperty().bind(isNoFiles);
         mainContainer.visibleProperty().bind(isAiTurnedOff.not()
                                                           .and(isNoFiles.not())
-                                                          .and(isRestartNeeded.not()));
+                                                          .and(isNoAgentConfigured.not()));
 
         loadingIndicator.visibleProperty().bind(isWaiting);
         transparentPane.visibleProperty().bind(isWaiting);
+        agentComboBox.disableProperty().bind(isWaiting);
         userMessageTextArea.visibleProperty().bind(isIdle);
         sendButton.visibleProperty().bind(isIdle);
         retryButton.visibleProperty().bind(isError);
         cancelButton.visibleProperty().bind(isWaiting.or(isError));
-        noticeText.textProperty().bind(viewModel.chatModelProperty().map(AiChatView::formatNoticeText));
     }
 
-    private static String formatNoticeText(ChatModel model) {
-        String modelName = AiNamingUtils.getDisplayName(model.getAiProvider()) + " " + model.getName();
-        return Localization.lang("Current AI model: %0. The AI may generate inaccurate or inappropriate responses. Please verify any information provided.", modelName);
+    private void setupAgentComboBox() {
+        ViewModelListCellFactory<AgentComboItem> buttonCellFactory = new ViewModelListCellFactory<AgentComboItem>()
+                .withText(AiChatView::formatAgentComboButtonText);
+        agentComboBox.setButtonCell(buttonCellFactory.call(null));
+
+        ViewModelListCellFactory<AgentComboItem> dropdownCellFactory = new ViewModelListCellFactory<AgentComboItem>()
+                .withText(this::formatAgentComboDropdownText)
+                .withIcon(AiChatView::getAgentComboDropdownIcon);
+        agentComboBox.setCellFactory(dropdownCellFactory);
+
+        rebuildAgentComboItems();
+        syncSelectedAgentToCombo();
+
+        aiService.getAgents().addListener((ListChangeListener<AiAgent>) _ -> {
+            rebuildAgentComboItems();
+            syncSelectedAgentToCombo();
+        });
+
+        viewModel.selectedAgentProperty().addListener((_, _, _) -> syncSelectedAgentToCombo());
+
+        agentComboBox.valueProperty().addListener((_, _, newValue) -> {
+            if (updatingAgentCombo || newValue == null) {
+                return;
+            }
+            switch (newValue) {
+                case AgentComboItem.AgentChoice choice ->
+                        viewModel.selectedAgentProperty().set(choice.agent());
+                case AgentComboItem.ConfigureAgentsChoice _ ->
+                        Platform.runLater(() -> {
+                            syncSelectedAgentToCombo();
+                            viewModel.openAiPreferences();
+                        });
+            }
+        });
+    }
+
+    private static String formatAgentComboButtonText(AgentComboItem item) {
+        if (item instanceof AgentComboItem.AgentChoice choice) {
+            return choice.agent().name();
+        }
+        return "";
+    }
+
+    private String formatAgentComboDropdownText(AgentComboItem item) {
+        return switch (item) {
+            case AgentComboItem.AgentChoice choice -> {
+                AiAgent agent = choice.agent();
+                String providerLabel = preferences.getAiPreferences()
+                                                  .getProvider(agent.providerId())
+                                                  .map(LlmProvider::label)
+                                                  .orElse("");
+                yield Localization.lang("%0 (%1 — %2)", agent.name(), providerLabel, agent.chatModel());
+            }
+            case AgentComboItem.ConfigureAgentsChoice _ ->
+                    Localization.lang("Configure AI agents...");
+        };
+    }
+
+    private static @Nullable JabRefIcon getAgentComboDropdownIcon(AgentComboItem item) {
+        if (item instanceof AgentComboItem.ConfigureAgentsChoice) {
+            return IconTheme.JabRefIcons.PREFERENCES;
+        }
+        return null;
+    }
+
+    private void rebuildAgentComboItems() {
+        updatingAgentCombo = true;
+        try {
+            List<AgentComboItem> items = new ArrayList<>();
+            for (AiAgent agent : aiService.getAgents()) {
+                items.add(new AgentComboItem.AgentChoice(agent));
+            }
+            items.add(CONFIGURE_AGENTS_CHOICE);
+            agentComboBox.getItems().setAll(items);
+        } finally {
+            updatingAgentCombo = false;
+        }
+    }
+
+    private void syncSelectedAgentToCombo() {
+        updatingAgentCombo = true;
+        try {
+            AiAgent selected = viewModel.selectedAgentProperty().get();
+            if (selected == null) {
+                agentComboBox.setValue(null);
+                return;
+            }
+            agentComboBox.getItems().stream()
+                         .filter(AgentComboItem.AgentChoice.class::isInstance)
+                         .map(AgentComboItem.AgentChoice.class::cast)
+                         .filter(choice -> choice.agent().id().equals(selected.id()))
+                         .findFirst()
+                         .ifPresentOrElse(agentComboBox::setValue, () -> agentComboBox.setValue(null));
+        } finally {
+            updatingAgentCombo = false;
+        }
     }
 
     private void setupFollowUpQuestions() {
@@ -268,6 +377,11 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
         aiChatMessageView.setOnRegenerate(_ -> viewModel.regenerate(chatMessage.id()));
 
         return aiChatMessageView;
+    }
+
+    @FXML
+    private void openAiPreferences() {
+        viewModel.openAiPreferences();
     }
 
     @FXML

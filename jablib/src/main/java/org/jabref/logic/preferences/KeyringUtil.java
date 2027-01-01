@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 
 import org.jabref.logic.shared.security.Password;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.llm.LlmProviderType;
 
 import com.github.javakeyring.BackendNotSupportedException;
 import com.github.javakeyring.Keyring;
@@ -27,6 +28,8 @@ final class KeyringUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(KeyringUtil.class);
     private static final String CITE_DRIVE_SERVICE = "org.jabref";
     private static final String CITE_DRIVE_ACCOUNT = "citedrive";
+    private static final String LEGACY_AI_SERVICE = "org.jabref.ai";
+    private static final String LEGACY_AI_ACCOUNT_PREFIX = "apiKey-";
 
     private final Supplier<String> legacyPasswordKey;
 
@@ -43,6 +46,7 @@ final class KeyringUtil {
     record KeyringSlot(String service, String account, String legacyService) {
         // [impl->adr~keyring.no-application-encryption~1]
         static final KeyringSlot CUSTOM_API_KEYS = new KeyringSlot("org.jabref.apikeys.bundle", "keys", "org.jabref.apikeys.bundle");
+        static final KeyringSlot AI_API_KEYS = new KeyringSlot("org.jabref.ai.bundle", "keys", "org.jabref.ai.bundle");
         static final KeyringSlot PROXY_PASSWORD = new KeyringSlot("org.jabref.proxy", "proxy", "org.jabref");
         static final KeyringSlot GITHUB_PAT = new KeyringSlot("org.jabref.github", "github", "org.jabref");
 
@@ -82,6 +86,49 @@ final class KeyringUtil {
 
     void writeFetcherKeyBundle(Map<String, String> keys) throws PasswordAccessException {
         write(KeyringSlot.CUSTOM_API_KEYS, keys.isEmpty() ? "" : JSONObject.toJSONString(keys));
+    }
+
+    Map<String, String> readAiApiKeys() {
+        return read(KeyringSlot.AI_API_KEYS).flatMap(this::parseFetcherKeys).orElseGet(Map::of);
+    }
+
+    void writeAiApiKeys(Map<String, String> keys) throws PasswordAccessException {
+        try (Keyring keyring = Keyring.create()) {
+            if (keys.isEmpty()) {
+                deleteIfPresent(keyring, KeyringSlot.AI_API_KEYS.service(), KeyringSlot.AI_API_KEYS.account());
+            } else {
+                keyring.setPassword(KeyringSlot.AI_API_KEYS.service(), KeyringSlot.AI_API_KEYS.account(), JSONObject.toJSONString(keys));
+            }
+        } catch (PasswordAccessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new PasswordAccessException("Could not update AI API key bundle", ex);
+        }
+    }
+
+    String readLegacyAiApiKey(LlmProviderType providerType) {
+        try (Keyring keyring = Keyring.create()) {
+            String key = keyring.getPassword(LEGACY_AI_SERVICE, LEGACY_AI_ACCOUNT_PREFIX + providerType.name());
+            return key == null ? "" : key;
+        } catch (PasswordAccessException _) {
+            return "";
+        } catch (Exception ex) {
+            LOGGER.warn("Could not read legacy AI API key for {}", providerType.name(), ex);
+            return "";
+        }
+    }
+
+    void clearLegacyAiApiKeys(List<LlmProviderType> providers) {
+        if (providers.isEmpty()) {
+            return;
+        }
+        try (Keyring keyring = Keyring.create()) {
+            for (LlmProviderType provider : providers) {
+                deleteIfPresent(keyring, LEGACY_AI_SERVICE, LEGACY_AI_ACCOUNT_PREFIX + provider.name());
+            }
+        } catch (Exception ex) {
+            LOGGER.warn("Could not clear legacy AI API keys", ex);
+        }
     }
 
     void replaceFetcherKeyBundle(Map<String, String> expected, Map<String, String> keys) throws PasswordAccessException {

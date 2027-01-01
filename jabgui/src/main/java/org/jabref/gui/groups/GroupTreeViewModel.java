@@ -608,7 +608,7 @@ public class GroupTreeViewModel extends AbstractViewModel {
     }
 
     public void generateEmbeddings(GroupNodeViewModel groupNode) {
-        if (!preferences.getAiPreferences().getAiFeaturesEnabled() || !preferences.getAiPreferences().getAutoGenerateEmbeddings()) {
+        if (!preferences.getAiPreferences().getAiEnabled() || !preferences.getAiPreferences().getAutoGenerateEmbeddings()) {
             return;
         }
 
@@ -642,35 +642,36 @@ public class GroupTreeViewModel extends AbstractViewModel {
     }
 
     public void generateSummaries(GroupNodeViewModel groupNode) {
-        if (!preferences.getAiPreferences().getAiFeaturesEnabled() || !preferences.getAiPreferences().getAutoGenerateSummaries()) {
+        if (!preferences.getAiPreferences().getAiEnabled() || !preferences.getAiPreferences().getAutoGenerateSummaries()) {
             return;
         }
+        aiService.getDefaultChatModel().ifPresent(chatModel -> {
+            assert currentDatabase.isPresent();
 
-        assert currentDatabase.isPresent();
+            AbstractGroup group = groupNode.getGroupNode().getGroup();
 
-        AbstractGroup group = groupNode.getGroupNode().getGroup();
+            List<BibEntry> entries = currentDatabase
+                    .get()
+                    .getDatabase()
+                    .getEntries()
+                    .stream()
+                    .filter(group::isMatch)
+                    .toList();
 
-        List<BibEntry> entries = currentDatabase
-                .get()
-                .getDatabase()
-                .getEntries()
-                .stream()
-                .filter(group::isMatch)
-                .toList();
+            entries.forEach(entry ->
+                    aiService.getSummarizationTaskAggregator().start(
+                            new GenerateSummaryTaskRequest(
+                                    preferences.getFilePreferences(),
+                                    chatModel,
+                                    aiService.getCurrentSummarizator(),
+                                    new FullBibEntry(currentDatabase.get(), entry),
+                                    false
+                            )
+                    )
+            );
 
-        entries.forEach(entry ->
-                aiService.getSummarizationTaskAggregator().start(
-                        new GenerateSummaryTaskRequest(
-                                preferences.getFilePreferences(),
-                                aiService.getCurrentChatModel(),
-                                aiService.getCurrentSummarizator(),
-                                new FullBibEntry(currentDatabase.get(), entry),
-                                false
-                        )
-                )
-        );
-
-        dialogService.notify(Localization.lang("Summarization started for group \"%0\".", group.getName()));
+            dialogService.notify(Localization.lang("Summarization started for group \"%0\".", group.getName()));
+        });
     }
 
     public void removeSubgroups(GroupNodeViewModel group) {

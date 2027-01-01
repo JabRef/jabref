@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import com.dlsc.unitfx.IntegerInputField?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ButtonType?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.DialogPane?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import org.jabref.gui.icon.JabRefIconView?>
+<DialogPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.jabref.gui.preferences.ai.EditAiAgentDialog">
+    <content>
+        <GridPane hgap="12.0" vgap="10.0">
+            <padding>
+                <Insets top="10.0" right="10.0" bottom="10.0" left="10.0"/>
+            </padding>
+            <columnConstraints>
+                <ColumnConstraints minWidth="170.0"/>
+                <ColumnConstraints hgrow="ALWAYS" minWidth="360.0"/>
+            </columnConstraints>
+
+            <Label text="%Name" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+            <TextField fx:id="nameField" promptText="%e.g. Research Assistant" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+
+            <Label text="%LLM provider" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+            <ComboBox fx:id="providerCombo" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+
+            <Label text="%Chat model" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+            <ComboBox fx:id="chatModelCombo" editable="true" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+
+            <Label text="%System prompt" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+            <VBox spacing="4.0" GridPane.columnIndex="1" GridPane.rowIndex="3">
+                <TextArea fx:id="systemPromptArea" prefRowCount="4" wrapText="true"/>
+                <Button mnemonicParsing="false" onAction="#resetSystemPrompt" text="%Reset">
+                    <graphic>
+                        <JabRefIconView glyph="REFRESH"/>
+                    </graphic>
+                </Button>
+            </VBox>
+
+            <Label text="%Temperature" GridPane.columnIndex="0" GridPane.rowIndex="4"/>
+            <TextField fx:id="temperatureField" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+
+            <Label text="%Context window size" GridPane.columnIndex="0" GridPane.rowIndex="5"/>
+            <IntegerInputField fx:id="contextWindowSizeField" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+
+            <Label text="%RAG maximum results count" GridPane.columnIndex="0" GridPane.rowIndex="6"/>
+            <IntegerInputField fx:id="ragMaxResultsField" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+
+            <Label text="%RAG minimum score" GridPane.columnIndex="0" GridPane.rowIndex="7"/>
+            <TextField fx:id="ragMinScoreField" GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+
+            <HBox alignment="CENTER_LEFT" spacing="10.0" GridPane.columnIndex="1" GridPane.rowIndex="8">
+                <Button fx:id="testButton" mnemonicParsing="false" onAction="#testConnection" text="%Test connection"/>
+                <ProgressIndicator fx:id="spinner" prefHeight="18.0" prefWidth="18.0"/>
+                <Label fx:id="statusLabel" wrapText="true"/>
+            </HBox>
+
+            <Label fx:id="detailsLabel" wrapText="true" GridPane.columnIndex="1" GridPane.rowIndex="9"/>
+        </GridPane>
+    </content>
+    <ButtonType fx:constant="OK"/>
+    <ButtonType fx:constant="CANCEL"/>
+</DialogPane>

@@ -13,11 +13,13 @@ import javafx.beans.value.ChangeListener;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
+import org.jabref.gui.preferences.PreferencesDialogView;
+import org.jabref.gui.preferences.ai.AiTab;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.gui.util.UiTaskExecutor;
 import org.jabref.logic.FilePreferences;
+import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.chatting.ChatModel;
-import org.jabref.logic.ai.chatting.util.ChatModelFactory;
 import org.jabref.logic.ai.ingestion.logic.parsing.UniversalContentParser;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.summarization.InMemorySummaryCache;
@@ -40,7 +42,7 @@ import org.jspecify.annotations.Nullable;
 public class AiSummaryViewModel extends AbstractViewModel {
     public enum State {
         AI_TURNED_OFF,
-        RESTART_NEEDED,
+        NO_AGENT_CONFIGURED,
         NO_FILES,
         NO_SUPPORTED_FILE_TYPES,
         NO_LOCAL_FILE,
@@ -56,7 +58,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
     private final ObjectProperty<AiSummary> summary = new SimpleObjectProperty<>();
 
     private final ObjectProperty<FullBibEntry> entry = new SimpleObjectProperty<>();
-    private final ObjectProperty<ChatModel> chatModel = new SimpleObjectProperty<>();
+    private final ObjectProperty<@Nullable ChatModel> chatModel = new SimpleObjectProperty<>();
     private final ObjectProperty<Summarizator> summarizator = new SimpleObjectProperty<>();
 
     private final ObjectProperty<GenerateSummaryTask> currentTask = new SimpleObjectProperty<>();
@@ -64,6 +66,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
 
     private final AiPreferences aiPreferences;
     private final FilePreferences filePreferences;
+    private final AiService aiService;
     private final SummariesRepository summariesRepository;
     private final InMemorySummaryCache inMemoryCache;
     private final SummarizationTaskAggregator summarizationTaskAggregator;
@@ -72,16 +75,15 @@ public class AiSummaryViewModel extends AbstractViewModel {
     public AiSummaryViewModel(
             AiPreferences aiPreferences,
             FilePreferences filePreferences,
-            SummariesRepository summariesRepository,
-            InMemorySummaryCache inMemoryCache,
-            SummarizationTaskAggregator summarizationTaskAggregator,
+            AiService aiService,
             DialogService dialogService
     ) {
         this.aiPreferences = aiPreferences;
         this.filePreferences = filePreferences;
-        this.summariesRepository = summariesRepository;
-        this.inMemoryCache = inMemoryCache;
-        this.summarizationTaskAggregator = summarizationTaskAggregator;
+        this.aiService = aiService;
+        this.summariesRepository = aiService.getSummariesRepository();
+        this.inMemoryCache = aiService.getSummaryCache();
+        this.summarizationTaskAggregator = aiService.getSummarizationTaskAggregator();
         this.dialogService = dialogService;
 
         setupBindings();
@@ -94,11 +96,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
                 State.READY,
 
                 Map.entry(State.AI_TURNED_OFF,
-                        aiPreferences.aiFeaturesEnabledCurrentlyProperty().not()
-                ),
-
-                Map.entry(State.RESTART_NEEDED,
-                        aiPreferences.restartNeededBinding()
+                        aiPreferences.aiEnabledProperty().not()
                 ),
 
                 Map.entry(State.NO_FILES,
@@ -139,6 +137,10 @@ public class AiSummaryViewModel extends AbstractViewModel {
 
                 Map.entry(State.PROCESSING,
                         currentTask.isNotNull()
+                ),
+
+                Map.entry(State.NO_AGENT_CONFIGURED,
+                        aiService.defaultAgentProperty().isNull()
                 )
         );
 
@@ -154,10 +156,7 @@ public class AiSummaryViewModel extends AbstractViewModel {
             }
         });
 
-        this.chatModel.bind(ObservablesHelper.createObjectBinding(
-                () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties()
-        ));
+        this.chatModel.bind(aiService.defaultChatModelProperty());
 
         setupSummarizatorBinding();
     }
@@ -172,6 +171,11 @@ public class AiSummaryViewModel extends AbstractViewModel {
     private void setupListeners() {
         EasyBind.subscribe(entry, _ -> prepareForEntry());
         EasyBind.subscribe(entry, this::processEntry);
+        state.addListener((_, oldState, newState) -> {
+            if (newState == State.READY && oldState != State.READY) {
+                processEntry(entry.get());
+            }
+        });
     }
 
     /// Resets the chat model and summarizator to the default values from AI preferences.
@@ -212,8 +216,12 @@ public class AiSummaryViewModel extends AbstractViewModel {
         error.set(null);
     }
 
+    public void openAiPreferences() {
+        dialogService.showCustomDialogAndWait(new PreferencesDialogView(AiTab.class));
+    }
+
     private void processEntry(FullBibEntry fullEntry) {
-        if (fullEntry == null || state.get() != State.READY) {
+        if (fullEntry == null || (state.get() != State.READY && state.get() != State.NO_AGENT_CONFIGURED)) {
             return;
         }
 
@@ -258,7 +266,9 @@ public class AiSummaryViewModel extends AbstractViewModel {
             return;
         }
 
-        generate();
+        if (state.get() == State.READY) {
+            generate();
+        }
     }
 
     private void regenerate(FullBibEntry identifier) {
@@ -315,20 +325,22 @@ public class AiSummaryViewModel extends AbstractViewModel {
             return;
         }
 
-        error.set(null);
-        GenerateSummaryTask task = summarizationTaskAggregator.start(
-                new GenerateSummaryTaskRequest(
-                        filePreferences,
-                        chatModel.get(),
-                        summarizator.get(),
-                        fullEntry,
-                        true
-                )
-        );
+        Optional.ofNullable(chatModel.get()).ifPresent(currentChatModel -> {
+            error.set(null);
+            GenerateSummaryTask task = summarizationTaskAggregator.start(
+                    new GenerateSummaryTaskRequest(
+                            filePreferences,
+                            currentChatModel,
+                            summarizator.get(),
+                            fullEntry,
+                            true
+                    )
+            );
 
-        currentTask.set(task);
-        // The task may have finished before the status listener was attached
-        updateByTaskState(task, task.getStatus());
+            currentTask.set(task);
+            // The task may have finished before the status listener was attached
+            updateByTaskState(task, task.getStatus());
+        });
     }
 
     private void updateByTaskState(GenerateSummaryTask task, TrackedBackgroundTask.Status value) {

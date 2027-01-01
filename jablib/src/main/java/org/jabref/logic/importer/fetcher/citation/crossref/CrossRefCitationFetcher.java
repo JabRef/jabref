@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.jabref.logic.ai.chatting.ChatModel;
+import org.jabref.logic.ai.chatting.util.ChatModelFactory;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.importer.FetcherException;
@@ -20,6 +21,7 @@ import org.jabref.logic.importer.plaincitation.PlainCitationParser;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserChoice;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserFactory;
 import org.jabref.logic.importer.util.GrobidPreferences;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.URLDownload;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.Field;
@@ -49,7 +51,6 @@ public class CrossRefCitationFetcher implements CitationFetcher {
     private final CitationKeyPatternPreferences citationKeyPatternPreferences;
     private final GrobidPreferences grobidPreferences;
     private final AiPreferences aiPreferences;
-    private final ChatModel chatModel;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -60,14 +61,12 @@ public class CrossRefCitationFetcher implements CitationFetcher {
             ImportFormatPreferences importFormatPreferences,
             CitationKeyPatternPreferences citationKeyPatternPreferences,
             GrobidPreferences grobidPreferences,
-            AiPreferences aiPreferences,
-            ChatModel chatModel) {
+            AiPreferences aiPreferences) {
         this.importerPreferences = importerPreferences;
         this.importFormatPreferences = importFormatPreferences;
         this.citationKeyPatternPreferences = citationKeyPatternPreferences;
         this.grobidPreferences = grobidPreferences;
         this.aiPreferences = aiPreferences;
-        this.chatModel = chatModel;
         this.crossRefForDoi = new CrossRef(importerPreferences);
     }
 
@@ -90,9 +89,14 @@ public class CrossRefCitationFetcher implements CitationFetcher {
         }
 
         PlainCitationParserChoice parserChoice = importerPreferences.getDefaultPlainCitationParser();
-        final PlainCitationParser parser = parserChoice == PlainCitationParserChoice.LLM
-                                           ? PlainCitationParserFactory.getLlmPlainCitationParser(importFormatPreferences, aiPreferences, chatModel)
-                                           : PlainCitationParserFactory.getPlainCitationParser(parserChoice, citationKeyPatternPreferences, grobidPreferences, importFormatPreferences);
+        final PlainCitationParser parser;
+        if (parserChoice == PlainCitationParserChoice.LLM) {
+            ChatModel resolvedModel = ChatModelFactory.createDefault(aiPreferences)
+                                                      .orElseThrow(() -> new FetcherException(Localization.lang("No AI agent is configured. Please configure an LLM provider and agent in AI preferences.")));
+            parser = PlainCitationParserFactory.getLlmPlainCitationParser(importFormatPreferences, aiPreferences, resolvedModel);
+        } else {
+            parser = PlainCitationParserFactory.getPlainCitationParser(parserChoice, citationKeyPatternPreferences, grobidPreferences, importFormatPreferences);
+        }
 
         try (InputStream stream = new URLDownload(uri.get().toString()).asInputStream()) {
             JsonNode node = mapper.readTree(stream);

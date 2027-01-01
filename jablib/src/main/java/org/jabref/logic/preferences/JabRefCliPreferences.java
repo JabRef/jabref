@@ -48,6 +48,7 @@ import org.jabref.logic.InternalPreferences;
 import org.jabref.logic.JabRefException;
 import org.jabref.logic.LibraryPreferences;
 import org.jabref.logic.ai.preferences.AiPreferences;
+import org.jabref.logic.ai.preferences.AiPreferencesMigration;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPattern;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
@@ -103,7 +104,10 @@ import org.jabref.logic.util.io.AutoLinkPreferences;
 import org.jabref.logic.util.io.FileHistory;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.logic.xmp.XmpPreferences;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
+import org.jabref.model.ai.embeddings.EmbeddingProviderType;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.pipeline.DocumentSplitterKind;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.ai.summarization.SummarizatorKind;
@@ -393,37 +397,44 @@ public class JabRefCliPreferences implements CliPreferences {
     // endregion
 
     // region AiPreferences
+    private static final String AI_PROVIDERS = "aiProviders";
+    private static final String AI_PROVIDER_ID = "aiProviderId";
+    private static final String AI_PROVIDER_LABEL = "aiProviderLabel";
+    private static final String AI_PROVIDER_TYPE = "aiProviderType";
+    private static final String AI_PROVIDER_API_BASE_URL = "aiProviderApiBaseUrl";
+
+    private static final String AI_AGENTS = "aiAgents";
+    private static final String AI_AGENT_ID = "aiAgentId";
+    private static final String AI_AGENT_NAME = "aiAgentName";
+    private static final String AI_AGENT_PROVIDER_ID = "aiAgentProviderId";
+    private static final String AI_AGENT_CHAT_MODEL = "aiAgentChatModel";
+    private static final String AI_AGENT_SYSTEM_PROMPT = "aiAgentSystemPrompt";
+    private static final String AI_AGENT_TEMPERATURE = "aiAgentTemperature";
+    private static final String AI_AGENT_CONTEXT_WINDOW_SIZE = "aiAgentContextWindowSize";
+    private static final String AI_AGENT_RAG_MAX_RESULTS_COUNT = "aiAgentRagMaxResultsCount";
+    private static final String AI_AGENT_RAG_MIN_SCORE = "aiAgentRagMinScore";
+    private static final String AI_DEFAULT_AGENT_ID = "aiDefaultAgentId";
+
+    private static final String AI_SAVED_API_KEY_IDS = "aiSavedApiKeyIds";
+
     private static final String AI_ENABLED = "aiEnabled";
     private static final String AI_AUTO_GENERATE_EMBEDDINGS = "aiAutoGenerateEmbeddings";
     private static final String AI_AUTO_GENERATE_SUMMARIES = "aiAutoGenerateSummaries";
     private static final String AI_GENERATE_FOLLOW_UP_QUESTIONS = "aiGenerateFollowUpQuestions";
     private static final String AI_FOLLOW_UP_QUESTIONS_COUNT = "aiFollowUpQuestionsCount";
     private static final String AI_FOLLOW_UP_QUESTIONS_TEMPLATE = "aiFollowUpQuestionsTemplate";
-    private static final String AI_PROVIDER = "aiProvider";
-    private static final String AI_OPEN_AI_CHAT_MODEL = "aiOpenAiChatModel";
-    private static final String AI_MISTRAL_AI_CHAT_MODEL = "aiMistralAiChatModel";
-    private static final String AI_GEMINI_CHAT_MODEL = "aiGeminiChatModel";
-    private static final String AI_ANTHROPIC_CHAT_MODEL = "aiAnthropicChatModel";
-    private static final String AI_HUGGING_FACE_CHAT_MODEL = "aiHuggingFaceChatModel";
-    private static final String AI_CUSTOMIZE_SETTINGS = "aiCustomizeSettings";
+
+    private static final String AI_EMBEDDING_PROVIDER_TYPE = "aiEmbeddingProviderType";
     private static final String AI_EMBEDDING_MODEL = "aiEmbeddingModel";
-    private static final String AI_OPEN_AI_API_BASE_URL = "aiOpenAiApiBaseUrl";
-    private static final String AI_MISTRAL_AI_API_BASE_URL = "aiMistralAiApiBaseUrl";
-    private static final String AI_GEMINI_API_BASE_URL = "aiGeminiApiBaseUrl";
-    private static final String AI_ANTHROPIC_API_BASE_URL = "aiAnthropicApiBaseUrl";
-    private static final String AI_HUGGING_FACE_API_BASE_URL = "aiHuggingFaceApiBaseUrl";
-    private static final String AI_ENABLE_DEBUG_PROVIDER = "aiEnableDebugProvider";
+    private static final String AI_EMBEDDING_MAX_CHUNK_SIZE = "aiEmbeddingMaxChunkSize";
+    private static final String AI_EMBEDDING_API_BASE_URL = "aiEmbeddingApiBaseUrl";
+
     private static final String AI_SUMMARIZATOR_KIND = "aiSummarizatorKind";
     private static final String AI_TOKEN_ESTIMATOR_KIND = "aiTokenEstimatorKind";
-    private static final String AI_TEMPERATURE = "aiTemperature";
-    private static final String AI_CONTEXT_WINDOW_SIZE = "aiMessageWindowSize";
     private static final String AI_DOCUMENT_SPLITTER_KIND = "aiDocumentSplitterKind";
     private static final String AI_DOCUMENT_SPLITTER_CHUNK_SIZE = "aiDocumentSplitterChunkSize";
     private static final String AI_DOCUMENT_SPLITTER_OVERLAP_SIZE = "aiDocumentSplitterOverlapSize";
-    private static final String AI_ANSWER_ENGINE_KIND = "aiAnswerEngineKind";
     private static final String AI_RESPONSE_ENGINE_KIND = "aiResponseEngineKind";
-    private static final String AI_RAG_MAX_RESULTS_COUNT = "aiRagMaxResultsCount";
-    private static final String AI_RAG_MIN_SCORE = "aiRagMinScore";
 
     private static final String AI_CHATTING_SYSTEM_MESSAGE_TEMPLATE = "aiChattingSystemMessageTemplate";
     private static final String AI_CHATTING_USER_MESSAGE_TEMPLATE = "aiChattingUserMessageTemplate";
@@ -1176,6 +1187,7 @@ public class JabRefCliPreferences implements CliPreferences {
     private void clearGlobalStores() throws BackingStoreException {
         clearTruststoreFromCustomCertificates();
         clearCustomFetcherKeys();
+        clearAiApiKeys();
         getSharedDatabasePreferences().clearAllConnections();
     }
 
@@ -1189,8 +1201,9 @@ public class JabRefCliPreferences implements CliPreferences {
 
         allBindings.forEach(binding -> binding.resetToDefaults().run());
 
-        // CiteDrive preferences are not registered in allBindings (they persist via the keyring), so reset them explicitly.
+        // CiteDrive and AI API key maps are not registered in allBindings (they persist via the keyring), so reset them explicitly.
         getCiteDrivePreferences().setAll(CiteDrivePreferences.getDefault());
+        getAiPreferences().setApiKeys(Map.of());
     }
 
     /// Imports Preferences from an XML file.
@@ -1200,11 +1213,15 @@ public class JabRefCliPreferences implements CliPreferences {
     @Override
     public void importPreferences(Path path) throws JabRefException {
         // The bundle metadata describes the local keyring rather than the source of the XML file.
-        Optional<String> localBundleNames = Optional.ofNullable(preferencesNode.get(FETCHER_CUSTOM_KEY_BUNDLE_NAMES, null));
+        Optional<String> localFetcherBundleNames = Optional.ofNullable(preferencesNode.get(FETCHER_CUSTOM_KEY_BUNDLE_NAMES, null));
+        Optional<String> localAiBundleIds = Optional.ofNullable(preferencesNode.get(AI_SAVED_API_KEY_IDS, null));
         importPreferencesToBackingStore(path);
-        localBundleNames.ifPresentOrElse(
+        localFetcherBundleNames.ifPresentOrElse(
                 value -> put(FETCHER_CUSTOM_KEY_BUNDLE_NAMES, value),
                 () -> remove(FETCHER_CUSTOM_KEY_BUNDLE_NAMES));
+        localAiBundleIds.ifPresentOrElse(
+                value -> put(AI_SAVED_API_KEY_IDS, value),
+                () -> remove(AI_SAVED_API_KEY_IDS));
 
         initializeAll();
 
@@ -1213,8 +1230,9 @@ public class JabRefCliPreferences implements CliPreferences {
         try {
             allBindings.forEach(binding -> binding.importFromStore().run());
 
-            // CiteDrive preferences are not registered in allBindings (the token lives in the keyring), so reload them explicitly.
+            // CiteDrive and AI API key maps are not registered in allBindings (they live in the keyring), so reload them explicitly.
             getCiteDrivePreferences().setAll(getCiteDrivePreferencesFromBackingStore(CiteDrivePreferences.getDefault()));
+            getAiPreferences().resetApiKeysLoader(this::getAiApiKeysFromKeyring);
         } finally {
             replayingImportedPreferences = false;
         }
@@ -2402,37 +2420,31 @@ public class JabRefCliPreferences implements CliPreferences {
         }
 
         AiPreferences defaultValues = AiPreferences.getDefault();
-        migrateLegacyAiResponseEngineKind(defaultValues);
-        migrateEmbeddingModelName(defaultValues);
+        AiPreferencesMigration.migrate(
+                this,
+                defaultValues,
+                providerType -> resettingIsolatedNode ? "" : keyring().readLegacyAiApiKey(providerType),
+                this::storeMigratedAiApiKeys
+        );
 
         aiPreferences = new AiPreferences(
-                getBoolean(AI_ENABLED, defaultValues.getAiFeaturesEnabled()),
+                getBoolean(AI_ENABLED, defaultValues.getAiEnabled()),
                 getBoolean(AI_AUTO_GENERATE_EMBEDDINGS, defaultValues.getAutoGenerateEmbeddings()),
                 getBoolean(AI_AUTO_GENERATE_SUMMARIES, defaultValues.getAutoGenerateSummaries()),
-                AiProvider.safeValueOf(get(AI_PROVIDER, defaultValues.getAiProvider().name())),
-                get(AI_OPEN_AI_CHAT_MODEL, defaultValues.getOpenAiChatModel()),
-                get(AI_MISTRAL_AI_CHAT_MODEL, defaultValues.getMistralAiChatModel()),
-                get(AI_GEMINI_CHAT_MODEL, defaultValues.getGeminiChatModel()),
-                get(AI_ANTHROPIC_CHAT_MODEL, defaultValues.getAnthropicChatModel()),
-                get(AI_HUGGING_FACE_CHAT_MODEL, defaultValues.getHuggingFaceChatModel()),
-                getBoolean(AI_CUSTOMIZE_SETTINGS, defaultValues.getCustomizeExpertSettings()),
-                get(AI_OPEN_AI_API_BASE_URL, defaultValues.getOpenAiApiBaseUrl()),
-                get(AI_MISTRAL_AI_API_BASE_URL, defaultValues.getMistralAiApiBaseUrl()),
-                get(AI_GEMINI_API_BASE_URL, defaultValues.getGeminiApiBaseUrl()),
-                get(AI_ANTHROPIC_API_BASE_URL, defaultValues.getAnthropicApiBaseUrl()),
-                get(AI_HUGGING_FACE_API_BASE_URL, defaultValues.getHuggingFaceApiBaseUrl()),
-                getBoolean(AI_ENABLE_DEBUG_PROVIDER, defaultValues.getEnableAiDebugProvider()),
+                getAiProviders(),
+                getAiAgents(),
+                get(AI_DEFAULT_AGENT_ID, defaultValues.getDefaultAgentId()),
+                this::getAiApiKeysFromKeyring,
+                EmbeddingProviderType.safeValueOf(get(AI_EMBEDDING_PROVIDER_TYPE, defaultValues.getEmbeddingProviderType().name())),
+                get(AI_EMBEDDING_MODEL, defaultValues.getEmbeddingModel()),
+                getInt(AI_EMBEDDING_MAX_CHUNK_SIZE, defaultValues.getEmbeddingMaxChunkSize()),
+                get(AI_EMBEDDING_API_BASE_URL, defaultValues.getEmbeddingApiBaseUrl()),
                 SummarizatorKind.safeValueOf(get(AI_SUMMARIZATOR_KIND, defaultValues.getSummarizatorKind().name())),
                 TokenEstimatorKind.safeValueOf(get(AI_TOKEN_ESTIMATOR_KIND, defaultValues.getTokenEstimatorKind().name())),
-                get(AI_EMBEDDING_MODEL, defaultValues.embeddingModelProperty().get()),
-                parseTemperature(get(AI_TEMPERATURE, serializeTemperature(defaultValues.temperatureProperty().get())), defaultValues.temperatureProperty().get()),
-                getInt(AI_CONTEXT_WINDOW_SIZE, defaultValues.contextWindowSizeProperty().get()),
-                DocumentSplitterKind.safeValueOf(get(AI_DOCUMENT_SPLITTER_KIND, defaultValues.getDocumentSplitterKind().name())),
-                getInt(AI_DOCUMENT_SPLITTER_CHUNK_SIZE, defaultValues.documentSplitterChunkSizeProperty().get()),
-                getInt(AI_DOCUMENT_SPLITTER_OVERLAP_SIZE, defaultValues.documentSplitterOverlapSizeProperty().get()),
                 ResponseEngineKind.safeValueOf(get(AI_RESPONSE_ENGINE_KIND, defaultValues.getResponseEngineKind().name())),
-                getInt(AI_RAG_MAX_RESULTS_COUNT, defaultValues.ragMaxResultsCountProperty().get()),
-                getDouble(AI_RAG_MIN_SCORE, defaultValues.ragMinScoreProperty().get()),
+                DocumentSplitterKind.safeValueOf(get(AI_DOCUMENT_SPLITTER_KIND, defaultValues.getDocumentSplitterKind().name())),
+                getInt(AI_DOCUMENT_SPLITTER_CHUNK_SIZE, defaultValues.getDocumentSplitterChunkSize()),
+                getInt(AI_DOCUMENT_SPLITTER_OVERLAP_SIZE, defaultValues.getDocumentSplitterOverlapSize()),
                 get(AI_CHATTING_SYSTEM_MESSAGE_TEMPLATE, defaultValues.getChattingSystemMessageTemplate()),
                 get(AI_CHATTING_USER_MESSAGE_TEMPLATE, defaultValues.getChattingUserMessageTemplate()),
                 get(AI_SUMMARIZATION_CHUNK_SYSTEM_MESSAGE_TEMPLATE, defaultValues.getSummarizationChunkSystemMessageTemplate()),
@@ -2444,47 +2456,33 @@ public class JabRefCliPreferences implements CliPreferences {
                 getInt(AI_FOLLOW_UP_QUESTIONS_COUNT, defaultValues.getFollowUpQuestionsCount()),
                 get(AI_FOLLOW_UP_QUESTIONS_TEMPLATE, defaultValues.getFollowUpQuestionsTemplate()));
 
-        bindBoolean(aiPreferences.aiFeaturesEnabledCurrentlyProperty(), AI_ENABLED, defaultValues.getAiFeaturesEnabled());
+        bindBoolean(aiPreferences.aiEnabledProperty(), AI_ENABLED, defaultValues.getAiEnabled());
         bindBoolean(aiPreferences.autoGenerateEmbeddingsProperty(), AI_AUTO_GENERATE_EMBEDDINGS, defaultValues.getAutoGenerateEmbeddings());
         bindBoolean(aiPreferences.autoGenerateSummariesProperty(), AI_AUTO_GENERATE_SUMMARIES, defaultValues.getAutoGenerateSummaries());
 
-        bindObject(aiPreferences.aiProviderProperty(), AI_PROVIDER, defaultValues.getAiProvider(), AiProvider::name, AiProvider::safeValueOf);
+        bindCustomList(aiPreferences.getProviders(), AI_PROVIDERS, defaultValues.getProviders(),
+                this::storeAiProviders, this::getAiProviders);
+        bindCustomList(aiPreferences.getAgents(), AI_AGENTS, defaultValues.getAgents(),
+                this::storeAiAgents, this::getAiAgents);
+        bindString(aiPreferences.defaultAgentIdProperty(), AI_DEFAULT_AGENT_ID, defaultValues.getDefaultAgentId());
 
-        bindString(aiPreferences.openAiChatModelProperty(), AI_OPEN_AI_CHAT_MODEL, defaultValues.getOpenAiChatModel());
-        bindString(aiPreferences.mistralAiChatModelProperty(), AI_MISTRAL_AI_CHAT_MODEL, defaultValues.getMistralAiChatModel());
-        bindString(aiPreferences.geminiChatModelProperty(), AI_GEMINI_CHAT_MODEL, defaultValues.getGeminiChatModel());
-        bindString(aiPreferences.anthropicChatModelProperty(), AI_ANTHROPIC_CHAT_MODEL, defaultValues.getAnthropicChatModel());
-        bindString(aiPreferences.huggingFaceChatModelProperty(), AI_HUGGING_FACE_CHAT_MODEL, defaultValues.getHuggingFaceChatModel());
+        bindObject(aiPreferences.embeddingProviderTypeProperty(), AI_EMBEDDING_PROVIDER_TYPE, defaultValues.getEmbeddingProviderType(),
+                EmbeddingProviderType::name, EmbeddingProviderType::safeValueOf);
+        bindString(aiPreferences.embeddingModelProperty(), AI_EMBEDDING_MODEL, defaultValues.getEmbeddingModel());
+        bindInt(aiPreferences.embeddingMaxChunkSizeProperty(), AI_EMBEDDING_MAX_CHUNK_SIZE, defaultValues.getEmbeddingMaxChunkSize());
+        bindString(aiPreferences.embeddingApiBaseUrlProperty(), AI_EMBEDDING_API_BASE_URL, defaultValues.getEmbeddingApiBaseUrl());
 
-        bindBoolean(aiPreferences.customizeExpertSettingsProperty(), AI_CUSTOMIZE_SETTINGS, defaultValues.getCustomizeExpertSettings());
+        bindObject(aiPreferences.summarizatorKindProperty(), AI_SUMMARIZATOR_KIND, defaultValues.getSummarizatorKind(),
+                SummarizatorKind::name, SummarizatorKind::safeValueOf);
+        bindObject(aiPreferences.tokenEstimatorKindProperty(), AI_TOKEN_ESTIMATOR_KIND, defaultValues.getTokenEstimatorKind(),
+                TokenEstimatorKind::name, TokenEstimatorKind::safeValueOf);
+        bindObject(aiPreferences.responseEngineKindProperty(), AI_RESPONSE_ENGINE_KIND, defaultValues.getResponseEngineKind(),
+                ResponseEngineKind::name, ResponseEngineKind::safeValueOf);
 
-        bindString(aiPreferences.openAiApiBaseUrlProperty(), AI_OPEN_AI_API_BASE_URL, defaultValues.getOpenAiApiBaseUrl());
-        bindString(aiPreferences.mistralAiApiBaseUrlProperty(), AI_MISTRAL_AI_API_BASE_URL, defaultValues.getMistralAiApiBaseUrl());
-        bindString(aiPreferences.geminiApiBaseUrlProperty(), AI_GEMINI_API_BASE_URL, defaultValues.getGeminiApiBaseUrl());
-        bindString(aiPreferences.anthropicApiBaseUrlProperty(), AI_ANTHROPIC_API_BASE_URL, defaultValues.getAnthropicApiBaseUrl());
-        bindString(aiPreferences.huggingFaceApiBaseUrlProperty(), AI_HUGGING_FACE_API_BASE_URL, defaultValues.getHuggingFaceApiBaseUrl());
-
-        bindBoolean(aiPreferences.enableAiDebugProviderProperty(), AI_ENABLE_DEBUG_PROVIDER, defaultValues.getEnableAiDebugProvider());
-
-        bindObject(aiPreferences.summarizatorKindProperty(), AI_SUMMARIZATOR_KIND, defaultValues.getSummarizatorKind(), SummarizatorKind::name, SummarizatorKind::safeValueOf);
-        bindObject(aiPreferences.tokenEstimatorKindProperty(), AI_TOKEN_ESTIMATOR_KIND, defaultValues.getTokenEstimatorKind(), TokenEstimatorKind::name, TokenEstimatorKind::safeValueOf);
-        bindString(aiPreferences.embeddingModelProperty(), AI_EMBEDDING_MODEL, defaultValues.embeddingModelProperty().get());
-        bindObject(
-                aiPreferences.temperatureProperty(),
-                AI_TEMPERATURE,
-                defaultValues.temperatureProperty().get(),
-                JabRefCliPreferences::serializeTemperature,
-                value -> parseTemperature(value, defaultValues.temperatureProperty().get())
-        );
-        bindInt(aiPreferences.contextWindowSizeProperty(), AI_CONTEXT_WINDOW_SIZE, defaultValues.contextWindowSizeProperty().get());
-
-        bindObject(aiPreferences.documentSplitterKindProperty(), AI_DOCUMENT_SPLITTER_KIND, defaultValues.getDocumentSplitterKind(), DocumentSplitterKind::name, DocumentSplitterKind::safeValueOf);
-        bindInt(aiPreferences.documentSplitterChunkSizeProperty(), AI_DOCUMENT_SPLITTER_CHUNK_SIZE, defaultValues.documentSplitterChunkSizeProperty().get());
-        bindInt(aiPreferences.documentSplitterOverlapSizeProperty(), AI_DOCUMENT_SPLITTER_OVERLAP_SIZE, defaultValues.documentSplitterOverlapSizeProperty().get());
-
-        bindObject(aiPreferences.responseEngineKindProperty(), AI_RESPONSE_ENGINE_KIND, defaultValues.getResponseEngineKind(), ResponseEngineKind::name, ResponseEngineKind::safeValueOf);
-        bindInt(aiPreferences.ragMaxResultsCountProperty(), AI_RAG_MAX_RESULTS_COUNT, defaultValues.ragMaxResultsCountProperty().get());
-        bindDouble(aiPreferences.ragMinScoreProperty(), AI_RAG_MIN_SCORE, defaultValues.ragMinScoreProperty().get());
+        bindObject(aiPreferences.documentSplitterKindProperty(), AI_DOCUMENT_SPLITTER_KIND, defaultValues.getDocumentSplitterKind(),
+                DocumentSplitterKind::name, DocumentSplitterKind::safeValueOf);
+        bindInt(aiPreferences.documentSplitterChunkSizeProperty(), AI_DOCUMENT_SPLITTER_CHUNK_SIZE, defaultValues.getDocumentSplitterChunkSize());
+        bindInt(aiPreferences.documentSplitterOverlapSizeProperty(), AI_DOCUMENT_SPLITTER_OVERLAP_SIZE, defaultValues.getDocumentSplitterOverlapSize());
 
         bindString(aiPreferences.chattingSystemMessageTemplateProperty(), AI_CHATTING_SYSTEM_MESSAGE_TEMPLATE, defaultValues.getChattingSystemMessageTemplate());
         bindString(aiPreferences.chattingUserMessageTemplateProperty(), AI_CHATTING_USER_MESSAGE_TEMPLATE, defaultValues.getChattingUserMessageTemplate());
@@ -2501,20 +2499,146 @@ public class JabRefCliPreferences implements CliPreferences {
         return aiPreferences;
     }
 
-    private void migrateLegacyAiResponseEngineKind(AiPreferences defaultValues) {
-        if (!hasKey(AI_RESPONSE_ENGINE_KIND) && hasKey(AI_ANSWER_ENGINE_KIND)) {
-            put(AI_RESPONSE_ENGINE_KIND, get(AI_ANSWER_ENGINE_KIND, defaultValues.getResponseEngineKind().name()));
+    public List<LlmProvider> getAiProviders() {
+        List<LlmProvider> result = new ArrayList<>();
+        for (int i = 0; hasKey(AI_PROVIDER_ID + i); i++) {
+            String id = get(AI_PROVIDER_ID + i, "");
+            if (StringUtil.isBlank(id)) {
+                continue;
+            }
+            LlmProviderType type = LlmProviderType.safeValueOf(get(AI_PROVIDER_TYPE + i, LlmProviderType.OPEN_AI.name()));
+            String label = get(AI_PROVIDER_LABEL + i, "");
+            String apiBaseUrl = get(AI_PROVIDER_API_BASE_URL + i, type.getApiUrl());
+            result.add(new LlmProvider(id, label, type, apiBaseUrl));
+        }
+        return result;
+    }
+
+    public void storeAiProviders(List<LlmProvider> providers) {
+        for (int i = 0; i < providers.size(); i++) {
+            LlmProvider provider = providers.get(i);
+            put(AI_PROVIDER_ID + i, provider.id());
+            put(AI_PROVIDER_LABEL + i, provider.label());
+            put(AI_PROVIDER_TYPE + i, provider.type().name());
+            put(AI_PROVIDER_API_BASE_URL + i, provider.apiBaseUrl());
+        }
+        purgeSeries(AI_PROVIDER_ID, providers.size());
+        purgeSeries(AI_PROVIDER_LABEL, providers.size());
+        purgeSeries(AI_PROVIDER_TYPE, providers.size());
+        purgeSeries(AI_PROVIDER_API_BASE_URL, providers.size());
+    }
+
+    public List<AiAgent> getAiAgents() {
+        List<AiAgent> result = new ArrayList<>();
+        for (int i = 0; hasKey(AI_AGENT_ID + i); i++) {
+            String id = get(AI_AGENT_ID + i, "");
+            if (StringUtil.isBlank(id)) {
+                continue;
+            }
+            String name = get(AI_AGENT_NAME + i, "");
+            String providerId = get(AI_AGENT_PROVIDER_ID + i, "");
+            String chatModel = get(AI_AGENT_CHAT_MODEL + i, "");
+            String systemPrompt = get(AI_AGENT_SYSTEM_PROMPT + i, "");
+            Double temperature = parseTemperature(get(AI_AGENT_TEMPERATURE + i, ""), null);
+            int contextWindowSize = getInt(AI_AGENT_CONTEXT_WINDOW_SIZE + i, 65536);
+            int ragMaxResultsCount = getInt(AI_AGENT_RAG_MAX_RESULTS_COUNT + i, 10);
+            double ragMinScore = getDouble(AI_AGENT_RAG_MIN_SCORE + i, 0.3);
+            result.add(new AiAgent(
+                    id,
+                    name,
+                    providerId,
+                    chatModel,
+                    systemPrompt,
+                    temperature,
+                    contextWindowSize,
+                    ragMaxResultsCount,
+                    ragMinScore
+            ));
+        }
+        return result;
+    }
+
+    public void storeAiAgents(List<AiAgent> agents) {
+        for (int i = 0; i < agents.size(); i++) {
+            AiAgent agent = agents.get(i);
+            put(AI_AGENT_ID + i, agent.id());
+            put(AI_AGENT_NAME + i, agent.name());
+            put(AI_AGENT_PROVIDER_ID + i, agent.providerId());
+            put(AI_AGENT_CHAT_MODEL + i, agent.chatModel());
+            put(AI_AGENT_SYSTEM_PROMPT + i, agent.systemPrompt());
+            put(AI_AGENT_TEMPERATURE + i, serializeTemperature(agent.temperature()));
+            putInt(AI_AGENT_CONTEXT_WINDOW_SIZE + i, agent.contextWindowSize());
+            putInt(AI_AGENT_RAG_MAX_RESULTS_COUNT + i, agent.ragMaxResultsCount());
+            putDouble(AI_AGENT_RAG_MIN_SCORE + i, agent.ragMinScore());
+        }
+        purgeSeries(AI_AGENT_ID, agents.size());
+        purgeSeries(AI_AGENT_NAME, agents.size());
+        purgeSeries(AI_AGENT_PROVIDER_ID, agents.size());
+        purgeSeries(AI_AGENT_CHAT_MODEL, agents.size());
+        purgeSeries(AI_AGENT_SYSTEM_PROMPT, agents.size());
+        purgeSeries(AI_AGENT_TEMPERATURE, agents.size());
+        purgeSeries(AI_AGENT_CONTEXT_WINDOW_SIZE, agents.size());
+        purgeSeries(AI_AGENT_RAG_MAX_RESULTS_COUNT, agents.size());
+        purgeSeries(AI_AGENT_RAG_MIN_SCORE, agents.size());
+    }
+
+    private Map<String, String> getAiApiKeysFromKeyring() {
+        if (resettingIsolatedNode || getStringList(AI_SAVED_API_KEY_IDS).isEmpty()) {
+            return Map.of();
+        }
+        return keyring().readAiApiKeys();
+    }
+
+    private void storeMigratedAiApiKeys(Map<String, String> migratedKeys, List<LlmProviderType> legacyProvidersToClear) {
+        if (resettingIsolatedNode) {
+            return;
+        }
+        try {
+            if (!migratedKeys.isEmpty()) {
+                keyring().writeAiApiKeys(migratedKeys);
+                putStringList(AI_SAVED_API_KEY_IDS, migratedKeys.keySet().stream().sorted().toList());
+            }
+            keyring().clearLegacyAiApiKeys(legacyProvidersToClear);
+        } catch (PasswordAccessException ex) {
+            LOGGER.warn("Could not migrate AI API keys to keyring bundle", ex);
         }
     }
 
-    private void migrateEmbeddingModelName(AiPreferences defaultValues) {
-        String currentModel = get(AI_EMBEDDING_MODEL, "");
-        if ("SENTENCE_TRANSFORMERS_ALL_MINILM_L12_V2".equalsIgnoreCase(currentModel)) {
-            put(AI_EMBEDDING_MODEL, "sentence-transformers/all-MiniLM-L12-v2");
-        } else if ("SENTENCE_TRANSFORMERS_ALL_MINILM_L6_V2".equalsIgnoreCase(currentModel)) {
-            put(AI_EMBEDDING_MODEL, "sentence-transformers/all-MiniLM-L6-v2");
-        } else if (StringUtil.isNotBlank(currentModel) && !currentModel.contains("/")) {
-            put(AI_EMBEDDING_MODEL, defaultValues.getEmbeddingModel());
+    @Override
+    public CredentialSave prepareAiApiKeysSave(Map<String, String> apiKeys) {
+        Map<String, String> cleanedKeys = new HashMap<>();
+        apiKeys.forEach((id, key) -> {
+            if (StringUtil.isNotBlank(id) && StringUtil.isNotBlank(key)) {
+                cleanedKeys.put(id, key.trim());
+            }
+        });
+        Map<String, String> immutableKeys = Map.copyOf(cleanedKeys);
+        boolean mayHaveSavedKeys = !getStringList(AI_SAVED_API_KEY_IDS).isEmpty();
+        AiPreferences preferences = getAiPreferences();
+        KeyringUtil keyring = keyring();
+        return () -> {
+            try {
+                if (!immutableKeys.isEmpty() || mayHaveSavedKeys) {
+                    keyring.writeAiApiKeys(immutableKeys);
+                }
+            } catch (PasswordAccessException ex) {
+                throw new CredentialSaveException(ex, () -> publishCredentials(() -> preferences.setApiKeys(immutableKeys)));
+            }
+            return CredentialCommit.of(() -> {
+                putStringList(AI_SAVED_API_KEY_IDS, immutableKeys.keySet().stream().sorted().toList());
+                publishCredentials(() -> preferences.setApiKeys(immutableKeys));
+            });
+        };
+    }
+
+    private void clearAiApiKeys() {
+        try {
+            if (!getStringList(AI_SAVED_API_KEY_IDS).isEmpty()) {
+                keyring().writeAiApiKeys(Map.of());
+            }
+            putStringList(AI_SAVED_API_KEY_IDS, List.of());
+        } catch (PasswordAccessException ex) {
+            LOGGER.warn("Could not clear saved AI API keys", ex);
         }
     }
     // endregion

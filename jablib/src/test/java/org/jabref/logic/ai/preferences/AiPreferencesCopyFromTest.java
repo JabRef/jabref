@@ -4,14 +4,19 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.beans.property.Property;
+
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Guards [AiPreferences#copyFrom(AiPreferences)] against silently dropping values: the AI
 /// preferences tab commits every edit to a dialog-scoped working copy and relies on `copyFrom`
@@ -19,22 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// from `copyFrom` would look editable in the dialog but never persist — this test enumerates the
 /// properties reflectively, so adding a field without extending `copyFrom` fails here.
 class AiPreferencesCopyFromTest {
-
-    /// Captures the state at JabRef startup and belongs to the instance's own session; `copyFrom`
-    /// deliberately leaves it alone.
-    private static final String NOT_COPIED = "aiFeaturesEnabledInitially";
-
-    @Test
-    void copyRetainsDebugChoiceWhileExpertSettingsAreDisabled() {
-        AiPreferences source = AiPreferences.getDefault();
-        source.setEnableAiDebugProvider(true);
-        source.setCustomizeExpertSettings(false);
-
-        AiPreferences copy = AiPreferences.copyOf(source);
-        assertFalse(copy.getEnableAiDebugProvider());
-        copy.setCustomizeExpertSettings(true);
-        assertTrue(copy.getEnableAiDebugProvider());
-    }
 
     @Test
     void copyFromCopiesEveryProperty() throws IllegalAccessException {
@@ -63,40 +52,57 @@ class AiPreferencesCopyFromTest {
     }
 
     @Test
-    void copyFromLeavesInitialEnabledStateAlone() throws IllegalAccessException {
+    void copyFromCopiesProvidersAgentsAndApiKeys() {
         AiPreferences source = AiPreferences.getDefault();
+        LlmProvider provider = new LlmProvider("OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        AiAgent agent = new AiAgent("Researcher", provider.id(), "gpt-4o", "prompt", 0.5, 8192, 5, 0.5);
+        source.setProviders(List.of(provider));
+        source.setAgents(List.of(agent));
+        source.setDefaultAgentId(agent.id());
+        source.setApiKeys(Map.of(provider.id(), "secret-key"));
+
         AiPreferences target = AiPreferences.getDefault();
-
-        Field field = fieldNamed(NOT_COPIED);
-        propertyOf(source, field).setValue(true);
-
         target.copyFrom(source);
 
-        assertFalse((Boolean) propertyOf(target, field).getValue(),
-                "'%s' captures the session's startup state and must not be overwritten by copyFrom".formatted(NOT_COPIED));
+        assertEquals(List.of(provider), target.getProviders());
+        assertEquals(List.of(agent), target.getAgents());
+        assertEquals(agent.id(), target.getDefaultAgentId());
+        assertEquals(Map.of(provider.id(), "secret-key"), target.getApiKeys());
     }
 
-    /// All JavaFX property fields of [AiPreferences] except [#NOT_COPIED].
+    @Test
+    void lazyApiKeysLoaderIsDeferredUntilRequestedAndPreservedAcrossCopyOf() {
+        AtomicInteger keyLoads = new AtomicInteger();
+        AiPreferences source = AiPreferences.getDefault();
+        LlmProvider provider = new LlmProvider("OpenAI", LlmProviderType.OPEN_AI, LlmProviderType.OPEN_AI.getApiUrl());
+        source.setProviders(List.of(provider));
+        source.resetApiKeysLoader(() -> {
+            keyLoads.incrementAndGet();
+            return Map.of(provider.id(), "deferred-secret");
+        });
+
+        assertEquals(0, keyLoads.get());
+
+        AiPreferences workingCopy = AiPreferences.copyOf(source);
+        assertEquals(0, keyLoads.get());
+
+        assertEquals("deferred-secret", workingCopy.getApiKeyForProvider(provider.id()));
+        assertEquals(1, keyLoads.get());
+        assertEquals("deferred-secret", source.getApiKeyForProvider(provider.id()));
+        assertEquals(1, keyLoads.get());
+    }
+
+    /// All JavaFX property fields of [AiPreferences].
     private static List<Field> propertyFields() {
         List<Field> result = new ArrayList<>();
         for (Field field : AiPreferences.class.getDeclaredFields()) {
             if (Modifier.isStatic(field.getModifiers())
-                    || !Property.class.isAssignableFrom(field.getType())
-                    || NOT_COPIED.equals(field.getName())) {
+                    || !Property.class.isAssignableFrom(field.getType())) {
                 continue;
             }
             result.add(field);
         }
         return result;
-    }
-
-    private static Field fieldNamed(String name) {
-        for (Field field : AiPreferences.class.getDeclaredFields()) {
-            if (field.getName().equals(name)) {
-                return field;
-            }
-        }
-        throw new AssertionError("AiPreferences no longer has a field '%s'; update this test".formatted(name));
     }
 
     @SuppressWarnings("unchecked")

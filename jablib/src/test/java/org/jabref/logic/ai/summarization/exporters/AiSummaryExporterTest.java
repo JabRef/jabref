@@ -5,7 +5,7 @@ import java.util.List;
 
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.model.ai.AiMetadata;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.summarization.AiSummary;
 import org.jabref.model.ai.summarization.SummarizatorKind;
 import org.jabref.model.database.BibDatabaseMode;
@@ -24,7 +24,7 @@ class AiSummaryExporterTest {
     private static final String MARKDOWN_TEMPLATE = """
             # AI Summary Export
 
-            **Provider:** $metadata.aiProvider
+            **Provider:** $metadata.llmProviderType
             **Model:** $metadata.model
 
             ## Summary
@@ -40,7 +40,7 @@ class AiSummaryExporterTest {
 
     @BeforeEach
     void setUp() {
-        metadata = new AiMetadata(AiProvider.OPEN_AI, "gpt-4", Instant.now());
+        metadata = new AiMetadata(LlmProviderType.OPEN_AI, "gpt-4", Instant.now());
         entry = new BibEntry(StandardEntryType.Article).withCitationKey("smith2024");
         summary = new AiSummary(metadata, SummarizatorKind.CHUNKED, "This paper discusses important findings.");
     }

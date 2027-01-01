@@ -56,7 +56,7 @@ public class AiEntryChatViewModel extends AbstractViewModel {
     }
 
     private void setupBindings() {
-        enabled.bind(aiPreferences.aiFeaturesEnabledCurrentlyProperty());
+        enabled.bind(aiPreferences.aiEnabledProperty());
     }
 
     private void load(@Nullable FullBibEntry identifier) {

@@ -6,7 +6,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +43,7 @@ class AiModelServiceTest {
     @ValueSource(strings = {"", "   "})
     void fetchModelsSynchronouslyReturnsEmptyListForBlankApiKey(String apiKey) {
         List<String> models = aiModelService.fetchModelsSynchronously(
-                AiProvider.OPEN_AI,
+                LlmProviderType.OPEN_AI,
                 "https://api.openai.com",
                 apiKey
         );
@@ -53,7 +53,7 @@ class AiModelServiceTest {
     @Test
     void fetchModelsSynchronouslyReturnsEmptyListForInvalidUrl() {
         List<String> models = aiModelService.fetchModelsSynchronously(
-                AiProvider.OPEN_AI,
+                LlmProviderType.OPEN_AI,
                 "https://invalid-url-that-does-not-exist-12345.com",
                 "test-key"
         );
@@ -67,7 +67,7 @@ class AiModelServiceTest {
         long startTime = System.currentTimeMillis();
 
         List<String> models = aiModelService.fetchModelsSynchronously(
-                AiProvider.OPEN_AI,
+                LlmProviderType.OPEN_AI,
                 "https://192.0.2.1",  // Non-routable IP address (TEST-NET-1)
                 "test-key"
         );
@@ -85,42 +85,42 @@ class AiModelServiceTest {
         // we test the fallback behavior
         // When fetch fails, it should return static models
         List<String> models = aiModelService.getAvailableModels(
-                AiProvider.OPEN_AI,
+                LlmProviderType.OPEN_AI,
                 "https://invalid-url.com",
                 "test-key"
         );
 
         assertNotNull(models);
         // Should fall back to static models
-        List<String> fallbackModels = aiModelService.getStaticModels(AiProvider.OPEN_AI);
+        List<String> fallbackModels = aiModelService.getStaticModels(LlmProviderType.OPEN_AI);
         assertEquals(fallbackModels, models);
     }
 
     @Test
     void getAvailableModelsFallsBackToStaticModelsWhenFetchFails() {
         List<String> models = aiModelService.getAvailableModels(
-                AiProvider.OPEN_AI,
+                LlmProviderType.OPEN_AI,
                 "https://invalid-url.com",
                 "invalid-key"
         );
 
         assertNotNull(models);
         // Should return static models as fallback
-        List<String> staticModels = aiModelService.getStaticModels(AiProvider.OPEN_AI);
+        List<String> staticModels = aiModelService.getStaticModels(LlmProviderType.OPEN_AI);
         assertEquals(staticModels, models);
     }
 
     @Test
     void getAvailableModelsFallsBackToStaticModelsWhenApiKeyIsBlank() {
         List<String> models = aiModelService.getAvailableModels(
-                AiProvider.OPEN_AI,
+                LlmProviderType.OPEN_AI,
                 "https://api.openai.com",
                 ""
         );
 
         assertNotNull(models);
         // Should return static models as fallback
-        List<String> staticModels = aiModelService.getStaticModels(AiProvider.OPEN_AI);
+        List<String> staticModels = aiModelService.getStaticModels(LlmProviderType.OPEN_AI);
         assertEquals(staticModels, models);
     }
 
@@ -128,7 +128,7 @@ class AiModelServiceTest {
     void fetchModelsSynchronouslyReturnsEmptyListForUnsupportedProvider() {
         // HUGGING_FACE is not supported by OpenAiCompatibleModelProvider
         List<String> models = aiModelService.fetchModelsSynchronously(
-                AiProvider.HUGGING_FACE,
+                LlmProviderType.HUGGING_FACE,
                 "https://api.huggingface.co",
                 "test-key"
         );
@@ -138,14 +138,14 @@ class AiModelServiceTest {
     @Test
     void getAvailableModelsFallsBackForUnsupportedProvider() {
         List<String> models = aiModelService.getAvailableModels(
-                AiProvider.HUGGING_FACE,
+                LlmProviderType.HUGGING_FACE,
                 "https://api.huggingface.co",
                 "test-key"
         );
 
         assertNotNull(models);
         // Should return static models for HUGGING_FACE
-        List<String> staticModels = aiModelService.getStaticModels(AiProvider.HUGGING_FACE);
+        List<String> staticModels = aiModelService.getStaticModels(LlmProviderType.HUGGING_FACE);
         assertEquals(staticModels, models);
     }
 
@@ -178,7 +178,7 @@ class AiModelServiceTest {
 
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
-            List<String> models = aiModelService.fetchModelsSynchronously(AiProvider.OPEN_AI, baseUrl, "test-key");
+            List<String> models = aiModelService.fetchModelsSynchronously(LlmProviderType.OPEN_AI, baseUrl, "test-key");
             assertEquals(List.of("gpt-4o", "gpt-4o-mini"), models);
         } finally {
             server.stop(0);
@@ -216,7 +216,7 @@ class AiModelServiceTest {
 
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
-            List<String> models = aiModelService.fetchModelsSynchronously(AiProvider.ANTHROPIC, baseUrl, "test-key");
+            List<String> models = aiModelService.fetchModelsSynchronously(LlmProviderType.ANTHROPIC, baseUrl, "test-key");
             assertEquals(List.of("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), models);
         } finally {
             server.stop(0);

@@ -79,7 +79,7 @@ public class BibEntrySummarizator {
         }
 
         return new AiSummary(
-                new AiMetadata(chatModel.getAiProvider(), chatModel.getName(), Instant.now()),
+                new AiMetadata(chatModel.getLlmProviderType(), chatModel.getName(), Instant.now()),
                 summarizator.getKind(),
                 finalSummary
         );

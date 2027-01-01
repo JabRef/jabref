@@ -7,7 +7,6 @@ import java.util.function.BooleanSupplier;
 
 import javafx.beans.property.ObjectProperty;
 
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.bibtex.FieldPreferences;
 import org.jabref.logic.bibtex.comparator.BibEntryByPublicationDateComparator;
@@ -47,7 +46,6 @@ public class SearchCitationsRelationsService {
                                            CitationKeyPatternPreferences citationKeyPatternPreferences,
                                            GrobidPreferences grobidPreferences,
                                            AiPreferences aiPreferences,
-                                           ChatModel chatModel,
                                            BibEntryTypesManager entryTypesManager,
                                            NotificationService notificationService) {
         this.citationFetcher = CitationFetcherType.getCitationFetcher(
@@ -56,8 +54,7 @@ public class SearchCitationsRelationsService {
                 importFormatPreferences,
                 citationKeyPatternPreferences,
                 grobidPreferences,
-                aiPreferences,
-                chatModel);
+                aiPreferences);
 
         this.citationCountFetcher = CitationCountFetcherType.getCitationCountFetcher(
                 citationCountFetcherTypeProperty.get(),
@@ -70,8 +67,7 @@ public class SearchCitationsRelationsService {
                     importFormatPreferences,
                     citationKeyPatternPreferences,
                     grobidPreferences,
-                    aiPreferences,
-                    chatModel);
+                    aiPreferences);
         });
 
         citationCountFetcherTypeProperty.addListener((_, _, newValue) -> {

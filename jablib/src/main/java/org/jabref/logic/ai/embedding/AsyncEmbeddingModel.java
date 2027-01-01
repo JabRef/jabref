@@ -6,6 +6,7 @@ import java.util.OptionalInt;
 
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ChangeListener;
 
 import org.jabref.logic.ai.ingestion.tasks.UpdateEmbeddingModelTask;
 import org.jabref.logic.ai.preferences.AiPreferences;
@@ -38,6 +39,8 @@ public class AsyncEmbeddingModel implements EmbeddingModel, AutoCloseable {
     private final EmbeddingModelMetadataService metadataService;
 
     private final ObjectProperty<Optional<DeepJavaEmbeddingModel>> predictorProperty = new SimpleObjectProperty<>(Optional.empty());
+    private final AiPreferences aiPreferences;
+    private final ChangeListener<Boolean> aiEnabledListener;
 
     // Empty if there is no error.
     private String errorWhileBuildingModel = "";
@@ -52,13 +55,26 @@ public class AsyncEmbeddingModel implements EmbeddingModel, AutoCloseable {
             EmbeddingModelMetadataService metadataService
     ) {
         this.modelName = modelName;
+        this.aiPreferences = aiPreferences;
         this.notificationService = notificationService;
         this.taskExecutor = taskExecutor;
         this.metadataService = metadataService;
+        this.aiEnabledListener = (_, _, enabled) -> {
+            if (enabled && !closed) {
+                removeAiEnabledListener();
+                startRebuildingTask();
+            }
+        };
 
-        if (aiPreferences.getAiFeaturesEnabled()) {
+        if (aiPreferences.getAiEnabled()) {
             startRebuildingTask();
+        } else {
+            aiPreferences.aiEnabledProperty().addListener(aiEnabledListener);
         }
+    }
+
+    private void removeAiEnabledListener() {
+        aiPreferences.aiEnabledProperty().removeListener(aiEnabledListener);
     }
 
     public void startRebuildingTask() {
@@ -134,6 +150,7 @@ public class AsyncEmbeddingModel implements EmbeddingModel, AutoCloseable {
     @Override
     public synchronized void close() {
         closed = true;
+        removeAiEnabledListener();
         if (predictorProperty.get().isPresent()) {
             predictorProperty.get().get().close();
         }

@@ -17,12 +17,16 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 import org.jabref.gui.AbstractViewModel;
 import org.jabref.gui.DialogService;
+import org.jabref.gui.preferences.PreferencesDialogView;
+import org.jabref.gui.preferences.ai.AiTab;
 import org.jabref.gui.util.BindingsHelper;
 import org.jabref.logic.FilePreferences;
+import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.tasks.GenerateRagResponseTask;
 import org.jabref.logic.ai.chatting.util.ChatHistoryUtils;
@@ -38,6 +42,7 @@ import org.jabref.logic.ai.ingestion.tasks.generateembeddings.GenerateEmbeddings
 import org.jabref.logic.ai.ingestion.tasks.generateembeddings.GenerateEmbeddingsTaskRequest;
 import org.jabref.logic.ai.ingestion.util.DocumentSplitterFactory;
 import org.jabref.logic.ai.ingestion.util.FileHasher;
+import org.jabref.logic.ai.preferences.AiDefaultExpertSettings;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.ai.rag.logic.ResponseEngine;
 import org.jabref.logic.ai.rag.util.ResponseEngineFactory;
@@ -46,6 +51,7 @@ import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.ObservablesHelper;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
 import org.jabref.model.ai.chatting.ChatMessage;
 import org.jabref.model.ai.identifiers.FullBibEntry;
 import org.jabref.model.entry.LinkedFile;
@@ -54,13 +60,15 @@ import com.google.common.collect.Comparators;
 import com.tobiasdiez.easybind.EasyBind;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class AiChatViewModel extends AbstractViewModel {
     public enum State {
         AI_TURNED_OFF,
-        RESTART_NEEDED,
+        // [impl->req~ai.profiles.zero-agents~1]
+        NO_AGENT_CONFIGURED,
         NO_FILES,
         IDLE,
         WAITING_FOR_MESSAGE,
@@ -87,7 +95,8 @@ public class AiChatViewModel extends AbstractViewModel {
             EXAMPLE_QUESTION_3
     ));
 
-    private final ObjectProperty<ChatModel> chatModel = new SimpleObjectProperty<>();
+    private final ObjectProperty<@Nullable AiAgent> selectedAgent = new SimpleObjectProperty<>();
+    private final ObjectProperty<@Nullable ChatModel> chatModel = new SimpleObjectProperty<>();
     private final ObjectProperty<AsyncEmbeddingModel> embeddingModel = new SimpleObjectProperty<>();
     private final ObjectProperty<DocumentSplitter> documentSplitter = new SimpleObjectProperty<>();
 
@@ -100,6 +109,7 @@ public class AiChatViewModel extends AbstractViewModel {
     private final AiPreferences aiPreferences;
     private final FilePreferences filePreferences;
     private final DialogService dialogService;
+    private final AiService aiService;
     private final IngestionTaskAggregator ingestionTaskAggregator;
     private final IngestedDocumentsRepository ingestedDocumentsRepository;
     private final EmbeddingStore<TextSegment> embeddingStore;
@@ -107,7 +117,7 @@ public class AiChatViewModel extends AbstractViewModel {
     private final TaskExecutor taskExecutor;
 
     private final ListProperty<ChatMessage> chatHistory = new SimpleListProperty<>(FXCollections.observableArrayList());
-    private final StringProperty systemMessageTemplate = new SimpleStringProperty();
+    private final StringProperty systemMessageTemplate = new SimpleStringProperty("");
     private final StringProperty userMessageTemplate = new SimpleStringProperty();
 
     private List<FullBibEntry> currentEntriesSnapshot = new ArrayList<>();
@@ -116,19 +126,17 @@ public class AiChatViewModel extends AbstractViewModel {
             AiPreferences aiPreferences,
             FilePreferences filePreferences,
             DialogService dialogService,
-            IngestionTaskAggregator ingestionTaskAggregator,
-            IngestedDocumentsRepository ingestedDocumentsRepository,
-            EmbeddingStore<TextSegment> embeddingStore,
-            EmbeddingModelCache embeddingModelCache,
+            AiService aiService,
             TaskExecutor taskExecutor
     ) {
         this.aiPreferences = aiPreferences;
         this.filePreferences = filePreferences;
         this.dialogService = dialogService;
-        this.ingestionTaskAggregator = ingestionTaskAggregator;
-        this.ingestedDocumentsRepository = ingestedDocumentsRepository;
-        this.embeddingStore = embeddingStore;
-        this.embeddingModelCache = embeddingModelCache;
+        this.aiService = aiService;
+        this.ingestionTaskAggregator = aiService.getIngestionTaskAggregator();
+        this.ingestedDocumentsRepository = aiService.getIngestedDocumentsRepository();
+        this.embeddingStore = aiService.getEmbeddingsStore();
+        this.embeddingModelCache = aiService.getEmbeddingModelCache();
         this.taskExecutor = taskExecutor;
 
         setupBindings();
@@ -137,7 +145,8 @@ public class AiChatViewModel extends AbstractViewModel {
     }
 
     private void setupBindings() {
-        systemMessageTemplate.bind(aiPreferences.chattingSystemMessageTemplateProperty());
+        this.chatModel.bind(ChatModelFactory.createBinding(aiPreferences, selectedAgent));
+        systemMessageTemplate.bind(selectedAgent.map(agent -> agent == null ? "" : agent.systemPrompt()));
         userMessageTemplate.bind(aiPreferences.chattingUserMessageTemplateProperty());
 
         this.embeddingModel.bind(ObservablesHelper.createObjectBinding(
@@ -150,18 +159,31 @@ public class AiChatViewModel extends AbstractViewModel {
                 aiPreferences.getDocumentSplitterProperties()
         ));
 
-        this.chatModel.bind(ObservablesHelper.createObjectBinding(
-                () -> ChatModelFactory.create(aiPreferences),
-                aiPreferences.getChatProperties()
+        this.responseEngine.bind(ObservablesHelper.createObjectBinding(
+                () -> {
+                    AiAgent agent = selectedAgent.get();
+                    double minScore = agent != null ? agent.ragMinScore() : AiDefaultExpertSettings.RAG_MIN_SCORE;
+                    int maxResults = agent != null ? agent.ragMaxResultsCount() : AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT;
+                    return ResponseEngineFactory.create(
+                            aiPreferences.getResponseEngineKind(),
+                            filePreferences,
+                            embeddingModel.get(),
+                            embeddingStore,
+                            minScore,
+                            maxResults
+                    );
+                },
+                List.of(selectedAgent, embeddingModel, aiPreferences.responseEngineKindProperty())
         ));
 
-        BooleanBinding isAiTurnedOff = aiPreferences.aiFeaturesEnabledCurrentlyProperty().not();
+        BooleanBinding isAiTurnedOff = aiPreferences.aiEnabledProperty().not();
+        BooleanBinding isNoAgentConfigured = selectedAgent.isNull();
         BooleanBinding isWaiting = generateRagResponseTask.isNotNull();
         BooleanBinding hasNoFiles = Bindings.createBooleanBinding(() ->
                         entries.get() == null ||
                                 entries.isEmpty() ||
                                 entries.stream().flatMap(identifier -> identifier.entry().getFiles().stream()).findAny().isEmpty(),
-                entries, aiPreferences.aiFeaturesEnabledProperty()
+                entries, aiPreferences.aiEnabledProperty()
         );
 
         BooleanBinding isError = Bindings.createBooleanBinding(() -> {
@@ -176,7 +198,7 @@ public class AiChatViewModel extends AbstractViewModel {
                 State.IDLE,
 
                 Map.entry(State.AI_TURNED_OFF, isAiTurnedOff),
-                Map.entry(State.RESTART_NEEDED, aiPreferences.restartNeededBinding()),
+                Map.entry(State.NO_AGENT_CONFIGURED, isNoAgentConfigured),
                 Map.entry(State.WAITING_FOR_MESSAGE, isWaiting),
                 Map.entry(State.NO_FILES, hasNoFiles),
                 Map.entry(State.ERROR, isError)
@@ -184,14 +206,7 @@ public class AiChatViewModel extends AbstractViewModel {
     }
 
     private void setupValues() {
-        responseEngine.setValue(ResponseEngineFactory.create(
-                aiPreferences.getResponseEngineKind(),
-                filePreferences,
-                embeddingModel.get(),
-                embeddingStore,
-                aiPreferences.getRagMinScore(),
-                aiPreferences.getRagMaxResultsCount()
-        ));
+        selectedAgent.set(aiService.getDefaultAgent().orElse(null));
     }
 
     private void setupListeners() {
@@ -200,14 +215,45 @@ public class AiChatViewModel extends AbstractViewModel {
                 this::changeEmbeddingTasks
         );
 
+        aiPreferences.aiEnabledProperty().addListener((_, _, enabled) -> {
+            if (enabled) {
+                changeEmbeddingTasks();
+            }
+        });
+
+        aiService.defaultAgentProperty().addListener((_, oldDefault, newDefault) -> {
+            AiAgent current = selectedAgent.get();
+            if (current == null || (oldDefault != null && current.id().equals(oldDefault.id()))) {
+                selectedAgent.set(newDefault);
+            } else {
+                selectedAgent.set(aiService.getAgentById(current.id()).orElse(newDefault));
+            }
+        });
+
+        aiService.getAgents().addListener((ListChangeListener<AiAgent>) _ -> {
+            AiAgent current = selectedAgent.get();
+            AiAgent fallbackDefault = aiService.getDefaultAgent().orElse(null);
+            if (current == null) {
+                selectedAgent.set(fallbackDefault);
+            } else {
+                selectedAgent.set(aiService.getAgentById(current.id()).orElse(fallbackDefault));
+            }
+        });
+
+        selectedAgent.addListener((_, _, _) -> changeEmbeddingTasks());
+
         EasyBind.subscribe(
                 systemMessageTemplate,
                 _ -> ChatHistoryUtils.updateSystemMessage(chatHistory, systemMessageTemplate.get())
         );
     }
 
+    public void openAiPreferences() {
+        dialogService.showCustomDialogAndWait(new PreferencesDialogView(AiTab.class));
+    }
+
     private void changeEmbeddingTasks() {
-        if (!aiPreferences.getAiFeaturesEnabled() || entries.isEmpty()) {
+        if (!aiPreferences.getAiEnabled() || selectedAgent.get() == null || entries.isEmpty()) {
             return;
         }
 
@@ -276,22 +322,24 @@ public class AiChatViewModel extends AbstractViewModel {
     public void showInfo() {
         AiChatStatusWindow window = new AiChatStatusWindow();
 
-        window.chatModelProperty().bind(chatModel);
+        window.selectedAgentProperty().bind(selectedAgent);
         window.entriesProperty().bind(entries);
         window.generateEmbeddingsTasksProperty().bind(generateEmbeddingsTasks);
         window.chatHistoryProperty().bind(chatHistory);
 
-        window.setResponseEngine(responseEngine.get());
-
         dialogService.showCustomDialogAndWait(window);
-
-        responseEngine.set(window.responseEngineProperty().get());
     }
 
     public void sendMessage(String userMessage) {
         assert state.get() == State.IDLE;
 
         if (StringUtil.isBlank(userMessage)) {
+            return;
+        }
+
+        AiAgent agent = selectedAgent.get();
+        ChatModel currentChatModel = chatModel.get();
+        if (agent == null || currentChatModel == null) {
             return;
         }
 
@@ -302,11 +350,11 @@ public class AiChatViewModel extends AbstractViewModel {
         chatHistory.add(userChatMessage);
 
         GenerateRagResponseTask task = new GenerateRagResponseTask(
-                chatModel.get(),
+                currentChatModel,
                 responseEngine.get(),
                 chatHistory,
                 entries.get(),
-                systemMessageTemplate.get(),
+                agent.systemPrompt(),
                 userMessageTemplate.get()
         );
 
@@ -317,8 +365,8 @@ public class AiChatViewModel extends AbstractViewModel {
         task.onSuccess(aiMessage -> {
             originalChatHistory.add(aiMessage);
 
-            if (aiPreferences.getGenerateFollowUpQuestions() && chatModel.get() != null) {
-                scheduleFollowUpQuestionsGeneration(userMessage, aiMessage.content());
+            if (aiPreferences.getGenerateFollowUpQuestions()) {
+                scheduleFollowUpQuestionsGeneration(currentChatModel, userMessage, aiMessage.content());
             }
         });
 
@@ -338,12 +386,7 @@ public class AiChatViewModel extends AbstractViewModel {
         tasksMap.put(taskEntries, task);
     }
 
-    private void scheduleFollowUpQuestionsGeneration(String userMessage, String aiResponse) {
-        ChatModel currentChatModel = chatModel.get();
-        if (currentChatModel == null) {
-            return;
-        }
-
+    private void scheduleFollowUpQuestionsGeneration(ChatModel currentChatModel, String userMessage, String aiResponse) {
         if (generateFollowUpQuestionsTask != null && !generateFollowUpQuestionsTask.isCancelled()) {
             generateFollowUpQuestionsTask.cancel();
         }
@@ -426,8 +469,8 @@ public class AiChatViewModel extends AbstractViewModel {
         return state;
     }
 
-    public ObjectProperty<ChatModel> chatModelProperty() {
-        return chatModel;
+    public ObjectProperty<@Nullable AiAgent> selectedAgentProperty() {
+        return selectedAgent;
     }
 
     public ObjectProperty<ResponseEngine> responseEngineProperty() {

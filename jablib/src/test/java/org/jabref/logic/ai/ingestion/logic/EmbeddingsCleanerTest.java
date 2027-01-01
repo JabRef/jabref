@@ -105,16 +105,16 @@ class EmbeddingsCleanerTest {
 
     // [utest->req~ai.ingestion.model-change-invalidation~1]
     @Test
-    void togglingExpertSettingsClearsEmbeddingsOfPreviousModel() {
+    void changingEmbeddingModelClearsEmbeddingsOfPreviousModel() {
         AiPreferences preferences = AiPreferences.getDefault();
         preferences.setEmbeddingModel("custom-model");
         new EmbeddingsCleaner(preferences, embeddingStore, ingestedDocumentsRepository);
         embeddingStore.add(Embedding.from(new float[] {1.0f, 0.0f}), segmentWithHash("doc", "hash-1"));
 
-        preferences.setCustomizeExpertSettings(true);
+        preferences.setEmbeddingModel("other-model");
 
         assertEquals(List.of(), embeddedTexts());
-        assertEquals(Optional.of("custom-model"), ingestedDocumentsRepository.getEmbeddingModel());
+        assertEquals(Optional.of("other-model"), ingestedDocumentsRepository.getEmbeddingModel());
     }
 
     @Test

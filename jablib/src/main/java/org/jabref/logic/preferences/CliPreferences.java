@@ -115,6 +115,11 @@ public interface CliPreferences {
     /// @return the save operation for replacing the current API-key bundle
     CredentialSave prepareSavedFetcherApiKeys(Set<FetcherApiKey> apiKeys);
 
+    /// Takes a snapshot of AI provider and embedding API keys for background persistence.
+    ///
+    /// @return the save operation for replacing the stored AI API-key bundle
+    CredentialSave prepareAiApiKeysSave(Map<String, String> apiKeys);
+
     /// Takes a snapshot of API keys to use for this session after clearing any saved keys.
     ///
     /// @return the save operation for clearing the saved API keys

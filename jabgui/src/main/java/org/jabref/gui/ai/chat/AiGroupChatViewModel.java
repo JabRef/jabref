@@ -53,7 +53,7 @@ public class AiGroupChatViewModel extends AbstractViewModel {
         this.aiPreferences = aiPreferences;
         this.chatHistoryCache = aiService.getChatHistoryCache();
 
-        enabled.bind(aiPreferences.aiFeaturesEnabledCurrentlyProperty());
+        enabled.bind(aiPreferences.aiEnabledProperty());
 
         BindingsHelper.listen(this::loadGroupChat, groupNode, databaseContext, enabled);
     }

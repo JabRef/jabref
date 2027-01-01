@@ -5,8 +5,14 @@ import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.nio.channels.UnresolvedAddressException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
+
+import javafx.beans.Observable;
+import javafx.beans.binding.ObjectBinding;
+import javafx.beans.value.ObservableValue;
 
 import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.chatting.DebugAiProvider;
@@ -15,7 +21,11 @@ import org.jabref.logic.ai.tokenization.logic.TokenEstimator;
 import org.jabref.logic.ai.tokenization.util.TokenEstimatorFactory;
 import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.l10n.Localization;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.logic.util.ObservablesHelper;
+import org.jabref.logic.util.strings.StringUtil;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.LlmProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
 import dev.langchain4j.exception.LangChain4jException;
@@ -26,6 +36,7 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import dev.langchain4j.model.mistralai.MistralAiChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +45,7 @@ import org.slf4j.LoggerFactory;
 ///
 /// The underlying LangChain4j model and API key lookup are initialized lazily on the first `chat(...)` call
 /// so creating a [ChatModel] does not access the keyring or allocate connection resources upfront.
+@NullMarked
 public final class ChatModelFactory {
     private static final Logger LOGGER = LoggerFactory.getLogger(ChatModelFactory.class);
     private static final Duration CONNECTION_TIMEOUT = Duration.ofSeconds(5);
@@ -43,9 +55,9 @@ public final class ChatModelFactory {
     }
 
     /// Creates a [ChatModel] from explicit parameters.
-    /// All decisions about provider, model name, API key, etc. must be made by the caller.
+    /// All decisions about provider type, model name, API key, etc. must be made by the caller.
     public static ChatModel create(
-            AiProvider provider,
+            LlmProviderType providerType,
             String modelName,
             String apiKey,
             @Nullable Double temperature,
@@ -55,12 +67,12 @@ public final class ChatModelFactory {
             int contextWindowSize,
             TokenEstimatorKind tokenEstimatorKind
     ) {
-        return create(provider, modelName, () -> apiKey, temperature, baseUrl, contextWindowSize, tokenEstimatorKind);
+        return create(providerType, modelName, () -> apiKey, temperature, baseUrl, contextWindowSize, tokenEstimatorKind);
     }
 
     /// Creates a [ChatModel] that resolves its API key lazily via `apiKeySupplier` on the first chat call.
     public static ChatModel create(
-            AiProvider provider,
+            LlmProviderType providerType,
             String modelName,
             Supplier<String> apiKeySupplier,
             @Nullable Double temperature,
@@ -74,11 +86,71 @@ public final class ChatModelFactory {
         return new ChatModelImpl(
                 apiKeySupplier,
                 tokenEstimator,
-                provider,
+                providerType,
                 modelName,
                 temperature,
                 baseUrl,
                 contextWindowSize
+        );
+    }
+
+    public static ChatModel create(
+            LlmProvider provider,
+            AiAgent agent,
+            String apiKey,
+            TokenEstimatorKind tokenEstimatorKind
+    ) {
+        return create(provider, agent, () -> apiKey, tokenEstimatorKind);
+    }
+
+    public static ChatModel create(
+            LlmProvider provider,
+            AiAgent agent,
+            Supplier<String> apiKeySupplier,
+            TokenEstimatorKind tokenEstimatorKind
+    ) {
+        return create(
+                provider.type(),
+                agent.chatModel(),
+                apiKeySupplier,
+                agent.temperature(),
+                provider.apiBaseUrl(),
+                agent.contextWindowSize(),
+                tokenEstimatorKind
+        );
+    }
+
+    public static Optional<ChatModel> create(AiPreferences aiPreferences, AiAgent agent) {
+        return aiPreferences.getProvider(agent.providerId())
+                            .map(provider -> create(
+                                    provider,
+                                    agent,
+                                    () -> aiPreferences.getApiKeyForProvider(provider.id()),
+                                    aiPreferences.getTokenEstimatorKind()
+                            ));
+    }
+
+    public static Optional<ChatModel> createDefault(AiPreferences aiPreferences) {
+        if (!aiPreferences.getAiEnabled()) {
+            return Optional.empty();
+        }
+        return aiPreferences.getDefaultAgent()
+                            .flatMap(agent -> create(aiPreferences, agent));
+    }
+
+    /// Creates a reactive [ChatModel] binding that recomputes only when `agentProperty` or its
+    /// underlying provider, API key, or token estimator in `aiPreferences` changes.
+    public static ObjectBinding<@Nullable ChatModel> createBinding(
+            AiPreferences aiPreferences,
+            ObservableValue<@Nullable AiAgent> agentProperty
+    ) {
+        List<Observable> dependencies = new ArrayList<>(aiPreferences.getChatModelProperties());
+        dependencies.add(agentProperty);
+        return ObservablesHelper.createObjectBinding(
+                () -> Optional.ofNullable(agentProperty.getValue())
+                              .flatMap(agent -> create(aiPreferences, agent))
+                              .orElse(null),
+                dependencies
         );
     }
 
@@ -89,9 +161,11 @@ public final class ChatModelFactory {
             String baseUrl,
             JdkHttpClientBuilder httpClientBuilder
     ) {
-        // NOTE: Hugging Face is implemented via OpenAI API.
+        // Local OpenAI-compatible servers (e.g., Ollama, vLLM) often do not require an API key,
+        // while LangChain4j's OpenAiChatModel rejects blank keys, so a non-empty placeholder string is passed.
+        String effectiveApiKey = StringUtil.isBlank(apiKey) ? "not-needed" : apiKey;
         OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
-                                                                        .apiKey(apiKey)
+                                                                        .apiKey(effectiveApiKey)
                                                                         .modelName(modelName)
                                                                         .baseUrl(baseUrl)
                                                                         .httpClientBuilder(httpClientBuilder)
@@ -169,35 +243,10 @@ public final class ChatModelFactory {
         return builder.build();
     }
 
-    public static ChatModel create(AiPreferences aiPreferences) {
-        if (aiPreferences.getEnableAiDebugProvider()) {
-            // [impl->req~ai.llms.providers.debug~1]
-            return create(
-                    AiProvider.DEBUG,
-                    "debug",
-                    "",
-                    aiPreferences.getTemperature(),
-                    AiProvider.DEBUG.getApiUrl(),
-                    aiPreferences.getContextWindowSize(),
-                    aiPreferences.getTokenEstimatorKind()
-            );
-        }
-        AiProvider provider = aiPreferences.getAiProvider();
-        return create(
-                provider,
-                aiPreferences.getSelectedChatModel(),
-                () -> aiPreferences.getApiKeyForAiProvider(provider),
-                aiPreferences.getTemperature(),
-                aiPreferences.getSelectedApiBaseUrl(),
-                aiPreferences.getContextWindowSize(),
-                aiPreferences.getTokenEstimatorKind()
-        );
-    }
-
     private static class ChatModelImpl implements ChatModel {
         private final Supplier<String> apiKeySupplier;
         private final TokenEstimator tokenEstimator;
-        private final AiProvider provider;
+        private final LlmProviderType providerType;
         private final String name;
         private final @Nullable Double temperature;
         private final String baseUrl;
@@ -208,7 +257,7 @@ public final class ChatModelFactory {
         ChatModelImpl(
                 Supplier<String> apiKeySupplier,
                 TokenEstimator tokenEstimator,
-                AiProvider provider,
+                LlmProviderType providerType,
                 String name,
                 @Nullable Double temperature,
                 String baseUrl,
@@ -216,7 +265,7 @@ public final class ChatModelFactory {
         ) {
             this.apiKeySupplier = apiKeySupplier;
             this.tokenEstimator = tokenEstimator;
-            this.provider = provider;
+            this.providerType = providerType;
             this.name = name;
             this.temperature = temperature;
             this.baseUrl = baseUrl;
@@ -234,8 +283,9 @@ public final class ChatModelFactory {
                                                                   .httpClientBuilder(HttpClient.newBuilder()
                                                                                                .connectTimeout(CONNECTION_TIMEOUT));
 
-            dev.langchain4j.model.chat.ChatModel model = switch (provider) {
+            dev.langchain4j.model.chat.ChatModel model = switch (providerType) {
                 case OPEN_AI,
+                     OPEN_AI_COMPATIBLE,
                      HUGGING_FACE ->
                         createOpenAiModel(name, apiKey, temperature, baseUrl, httpClientBuilder);
                 case MISTRAL_AI ->
@@ -305,8 +355,8 @@ public final class ChatModelFactory {
         }
 
         @Override
-        public AiProvider getAiProvider() {
-            return provider;
+        public LlmProviderType getLlmProviderType() {
+            return providerType;
         }
 
         @Override

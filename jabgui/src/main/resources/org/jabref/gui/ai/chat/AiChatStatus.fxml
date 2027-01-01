@@ -2,7 +2,6 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
-<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.MenuButton?>
 <?import javafx.scene.control.MenuItem?>
@@ -28,27 +27,6 @@
 
     <Label text="%Chat Status"
            styleClass="h3,padding-bottom-4"/>
-
-    <VBox spacing="10">
-        <Label text="%Chatting parameters"
-               styleClass="h4,padding-top-12"/>
-
-        <HBox spacing="10"
-              alignment="CENTER_LEFT">
-            <Label text="%Chat model"/>
-            <Label fx:id="chatModelLabel"/>
-        </HBox>
-
-        <HBox spacing="10"
-              alignment="CENTER_LEFT">
-            <Label text="%Response engine"/>
-            <ComboBox
-                    fx:id="responseEngineComboBox"
-                    prefWidth="200"/>
-        </HBox>
-
-
-    </VBox>
 
     <VBox spacing="10"
           VBox.vgrow="ALWAYS">

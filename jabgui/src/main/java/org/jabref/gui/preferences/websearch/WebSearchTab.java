@@ -68,7 +68,7 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
                 preferences.getFilePreferences(),
                 preferences.getImportFormatPreferences(),
                 preferences.getLibraryPreferences(),
-                workingAiPreferences.aiFeaturesEnabledCurrentlyProperty(),
+                workingAiPreferences.aiEnabledProperty(),
                 taskExecutor,
                 keyringAvailable);
         buildView();

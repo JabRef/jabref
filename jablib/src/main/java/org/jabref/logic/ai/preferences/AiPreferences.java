@@ -1,91 +1,72 @@
 package org.jabref.logic.ai.preferences;
 
+import java.util.HashMap;
 import java.util.List;
-import java.util.stream.Stream;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
-import javafx.beans.binding.BooleanBinding;
+import javafx.beans.InvalidationListener;
+import javafx.beans.Observable;
 import javafx.beans.property.BooleanProperty;
-import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.Property;
-import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 
-import org.jabref.logic.ai.chatting.PredefinedChatModelUtil;
 import org.jabref.logic.util.strings.StringUtil;
-import org.jabref.model.ai.llm.AiProvider;
-import org.jabref.model.ai.llm.PredefinedChatModel;
+import org.jabref.model.ai.AiAgent;
+import org.jabref.model.ai.AiDefaultEnums;
+import org.jabref.model.ai.LlmProvider;
+import org.jabref.model.ai.embeddings.EmbeddingProviderType;
 import org.jabref.model.ai.pipeline.DocumentSplitterKind;
 import org.jabref.model.ai.pipeline.ResponseEngineKind;
 import org.jabref.model.ai.summarization.SummarizatorKind;
 import org.jabref.model.ai.tokenization.TokenEstimatorKind;
 
-import com.github.javakeyring.Keyring;
-import com.github.javakeyring.PasswordAccessException;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-/// AI preferences.
+/// Low-level persisted AI preferences.
 ///
-/// Quick note about [#aiFeaturesEnabledInitially] and [#aiFeaturesEnabledCurrently]:
-/// When the enabled property is changed, a restart is required. This implies that
-/// AI processes should start and work only if they were initially enabled. So whenever you want to guard some code from
-/// executing only if AI is enabled, please use [#aiFeaturesEnabledInitially] via [#getAiFeaturesEnabled()]`.
+/// Stores scalar global preferences, persisted [LlmProvider] and [AiAgent] configurations,
+/// and lazily loaded API keys mapped by provider identifier (plus [#EMBEDDING_API_KEY_ID]).
+/// Keyring access is deferred via a supplier until an API key is actually requested (for example,
+/// when sending a chat request or editing provider credentials in preferences).
+// [impl->feat~ai.profiles~1]
 public class AiPreferences {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AiPreferences.class);
+    public static final String EMBEDDING_API_KEY_ID = "embedding";
 
-    private static final String KEYRING_AI_SERVICE = "org.jabref.ai";
-    private static final String KEYRING_AI_SERVICE_ACCOUNT = "apiKey";
-
-    private static final AiProvider DEFAULT_AI_PROVIDER = AiProvider.OPEN_AI;
-
-    /// Controls whether the AI features should start/work in a JabRef session.
-    /// This property is set when JabRef has started, and is not persisted.
-    private final BooleanProperty aiFeaturesEnabledInitially;
-    /// Controls whether to show the privacy policy banner and whether to request a restart.
-    /// This property is persisted and controlled by preferences.
-    private final BooleanProperty aiFeaturesEnabledCurrently;
+    private final BooleanProperty aiEnabled;
     private final BooleanProperty autoGenerateEmbeddings;
     private final BooleanProperty autoGenerateSummaries;
 
-    private final ObjectProperty<AiProvider> aiProvider;
+    private final ObservableList<LlmProvider> providers;
+    private final ObservableList<AiAgent> agents;
+    private final StringProperty defaultAgentId;
 
-    private final StringProperty openAiChatModel;
-    private final StringProperty mistralAiChatModel;
-    private final StringProperty geminiChatModel;
-    private final StringProperty anthropicChatModel;
-    private final StringProperty huggingFaceChatModel;
+    private final Object apiKeysLock = new Object();
+    private Supplier<Map<String, String>> apiKeysLoader;
+    private @Nullable Map<String, String> loadedApiKeys;
+    private final InvalidationTracker apiKeysObservable = new InvalidationTracker();
 
-    private final BooleanProperty customizeExpertSettings;
-
-    private final StringProperty openAiApiBaseUrl;
-    private final StringProperty mistralAiApiBaseUrl;
-    private final StringProperty geminiApiBaseUrl;
-    private final StringProperty anthropicApiBaseUrl;
-    private final StringProperty huggingFaceApiBaseUrl;
-
-    private final BooleanProperty enableAiDebugProvider;
+    private final ObjectProperty<EmbeddingProviderType> embeddingProviderType;
+    private final StringProperty embeddingModel;
+    private final IntegerProperty embeddingMaxChunkSize;
+    private final StringProperty embeddingApiBaseUrl;
 
     private final ObjectProperty<SummarizatorKind> summarizatorKind;
     private final ObjectProperty<TokenEstimatorKind> tokenEstimatorKind;
-    private final StringProperty embeddingModel;
-    private final ObjectProperty<@Nullable Double> temperature;
-    private final IntegerProperty contextWindowSize;
+    private final ObjectProperty<ResponseEngineKind> responseEngineKind;
 
     private final ObjectProperty<DocumentSplitterKind> documentSplitterKind;
     private final IntegerProperty documentSplitterChunkSize;
     private final IntegerProperty documentSplitterOverlapSize;
-
-    private final ObjectProperty<ResponseEngineKind> responseEngineKind;
-    private final IntegerProperty ragMaxResultsCount;
-    private final DoubleProperty ragMinScore;
 
     private final StringProperty chattingSystemMessageTemplate;
     private final StringProperty chattingUserMessageTemplate;
@@ -104,46 +85,27 @@ public class AiPreferences {
                 false,                                                                       // AI disabled
                 false,                                                                       // Auto-generate embeddings
                 false,                                                                       // Auto-generate summaries
-                DEFAULT_AI_PROVIDER,                                                         // AI provider
-
-                getDefaultChatModel(AiProvider.OPEN_AI).getName(),                           // OpenAI chat model
-                getDefaultChatModel(AiProvider.MISTRAL_AI).getName(),                        // Mistral AI chat model
-                getDefaultChatModel(AiProvider.GEMINI).getName(),                            // Gemini chat model
-                getDefaultChatModel(AiProvider.ANTHROPIC).getName(),                         // Anthropic chat model
-                getDefaultChatModel(AiProvider.HUGGING_FACE).getName(),                      // HuggingFace chat model
-
-                false,                                                                       // Customize expert settings
-
-                AiProvider.OPEN_AI.getApiUrl(),                                              // OpenAI API base URL
-                AiProvider.MISTRAL_AI.getApiUrl(),                                           // Mistral AI API base URL
-                AiProvider.GEMINI.getApiUrl(),                                               // Gemini API base URL
-                AiProvider.ANTHROPIC.getApiUrl(),                                            // Anthropic API base URL
-                AiProvider.HUGGING_FACE.getApiUrl(),                                         // HuggingFace API base URL
-
-                AiDefaultExpertSettings.ENABLE_AI_DEBUG_PROVIDER,                             // Enable dummy AI provider for debugging
-
+                List.of(),                                                                   // Empty LLM providers for new users
+                List.of(),                                                                   // Empty AI agents for new users
+                "",                                                                          // No default agent for new users
+                Map.of(),                                                                    // No API keys
+                AiDefaultEnums.EMBEDDING_PROVIDER_TYPE,                                      // Local embedding provider
+                AiDefaultExpertSettings.EMBEDDING_MODEL,                                     // Embedding model
+                AiDefaultExpertSettings.EMBEDDING_MAX_CHUNK_SIZE,                            // Embedding max chunk size
+                "",                                                                          // Embedding API base URL
                 AiDefaultExpertSettings.SUMMARIZATOR_KIND,                                   // Summarizator kind
                 AiDefaultExpertSettings.TOKEN_ESTIMATOR_KIND,                                // Token estimator kind
-                AiDefaultExpertSettings.EMBEDDING_MODEL,                                     // Embedding model
-                (double) AiDefaultExpertSettings.TEMPERATURE,                                // Temperature
-                PredefinedChatModelUtil.getContextWindowSize(
-                        DEFAULT_AI_PROVIDER,
-                        getDefaultChatModel(DEFAULT_AI_PROVIDER).getName()),                 // Context window size
+                AiDefaultExpertSettings.RESPONSE_ENGINE_KIND,                                // Response engine kind
                 AiDefaultExpertSettings.DOCUMENT_SPLITTER_KIND,                              // Document splitter kind
                 AiDefaultExpertSettings.DOCUMENT_SPLITTER_CHUNK_SIZE,                        // Document splitter chunk size
                 AiDefaultExpertSettings.DOCUMENT_SPLITTER_OVERLAP_SIZE,                      // Document splitter overlap size
-                AiDefaultExpertSettings.RESPONSE_ENGINE_KIND,                                // Response engine kind
-                AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT,                               // RAG max results count
-                AiDefaultExpertSettings.RAG_MIN_SCORE,                                       // RAG min score
-
-                AiDefaultTemplates.CHATTING_SYSTEM_MESSAGE_TEMPLATE,                         // Chatting system message template
+                AiDefaultTemplates.CHATTING_SYSTEM_MESSAGE_TEMPLATE,                         // Default chatting system message template
                 AiDefaultTemplates.CHATTING_USER_MESSAGE_TEMPLATE,                           // Chatting user message template
                 AiDefaultTemplates.SUMMARIZATION_CHUNK_SYSTEM_MESSAGE_TEMPLATE,              // Summarization chunk system message template
                 AiDefaultTemplates.SUMMARIZATION_COMBINE_SYSTEM_MESSAGE_TEMPLATE,            // Summarization combine system message template
                 AiDefaultTemplates.SUMMARIZATION_FULL_DOCUMENT_SYSTEM_MESSAGE_TEMPLATE,      // Summarization full document system message template
                 AiDefaultTemplates.CITATION_PARSING_SYSTEM_MESSAGE_TEMPLATE,                 // Citation parsing system message template
                 AiDefaultTemplates.MARKDOWN_CHAT_EXPORT_TEMPLATE,                            // Markdown chat export template
-
                 true,                                                                        // Generate follow-up questions
                 3,                                                                           // Follow-up questions count
                 AiDefaultTemplates.FOLLOW_UP_QUESTIONS_TEMPLATE                              // Follow-up questions template
@@ -151,33 +113,23 @@ public class AiPreferences {
     }
 
     public AiPreferences(
-            boolean aiFeaturesEnabledCurrently,
+            boolean aiEnabled,
             boolean autoGenerateEmbeddings,
             boolean autoGenerateSummaries,
-            AiProvider aiProvider,
-            String openAiChatModel,
-            String mistralAiChatModel,
-            String geminiChatModel,
-            String anthropicChatModel,
-            String huggingFaceChatModel,
-            boolean customizeExpertSettings,
-            String openAiApiBaseUrl,
-            String mistralAiApiBaseUrl,
-            String geminiApiBaseUrl,
-            String anthropicApiBaseUrl,
-            String huggingFaceApiBaseUrl,
-            boolean enableAiDebugProvider,
+            List<LlmProvider> providers,
+            List<AiAgent> agents,
+            String defaultAgentId,
+            Map<String, String> apiKeys,
+            EmbeddingProviderType embeddingProviderType,
+            String embeddingModel,
+            int embeddingMaxChunkSize,
+            String embeddingApiBaseUrl,
             SummarizatorKind summarizatorKind,
             TokenEstimatorKind tokenEstimatorKind,
-            String embeddingModel,
-            @Nullable Double temperature,
-            int contextWindowSize,
+            ResponseEngineKind responseEngineKind,
             DocumentSplitterKind documentSplitterKind,
             int documentSplitterChunkSize,
             int documentSplitterOverlapSize,
-            ResponseEngineKind responseEngineKind,
-            int ragMaxResultsCount,
-            double ragMinScore,
             String chattingSystemMessageTemplate,
             String chattingUserMessageTemplate,
             String summarizationChunkSystemMessageTemplate,
@@ -189,42 +141,28 @@ public class AiPreferences {
             int followUpQuestionsCount,
             String followUpQuestionsTemplate
     ) {
-        this.aiFeaturesEnabledInitially = new SimpleBooleanProperty(aiFeaturesEnabledCurrently);
-        this.aiFeaturesEnabledCurrently = new SimpleBooleanProperty(aiFeaturesEnabledCurrently);
+        this.aiEnabled = new SimpleBooleanProperty(aiEnabled);
         this.autoGenerateEmbeddings = new SimpleBooleanProperty(autoGenerateEmbeddings);
         this.autoGenerateSummaries = new SimpleBooleanProperty(autoGenerateSummaries);
 
-        this.aiProvider = new SimpleObjectProperty<>(aiProvider);
+        this.providers = FXCollections.observableArrayList(providers);
+        this.agents = FXCollections.observableArrayList(agents);
+        this.defaultAgentId = new SimpleStringProperty(defaultAgentId);
+        this.apiKeysLoader = Map::of;
+        this.loadedApiKeys = sanitizeApiKeys(apiKeys);
 
-        this.openAiChatModel = new SimpleStringProperty(openAiChatModel);
-        this.mistralAiChatModel = new SimpleStringProperty(mistralAiChatModel);
-        this.geminiChatModel = new SimpleStringProperty(geminiChatModel);
-        this.anthropicChatModel = new SimpleStringProperty(anthropicChatModel);
-        this.huggingFaceChatModel = new SimpleStringProperty(huggingFaceChatModel);
-
-        this.customizeExpertSettings = new SimpleBooleanProperty(customizeExpertSettings);
-
-        this.openAiApiBaseUrl = new SimpleStringProperty(openAiApiBaseUrl);
-        this.mistralAiApiBaseUrl = new SimpleStringProperty(mistralAiApiBaseUrl);
-        this.geminiApiBaseUrl = new SimpleStringProperty(geminiApiBaseUrl);
-        this.anthropicApiBaseUrl = new SimpleStringProperty(anthropicApiBaseUrl);
-        this.huggingFaceApiBaseUrl = new SimpleStringProperty(huggingFaceApiBaseUrl);
-
-        this.enableAiDebugProvider = new SimpleBooleanProperty(enableAiDebugProvider);
+        this.embeddingProviderType = new SimpleObjectProperty<>(embeddingProviderType);
+        this.embeddingModel = new SimpleStringProperty(embeddingModel);
+        this.embeddingMaxChunkSize = new SimpleIntegerProperty(embeddingMaxChunkSize);
+        this.embeddingApiBaseUrl = new SimpleStringProperty(embeddingApiBaseUrl);
 
         this.summarizatorKind = new SimpleObjectProperty<>(summarizatorKind);
         this.tokenEstimatorKind = new SimpleObjectProperty<>(tokenEstimatorKind);
-        this.embeddingModel = new SimpleStringProperty(embeddingModel);
-        this.temperature = new SimpleObjectProperty<>(temperature);
-        this.contextWindowSize = new SimpleIntegerProperty(contextWindowSize);
+        this.responseEngineKind = new SimpleObjectProperty<>(responseEngineKind);
 
         this.documentSplitterKind = new SimpleObjectProperty<>(documentSplitterKind);
         this.documentSplitterChunkSize = new SimpleIntegerProperty(documentSplitterChunkSize);
         this.documentSplitterOverlapSize = new SimpleIntegerProperty(documentSplitterOverlapSize);
-
-        this.responseEngineKind = new SimpleObjectProperty<>(responseEngineKind);
-        this.ragMaxResultsCount = new SimpleIntegerProperty(ragMaxResultsCount);
-        this.ragMinScore = new SimpleDoubleProperty(ragMinScore);
 
         this.chattingSystemMessageTemplate = new SimpleStringProperty(chattingSystemMessageTemplate);
         this.chattingUserMessageTemplate = new SimpleStringProperty(chattingUserMessageTemplate);
@@ -237,39 +175,68 @@ public class AiPreferences {
         this.generateFollowUpQuestions = new SimpleBooleanProperty(generateFollowUpQuestions);
         this.followUpQuestionsCount = new SimpleIntegerProperty(followUpQuestionsCount);
         this.followUpQuestionsTemplate = new SimpleStringProperty(followUpQuestionsTemplate);
-
-        // This listener is needed for the following scenario:
-        //
-        // 1. AI features initially are enabled.
-        // 2. User turns off AI features.
-        // 3. User sees the privacy notice pane, and again enables AI features.
-        //
-        // If there was no such listener as written below, AI features would continue to work,
-        // however, between steps 2 and 3, the user could change a lot in the running JabRef
-        // instance, such as opening many libraries, which then wouldn't get tracked by the AI.
-        // As a result, it is better to set [#aiFeaturesEnabledInitially] to just `false`.
-        this.aiFeaturesEnabledCurrently.addListener((_, _, newValue) -> {
-            if (!newValue) {
-                this.aiFeaturesEnabledInitially.set(false);
-            }
-        });
     }
 
-    private static PredefinedChatModel getDefaultChatModel(AiProvider aiProvider) {
-        return switch (aiProvider) {
-            case OPEN_AI ->
-                    PredefinedChatModel.GPT_6_2_SOL;
-            case MISTRAL_AI ->
-                    PredefinedChatModel.MISTRAL_MEDIUM_LATEST;
-            case GEMINI ->
-                    PredefinedChatModel.GEMINI_3_5_FLASH;
-            case ANTHROPIC ->
-                    PredefinedChatModel.CLAUDE_SONNET_5_6;
-            case HUGGING_FACE ->
-                    PredefinedChatModel.BLANK_HUGGING_FACE;
-            case DEBUG ->
-                    PredefinedChatModel.DEBUG;
-        };
+    public AiPreferences(
+            boolean aiEnabled,
+            boolean autoGenerateEmbeddings,
+            boolean autoGenerateSummaries,
+            List<LlmProvider> providers,
+            List<AiAgent> agents,
+            String defaultAgentId,
+            Supplier<Map<String, String>> apiKeysLoader,
+            EmbeddingProviderType embeddingProviderType,
+            String embeddingModel,
+            int embeddingMaxChunkSize,
+            String embeddingApiBaseUrl,
+            SummarizatorKind summarizatorKind,
+            TokenEstimatorKind tokenEstimatorKind,
+            ResponseEngineKind responseEngineKind,
+            DocumentSplitterKind documentSplitterKind,
+            int documentSplitterChunkSize,
+            int documentSplitterOverlapSize,
+            String chattingSystemMessageTemplate,
+            String chattingUserMessageTemplate,
+            String summarizationChunkSystemMessageTemplate,
+            String summarizationCombineSystemMessageTemplate,
+            String summarizationFullDocumentSystemMessageTemplate,
+            String citationParsingSystemMessageTemplate,
+            String markdownChatExportTemplate,
+            boolean generateFollowUpQuestions,
+            int followUpQuestionsCount,
+            String followUpQuestionsTemplate
+    ) {
+        this(
+                aiEnabled,
+                autoGenerateEmbeddings,
+                autoGenerateSummaries,
+                providers,
+                agents,
+                defaultAgentId,
+                Map.of(),
+                embeddingProviderType,
+                embeddingModel,
+                embeddingMaxChunkSize,
+                embeddingApiBaseUrl,
+                summarizatorKind,
+                tokenEstimatorKind,
+                responseEngineKind,
+                documentSplitterKind,
+                documentSplitterChunkSize,
+                documentSplitterOverlapSize,
+                chattingSystemMessageTemplate,
+                chattingUserMessageTemplate,
+                summarizationChunkSystemMessageTemplate,
+                summarizationCombineSystemMessageTemplate,
+                summarizationFullDocumentSystemMessageTemplate,
+                citationParsingSystemMessageTemplate,
+                markdownChatExportTemplate,
+                generateFollowUpQuestions,
+                followUpQuestionsCount,
+                followUpQuestionsTemplate
+        );
+        this.apiKeysLoader = apiKeysLoader;
+        this.loadedApiKeys = null;
     }
 
     public static AiPreferences getDefault() {
@@ -284,46 +251,35 @@ public class AiPreferences {
         return copy;
     }
 
-    /// Copies all persisted, user-editable values from `other` into this instance.
-    ///
-    /// [#aiFeaturesEnabledInitially] is deliberately not copied: it captures the state at JabRef
-    /// startup and belongs to the instance's own session, not to the copied values.
+    /// Copies all user-editable values from `other` into this instance.
     public void copyFrom(AiPreferences other) {
-        setAiFeaturesEnabledCurrently(other.getAiFeaturesEnabledCurrently());
+        setAiEnabled(other.getAiEnabled());
         setAutoGenerateEmbeddings(other.getAutoGenerateEmbeddings());
         setAutoGenerateSummaries(other.getAutoGenerateSummaries());
 
-        setAiProvider(other.getAiProvider());
+        setProviders(other.getProviders());
+        setAgents(other.getAgents());
+        setDefaultAgentId(other.getDefaultAgentId());
+        synchronized (other.apiKeysLock) {
+            if (other.loadedApiKeys != null) {
+                setApiKeys(other.loadedApiKeys);
+            } else {
+                resetApiKeysLoader(other::getApiKeys);
+            }
+        }
 
-        setOpenAiChatModel(other.getOpenAiChatModel());
-        setMistralAiChatModel(other.getMistralAiChatModel());
-        setGeminiChatModel(other.getGeminiChatModel());
-        setAnthropicChatModel(other.getAnthropicChatModel());
-        setHuggingFaceChatModel(other.getHuggingFaceChatModel());
-
-        setCustomizeExpertSettings(other.getCustomizeExpertSettings());
-
-        setOpenAiApiBaseUrl(other.getOpenAiApiBaseUrl());
-        setMistralAiApiBaseUrl(other.getMistralAiApiBaseUrl());
-        setGeminiApiBaseUrl(other.getGeminiApiBaseUrl());
-        setAnthropicApiBaseUrl(other.getAnthropicApiBaseUrl());
-        setHuggingFaceApiBaseUrl(other.getHuggingFaceApiBaseUrl());
-
-        setEnableAiDebugProvider(other.enableAiDebugProviderProperty().get());
+        setEmbeddingProviderType(other.getEmbeddingProviderType());
+        setEmbeddingModel(other.getEmbeddingModel());
+        setEmbeddingMaxChunkSize(other.getEmbeddingMaxChunkSize());
+        setEmbeddingApiBaseUrl(other.getEmbeddingApiBaseUrl());
 
         setSummarizatorKind(other.getSummarizatorKind());
         setTokenEstimatorKind(other.getTokenEstimatorKind());
-        setEmbeddingModel(other.getEmbeddingModel());
-        setTemperature(other.temperatureProperty().get());
-        setContextWindowSize(other.getContextWindowSize());
+        setResponseEngineKind(other.getResponseEngineKind());
 
         setDocumentSplitterKind(other.getDocumentSplitterKind());
         setDocumentSplitterChunkSize(other.getDocumentSplitterChunkSize());
         setDocumentSplitterOverlapSize(other.getDocumentSplitterOverlapSize());
-
-        setResponseEngineKind(other.getResponseEngineKind());
-        setRagMaxResultsCount(other.getRagMaxResultsCount());
-        setRagMinScore(other.getRagMinScore());
 
         setChattingSystemMessageTemplate(other.getChattingSystemMessageTemplate());
         setChattingUserMessageTemplate(other.getChattingUserMessageTemplate());
@@ -338,57 +294,16 @@ public class AiPreferences {
         setFollowUpQuestionsTemplate(other.getFollowUpQuestionsTemplate());
     }
 
-    public String getApiKeyForAiProvider(AiProvider aiProvider) {
-        try (final Keyring keyring = Keyring.create()) {
-            return keyring.getPassword(KEYRING_AI_SERVICE, KEYRING_AI_SERVICE_ACCOUNT + "-" + aiProvider.name());
-        } catch (PasswordAccessException _) {
-            LOGGER.debug("No API key stored for provider {}. Returning an empty string", aiProvider.name());
-            return "";
-        } catch (Exception e) {
-            LOGGER.warn("JabRef could not open keyring for retrieving {} API token", aiProvider.name(), e);
-            return "";
-        }
+    public BooleanProperty aiEnabledProperty() {
+        return aiEnabled;
     }
 
-    public void storeAiApiKeyInKeyring(AiProvider aiProvider, String newKey) {
-        try (final Keyring keyring = Keyring.create()) {
-            if (StringUtil.isNullOrEmpty(newKey)) {
-                try {
-                    keyring.deletePassword(KEYRING_AI_SERVICE, KEYRING_AI_SERVICE_ACCOUNT + "-" + aiProvider.name());
-                } catch (PasswordAccessException _) {
-                    LOGGER.debug("API key for provider {} not stored in keyring. JabRef does not store an empty key.", aiProvider.name());
-                }
-            } else {
-                keyring.setPassword(KEYRING_AI_SERVICE, KEYRING_AI_SERVICE_ACCOUNT + "-" + aiProvider.name(), newKey);
-            }
-        } catch (Exception e) {
-            LOGGER.warn("JabRef could not open keyring for storing {} API token", aiProvider.name(), e);
-        }
+    public boolean getAiEnabled() {
+        return aiEnabledProperty().get();
     }
 
-    public BooleanBinding restartNeededBinding() {
-        return (aiFeaturesEnabledProperty().not().and(aiFeaturesEnabledCurrentlyProperty()))
-                .or(aiFeaturesEnabledProperty().and(aiFeaturesEnabledCurrentlyProperty().not()));
-    }
-
-    public ReadOnlyBooleanProperty aiFeaturesEnabledProperty() {
-        return aiFeaturesEnabledInitially;
-    }
-
-    public boolean getAiFeaturesEnabled() {
-        return aiFeaturesEnabledInitially.get();
-    }
-
-    public BooleanProperty aiFeaturesEnabledCurrentlyProperty() {
-        return aiFeaturesEnabledCurrently;
-    }
-
-    public boolean getAiFeaturesEnabledCurrently() {
-        return aiFeaturesEnabledCurrently.get();
-    }
-
-    public void setAiFeaturesEnabledCurrently(boolean aiFeaturesEnabledCurrently) {
-        this.aiFeaturesEnabledCurrently.set(aiFeaturesEnabledCurrently);
+    public void setAiEnabled(boolean aiEnabled) {
+        this.aiEnabled.set(aiEnabled);
     }
 
     public BooleanProperty autoGenerateEmbeddingsProperty() {
@@ -415,88 +330,177 @@ public class AiPreferences {
         this.autoGenerateSummaries.set(autoGenerateSummaries);
     }
 
-    public ObjectProperty<AiProvider> aiProviderProperty() {
-        return aiProvider;
+    public ObservableList<LlmProvider> getProviders() {
+        return providers;
     }
 
-    public AiProvider getAiProvider() {
-        return aiProvider.get();
+    public void setProviders(List<LlmProvider> providers) {
+        this.providers.setAll(providers);
     }
 
-    public void setAiProvider(AiProvider aiProvider) {
-        this.aiProvider.set(aiProvider);
+    public Optional<LlmProvider> getProvider(String providerId) {
+        if (StringUtil.isBlank(providerId)) {
+            return Optional.empty();
+        }
+        return providers.stream()
+                        .filter(provider -> provider.id().equals(providerId))
+                        .findFirst();
     }
 
-    public StringProperty openAiChatModelProperty() {
-        return openAiChatModel;
+    public ObservableList<AiAgent> getAgents() {
+        return agents;
     }
 
-    public String getOpenAiChatModel() {
-        return openAiChatModel.get();
+    public void setAgents(List<AiAgent> agents) {
+        this.agents.setAll(agents);
     }
 
-    public void setOpenAiChatModel(String openAiChatModel) {
-        this.openAiChatModel.set(openAiChatModel);
+    public Optional<AiAgent> getAgent(String agentId) {
+        if (StringUtil.isBlank(agentId)) {
+            return Optional.empty();
+        }
+        return agents.stream()
+                     .filter(agent -> agent.id().equals(agentId))
+                     .findFirst();
     }
 
-    public StringProperty mistralAiChatModelProperty() {
-        return mistralAiChatModel;
+    public StringProperty defaultAgentIdProperty() {
+        return defaultAgentId;
     }
 
-    public String getMistralAiChatModel() {
-        return mistralAiChatModel.get();
+    public String getDefaultAgentId() {
+        return defaultAgentId.get();
     }
 
-    public void setMistralAiChatModel(String mistralAiChatModel) {
-        this.mistralAiChatModel.set(mistralAiChatModel);
+    public void setDefaultAgentId(String defaultAgentId) {
+        this.defaultAgentId.set(defaultAgentId);
     }
 
-    public StringProperty geminiChatModelProperty() {
-        return geminiChatModel;
+    public Optional<AiAgent> getDefaultAgent() {
+        Optional<AiAgent> explicitDefault = getAgent(defaultAgentId.get())
+                .filter(agent -> getProvider(agent.providerId()).isPresent());
+        if (explicitDefault.isPresent()) {
+            return explicitDefault;
+        }
+        List<AiAgent> validAgents = agents.stream()
+                                          .filter(agent -> getProvider(agent.providerId()).isPresent())
+                                          .toList();
+        return validAgents.isEmpty() ? Optional.empty() : Optional.of(validAgents.getLast());
     }
 
-    public String getGeminiChatModel() {
-        return geminiChatModel.get();
+    private Map<String, String> ensureApiKeysLoaded() {
+        synchronized (apiKeysLock) {
+            if (loadedApiKeys == null) {
+                loadedApiKeys = sanitizeApiKeys(apiKeysLoader.get());
+            }
+            return loadedApiKeys;
+        }
     }
 
-    public void setGeminiChatModel(String geminiChatModel) {
-        this.geminiChatModel.set(geminiChatModel);
+    private static Map<String, String> sanitizeApiKeys(Map<String, String> source) {
+        Map<String, String> cleaned = new HashMap<>();
+        source.forEach((id, key) -> {
+            if (StringUtil.isNotBlank(id) && StringUtil.isNotBlank(key)) {
+                cleaned.put(id, key);
+            }
+        });
+        return cleaned;
     }
 
-    public StringProperty anthropicChatModelProperty() {
-        return anthropicChatModel;
+    public Map<String, String> getApiKeys() {
+        synchronized (apiKeysLock) {
+            return Map.copyOf(ensureApiKeysLoaded());
+        }
     }
 
-    public String getAnthropicChatModel() {
-        return anthropicChatModel.get();
+    public void setApiKeys(Map<String, String> newApiKeys) {
+        synchronized (apiKeysLock) {
+            this.loadedApiKeys = sanitizeApiKeys(newApiKeys);
+        }
+        apiKeysObservable.fireInvalidated();
     }
 
-    public void setAnthropicChatModel(String anthropicChatModel) {
-        this.anthropicChatModel.set(anthropicChatModel);
+    /// Replaces the lazy API key loader without triggering an immediate keyring read.
+    public void resetApiKeysLoader(Supplier<Map<String, String>> loader) {
+        synchronized (apiKeysLock) {
+            this.apiKeysLoader = loader;
+            this.loadedApiKeys = null;
+        }
+        apiKeysObservable.fireInvalidated();
     }
 
-    public StringProperty huggingFaceChatModelProperty() {
-        return huggingFaceChatModel;
+    public String getApiKeyForProvider(String providerId) {
+        synchronized (apiKeysLock) {
+            return ensureApiKeysLoaded().getOrDefault(providerId, "");
+        }
     }
 
-    public String getHuggingFaceChatModel() {
-        return huggingFaceChatModel.get();
+    public void setApiKeyForProvider(String providerId, String apiKey) {
+        synchronized (apiKeysLock) {
+            Map<String, String> keys = ensureApiKeysLoaded();
+            if (StringUtil.isBlank(apiKey)) {
+                keys.remove(providerId);
+            } else {
+                keys.put(providerId, apiKey);
+            }
+        }
+        apiKeysObservable.fireInvalidated();
     }
 
-    public void setHuggingFaceChatModel(String huggingFaceChatModel) {
-        this.huggingFaceChatModel.set(huggingFaceChatModel);
+    public String getEmbeddingApiKey() {
+        return getApiKeyForProvider(EMBEDDING_API_KEY_ID);
     }
 
-    public BooleanProperty customizeExpertSettingsProperty() {
-        return customizeExpertSettings;
+    public void setEmbeddingApiKey(String apiKey) {
+        setApiKeyForProvider(EMBEDDING_API_KEY_ID, apiKey);
     }
 
-    public boolean getCustomizeExpertSettings() {
-        return customizeExpertSettings.get();
+    public ObjectProperty<EmbeddingProviderType> embeddingProviderTypeProperty() {
+        return embeddingProviderType;
     }
 
-    public void setCustomizeExpertSettings(boolean customizeExpertSettings) {
-        this.customizeExpertSettings.set(customizeExpertSettings);
+    public EmbeddingProviderType getEmbeddingProviderType() {
+        return embeddingProviderType.get();
+    }
+
+    public void setEmbeddingProviderType(EmbeddingProviderType embeddingProviderType) {
+        this.embeddingProviderType.set(embeddingProviderType);
+    }
+
+    public StringProperty embeddingModelProperty() {
+        return embeddingModel;
+    }
+
+    public String getEmbeddingModel() {
+        return embeddingModel.get();
+    }
+
+    public void setEmbeddingModel(String embeddingModel) {
+        this.embeddingModel.set(embeddingModel);
+    }
+
+    public IntegerProperty embeddingMaxChunkSizeProperty() {
+        return embeddingMaxChunkSize;
+    }
+
+    public int getEmbeddingMaxChunkSize() {
+        return embeddingMaxChunkSize.get();
+    }
+
+    public void setEmbeddingMaxChunkSize(int embeddingMaxChunkSize) {
+        this.embeddingMaxChunkSize.set(embeddingMaxChunkSize);
+    }
+
+    public StringProperty embeddingApiBaseUrlProperty() {
+        return embeddingApiBaseUrl;
+    }
+
+    public String getEmbeddingApiBaseUrl() {
+        return embeddingApiBaseUrl.get();
+    }
+
+    public void setEmbeddingApiBaseUrl(String embeddingApiBaseUrl) {
+        this.embeddingApiBaseUrl.set(embeddingApiBaseUrl);
     }
 
     public ObjectProperty<SummarizatorKind> summarizatorKindProperty() {
@@ -523,144 +527,6 @@ public class AiPreferences {
         this.tokenEstimatorKind.set(tokenEstimatorKind);
     }
 
-    public StringProperty embeddingModelProperty() {
-        return embeddingModel;
-    }
-
-    public String getEmbeddingModel() {
-        if (getCustomizeExpertSettings()) {
-            return embeddingModel.get();
-        } else {
-            return AiDefaultExpertSettings.EMBEDDING_MODEL;
-        }
-    }
-
-    public void setEmbeddingModel(String embeddingModel) {
-        this.embeddingModel.set(embeddingModel);
-    }
-
-    public StringProperty openAiApiBaseUrlProperty() {
-        return openAiApiBaseUrl;
-    }
-
-    public String getOpenAiApiBaseUrl() {
-        return openAiApiBaseUrl.get();
-    }
-
-    public void setOpenAiApiBaseUrl(String openAiApiBaseUrl) {
-        this.openAiApiBaseUrl.set(openAiApiBaseUrl);
-    }
-
-    public StringProperty mistralAiApiBaseUrlProperty() {
-        return mistralAiApiBaseUrl;
-    }
-
-    public String getMistralAiApiBaseUrl() {
-        return mistralAiApiBaseUrl.get();
-    }
-
-    public void setMistralAiApiBaseUrl(String mistralAiApiBaseUrl) {
-        this.mistralAiApiBaseUrl.set(mistralAiApiBaseUrl);
-    }
-
-    public StringProperty geminiApiBaseUrlProperty() {
-        return geminiApiBaseUrl;
-    }
-
-    public String getGeminiApiBaseUrl() {
-        return geminiApiBaseUrl.get();
-    }
-
-    public void setGeminiApiBaseUrl(String geminiApiBaseUrl) {
-        this.geminiApiBaseUrl.set(geminiApiBaseUrl);
-    }
-
-    public StringProperty anthropicApiBaseUrlProperty() {
-        return anthropicApiBaseUrl;
-    }
-
-    public String getAnthropicApiBaseUrl() {
-        return anthropicApiBaseUrl.get();
-    }
-
-    public void setAnthropicApiBaseUrl(String anthropicApiBaseUrl) {
-        this.anthropicApiBaseUrl.set(anthropicApiBaseUrl);
-    }
-
-    public StringProperty huggingFaceApiBaseUrlProperty() {
-        return huggingFaceApiBaseUrl;
-    }
-
-    public String getHuggingFaceApiBaseUrl() {
-        return huggingFaceApiBaseUrl.get();
-    }
-
-    public void setHuggingFaceApiBaseUrl(String huggingFaceApiBaseUrl) {
-        this.huggingFaceApiBaseUrl.set(huggingFaceApiBaseUrl);
-    }
-
-    public BooleanProperty enableAiDebugProviderProperty() {
-        return enableAiDebugProvider;
-    }
-
-    public boolean getEnableAiDebugProvider() {
-        if (getCustomizeExpertSettings()) {
-            return enableAiDebugProvider.get();
-        } else {
-            return AiDefaultExpertSettings.ENABLE_AI_DEBUG_PROVIDER;
-        }
-    }
-
-    public void setEnableAiDebugProvider(boolean enableAiDebugProvider) {
-        this.enableAiDebugProvider.set(enableAiDebugProvider);
-    }
-
-    public ObjectProperty<@Nullable Double> temperatureProperty() {
-        return temperature;
-    }
-
-    // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
-    public @Nullable Double getTemperature() {
-        if (getCustomizeExpertSettings()) {
-            return temperature.get();
-        } else {
-            return null;
-        }
-    }
-
-    public void setTemperature(@Nullable Double temperature) {
-        this.temperature.set(temperature);
-    }
-
-    public IntegerProperty contextWindowSizeProperty() {
-        return contextWindowSize;
-    }
-
-    public int getContextWindowSize() {
-        if (getCustomizeExpertSettings()) {
-            return contextWindowSize.get();
-        } else {
-            return switch (aiProvider.get()) {
-                case OPEN_AI ->
-                        PredefinedChatModelUtil.getContextWindowSize(AiProvider.OPEN_AI, openAiChatModel.get());
-                case MISTRAL_AI ->
-                        PredefinedChatModelUtil.getContextWindowSize(AiProvider.MISTRAL_AI, mistralAiChatModel.get());
-                case HUGGING_FACE ->
-                        PredefinedChatModelUtil.getContextWindowSize(AiProvider.HUGGING_FACE, huggingFaceChatModel.get());
-                case GEMINI ->
-                        PredefinedChatModelUtil.getContextWindowSize(AiProvider.GEMINI, geminiChatModel.get());
-                case ANTHROPIC ->
-                        PredefinedChatModelUtil.getContextWindowSize(AiProvider.ANTHROPIC, anthropicChatModel.get());
-                case DEBUG ->
-                        PredefinedChatModel.DEBUG.getContextWindowSize();
-            };
-        }
-    }
-
-    public void setContextWindowSize(int contextWindowSize) {
-        this.contextWindowSize.set(contextWindowSize);
-    }
-
     public ObjectProperty<DocumentSplitterKind> documentSplitterKindProperty() {
         return documentSplitterKind;
     }
@@ -678,11 +544,7 @@ public class AiPreferences {
     }
 
     public int getDocumentSplitterChunkSize() {
-        if (getCustomizeExpertSettings()) {
-            return documentSplitterChunkSize.get();
-        } else {
-            return AiDefaultExpertSettings.DOCUMENT_SPLITTER_CHUNK_SIZE;
-        }
+        return documentSplitterChunkSize.get();
     }
 
     public void setDocumentSplitterChunkSize(int documentSplitterChunkSize) {
@@ -694,11 +556,7 @@ public class AiPreferences {
     }
 
     public int getDocumentSplitterOverlapSize() {
-        if (getCustomizeExpertSettings()) {
-            return documentSplitterOverlapSize.get();
-        } else {
-            return AiDefaultExpertSettings.DOCUMENT_SPLITTER_OVERLAP_SIZE;
-        }
+        return documentSplitterOverlapSize.get();
     }
 
     public void setDocumentSplitterOverlapSize(int documentSplitterOverlapSize) {
@@ -717,128 +575,65 @@ public class AiPreferences {
         this.responseEngineKind.set(responseEngineKind);
     }
 
-    public IntegerProperty ragMaxResultsCountProperty() {
-        return ragMaxResultsCount;
-    }
-
-    public int getRagMaxResultsCount() {
-        if (getCustomizeExpertSettings()) {
-            return ragMaxResultsCount.get();
-        } else {
-            return AiDefaultExpertSettings.RAG_MAX_RESULTS_COUNT;
-        }
-    }
-
-    public void setRagMaxResultsCount(int ragMaxResultsCount) {
-        this.ragMaxResultsCount.set(ragMaxResultsCount);
-    }
-
-    public DoubleProperty ragMinScoreProperty() {
-        return ragMinScore;
-    }
-
-    public double getRagMinScore() {
-        if (getCustomizeExpertSettings()) {
-            return ragMinScore.get();
-        } else {
-            return AiDefaultExpertSettings.RAG_MIN_SCORE;
-        }
-    }
-
-    public void setRagMinScore(double ragMinScore) {
-        this.ragMinScore.set(ragMinScore);
-    }
-
-    public List<Property<?>> getEmbeddingsProperties() {
+    public List<Observable> getEmbeddingsProperties() {
         return List.of(
-                customizeExpertSettings,
+                embeddingProviderType,
                 embeddingModel,
+                embeddingMaxChunkSize,
+                embeddingApiBaseUrl,
                 documentSplitterKind,
                 documentSplitterChunkSize,
                 documentSplitterOverlapSize
         );
     }
 
-    private List<Property<?>> getChatModelNamesProperties() {
-        return List.of(openAiChatModel, mistralAiChatModel, huggingFaceChatModel, geminiChatModel, anthropicChatModel);
-    }
-
-    private List<Property<?>> getApiBaseUrlsProperties() {
-        return List.of(openAiApiBaseUrl, mistralAiApiBaseUrl, huggingFaceApiBaseUrl, geminiApiBaseUrl, anthropicApiBaseUrl);
-    }
-
-    public List<Property<?>> getChatProperties() {
-        return (List<Property<?>>) Stream.of(
-                List.of(aiFeaturesEnabledCurrently, aiProvider, enableAiDebugProvider, customizeExpertSettings, temperature, contextWindowSize, tokenEstimatorKind),
-                getChatModelNamesProperties(),
-                getApiBaseUrlsProperties()
-        ).flatMap(List::stream).toList();
-    }
-
-    public List<? extends Property<?>> getSummarizatorProperties() {
-        return Stream.of(
-                List.of(aiFeaturesEnabledCurrently, customizeExpertSettings, summarizatorKind),
-                List.of(summarizationChunkSystemMessageTemplate, summarizationCombineSystemMessageTemplate, summarizationFullDocumentSystemMessageTemplate)
-        ).flatMap(List::stream).toList();
-    }
-
-    public List<? extends Property<?>> getResponseEngineProperties() {
+    public List<Observable> getAgentsProperties() {
         return List.of(
-                aiFeaturesEnabledCurrently,
-                embeddingModel,
-                customizeExpertSettings,
-                responseEngineKind,
-                ragMaxResultsCount,
-                ragMinScore
+                aiEnabled,
+                providers,
+                agents,
+                defaultAgentId,
+                apiKeysObservable,
+                tokenEstimatorKind
         );
     }
 
-    public List<? extends Property<?>> getDocumentSplitterProperties() {
+    public List<Observable> getChatModelProperties() {
         return List.of(
-                aiFeaturesEnabledCurrently,
-                customizeExpertSettings,
+                providers,
+                apiKeysObservable,
+                tokenEstimatorKind
+        );
+    }
+
+    public List<Observable> getSummarizatorProperties() {
+        return List.of(
+                aiEnabled,
+                summarizatorKind,
+                summarizationChunkSystemMessageTemplate,
+                summarizationCombineSystemMessageTemplate,
+                summarizationFullDocumentSystemMessageTemplate
+        );
+    }
+
+    public List<Observable> getResponseEngineProperties() {
+        return List.of(
+                aiEnabled,
+                embeddingProviderType,
+                embeddingModel,
+                embeddingMaxChunkSize,
+                embeddingApiBaseUrl,
+                responseEngineKind
+        );
+    }
+
+    public List<Observable> getDocumentSplitterProperties() {
+        return List.of(
+                aiEnabled,
                 documentSplitterKind,
                 documentSplitterChunkSize,
                 documentSplitterOverlapSize
         );
-    }
-
-    public String getSelectedChatModel() {
-        return switch (aiProvider.get()) {
-            case OPEN_AI ->
-                    openAiChatModel.get();
-            case MISTRAL_AI ->
-                    mistralAiChatModel.get();
-            case HUGGING_FACE ->
-                    huggingFaceChatModel.get();
-            case GEMINI ->
-                    geminiChatModel.get();
-            case ANTHROPIC ->
-                    anthropicChatModel.get();
-            case DEBUG ->
-                    PredefinedChatModel.DEBUG.getName();
-        };
-    }
-
-    public String getSelectedApiBaseUrl() {
-        if (customizeExpertSettings.get()) {
-            return switch (aiProvider.get()) {
-                case OPEN_AI ->
-                        openAiApiBaseUrl.get();
-                case MISTRAL_AI ->
-                        mistralAiApiBaseUrl.get();
-                case HUGGING_FACE ->
-                        huggingFaceApiBaseUrl.get();
-                case GEMINI ->
-                        geminiApiBaseUrl.get();
-                case ANTHROPIC ->
-                        anthropicApiBaseUrl.get();
-                case DEBUG ->
-                        AiProvider.DEBUG.getApiUrl();
-            };
-        } else {
-            return aiProvider.get().getApiUrl();
-        }
     }
 
     public StringProperty chattingSystemMessageTemplateProperty() {
@@ -959,5 +754,23 @@ public class AiPreferences {
 
     public void setFollowUpQuestionsTemplate(String followUpQuestionsTemplate) {
         this.followUpQuestionsTemplate.set(followUpQuestionsTemplate);
+    }
+
+    private static final class InvalidationTracker implements Observable {
+        private final List<InvalidationListener> listeners = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void addListener(InvalidationListener listener) {
+            listeners.add(listener);
+        }
+
+        @Override
+        public void removeListener(InvalidationListener listener) {
+            listeners.remove(listener);
+        }
+
+        void fireInvalidated() {
+            listeners.forEach(listener -> listener.invalidated(this));
+        }
     }
 }

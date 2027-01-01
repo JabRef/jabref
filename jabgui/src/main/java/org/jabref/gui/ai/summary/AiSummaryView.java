@@ -24,7 +24,7 @@ import jakarta.inject.Inject;
 
 public class AiSummaryView extends StackPane {
     @FXML private AiPrivacyNoticeView privacyNotice;
-    @FXML private UniversalStatusPaneView restartNeededPane;
+    @FXML private UniversalStatusPaneView noAgentConfiguredPane;
 
     @FXML private UniversalStatusPaneView processingPane;
     @FXML private UniversalStatusPaneView errorPane;
@@ -54,9 +54,7 @@ public class AiSummaryView extends StackPane {
         viewModel = new AiSummaryViewModel(
                 preferences.getAiPreferences(),
                 preferences.getFilePreferences(),
-                aiService.getSummariesRepository(),
-                aiService.getSummaryCache(),
-                aiService.getSummarizationTaskAggregator(),
+                aiService,
                 dialogService
         );
 
@@ -75,7 +73,7 @@ public class AiSummaryView extends StackPane {
         ));
 
         privacyNotice.managedProperty().bind(privacyNotice.visibleProperty());
-        restartNeededPane.managedProperty().bind(restartNeededPane.visibleProperty());
+        noAgentConfiguredPane.managedProperty().bind(noAgentConfiguredPane.visibleProperty());
         processingPane.managedProperty().bind(processingPane.visibleProperty());
         errorPane.managedProperty().bind(errorPane.visibleProperty());
         cancelledPane.managedProperty().bind(cancelledPane.visibleProperty());
@@ -86,7 +84,7 @@ public class AiSummaryView extends StackPane {
 
         // [impl->req~ai.summarization.entries.privacy-policy~1]
         privacyNotice.visibleProperty().bind(viewModel.stateProperty().isEqualTo(AiSummaryViewModel.State.AI_TURNED_OFF));
-        restartNeededPane.visibleProperty().bind(viewModel.stateProperty().isEqualTo(AiSummaryViewModel.State.RESTART_NEEDED));
+        noAgentConfiguredPane.visibleProperty().bind(viewModel.stateProperty().isEqualTo(AiSummaryViewModel.State.NO_AGENT_CONFIGURED));
         processingPane.visibleProperty().bind(viewModel.stateProperty().isEqualTo(AiSummaryViewModel.State.PROCESSING));
         errorPane.visibleProperty().bind(viewModel.stateProperty().isEqualTo(AiSummaryViewModel.State.ERROR_WHILE_GENERATING));
         cancelledPane.visibleProperty().bind(viewModel.stateProperty().isEqualTo(AiSummaryViewModel.State.CANCELLED));
@@ -106,7 +104,7 @@ public class AiSummaryView extends StackPane {
 
         return Localization.lang(
                 "Your entry is being summarized by %0 %1 using algorithm %2",
-                AiNamingUtils.getDisplayName(chatModel.getAiProvider()),
+                AiNamingUtils.getDisplayName(chatModel.getLlmProviderType()),
                 chatModel.getName(),
                 AiNamingUtils.getDisplayName(summarizator.getKind())
         );
@@ -124,6 +122,11 @@ public class AiSummaryView extends StackPane {
     @FXML
     private void regenerateCustom() {
         viewModel.regenerateCustom();
+    }
+
+    @FXML
+    private void openAiPreferences() {
+        viewModel.openAiPreferences();
     }
 
     @FXML

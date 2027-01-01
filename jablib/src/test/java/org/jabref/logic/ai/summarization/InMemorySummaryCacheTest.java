@@ -8,7 +8,7 @@ import java.util.Optional;
 import org.jabref.logic.ai.summarization.repositories.SummariesRepository;
 import org.jabref.model.ai.AiMetadata;
 import org.jabref.model.ai.identifiers.FullBibEntry;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 import org.jabref.model.ai.summarization.AiSummary;
 import org.jabref.model.ai.summarization.AiSummaryIdentifier;
 import org.jabref.model.ai.summarization.SummarizatorKind;
@@ -45,7 +45,7 @@ class InMemorySummaryCacheTest {
     }
 
     private static AiSummary buildSummary(String content) {
-        AiMetadata metadata = new AiMetadata(AiProvider.OPEN_AI, "gpt-4", Instant.now());
+        AiMetadata metadata = new AiMetadata(LlmProviderType.OPEN_AI, "gpt-4", Instant.now());
         return new AiSummary(metadata, SummarizatorKind.CHUNKED, content);
     }
 

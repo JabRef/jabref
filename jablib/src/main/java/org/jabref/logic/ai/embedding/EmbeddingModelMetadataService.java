@@ -62,7 +62,7 @@ public class EmbeddingModelMetadataService {
     }
 
     private boolean isAiEnabled() {
-        return aiPreferences.getAiFeaturesEnabled() || aiPreferences.getAiFeaturesEnabledCurrently();
+        return aiPreferences.getAiEnabled();
     }
 
     /// Returns the list of available embedding models discovered from the DJL HuggingFace Model Zoo.

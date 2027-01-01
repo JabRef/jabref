@@ -16,7 +16,7 @@ import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.URLs;
 import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
-import org.jabref.model.ai.llm.AiProvider;
+import org.jabref.model.ai.llm.LlmProviderType;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import jakarta.inject.Inject;
@@ -67,11 +67,11 @@ public class AiPrivacyNoticeView extends ScrollPane {
     }
 
     private void setupUi() {
-        addPrivacyHyperlink(aiPolicies, AiProvider.OPEN_AI);
-        addPrivacyHyperlink(aiPolicies, AiProvider.MISTRAL_AI);
-        addPrivacyHyperlink(aiPolicies, AiProvider.GEMINI);
-        addPrivacyHyperlink(aiPolicies, AiProvider.ANTHROPIC);
-        addPrivacyHyperlink(aiPolicies, AiProvider.HUGGING_FACE);
+        addPrivacyHyperlink(aiPolicies, LlmProviderType.OPEN_AI);
+        addPrivacyHyperlink(aiPolicies, LlmProviderType.MISTRAL_AI);
+        addPrivacyHyperlink(aiPolicies, LlmProviderType.GEMINI);
+        addPrivacyHyperlink(aiPolicies, LlmProviderType.ANTHROPIC);
+        addPrivacyHyperlink(aiPolicies, LlmProviderType.HUGGING_FACE);
 
         // Note: Ideally, this should be bound to update automatically if the size changes but keeping the original logic for text replacement here.
         String embeddingTemplate = embeddingModelText.getText();
@@ -79,14 +79,14 @@ public class AiPrivacyNoticeView extends ScrollPane {
         embeddingModelText.setText(replaced);
     }
 
-    private void addPrivacyHyperlink(GridPane gridPane, AiProvider aiProvider) {
+    private void addPrivacyHyperlink(GridPane gridPane, LlmProviderType providerType) {
         int row = gridPane.getRowCount();
-        Label aiName = new Label(AiNamingUtils.getDisplayName(aiProvider));
+        Label aiName = new Label(AiNamingUtils.getDisplayName(providerType));
         gridPane.add(aiName, 0, row);
 
-        Hyperlink hyperlink = new Hyperlink(aiProvider.getPrivacyPolicyUrl());
+        Hyperlink hyperlink = new Hyperlink(providerType.getPrivacyPolicyUrl());
         hyperlink.setWrapText(true);
-        hyperlink.setOnAction(_ -> viewModel.openBrowser(aiProvider.getApiUrl()));
+        hyperlink.setOnAction(_ -> viewModel.openBrowser(providerType.getPrivacyPolicyUrl()));
         gridPane.add(hyperlink, 1, row);
     }
 

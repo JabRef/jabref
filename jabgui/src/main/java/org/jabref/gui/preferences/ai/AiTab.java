@@ -1,20 +1,20 @@
 package org.jabref.gui.preferences.ai;
 
-import javafx.beans.binding.Bindings;
+import java.util.List;
+
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.IntegerProperty;
-import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -26,10 +26,9 @@ import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
 import org.jabref.gui.preferences.GuiPreferences;
-import org.jabref.gui.preferences.ai.AiTabViewModel.ConnectionTestState;
 import org.jabref.gui.preferences.forms.PasswordFieldEditor;
-import org.jabref.gui.theme.StyleClasses;
 import org.jabref.gui.util.BindingsHelper;
+import org.jabref.gui.util.ValueTableCellFactory;
 import org.jabref.logic.ai.AiNamingUtils;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.ai.embedding.EmbeddingModelMetadataService;
@@ -37,7 +36,6 @@ import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TaskExecutor;
-import org.jabref.model.ai.llm.AiProvider;
 
 import com.dlsc.unitfx.IntegerInputField;
 
@@ -45,12 +43,11 @@ import static org.jabref.gui.preferences.forms.FormMetrics.GAP;
 
 public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
 
-    private static final String HUGGING_FACE_CHAT_MODEL_PROMPT = "TinyLlama/TinyLlama_v1.1 (or any other model name)";
-
     private final BooleanBinding aiDisabled;
 
     private TabPane templatesTabPane;
-    private ComboBox<String> chatModelCombo;
+    private TableView<LlmProviderItemViewModel> providersTable;
+    private TableView<AiAgentItemViewModel> agentsTable;
 
     public AiTab(GuiPreferences preferences,
                  DialogService dialogService,
@@ -60,11 +57,12 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
                  AiPreferences workingAiPreferences) {
         super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new AiTabViewModel(
-                preferences.getAiPreferences(),
+                preferences,
                 workingAiPreferences,
                 aiService.getModelService(),
                 taskExecutor,
-                new EmbeddingModelMetadataService(workingAiPreferences));
+                new EmbeddingModelMetadataService(workingAiPreferences),
+                dialogService);
         this.aiDisabled = viewModel.enableAi().not();
 
         buildView();
@@ -87,187 +85,234 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         embeddingModelMaxChunkSizeField.textProperty().bind(viewModel.selectedEmbeddingModelMaxChunkSizeProperty().asString());
 
         setContent(form()
-
                 .section(Localization.lang("General"), general -> general
                                 // [impl->feat~ai.llms.providers~1]
                                 .checkbox(Localization.lang("Enable AI functionality in JabRef"), viewModel.enableAi(),
                                         enableAi -> enableAi
-                                                .description(Localization.lang("Chat with entries, summarize them, and turn citations into BibTeX or BibLaTeX entries."))),
+                                                .description(Localization.lang("Chat with entries, summarize them, and turn citations into BibTeX or BibLaTeX entries.")))
+                                // [impl->feat~ai.ingestion.automatic-trigger~1]
+                                .checkbox(Localization.lang("Automatically generate embeddings for new entries"), viewModel.autoGenerateEmbeddings(),
+                                        embeddings -> embeddings.disableWhen(aiDisabled))
+                                // [impl->feat~ai.summarization.entries.auto~1]
+                                .checkbox(Localization.lang("Automatically generate summaries for new entries"), viewModel.autoGenerateSummaries(),
+                                        summaries -> summaries.disableWhen(aiDisabled))
+                                .checkbox(Localization.lang("Generate follow-up questions after AI response"), viewModel.generateFollowUpQuestionsProperty(),
+                                        followUp -> followUp.disableWhen(aiDisabled)
+                                                            .dependents(questions -> questions
+                                                                    .field(Localization.lang("Number of follow-up questions"), buildFollowUpQuestionsCountSpinner())))
+                                // [impl->feat~ai.response-engines.default~1]
+                                .combo(Localization.lang("Default response engine"),
+                                        viewModel.responseEngineKindsProperty(),
+                                        viewModel.responseEngineProperty(),
+                                        AiNamingUtils::getDisplayName,
+                                        engine -> engine.disableWhen(aiDisabled))
+                                // [impl->feat~ai.summarization.algorithm.default~1]
+                                .combo(Localization.lang("Default summarization algorithm"),
+                                        viewModel.summarizationAlgorithmsProperty(),
+                                        viewModel.summarizationAlgorithmProperty(),
+                                        AiNamingUtils::getDisplayName,
+                                        algorithm -> algorithm.disableWhen(aiDisabled))
+                                .combo(Localization.lang("Token estimation algorithm"),
+                                        viewModel.tokenEstimationAlgorithmsProperty(),
+                                        viewModel.tokenEstimationAlgorithmProperty(),
+                                        AiNamingUtils::getDisplayName,
+                                        estimator -> estimator.disableWhen(aiDisabled)),
                         generalSection -> generalSection.help(HelpFile.AI_GENERAL_SETTINGS))
 
-                .section(Localization.lang("Connection"), connection -> connection
-                        .combo(Localization.lang("AI provider"),
-                                viewModel.aiProvidersProperty(),
-                                viewModel.selectedAiProviderProperty(),
+                .section(Localization.lang("LLM providers"), llmProviders -> llmProviders
+                        .table(buildProvidersTable(), table -> table.disableWhen(aiDisabled))
+                        .button(Localization.lang("Add"), this::addProvider,
+                                add -> add.disableWhen(aiDisabled)))
+
+                // [impl->req~ai.profiles.embedding~1]
+                .section(Localization.lang("Embedding model"), embedding -> embedding
+                        .combo(Localization.lang("Provider type"),
+                                viewModel.embeddingProviderTypesProperty(),
+                                viewModel.selectedEmbeddingProviderTypeProperty(),
                                 AiNamingUtils::getDisplayName,
-                                provider -> provider.disableWhen(viewModel.disableBasicSettingsProperty()))
-                        .field(Localization.lang("Chat model"), buildChatModelCombo(),
-                                chatModel -> chatModel.disableWhen(viewModel.disableBasicSettingsProperty())
-                                                      .validate(viewModel.getChatModelValidationStatus()))
-                        .field(Localization.lang("API key"), PasswordFieldEditor.create(viewModel.apiKeyProperty())
+                                type -> type.disableWhen(aiDisabled))
+                        .searchableCombo(Localization.lang("Embedding model"),
+                                viewModel.embeddingModelsProperty(),
+                                viewModel.selectedEmbeddingModelProperty(),
+                                model -> model != null ? model : "",
+                                model -> model.disableWhen(aiDisabled)
+                                              .validate(viewModel.getEmbeddingModelValidationStatus()))
+                        .field(Localization.lang("Embedding model size"), embeddingModelSizeField,
+                                size -> size.disableWhen(aiDisabled))
+                        .field(Localization.lang("Embedding model maximum chunk size"), embeddingModelMaxChunkSizeField,
+                                maxChunk -> maxChunk.disableWhen(aiDisabled))
+                        .stringField(Localization.lang("API base URL"), viewModel.embeddingApiBaseUrlProperty(),
+                                url -> url.disableWhen(viewModel.disableEmbeddingConnectionFieldsProperty()))
+                        .field(Localization.lang("API key"), PasswordFieldEditor.create(viewModel.embeddingApiKeyProperty())
                                                                                 .withRevealButton()
                                                                                 .withClearButton()
                                                                                 .field(),
-                                key -> key.disableWhen(viewModel.disableBasicSettingsProperty())
-                                          .validate(viewModel.getApiTokenValidationStatus()))
-                        // [impl->req~ai.llms.test-connection~1]
-                        .button(Localization.lang("Test connection"), this::testConnection,
-                                test -> test.disableWhen(Bindings.or(viewModel.disableBasicSettingsProperty(),
-                                                    viewModel.connectionTestStateProperty().isEqualTo(ConnectionTestState.TESTING)))
-                                            .configure(this::bindTestConnectionButton))
-                        .custom(buildTestConnectionDetailsArea(),
-                                details -> details.visibleWhen(viewModel.connectionTestDetailsProperty().isNotEmpty())))
+                                key -> key.disableWhen(viewModel.disableEmbeddingConnectionFieldsProperty())))
 
-                .section(Localization.lang("Expert settings"), expertSettings -> expertSettings
-                                .checkbox(Localization.lang("Customize expert settings"), viewModel.customizeExpertSettingsProperty(),
-                                        // Its band is disabled while it is off or AI is off, which covers every expert
-                                        // control; individual controls only add their own extra conditions on top.
-                                        customize -> customize.disableWhen(viewModel.disableBasicSettingsProperty())
-                                                              .dependents(expert -> expert
-                                                                      .stringField(Localization.lang("API base URL (used only for LLM)"), viewModel.apiBaseUrlProperty(),
-                                                                              baseUrl -> baseUrl.disableWhen(viewModel.disableApiBaseUrlProperty())
-                                                                                                .validate(viewModel.getApiBaseUrlValidationStatus())
-                                                                                                .attach(buildResetApiBaseUrlButton()))
-                                                                      .searchableCombo(Localization.lang("Embedding model"),
-                                                                              viewModel.embeddingModelsProperty(),
-                                                                              viewModel.selectedEmbeddingModelProperty(),
-                                                                              model -> model != null ? model : "",
-                                                                              embedding -> embedding.validate(viewModel.getEmbeddingModelValidationStatus()))
-                                                                      .field(Localization.lang("Embedding model size"), embeddingModelSizeField)
-                                                                      .field(Localization.lang("Embedding model maximum chunk size"), embeddingModelMaxChunkSizeField)
-                                                                      // The six numeric expert settings, as two columns of caption-above-field cells.
-                                                                      // [impl->feat~ai.expert-settings.chat-inference-global~1]
-                                                                      // [impl->feat~ai.expert-settings.rag-global~1]
-                                                                      .columns(expertColumns -> expertColumns
-                                                                              .group(leftColumn -> leftColumn
-                                                                                      .stackedField(Localization.lang("Context window size"), integerField(viewModel.contextWindowSizeProperty()),
-                                                                                              windowSize -> windowSize.validate(viewModel.getMessageWindowSizeValidationStatus()))
-                                                                                      .stackedField(Localization.lang("RAG - maximum results count"), integerField(viewModel.ragMaxResultsCountProperty()),
-                                                                                              resultsCount -> resultsCount.validate(viewModel.getRagMaxResultsCountValidationStatus()))
-                                                                                      .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
-                                                                                              chunkSize -> chunkSize.validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
-                                                                              .group(rightColumn -> rightColumn
-                                                                                      // [impl->req~ai.expert-settings.chat-inference-global.temperature~1]
-                                                                                      .stackedField(Localization.lang("Temperature"), textField(viewModel.temperatureProperty()),
-                                                                                              temperature -> temperature.validate(viewModel.getTemperatureTypeValidationStatus())
-                                                                                                                        .validate(viewModel.getTemperatureRangeValidationStatus()))
-                                                                                      .stackedField(Localization.lang("RAG - minimum score"), textField(viewModel.ragMinScoreProperty()),
-                                                                                              minScore -> minScore.validate(viewModel.getRagMinScoreTypeValidationStatus())
-                                                                                                                  .validate(viewModel.getRagMinScoreRangeValidationStatus()))
-                                                                                      .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
-                                                                                              overlapSize -> overlapSize.validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
-                                                                      .checkbox(Localization.lang("Enable AI provider debugging"), viewModel.enableAiDebugProviderProperty())
-                                                                      .button(Localization.lang("Reset expert settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetExpertSettings))),
-                        expertSection -> expertSection.help(HelpFile.AI_EXPERT_SETTINGS))
+                .section(Localization.lang("AI agents"), agents -> agents
+                        .combo(Localization.lang("Default AI agent"),
+                                viewModel.agentsProperty(),
+                                viewModel.defaultAgentProperty(),
+                                agent -> agent != null ? agent.getName() : "",
+                                defaultCombo -> defaultCombo.disableWhen(viewModel.disableDefaultAgentProperty()))
+                        .table(buildAgentsTable(), table -> table.disableWhen(aiDisabled))
+                        .button(Localization.lang("Add"), this::addAgent,
+                                add -> add.disableWhen(viewModel.disableAddAgentProperty())))
+
+                .section(Localization.lang("RAG settings"), ragSettings -> ragSettings
+                                // [impl->feat~ai.expert-settings.rag-global~1]
+                                .columns(ragColumns -> ragColumns
+                                        .group(leftColumn -> leftColumn
+                                                .stackedField(Localization.lang("Document splitter - chunk size"), integerField(viewModel.documentSplitterChunkSizeProperty()),
+                                                        chunkSize -> chunkSize.disableWhen(aiDisabled)
+                                                                              .validate(viewModel.getDocumentSplitterChunkSizeValidationStatus())))
+                                        .group(rightColumn -> rightColumn
+                                                .stackedField(Localization.lang("Document splitter - overlap size"), integerField(viewModel.documentSplitterOverlapSizeProperty()),
+                                                        overlapSize -> overlapSize.disableWhen(aiDisabled)
+                                                                                  .validate(viewModel.getDocumentSplitterOverlapSizeValidationStatus()))))
+                                .button(Localization.lang("Reset RAG settings to default"), IconTheme.JabRefIcons.REFRESH, viewModel::resetRagSettings,
+                                        reset -> reset.disableWhen(aiDisabled)),
+                        ragSection -> ragSection.help(HelpFile.AI_EXPERT_SETTINGS))
 
                 // [impl->feat~ai.expert-settings.templates~1]
                 .section(Localization.lang("Templates"), templates -> templates
                                 .custom(buildTemplatesRegion()),
                         templatesSection -> templatesSection.help(HelpFile.AI_TEMPLATES))
 
-                .section(Localization.lang("Miscellaneous"), miscellaneous -> miscellaneous
-                        // [impl->feat~ai.ingestion.automatic-trigger~1]
-                        .checkbox(Localization.lang("Automatically generate embeddings for new entries"), viewModel.autoGenerateEmbeddings(),
-                                embeddings -> embeddings.disableWhen(Bindings.or(aiDisabled, viewModel.disableAutoGenerateEmbeddings())))
-                        // [impl->feat~ai.summarization.entries.auto~1]
-                        .checkbox(Localization.lang("Automatically generate summaries for new entries"), viewModel.autoGenerateSummaries(),
-                                summaries -> summaries.disableWhen(Bindings.or(aiDisabled, viewModel.disableAutoGenerateSummaries())))
-                        .checkbox(Localization.lang("Generate follow-up questions after AI response"), viewModel.generateFollowUpQuestionsProperty(),
-                                followUp -> followUp.disableWhen(viewModel.disableBasicSettingsProperty())
-                                                    .dependents(questions -> questions
-                                                            .field(Localization.lang("Number of follow-up questions"), buildFollowUpQuestionsCountSpinner())))
-                        // [impl->feat~ai.response-engines.default~1]
-                        .combo(Localization.lang("Default response engine"),
-                                viewModel.responseEngineKindsProperty(),
-                                viewModel.responseEngineProperty(),
-                                AiNamingUtils::getDisplayName,
-                                engine -> engine.disableWhen(viewModel.disableExpertSettingsProperty()))
-                        // [impl->feat~ai.summarization.algorithm.default~1]
-                        .combo(Localization.lang("Default summarization algorithm"),
-                                viewModel.summarizationAlgorithmsProperty(),
-                                viewModel.summarizationAlgorithmProperty(),
-                                AiNamingUtils::getDisplayName,
-                                algorithm -> algorithm.disableWhen(viewModel.disableExpertSettingsProperty()))
-                        .combo(Localization.lang("Default token estimation algorithm"),
-                                viewModel.tokenEstimationAlgorithmsProperty(),
-                                viewModel.tokenEstimationAlgorithmProperty(),
-                                AiNamingUtils::getDisplayName,
-                                estimator -> estimator.disableWhen(viewModel.disableExpertSettingsProperty())))
                 .build());
     }
 
-    private void testConnection() {
-        // A typed model name reaches the view model only on commit.
-        chatModelCombo.commitValue();
-        viewModel.testConnection();
+    private TableView<LlmProviderItemViewModel> buildProvidersTable() {
+        providersTable = new TableView<>();
+        providersTable.setItems(viewModel.providersProperty());
+        providersTable.setPrefHeight(180);
+        providersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+
+        TableColumn<LlmProviderItemViewModel, String> labelColumn = new TableColumn<>(Localization.lang("Label"));
+        labelColumn.setCellValueFactory(cellData -> cellData.getValue().labelProperty());
+        new ValueTableCellFactory<LlmProviderItemViewModel, String>()
+                .withText(text -> text)
+                .install(labelColumn);
+
+        TableColumn<LlmProviderItemViewModel, String> typeColumn = new TableColumn<>(Localization.lang("Type"));
+        typeColumn.setPrefWidth(140.0);
+        typeColumn.setCellValueFactory(cellData -> cellData.getValue().typeDisplayNameProperty());
+        new ValueTableCellFactory<LlmProviderItemViewModel, String>()
+                .withText(text -> text)
+                .install(typeColumn);
+
+        TableColumn<LlmProviderItemViewModel, String> urlColumn = new TableColumn<>(Localization.lang("API base URL"));
+        urlColumn.setCellValueFactory(cellData -> cellData.getValue().apiBaseUrlProperty());
+        new ValueTableCellFactory<LlmProviderItemViewModel, String>()
+                .withText(text -> text)
+                .install(urlColumn);
+
+        TableColumn<LlmProviderItemViewModel, Boolean> editColumn = new TableColumn<>();
+        editColumn.setMinWidth(40.0);
+        editColumn.setMaxWidth(40.0);
+        editColumn.setResizable(false);
+        editColumn.setReorderable(false);
+        editColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
+        new ValueTableCellFactory<LlmProviderItemViewModel, Boolean>()
+                .withGraphic(_ -> IconTheme.JabRefIcons.EDIT.getGraphicNode())
+                .withOnMouseClickedEvent((provider, _) -> _ -> editProvider(provider))
+                .install(editColumn);
+
+        TableColumn<LlmProviderItemViewModel, Boolean> deleteColumn = new TableColumn<>();
+        deleteColumn.setMinWidth(40.0);
+        deleteColumn.setMaxWidth(40.0);
+        deleteColumn.setResizable(false);
+        deleteColumn.setReorderable(false);
+        deleteColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
+        new ValueTableCellFactory<LlmProviderItemViewModel, Boolean>()
+                .withGraphic(_ -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
+                .withOnMouseClickedEvent((provider, _) -> _ -> viewModel.removeProvider(provider))
+                .install(deleteColumn);
+
+        providersTable.getColumns().addAll(List.of(labelColumn, typeColumn, urlColumn, editColumn, deleteColumn));
+        return providersTable;
     }
 
-    private void bindTestConnectionButton(Button button) {
-        ReadOnlyObjectProperty<ConnectionTestState> state = viewModel.connectionTestStateProperty();
-        button.textProperty().bind(state.map(value -> switch (value) {
-            case IDLE ->
-                    Localization.lang("Test connection");
-            case TESTING ->
-                    Localization.lang("Testing...");
-            case SUCCESS ->
-                    Localization.lang("Connection successful");
-            case FAILED ->
-                    Localization.lang("Connection failed");
-        }));
-        button.graphicProperty().bind(state.map(value -> switch (value) {
-            case IDLE ->
-                    null;
-            case TESTING ->
-                    IconTheme.JabRefIcons.REFRESH.getGraphicNode();
-            case SUCCESS ->
-                    IconTheme.JabRefIcons.SUCCESS.getGraphicNode();
-            case FAILED ->
-                    IconTheme.JabRefIcons.ERROR.getGraphicNode();
-        }));
-        BindingsHelper.listen(state, value -> {
-            button.getStyleClass().removeAll("text-success", "text-danger");
-            switch (value) {
-                case SUCCESS ->
-                        button.getStyleClass().add("text-success");
-                case FAILED ->
-                        button.getStyleClass().add("text-danger");
-                default -> {
-                }
-            }
-        });
+    private TableView<AiAgentItemViewModel> buildAgentsTable() {
+        agentsTable = new TableView<>();
+        agentsTable.setItems(viewModel.agentsProperty());
+        agentsTable.setPrefHeight(200);
+        agentsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+
+        TableColumn<AiAgentItemViewModel, String> nameColumn = new TableColumn<>(Localization.lang("Name"));
+        nameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
+        new ValueTableCellFactory<AiAgentItemViewModel, String>()
+                .withText(text -> text)
+                .install(nameColumn);
+
+        TableColumn<AiAgentItemViewModel, String> providerColumn = new TableColumn<>(Localization.lang("LLM provider"));
+        providerColumn.setCellValueFactory(cellData -> cellData.getValue().providerLabelProperty());
+        new ValueTableCellFactory<AiAgentItemViewModel, String>()
+                .withText(text -> text)
+                .install(providerColumn);
+
+        TableColumn<AiAgentItemViewModel, String> modelColumn = new TableColumn<>(Localization.lang("Chat model"));
+        modelColumn.setCellValueFactory(cellData -> cellData.getValue().chatModelProperty());
+        new ValueTableCellFactory<AiAgentItemViewModel, String>()
+                .withText(text -> text)
+                .install(modelColumn);
+
+        TableColumn<AiAgentItemViewModel, Boolean> editColumn = new TableColumn<>();
+        editColumn.setMinWidth(40.0);
+        editColumn.setMaxWidth(40.0);
+        editColumn.setResizable(false);
+        editColumn.setReorderable(false);
+        editColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
+        new ValueTableCellFactory<AiAgentItemViewModel, Boolean>()
+                .withGraphic(_ -> IconTheme.JabRefIcons.EDIT.getGraphicNode())
+                .withOnMouseClickedEvent((agent, _) -> _ -> editAgent(agent))
+                .install(editColumn);
+
+        TableColumn<AiAgentItemViewModel, Boolean> deleteColumn = new TableColumn<>();
+        deleteColumn.setMinWidth(40.0);
+        deleteColumn.setMaxWidth(40.0);
+        deleteColumn.setResizable(false);
+        deleteColumn.setReorderable(false);
+        deleteColumn.setCellValueFactory(_ -> BindingsHelper.constantOf(true));
+        new ValueTableCellFactory<AiAgentItemViewModel, Boolean>()
+                .withGraphic(_ -> IconTheme.JabRefIcons.DELETE_ENTRY.getGraphicNode())
+                .withOnMouseClickedEvent((agent, _) -> _ -> viewModel.removeAgent(agent))
+                .install(deleteColumn);
+
+        agentsTable.getColumns().addAll(List.of(nameColumn, providerColumn, modelColumn, editColumn, deleteColumn));
+        return agentsTable;
     }
 
-    /// Read-only text area rather than a label, so that the error message (e.g., the `ollama pull` command) can be copied.
-    private TextArea buildTestConnectionDetailsArea() {
-        TextArea details = new TextArea();
-        details.setEditable(false);
-        details.setWrapText(true);
-        details.setPrefRowCount(2);
-        details.textProperty().bind(viewModel.connectionTestDetailsProperty());
-        return details;
+    private void addProvider() {
+        if (viewModel.addProvider()) {
+            providersTable.getSelectionModel().selectLast();
+            providersTable.scrollTo(viewModel.providersProperty().size() - 1);
+        }
     }
 
-    /// Editable combo whose prompt switches to a model-name hint once Hugging Face is selected.
-    private ComboBox<String> buildChatModelCombo() {
-        ComboBox<String> combo = new ComboBox<>();
-        chatModelCombo = combo;
-        combo.setEditable(true);
-        combo.setMaxWidth(Double.MAX_VALUE);
-        combo.itemsProperty().bind(viewModel.chatModelsProperty());
-        combo.valueProperty().bindBidirectional(viewModel.selectedChatModelProperty());
-        viewModel.selectedAiProviderProperty().addListener((_, _, newValue) -> {
-            if (newValue == AiProvider.HUGGING_FACE) {
-                combo.setPromptText(HUGGING_FACE_CHAT_MODEL_PROMPT);
-            }
-        });
-        return combo;
+    private void editProvider(LlmProviderItemViewModel provider) {
+        viewModel.editProvider(provider);
+        providersTable.refresh();
+        agentsTable.refresh();
+    }
+
+    private void addAgent() {
+        if (viewModel.addAgent()) {
+            agentsTable.getSelectionModel().selectLast();
+            agentsTable.scrollTo(viewModel.agentsProperty().size() - 1);
+        }
+    }
+
+    private void editAgent(AiAgentItemViewModel agent) {
+        viewModel.editAgent(agent);
+        agentsTable.refresh();
     }
 
     private Spinner<Integer> buildFollowUpQuestionsCountSpinner() {
         Spinner<Integer> spinner = new Spinner<>();
         spinner.setEditable(true);
         spinner.setMaxWidth(100.0);
-        spinner.setValueFactory(AiTabViewModel.followUpQuestionsCountValueFactory);
+        spinner.setValueFactory(AiTabViewModel.FOLLOW_UP_QUESTIONS_COUNT_VALUE_FACTORY);
         spinner.getValueFactory().valueProperty().bindBidirectional(viewModel.followUpQuestionsCountProperty().asObject());
         return spinner;
     }
@@ -285,26 +330,12 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         });
         value.addListener((_, _, newValue) -> {
             int newInt = newValue == null ? 0 : newValue.intValue();
-            if (field.getValue() == null || field.getValue() != newInt) {
+            Integer currentFieldVal = field.getValue();
+            if ((currentFieldVal == null && newInt != 0) || (currentFieldVal != null && currentFieldVal != newInt)) {
                 field.setValue(newInt);
             }
         });
         return field;
-    }
-
-    private TextField textField(StringProperty value) {
-        TextField field = new TextField();
-        field.textProperty().bindBidirectional(value);
-        return field;
-    }
-
-    private Button buildResetApiBaseUrlButton() {
-        Button resetButton = new Button();
-        resetButton.setGraphic(IconTheme.JabRefIcons.REFRESH.getGraphicNode());
-        resetButton.getStyleClass().addAll(StyleClasses.NARROW_ICON_BUTTON);
-        resetButton.setTooltip(new Tooltip(Localization.lang("Reset to default")));
-        resetButton.setOnAction(_ -> viewModel.resetApiBaseUrl());
-        return resetButton;
     }
 
     /// One tab per prompt template, plus the two reset buttons underneath.
@@ -312,7 +343,7 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         templatesTabPane = new TabPane();
         templatesTabPane.getTabs().addAll(
                 // [impl->feat~ai.chat.customize-system-prompt~1]
-                templateTab(Localization.lang("System message for chatting"), viewModel.chattingSystemMessageTemplateProperty(), viewModel::resetChattingSystemMessageTemplate),
+                templateTab(Localization.lang("Default system message for chatting"), viewModel.chattingSystemMessageTemplateProperty(), viewModel::resetChattingSystemMessageTemplate),
                 // [impl->feat~ai.response-engines.embeddings-search.prompt~1]
                 // [impl->feat~ai.response-engines.full-document.prompt~1]
                 templateTab(Localization.lang("User message for chatting"), viewModel.chattingUserMessageTemplateProperty(), viewModel::resetChattingUserMessageTemplate),
@@ -337,14 +368,6 @@ public class AiTab extends AbstractPreferenceTabView<AiTabViewModel> {
         return new VBox(GAP, templatesTabPane, buttons);
     }
 
-    /// A template tab; its reset action is carried on the tab itself so that "reset current
-    /// template" needs no chain of identity comparisons.
-    ///
-    /// The text area sits in a wrapper rather than being the content directly: [Tab] writes
-    /// through to its content's `disable` property (on [Tab#setContent], on being added to a
-    /// [TabPane], and whenever the tab itself is disabled), which throws against a bound
-    /// value. The wrapper absorbs those writes; the text area keeps its own binding and the
-    /// effective state is the union of both.
     private Tab templateTab(String title, StringProperty template, Runnable reset) {
         TextArea textArea = new TextArea();
         textArea.textProperty().bindBidirectional(template);

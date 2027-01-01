@@ -17,6 +17,7 @@ import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.fileformat.BibtexImporter;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserChoice;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserFactory;
+import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.preferences.CliPreferences;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.database.BibDatabaseContext;
@@ -87,7 +88,8 @@ public class ServerUtils {
     public static Optional<BibEntry> parsePlainCitation(CliPreferences preferences, String citationText) throws FetcherException {
         PlainCitationParserChoice choice = preferences.getImporterPreferences().getDefaultPlainCitationParser();
         if (choice == PlainCitationParserChoice.LLM) {
-            ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences());
+            ChatModel chatModel = ChatModelFactory.createDefault(preferences.getAiPreferences())
+                                                  .orElseThrow(() -> new FetcherException(Localization.lang("No AI agent configured")));
             return PlainCitationParserFactory.getLlmPlainCitationParser(
                                                      preferences.getImportFormatPreferences(),
                                                      preferences.getAiPreferences(),

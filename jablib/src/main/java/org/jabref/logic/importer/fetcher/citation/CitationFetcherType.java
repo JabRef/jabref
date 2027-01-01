@@ -1,6 +1,5 @@
 package org.jabref.logic.importer.fetcher.citation;
 
-import org.jabref.logic.ai.chatting.ChatModel;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.importer.ImportFormatPreferences;
@@ -42,15 +41,13 @@ public enum CitationFetcherType {
         }
     }
 
-    /// @param aiService required for [org.jabref.logic.importer.plaincitation.PlainCitationParser]
     public static CitationFetcher getCitationFetcher(
             CitationFetcherType citationFetcherName,
             ImporterPreferences importerPreferences,
             ImportFormatPreferences importFormatPreferences,
             CitationKeyPatternPreferences citationKeyPatternPreferences,
             GrobidPreferences grobidPreferences,
-            AiPreferences aiPreferences,
-            ChatModel chatModel) {
+            AiPreferences aiPreferences) {
 
         return switch (citationFetcherName) {
             case ALL ->
@@ -59,16 +56,14 @@ public enum CitationFetcherType {
                             importFormatPreferences,
                             citationKeyPatternPreferences,
                             grobidPreferences,
-                            aiPreferences,
-                            chatModel);
+                            aiPreferences);
             case CROSSREF ->
                     new CrossRefCitationFetcher(
                             importerPreferences,
                             importFormatPreferences,
                             citationKeyPatternPreferences,
                             grobidPreferences,
-                            aiPreferences,
-                            chatModel);
+                            aiPreferences);
             case OPEN_ALEX ->
                     new OpenAlex(importerPreferences);
             case OPEN_CITATIONS ->
