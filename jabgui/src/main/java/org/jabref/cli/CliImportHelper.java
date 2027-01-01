@@ -8,10 +8,12 @@ import org.jabref.logic.importer.FetcherException;
 import org.jabref.logic.importer.ImportException;
 import org.jabref.logic.importer.ImportFormatReader;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.importer.fileformat.pdf.PdfMergeMetadataImporter;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.net.URLDownload;
 import org.jabref.logic.os.OS;
 import org.jabref.logic.preferences.CliPreferences;
+import org.jabref.logic.util.io.FileUtil;
 import org.jabref.model.util.DummyFileUpdateMonitor;
 
 import org.slf4j.Logger;
@@ -75,7 +77,12 @@ public class CliImportHelper {
             if (!porcelain) {
                 System.out.println(Localization.lang("Importing %0", file));
             }
-            ParserResult result = importFormatReader.importFromFile("bibtex", file);
+            ParserResult result;
+            if (FileUtil.isPDFFile(file)) {
+                result = new PdfMergeMetadataImporter(cliPreferences.getImportFormatPreferences()).importDatabase(file);
+            } else {
+                result = importFormatReader.importFromFile("bibtex", file);
+            }
             return Optional.of(result);
         } catch (ImportException ex) {
             LOGGER.error("Error opening file '{}'", file, ex);
