@@ -26,3 +26,5 @@ ignorePatterns:
   - pattern: "www\\.w3\\.org"
   # Automated access blocked by OCLC (HTTP 403)
   - pattern: "oclc\\.org"
+  # Linkspector does not URL-decode %23 in local file paths
+  - pattern: "0024-use-%23-as-indicator-for-BibTeX-string-constants\\.md"
