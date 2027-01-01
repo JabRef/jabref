@@ -181,6 +181,23 @@ class GroupMembershipDiffTest {
     }
 
     @Test
+    void distinguishesAllDiffVariantsWhenGroupMetadataChanged() {
+        BibEntry unchanged = member("Unchanged paper").withCitationKey("unchanged");
+        BibEntry beforeEdit = entry("Modified paper").withCitationKey("modified");
+        BibEntry afterEdit = member("Modified paper").withCitationKey("modified");
+        BibEntry deleted = member("Deleted publication").withCitationKey("deleted");
+        BibEntry created = member("New research result").withCitationKey("created");
+        var original = library(unchanged, beforeEdit, deleted);
+        var backup = library(member("Unchanged paper").withCitationKey("unchanged"), afterEdit, created);
+        markTreeChanged(backup);
+
+        var row = rowAt(compare(original, backup), "AI research");
+        assertEquals(new GroupMembershipDiff(List.of("All entries", "AI research"),
+                OptionalInt.of(2), OptionalInt.of(3), GroupMembershipDiff.Change.CHANGED,
+                List.of(afterEdit), List.of(), List.of(created), List.of(deleted)), row);
+    }
+
+    @Test
     void ignoresUnrelatedFieldChanges() {
         assertTrue(compare(library(member("Paper A")), library(member("Paper A").withField(StandardField.YEAR, "2026"))).isEmpty());
     }

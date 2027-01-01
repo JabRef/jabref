@@ -52,6 +52,10 @@ public record GroupMembershipDiff(
         }
     }
 
+    // Membership can change even for entries unchanged by the database diff.
+    private record EntryPair(BibEntry originalEntry, BibEntry newEntry) {
+    }
+
     public static List<GroupMembershipDiff> compare(BibDatabaseContext original, BibDatabaseContext backup, BibDatabaseDiff differences) {
         return compareForBackup(original, backup, differences).memberships();
     }
@@ -63,20 +67,22 @@ public record GroupMembershipDiff(
             return Comparison.EMPTY;
         }
 
-        List<BibEntryDiff> pairs = new ArrayList<>();
+        List<EntryPair> pairs = new ArrayList<>();
         Set<String> changedIds = new HashSet<>();
         List<BibEntry> created = new ArrayList<>();
         List<BibEntry> deleted = new ArrayList<>();
         for (BibEntryDiff entry : entries) {
-            var oldEntry = Optional.ofNullable(entry.originalEntry());
-            var newEntry = Optional.ofNullable(entry.newEntry());
-            oldEntry.ifPresent(value -> changedIds.add(value.getId()));
-            if (oldEntry.isEmpty()) {
-                newEntry.ifPresent(created::add);
-            } else if (newEntry.isEmpty()) {
-                deleted.add(oldEntry.orElseThrow());
-            } else {
-                pairs.add(entry);
+            switch (entry) {
+                case BibEntryDiff.Added addition ->
+                        created.add(addition.newEntry());
+                case BibEntryDiff.Deleted deletion -> {
+                    changedIds.add(deletion.originalEntry().getId());
+                    deleted.add(deletion.originalEntry());
+                }
+                case BibEntryDiff.Modified modification -> {
+                    changedIds.add(modification.originalEntry().getId());
+                    pairs.add(new EntryPair(modification.originalEntry(), modification.newEntry()));
+                }
             }
         }
         if (!showTree && pairs.isEmpty()) {
@@ -87,7 +93,7 @@ public record GroupMembershipDiff(
             // Parent rules can change membership for exact matches omitted by BibDatabaseDiff.
             original.getDatabase().getEntries().stream()
                     .filter(entry -> !changedIds.contains(entry.getId()))
-                    .forEach(entry -> pairs.add(new BibEntryDiff(entry, entry)));
+                    .forEach(entry -> pairs.add(new EntryPair(entry, entry)));
         }
 
         var before = index(original);
@@ -116,7 +122,7 @@ public record GroupMembershipDiff(
             if (oldAvailable && newAvailable) {
                 var oldMatcher = oldGroup.getSearchMatcher();
                 var newMatcher = newGroup.getSearchMatcher();
-                for (BibEntryDiff entry : pairs) {
+                for (EntryPair entry : pairs) {
                     boolean wasMember = oldMatcher.isMatch(entry.originalEntry());
                     boolean isMember = newMatcher.isMatch(entry.newEntry());
                     if (wasMember && !isMember) {
