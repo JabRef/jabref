@@ -6,7 +6,6 @@ import org.jabref.model.metadata.LintSettings;
 import org.jabref.model.metadata.MetaData;
 import org.jabref.model.metadata.RuleSettings;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +28,6 @@ import tools.jackson.databind.node.ObjectNode;
 /// <https://github.com/JabRef/jabref/issues/10371> settles.
 ///
 /// Reading it back is [org.jabref.logic.importer.util.JsonMetaDataParser].
-@NullMarked
 public class JsonMetaDataSerializer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(JsonMetaDataSerializer.class);

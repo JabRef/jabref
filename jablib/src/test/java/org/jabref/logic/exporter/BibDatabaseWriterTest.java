@@ -35,6 +35,8 @@ import org.jabref.logic.importer.Importer;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.fileformat.BibtexImporter;
 import org.jabref.logic.importer.fileformat.BibtexParser;
+import org.jabref.logic.journals.AbbreviationType;
+import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.lint.JabFixMode;
 import org.jabref.logic.lint.rule.Finding;
 import org.jabref.logic.lint.rules.EntryBracketsRule;
@@ -140,6 +142,29 @@ class BibDatabaseWriterTest {
     @Test
     void writeWithNullEntriesThrowsException() {
         assertThrows(NullPointerException.class, () -> databaseWriter.writePartOfDatabase(bibtexContext, null));
+    }
+
+    @Test
+    void journalIsAbbreviatedWithRepository() throws IOException {
+        BibEntry entry = new BibEntry(StandardEntryType.Article).withField(StandardField.JOURNAL, "Demonstration");
+        database.insertEntry(entry);
+        metaData.setLibraryAbbreviationType(AbbreviationType.DEFAULT);
+
+        databaseWriter.withJournalAbbreviationRepository(new JournalAbbreviationRepository(), false)
+                      .writeDatabase(bibtexContext);
+
+        assertEquals(Optional.of("Demo"), entry.getField(StandardField.JOURNAL));
+    }
+
+    @Test
+    void journalIsKeptWithoutRepository() throws IOException {
+        BibEntry entry = new BibEntry(StandardEntryType.Article).withField(StandardField.JOURNAL, "Demonstration");
+        database.insertEntry(entry);
+        metaData.setLibraryAbbreviationType(AbbreviationType.DEFAULT);
+
+        databaseWriter.writeDatabase(bibtexContext);
+
+        assertEquals(Optional.of("Demonstration"), entry.getField(StandardField.JOURNAL));
     }
 
     @Test
