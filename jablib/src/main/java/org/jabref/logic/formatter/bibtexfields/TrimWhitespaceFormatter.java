@@ -25,6 +25,9 @@ public class TrimWhitespaceFormatter extends Formatter {
     @Override
     public String format(@NonNull String value) {
         String result = value.trim();
+        if (!value.endsWith(result) && endsWithOddNumberOfBackslashes(result)) {
+            result += " ";
+        }
         LOGGER.trace("Formatted '{}' to '{}'", value, result);
         return result;
     }
@@ -37,5 +40,13 @@ public class TrimWhitespaceFormatter extends Formatter {
     @Override
     public String getExampleInput() {
         return "\r\n InCDMA\n\r ";
+    }
+
+    private static boolean endsWithOddNumberOfBackslashes(String trimmed) {
+        int backslashCount = 0;
+        for (int i = trimmed.length() - 1; i >= 0 && trimmed.charAt(i) == '\\'; i--) {
+            backslashCount++;
+        }
+        return backslashCount % 2 == 1;
     }
 }
