@@ -617,6 +617,11 @@ class ImportHandlerTest {
     @ExtendWith(JavaFxExtension.class)
     void droppedInvalidBibFileShowsWarning(@TempDir Path directory) throws IOException {
         when(bibDatabaseContext.getDatabasePath()).thenReturn(Optional.empty());
+        when(dialogService.showConfirmationDialogAndWait(
+                "Import BibTeX file",
+                "Are you sure you want to import the dropped BibTeX file(s) into the current library?",
+                "Import",
+                "Cancel")).thenReturn(true);
         Path file = directory.resolve("invalid.bib");
         Files.writeString(file, "@article{broken, title={unclosed}");
 
@@ -624,6 +629,23 @@ class ImportHandlerTest {
         JavaFxExtension.awaitEvents();
 
         verify(dialogService).showWarningDialogAndWait("Import warnings", "Check the syntax and encoding of the BibTeX file and correct any errors.\n\ninvalid.bib\n\nSee the event log for details. Some entries may have been imported.");
+    }
+
+    @Test
+    @ExtendWith(JavaFxExtension.class)
+    void droppedBibFileCancelledDoesNotImport(@TempDir Path directory) throws IOException {
+        when(dialogService.showConfirmationDialogAndWait(
+                "Import BibTeX file",
+                "Are you sure you want to import the dropped BibTeX file(s) into the current library?",
+                "Import",
+                "Cancel")).thenReturn(false);
+        Path file = directory.resolve("cancelled.bib");
+        Files.writeString(file, "@article{valid, title={A valid entry}}");
+
+        importHandler.importDroppedFiles(List.of(file), TransferMode.COPY);
+        JavaFxExtension.awaitEvents();
+
+        assertEquals(List.of(), bibDatabaseContext.getDatabase().getEntries());
     }
 
     @Test
