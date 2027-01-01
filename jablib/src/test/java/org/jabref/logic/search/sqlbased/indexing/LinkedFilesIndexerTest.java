@@ -1,6 +1,8 @@
 package org.jabref.logic.search.sqlbased.indexing;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -20,8 +22,14 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.LinkedFile;
 import org.jabref.model.entry.types.StandardEntryType;
+import org.jabref.model.search.LinkedFilesConstants;
 
+import org.apache.lucene.document.Document;
 import org.apache.lucene.index.IndexReader;
+import org.apache.lucene.index.Term;
+import org.apache.lucene.search.IndexSearcher;
+import org.apache.lucene.search.TermQuery;
+import org.apache.lucene.search.TopDocs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -261,6 +269,90 @@ class LinkedFilesIndexerTest {
         indexer.getSearcherManager().maybeRefreshBlocking();
         try (IndexReader reader = indexer.getSearcherManager().acquire().getIndexReader()) {
             assertEquals(0, reader.numDocs());
+        }
+    }
+
+    @Test
+    void dontIndexOnlineTextLinks() throws IOException {
+        BibEntry entry = new BibEntry(StandardEntryType.Misc)
+                .withFiles(List.of(new LinkedFile("Online Note", "https://example.com/notes.txt", StandardFileType.TXT.getName())));
+
+        indexer.addToIndex(List.of(entry), mock(BackgroundTask.class));
+
+        indexer.getSearcherManager().maybeRefreshBlocking();
+        try (IndexReader reader = indexer.getSearcherManager().acquire().getIndexReader()) {
+            assertEquals(0, reader.numDocs());
+        }
+    }
+
+    @Test
+    void txtFileIsIndexedAndSearchable(@TempDir Path filesDir) throws IOException {
+        Path txtFile = filesDir.resolve("notes.txt");
+        Files.writeString(txtFile, "PlainTextToken for indexing checks.", StandardCharsets.UTF_8);
+        when(context.getFileDirectories(Mockito.any())).thenReturn(List.of(filesDir));
+
+        BibEntry entry = new BibEntry(StandardEntryType.Misc)
+                .withFiles(List.of(new LinkedFile("Notes", "notes.txt", StandardFileType.TXT.getName())));
+
+        indexer.addToIndex(List.of(entry), mock(BackgroundTask.class));
+
+        indexer.getSearcherManager().maybeRefreshBlocking();
+        IndexSearcher searcher = indexer.getSearcherManager().acquire();
+        try {
+            assertEquals(1, searcher.getIndexReader().numDocs());
+            TopDocs lowerHits = searcher.search(new TermQuery(new Term(LinkedFilesConstants.CONTENT.toString(), "plaintexttoken")), 10);
+            assertEquals(1, lowerHits.totalHits.value());
+            TopDocs caseSensitiveHits = searcher.search(new TermQuery(new Term(LinkedFilesConstants.CONTENT_CASE_SENSITIVE.toString(), "PlainTextToken")), 10);
+            assertEquals(1, caseSensitiveHits.totalHits.value());
+            Document doc = searcher.storedFields().document(lowerHits.scoreDocs[0].doc);
+            assertEquals("notes.txt", doc.get(LinkedFilesConstants.PATH.toString()));
+            assertEquals("1", doc.get(LinkedFilesConstants.PAGE_NUMBER.toString()));
+        } finally {
+            indexer.getSearcherManager().release(searcher);
+        }
+    }
+
+    @Test
+    void orgFileIsIndexedAndSearchable(@TempDir Path filesDir) throws IOException {
+        Path orgFile = filesDir.resolve("research.org");
+        Files.writeString(orgFile, "* Summary\nDetailed OrgModeToken entry.", StandardCharsets.UTF_8);
+        when(context.getFileDirectories(Mockito.any())).thenReturn(List.of(filesDir));
+
+        BibEntry entry = new BibEntry(StandardEntryType.Misc)
+                .withFiles(List.of(new LinkedFile("Research Org", "research.org", "")));
+
+        indexer.addToIndex(List.of(entry), mock(BackgroundTask.class));
+
+        indexer.getSearcherManager().maybeRefreshBlocking();
+        IndexSearcher searcher = indexer.getSearcherManager().acquire();
+        try {
+            assertEquals(1, searcher.getIndexReader().numDocs());
+            TopDocs lowerHits = searcher.search(new TermQuery(new Term(LinkedFilesConstants.CONTENT.toString(), "orgmodetoken")), 10);
+            assertEquals(1, lowerHits.totalHits.value());
+            TopDocs caseSensitiveHits = searcher.search(new TermQuery(new Term(LinkedFilesConstants.CONTENT_CASE_SENSITIVE.toString(), "OrgModeToken")), 10);
+            assertEquals(1, caseSensitiveHits.totalHits.value());
+            Document doc = searcher.storedFields().document(lowerHits.scoreDocs[0].doc);
+            assertEquals("research.org", doc.get(LinkedFilesConstants.PATH.toString()));
+            assertEquals("1", doc.get(LinkedFilesConstants.PAGE_NUMBER.toString()));
+        } finally {
+            indexer.getSearcherManager().release(searcher);
+        }
+    }
+
+    @Test
+    void txtFileWithTextFileTypeIsIndexed(@TempDir Path filesDir) throws IOException {
+        Path txtFile = filesDir.resolve("gui-notes.txt");
+        Files.writeString(txtFile, "Notes created from GUI file type.", StandardCharsets.UTF_8);
+        when(context.getFileDirectories(Mockito.any())).thenReturn(List.of(filesDir));
+
+        BibEntry entry = new BibEntry(StandardEntryType.Misc)
+                .withFiles(List.of(new LinkedFile("GUI Notes", "gui-notes.txt", "Text")));
+
+        indexer.addToIndex(List.of(entry), mock(BackgroundTask.class));
+
+        indexer.getSearcherManager().maybeRefreshBlocking();
+        try (IndexReader reader = indexer.getSearcherManager().acquire().getIndexReader()) {
+            assertEquals(1, reader.numDocs());
         }
     }
 }
