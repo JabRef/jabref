@@ -34,7 +34,6 @@ import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.IEEETranEntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,7 +121,7 @@ public class EndnoteXmlImporter extends Importer implements Parser {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(reader);
         String str;
         int i = 0;
@@ -136,7 +135,7 @@ public class EndnoteXmlImporter extends Importer implements Parser {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
+    public ParserResult importDatabase(BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
 
         // [impl->req~import.xml-input-resources~1]

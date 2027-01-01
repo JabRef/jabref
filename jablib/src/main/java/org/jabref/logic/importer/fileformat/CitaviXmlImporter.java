@@ -53,7 +53,6 @@ import org.jabref.model.entry.types.StandardEntryType;
 
 import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,7 +107,7 @@ public class CitaviXmlImporter extends Importer implements Parser {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(reader);
         String str;
         int i = 0;
@@ -122,14 +121,14 @@ public class CitaviXmlImporter extends Importer implements Parser {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Path filePath) throws IOException {
+    public boolean isRecognizedFormat(Path filePath) throws IOException {
         try (BufferedReader reader = getReaderFromZip(filePath)) {
             return (isRecognizedFormat((Reader) reader));
         }
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull Path filePath) throws IOException {
+    public ParserResult importDatabase(Path filePath) throws IOException {
         try (BufferedReader reader = getReaderFromZip(filePath)) {
             XMLStreamReader xmlStreamReader = XmlParserFactory.createStreamReader(xmlInputFactory, reader);
 
@@ -704,7 +703,7 @@ public class CitaviXmlImporter extends Importer implements Parser {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         throw new UnsupportedOperationException("CitaviXmlImporter does not support importDatabase(BufferedReader reader). "
                 + "Instead use importDatabase(Path filePath, Charset defaultEncoding).");
     }
@@ -772,7 +771,7 @@ public class CitaviXmlImporter extends Importer implements Parser {
     /// ```
     ///
     /// Content of "os" tag is returned by `getPages`.
-    private String getPages(String pageRange, String pageCount) {
+    private String getPages(@Nullable String pageRange, @Nullable String pageCount) {
         String tmpStr = "";
         if ((pageCount != null) && (pageRange == null)) {
             tmpStr = pageCount;

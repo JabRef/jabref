@@ -80,4 +80,28 @@ class PicaXmlParserTest {
 
         assertThrows(ParseException.class, () -> parser.parseEntries(new ByteArrayInputStream(xmlWithDoctype.getBytes(StandardCharsets.UTF_8))));
     }
+
+    @Test
+    void missingSubfieldsAreLeftOut() throws ParseException {
+        String xml = """
+                <zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/">
+                  <zs:records>
+                    <zs:record>
+                      <zs:recordData>
+                        <record>
+                          <datafield tag="028A"><subfield code="a">Smith</subfield></datafield>
+                          <datafield tag="028B"><subfield code="d">Jane</subfield><subfield code="a">Doe</subfield></datafield>
+                          <datafield tag="036E"><subfield code="b">Corporate body</subfield></datafield>
+                        </record>
+                      </zs:recordData>
+                    </zs:record>
+                  </zs:records>
+                </zs:searchRetrieveResponse>
+                """;
+
+        List<BibEntry> entries = new PicaXmlParser().parseEntries(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(Optional.of("Smith and Jane Doe"), entries.getFirst().getField(StandardField.AUTHOR));
+        assertEquals(Optional.of("Corporate body"), entries.getFirst().getField(StandardField.SERIES));
+    }
 }

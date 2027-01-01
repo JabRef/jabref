@@ -127,4 +127,27 @@ class MarcXmlParserTest {
 
         assertThrows(ParseException.class, () -> parser.parseEntries(new ByteArrayInputStream(xmlWithDoctype.getBytes(StandardCharsets.UTF_8))));
     }
+
+    @Test
+    void blankSubfieldsAreTreatedAsMissing() throws ParseException {
+        String xml = """
+                <searchRetrieveResponse>
+                  <records>
+                    <record>
+                      <recordData>
+                        <record>
+                          <datafield tag="020"><subfield code="a"> </subfield><subfield code="a">9783031996870</subfield></datafield>
+                          <datafield tag="250"><subfield code="a"> </subfield><subfield code="b">revised by N.N.</subfield></datafield>
+                        </record>
+                      </recordData>
+                    </record>
+                  </records>
+                </searchRetrieveResponse>
+                """;
+
+        List<BibEntry> entries = new MarcXmlParser().parseEntries(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(Optional.of("9783031996870"), entries.getFirst().getField(StandardField.ISBN));
+        assertEquals(Optional.empty(), entries.getFirst().getField(StandardField.EDITION));
+    }
 }

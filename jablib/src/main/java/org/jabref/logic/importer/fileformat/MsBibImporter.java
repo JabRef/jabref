@@ -16,8 +16,6 @@ import org.jabref.logic.util.StandardFileType;
 import org.jabref.logic.util.io.XmlParserFactory;
 import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +26,6 @@ import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
 /// Importer for the MS Office 2007 XML bibliography format
-@NullMarked
 public class MsBibImporter extends Importer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MsBibImporter.class);
@@ -64,11 +61,11 @@ public class MsBibImporter extends Importer {
             LOGGER.debug("Could not recognize MSBib XML", e);
             return false;
         }
-        return (docin == null) || docin.getDocumentElement().getTagName().contains("Sources");
+        return docin.getDocumentElement().getTagName().contains("Sources");
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         MSBibDatabase dbase = new MSBibDatabase();
         try {
             return new ParserResult(dbase.importEntriesFromXml(reader));

@@ -45,7 +45,6 @@ import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.EntryTypeFactory;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,13 +68,13 @@ public class ModsImporter extends Importer implements Parser {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader input) throws IOException {
+    public boolean isRecognizedFormat(Reader input) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(input);
         return bufferedReader.lines().anyMatch(line -> MODS_PATTERN.matcher(line).find());
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
+    public ParserResult importDatabase(BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
         try {
             XMLStreamReader reader = XmlParserFactory.createStreamReader(xmlInputFactory, input);

@@ -35,6 +35,7 @@ import org.jabref.logic.formatter.bibtexfields.LatexCleanupFormatter;
 import org.jabref.logic.formatter.bibtexfields.NormalizeMonthFormatter;
 import org.jabref.logic.formatter.bibtexfields.NormalizePagesFormatter;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
+import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.ParserResult;
@@ -73,7 +74,6 @@ import org.jabref.model.metadata.SaveOrder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -84,7 +84,6 @@ import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -104,12 +103,6 @@ class BibtexParserTest {
         importFormatPreferences = mock(ImportFormatPreferences.class, Answers.RETURNS_DEEP_STUBS);
         when(importFormatPreferences.bibEntryPreferences().getKeywordSeparator()).thenReturn(',');
         parser = new BibtexParser(importFormatPreferences);
-    }
-
-    @Test
-    void parseWithNullThrowsNullPointerException() {
-        Executable toBeTested = () -> parser.parse(null);
-        assertThrows(NullPointerException.class, toBeTested);
     }
 
     @Test
@@ -2094,6 +2087,87 @@ class BibtexParserTest {
         assertEquals(Optional.of(';'), result.getMetaData().getKeywordSeparator());
         assertEquals("existing;static", entry.getField(StandardField.GROUPS).orElseThrow());
         assertEquals(new ExplicitGroup("static", GroupHierarchyType.INDEPENDENT, ';'), root.getFirstChild().orElseThrow().getFirstChild().orElseThrow().getGroup());
+    }
+
+    @Test
+    void bibDeskStaticGroupsAreAddedToLegacyGroupTree() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test}
+
+                @comment{jabref-meta: groupsversion:3;}
+                @comment{jabref-meta: groupstree:
+                0 AllEntriesGroup:;
+                1 ExplicitGroup:existing\\;0\\;;}
+
+                @comment{BibDesk Static Groups{
+                <plist><array><dict>
+                    <key>group name</key><string>static</string>
+                    <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+
+        GroupTreeNode root = result.getMetaData().getGroups().orElseThrow();
+
+        assertEquals(List.of("existing", "static"),
+                root.getChildren().stream().map(GroupTreeNode::getName).toList());
+    }
+
+    @Test
+    void bibDeskStaticGroupNamedLikeTheRootIsAddedToExistingGroupTree() throws IOException {
+        String rootName = GroupsFactory.createAllEntriesGroup().getName();
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test}
+
+                @comment{jabref-meta: groupsversion:3;}
+                @comment{jabref-meta: groupstree:
+                0 AllEntriesGroup:;
+                1 ExplicitGroup:existing\\;0\\;;}
+
+                @comment{BibDesk Static Groups{
+                <plist><array><dict>
+                    <key>group name</key><string>%s</string>
+                    <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """.formatted(rootName)));
+
+        GroupTreeNode root = result.getMetaData().getGroups().orElseThrow();
+
+        assertEquals(List.of("existing", rootName),
+                root.getChildren().stream().map(GroupTreeNode::getName).toList());
+    }
+
+    @Test
+    void bibDeskStaticGroupWithSeparatorInNameIsNotDuplicatedWhenReopeningSavedLibrary() throws IOException {
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test}
+
+                @comment{BibDesk Static Groups{
+                <plist><array><dict>
+                    <key>group name</key><string>A;B</string>
+                    <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """));
+        StringWriter stringWriter = new StringWriter();
+        BibDatabaseWriter databaseWriter = new BibDatabaseWriter(
+                new BibWriter(stringWriter, "\n"),
+                new SelfContainedSaveConfiguration(SaveOrder.getDefaultSaveOrder(), false, BibDatabaseWriter.SaveType.WITH_JABREF_META_DATA, false),
+                new FieldPreferences(true, List.of(), List.of()),
+                mock(CitationKeyPatternPreferences.class, Answers.RETURNS_DEEP_STUBS),
+                new BibEntryTypesManager());
+
+        databaseWriter.writeDatabase(result.getDatabaseContext());
+
+        ParserResult reopened = new BibtexParser(importFormatPreferences).parse(Reader.of(stringWriter.toString()));
+        GroupTreeNode reopenedRoot = reopened.getMetaData().getGroups().orElseThrow();
+
+        assertEquals(List.of(new ExplicitGroup("A;B", GroupHierarchyType.INDEPENDENT, ',')),
+                reopenedRoot.findChildrenSatisfying(groupTreeNode -> "A;B".equals(groupTreeNode.getGroup().getName()))
+                            .stream()
+                            .map(GroupTreeNode::getGroup)
+                            .toList());
     }
 
     @Test

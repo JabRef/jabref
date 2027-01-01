@@ -25,7 +25,6 @@ import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
@@ -39,7 +38,6 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 /// strings, or a list of maps, `parent` may be a map or a list of maps, and `serial-number` may be
 /// a scalar or a map. Parsing therefore works on the untyped node tree instead of fixed POJOs,
 /// extracting what JabRef can represent and ignoring the rest.
-@NullMarked
 public class HayagrivaImporter extends Importer {
 
     private static final Map<String, EntryType> TYPES_MAP = Map.ofEntries(

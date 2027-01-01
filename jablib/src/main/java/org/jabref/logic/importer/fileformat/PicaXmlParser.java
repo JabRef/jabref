@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -11,13 +14,13 @@ import javax.xml.parsers.ParserConfigurationException;
 
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.Parser;
-import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -121,40 +124,16 @@ public class PicaXmlParser implements Parser {
 
             // author
             if ("028A".equals(tag)) {
-                String vorname = getSubfield("d", datafield);
-                String nachname = getSubfield("a", datafield);
-
-                if (author == null) {
-                    author = "";
-                } else {
-                    author = author.concat(" and ");
-                }
-                author = author.concat(vorname + " " + nachname);
+                author = appendPerson(author, datafield);
             }
             // author (weiterer)
             if ("028B".equals(tag)) {
-                String vorname = getSubfield("d", datafield);
-                String nachname = getSubfield("a", datafield);
-
-                if (author == null) {
-                    author = "";
-                } else {
-                    author = author.concat(" and ");
-                }
-                author = author.concat(vorname + " " + nachname);
+                author = appendPerson(author, datafield);
             }
 
             // editor
             if ("028C".equals(tag)) {
-                String vorname = getSubfield("d", datafield);
-                String nachname = getSubfield("a", datafield);
-
-                if (editor == null) {
-                    editor = "";
-                } else {
-                    editor = editor.concat(" and ");
-                }
-                editor = editor.concat(vorname + " " + nachname);
+                editor = appendPerson(editor, datafield);
             }
 
             // title and subtitle
@@ -209,7 +188,7 @@ public class PicaXmlParser implements Parser {
                 String kor = getSubfield("b", datafield);
 
                 if (kor != null) {
-                    series += " / " + kor;
+                    series = series == null ? kor : series + " / " + kor;
                 }
             }
 
@@ -377,7 +356,7 @@ public class PicaXmlParser implements Parser {
         if (title != null) {
             result.setField(StandardField.TITLE, title);
         }
-        if (!StringUtil.isNullOrEmpty(subtitle)) {
+        if ((subtitle != null) && !subtitle.isEmpty()) {
             // ensure that first letter is an upper case letter
             // there could be the edge case that the string is only one character long, therefore, this special treatment
             // this is Apache commons lang StringUtils.capitalize (https://commons.apache.org/proper/commons-lang/javadocs/api-release/org/apache/commons/lang3/StringUtils.html#capitalize%28java.lang.String%29), but we don't want to add an additional dependency  ('org.apache.commons:commons-lang3:3.4')
@@ -443,7 +422,18 @@ public class PicaXmlParser implements Parser {
         return result;
     }
 
-    private String getSubfield(String a, Element datafield) {
+    /// Appends the person in the first name (`d`) and last name (`a`) subfields to the given `and`-separated list of persons
+    private @Nullable String appendPerson(@Nullable String persons, Element datafield) {
+        String person = Stream.of(getSubfield("d", datafield), getSubfield("a", datafield))
+                              .filter(Objects::nonNull)
+                              .collect(Collectors.joining(" "));
+        if (person.isEmpty()) {
+            return persons;
+        }
+        return persons == null ? person : persons + " and " + person;
+    }
+
+    private @Nullable String getSubfield(String a, Element datafield) {
         List<Element> subfields = getChildren("subfield", datafield);
 
         for (Element subfield : subfields) {
@@ -454,7 +444,7 @@ public class PicaXmlParser implements Parser {
         return null;
     }
 
-    private Element getChild(String name, Element e) {
+    private @Nullable Element getChild(String name, @Nullable Element e) {
         if (e == null) {
             return null;
         }

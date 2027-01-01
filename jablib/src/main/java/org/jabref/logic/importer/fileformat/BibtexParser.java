@@ -18,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -64,7 +63,6 @@ import com.dd.plist.BinaryPropertyListParser;
 import com.dd.plist.NSArray;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSString;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,9 +70,6 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
-
-import static org.jabref.logic.util.MetadataSerializationConfiguration.GROUP_QUOTE_CHAR;
-import static org.jabref.logic.util.MetadataSerializationConfiguration.GROUP_TYPE_SUFFIX;
 
 /// Class for importing BibTeX files.
 ///
@@ -109,7 +104,7 @@ public class BibtexParser implements Parser {
     private final Deque<Character> pureTextFromFile = new LinkedList<>();
     private final Deque<Character> unreadCharacters = new ArrayDeque<>();
     private final ImportFormatPreferences importFormatPreferences;
-    private Reader reader;
+    private Reader reader = Reader.nullReader();
     private BibDatabase database;
     private Set<BibEntryType> entryTypes;
 
@@ -130,28 +125,27 @@ public class BibtexParser implements Parser {
     private ParserResult parserResult;
     private final MetaDataParser metaDataParser;
     private final Map<String, String> parsedBibDeskGroups;
-    private JsonMetaDataParser jsonMetaData = new JsonMetaDataParser();
+    private JsonMetaDataParser jsonMetaData;
 
-    private GroupTreeNode bibDeskGroupTreeNode;
-
-    public BibtexParser(@NonNull ImportFormatPreferences importFormatPreferences, FileUpdateMonitor fileMonitor) {
+    public BibtexParser(ImportFormatPreferences importFormatPreferences, FileUpdateMonitor fileMonitor) {
         this.importFormatPreferences = importFormatPreferences;
         this.metaDataParser = new MetaDataParser(fileMonitor);
         this.parsedBibDeskGroups = new LinkedHashMap<>();
+        initializeParserResult(OS.NEWLINE);
     }
 
     public BibtexParser(ImportFormatPreferences importFormatPreferences) {
         this(importFormatPreferences, new DummyFileUpdateMonitor());
     }
 
-    /// Parses BibtexEntries from the given string and returns one entry found (or null if none found)
+    /// Parses BibtexEntries from the given string and returns one entry found
     ///
     /// It is undetermined which entry is returned, so use this in case you know there is only one entry in the string.
     ///
     /// @return An `Optional<BibEntry>. Optional.empty()` if non was found or an error occurred.
     public static Optional<BibEntry> singleFromString(String bibtexString, ImportFormatPreferences importFormatPreferences) throws ParseException {
         Collection<BibEntry> entries = new BibtexParser(importFormatPreferences).parseEntries(bibtexString);
-        if ((entries == null) || entries.isEmpty()) {
+        if (entries.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(entries.iterator().next());
@@ -183,7 +177,7 @@ public class BibtexParser implements Parser {
     /// Multiple calls to parse() return the same results
     ///
     /// Handling of encoding is done at [BibtexImporter]
-    public ParserResult parse(@NonNull Reader in) throws IOException {
+    public ParserResult parse(Reader in) throws IOException {
         reader = in;
         unreadCharacters.clear();
 
@@ -309,19 +303,16 @@ public class BibtexParser implements Parser {
             if (!parsedBibDeskGroups.isEmpty()) {
                 Character keywordSeparator = metaData.getKeywordSeparator()
                                                      .orElse(importFormatPreferences.bibEntryPreferences().getKeywordSeparator());
-                createBibDeskGroupTree(keywordSeparator);
+                GroupTreeNode bibDeskGroupTreeNode = createBibDeskGroupTree(keywordSeparator);
                 addBibDeskGroupEntriesToJabRefGroups(keywordSeparator);
-            }
-            if (bibDeskGroupTreeNode != null) {
                 metaData.getGroups().ifPresentOrElse(existingGroupTree -> {
-                            String existingGroups = meta.get(MetaData.GROUPSTREE);
-                            // We only have one Group BibDeskGroup with n children
-                            // instead of iterating through the whole group structure every time we just search in the metadata for the group name
+                            // A library saved by JabRef keeps the BibDesk comment, so its groups may already be anywhere below the root
                             List<GroupTreeNode> groupsToAdd = bibDeskGroupTreeNode.getChildren()
                                                                                   .stream()
-                                                                                  .filter(Predicate.not(groupTreeNode -> existingGroups.contains(GROUP_TYPE_SUFFIX + groupTreeNode.getName() + GROUP_QUOTE_CHAR)))
+                                                                                  .filter(bibDeskGroup -> existingGroupTree.findChildrenSatisfying(existingGroup ->
+                                                                                          (existingGroup != existingGroupTree) && existingGroup.getName().equals(bibDeskGroup.getName())).isEmpty())
                                                                                   .toList();
-                            groupsToAdd.forEach(existingGroupTree::moveTo);
+                            groupsToAdd.forEach(bibDeskGroup -> bibDeskGroup.moveTo(existingGroupTree));
                         },
                         // metadata does not contain any groups, so we need to create an AllEntriesGroup and add the other groups as children
                         () -> {
@@ -496,10 +487,11 @@ public class BibtexParser implements Parser {
         }
     }
 
-    private void createBibDeskGroupTree(Character keywordSeparator) {
-        bibDeskGroupTreeNode = GroupTreeNode.fromGroup(new ExplicitGroup(BIB_DESK_ROOT_GROUP_NAME, GroupHierarchyType.INDEPENDENT, keywordSeparator));
+    private GroupTreeNode createBibDeskGroupTree(Character keywordSeparator) {
+        GroupTreeNode bibDeskGroupTreeNode = GroupTreeNode.fromGroup(new ExplicitGroup(BIB_DESK_ROOT_GROUP_NAME, GroupHierarchyType.INDEPENDENT, keywordSeparator));
         parsedBibDeskGroups.keySet().forEach(groupName ->
                 bibDeskGroupTreeNode.addSubgroup(new ExplicitGroup(groupName, GroupHierarchyType.INDEPENDENT, keywordSeparator)));
+        return bibDeskGroupTreeNode;
     }
 
     /// Parses comment types found in BibDesk, to migrate BibDesk Static Groups to JabRef.

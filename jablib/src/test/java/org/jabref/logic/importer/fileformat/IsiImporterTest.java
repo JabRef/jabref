@@ -225,14 +225,14 @@ class IsiImporterTest {
 
     @Test
     void monthConvert() {
-        assertEquals("#jun#", IsiImporter.parseMonth("06"));
-        assertEquals("#jun#", IsiImporter.parseMonth("JUN"));
-        assertEquals("#jun#", IsiImporter.parseMonth("jUn"));
-        assertEquals("#may#", IsiImporter.parseMonth("MAY-JUN"));
-        assertEquals("#jun#", IsiImporter.parseMonth("2006 06"));
-        assertEquals("#jun#", IsiImporter.parseMonth("2006 06-07"));
-        assertEquals("#jul#", IsiImporter.parseMonth("2006 07 03"));
-        assertEquals("#may#", IsiImporter.parseMonth("2006 May-Jun"));
+        assertEquals(Optional.of("#jun#"), IsiImporter.parseMonth("06"));
+        assertEquals(Optional.of("#jun#"), IsiImporter.parseMonth("JUN"));
+        assertEquals(Optional.of("#jun#"), IsiImporter.parseMonth("jUn"));
+        assertEquals(Optional.of("#may#"), IsiImporter.parseMonth("MAY-JUN"));
+        assertEquals(Optional.of("#jun#"), IsiImporter.parseMonth("2006 06"));
+        assertEquals(Optional.of("#jun#"), IsiImporter.parseMonth("2006 06-07"));
+        assertEquals(Optional.of("#jul#"), IsiImporter.parseMonth("2006 07 03"));
+        assertEquals(Optional.of("#may#"), IsiImporter.parseMonth("2006 May-Jun"));
     }
 
     @Test

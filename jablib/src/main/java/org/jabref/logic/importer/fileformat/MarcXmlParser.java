@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.time.DateTimeException;
-import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -29,6 +29,7 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.ISBN;
 import org.jabref.model.entry.types.StandardEntryType;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -155,12 +156,12 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putIsbn(BibEntry bibEntry, Element datafield) {
-        String isbn = getSubfield("a", datafield);
-        if (StringUtil.isNullOrEmpty(isbn)) {
-            LOGGER.debug("Empty ISBN received");
-            return;
-        }
+        getSubfield("a", datafield).ifPresentOrElse(
+                isbn -> putIsbn(bibEntry, isbn),
+                () -> LOGGER.debug("Empty ISBN received"));
+    }
 
+    private void putIsbn(BibEntry bibEntry, String isbn) {
         Optional<ISBN> parsedIsbn = ISBN.parse(isbn);
         if (parsedIsbn.isEmpty()) {
             LOGGER.debug("Malformed ISBN received: {}", isbn);
@@ -175,127 +176,81 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putIssn(BibEntry bibEntry, Element datafield) {
-        String issn = getSubfield("a", datafield);
-        if (StringUtil.isNotBlank(issn)) {
-            bibEntry.setField(StandardField.ISSN, issn);
-        }
+        getSubfield("a", datafield).ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
     }
 
     private void putOtherStandardIdentifier(BibEntry bibEntry, Element datafield) {
-        String identifier = getSubfield("a", datafield);
-        String source = getSubfield("2", datafield);
-
-        if (StringUtil.isNotBlank(identifier) && "doi".equalsIgnoreCase(source)) {
-            bibEntry.setField(StandardField.DOI, identifier);
+        boolean isDoi = getSubfield("2", datafield).filter("doi"::equalsIgnoreCase).isPresent();
+        if (isDoi) {
+            getSubfield("a", datafield).ifPresent(identifier -> bibEntry.setField(StandardField.DOI, identifier));
         }
     }
 
     private void putPersonalName(BibEntry bibEntry, Element datafield) {
-        String author = getSubfield("a", datafield);
-        String relation = getSubfield("4", datafield);
-        AuthorList name;
+        getSubfield("a", datafield).ifPresent(author ->
+                getSubfield("4", datafield).ifPresent(relation ->
+                        putPersonalName(bibEntry, datafield, author, relation)));
+    }
 
-        if (StringUtil.isNotBlank(author) && StringUtil.isNotBlank(relation)) {
-            name = new AuthorListParser().parse(author);
-            Optional<StandardField> field = Optional.ofNullable(
-                    switch (relation) {
-                        case "aut" ->
-                                StandardField.AUTHOR;
-                        case "edt" ->
-                                StandardField.EDITOR;
-                        case "pbl" ->
-                                StandardField.PUBLISHER;
-                        default ->
-                                null;
-                    });
-
-            if (field.isPresent()) {
-                String ind1 = datafield.getAttribute("ind1");
-                String brackedName;
-                if (field.get() == StandardField.PUBLISHER && StringUtil.isNotBlank(ind1) && "2".equals(ind1)) {
-                    // ind == 2 -> Corporate publisher
-                    brackedName = "{" + name.getAsFirstLastNamesWithAnd() + "}";
-                } else {
-                    brackedName = name.getAsLastFirstNamesWithAnd(false);
-                }
-
-                if (bibEntry.getField(field.get()).isPresent()) {
-                    bibEntry.setField(field.get(), bibEntry.getField(field.get()).get().concat(" and " + brackedName));
-                } else {
-                    bibEntry.setField(field.get(), brackedName);
-                }
+    private void putPersonalName(BibEntry bibEntry, Element datafield, String author, String relation) {
+        AuthorList name = new AuthorListParser().parse(author);
+        getPersonField(relation).ifPresent(field -> {
+            String ind1 = datafield.getAttribute("ind1");
+            String brackedName;
+            if (field == StandardField.PUBLISHER && StringUtil.isNotBlank(ind1) && "2".equals(ind1)) {
+                // ind == 2 -> Corporate publisher
+                brackedName = "{" + name.getAsFirstLastNamesWithAnd() + "}";
+            } else {
+                brackedName = name.getAsLastFirstNamesWithAnd(false);
             }
-        }
+
+            bibEntry.setField(field, bibEntry.getField(field)
+                                             .map(existingNames -> existingNames + " and " + brackedName)
+                                             .orElse(brackedName));
+        });
+    }
+
+    /// Maps the relator code of a personal name (MARC subfield `4`) to the field the name belongs to
+    private static Optional<StandardField> getPersonField(String relation) {
+        return switch (relation) {
+            case "aut" ->
+                    Optional.of(StandardField.AUTHOR);
+            case "edt" ->
+                    Optional.of(StandardField.EDITOR);
+            case "pbl" ->
+                    Optional.of(StandardField.PUBLISHER);
+            default ->
+                    Optional.empty();
+        };
     }
 
     private void putConferenceDetail(BibEntry bibEntry, Element datafield) {
-        String conference = getSubfield("a", datafield);
         bibEntry.setType(StandardEntryType.Proceedings);
-
-        if (StringUtil.isNotBlank(conference)) {
-            bibEntry.setField(StandardField.EVENTTITLE, conference);
-        }
+        getSubfield("a", datafield).ifPresent(conference -> bibEntry.setField(StandardField.EVENTTITLE, conference));
     }
 
     private void putTitle(BibEntry bibEntry, Element datafield) {
-        String title = getSubfield("a", datafield);
-        String subtitle = getSubfield("b", datafield);
-        String responsibility = getSubfield("c", datafield);
-        String number = getSubfield("n", datafield);
-        String part = getSubfield("p", datafield);
-
-        if (StringUtil.isNotBlank(title)) {
-            bibEntry.setField(StandardField.TITLE, title);
-        }
-
-        if (StringUtil.isNotBlank(subtitle)) {
-            bibEntry.setField(StandardField.SUBTITLE, subtitle);
-        }
-
-        if (StringUtil.isNotBlank(responsibility)) {
-            bibEntry.setField(StandardField.TITLEADDON, responsibility);
-        }
-
-        if (StringUtil.isNotBlank(number)) {
-            bibEntry.setField(StandardField.NUMBER, number);
-        }
-
-        if (StringUtil.isNotBlank(part)) {
-            bibEntry.setField(StandardField.PART, part);
-        }
+        getSubfield("a", datafield).ifPresent(title -> bibEntry.setField(StandardField.TITLE, title));
+        getSubfield("b", datafield).ifPresent(subtitle -> bibEntry.setField(StandardField.SUBTITLE, subtitle));
+        getSubfield("c", datafield).ifPresent(responsibility -> bibEntry.setField(StandardField.TITLEADDON, responsibility));
+        getSubfield("n", datafield).ifPresent(number -> bibEntry.setField(StandardField.NUMBER, number));
+        getSubfield("p", datafield).ifPresent(part -> bibEntry.setField(StandardField.PART, part));
     }
 
     private void putEdition(BibEntry bibEntry, Element datafield) {
-        String edition = getSubfield("a", datafield); // e.g. '1st ed. 2020'
-        String editionAddendum = getSubfield("b", datafield); // e.g. 'revised by N.N.'
-
-        if (StringUtil.isNullOrEmpty(edition)) {
-            return;
-        }
-
-        if (StringUtil.isNotBlank(editionAddendum)) {
-            edition = edition.concat(", " + editionAddendum);
-        }
-
-        bibEntry.setField(StandardField.EDITION, edition);
+        // e.g. '1st ed. 2020', optionally followed by an addendum such as 'revised by N.N.'
+        getSubfield("a", datafield).ifPresent(edition ->
+                bibEntry.setField(StandardField.EDITION, getSubfield("b", datafield)
+                        .map(editionAddendum -> edition + ", " + editionAddendum)
+                        .orElse(edition)));
     }
 
     private void putPublication(BibEntry bibEntry, Element datafield) {
         String ind2 = datafield.getAttribute("ind2");
         if (StringUtil.isNotBlank(ind2) && "1".equals(ind2)) { // Publisher
-            String place = getSubfield("a", datafield);
-            String name = getSubfield("b", datafield);
-            String date = getSubfield("c", datafield);
-
-            if (StringUtil.isNotBlank(place)) {
-                bibEntry.setField(StandardField.ADDRESS, place);
-            }
-
-            if (StringUtil.isNotBlank(name)) {
-                bibEntry.setField(StandardField.PUBLISHER, "{" + name + "}");
-            }
-
-            if (StringUtil.isNotBlank(date)) {
+            getSubfield("a", datafield).ifPresent(place -> bibEntry.setField(StandardField.ADDRESS, place));
+            getSubfield("b", datafield).ifPresent(name -> bibEntry.setField(StandardField.PUBLISHER, "{" + name + "}"));
+            getSubfield("c", datafield).ifPresent(date -> {
                 String strippedDate = StringUtil.stripBrackets(date).trim();
                 if (strippedDate.endsWith(".")) {
                     strippedDate = strippedDate.substring(0, strippedDate.length() - 1);
@@ -307,93 +262,63 @@ public class MarcXmlParser implements Parser {
                     LOGGER.info("Cannot parse date '{}'", strippedDate);
                     bibEntry.setField(StandardField.DATE, StringUtil.stripBrackets(strippedDate));
                 }
-            }
+            });
         }
     }
 
     private void putPhysicalDescription(BibEntry bibEntry, Element datafield) {
-        String pagetotal = getSubfield("a", datafield);
-
-        if (StringUtil.isNotBlank(pagetotal) && (pagetotal.contains("pages") || pagetotal.contains("p.") || pagetotal.contains("S") || pagetotal.contains("Seiten"))) {
-            pagetotal = pagetotal.replaceAll(".*?(\\d+)(?:\\s*Seiten|\\s*S|\\s*pages|\\s*p).*", "$1");
-            bibEntry.setField(StandardField.PAGETOTAL, pagetotal);
-        }
+        getSubfield("a", datafield)
+                .filter(pagetotal -> pagetotal.contains("pages") || pagetotal.contains("p.") || pagetotal.contains("S") || pagetotal.contains("Seiten"))
+                .map(pagetotal -> pagetotal.replaceAll(".*?(\\d+)(?:\\s*Seiten|\\s*S|\\s*pages|\\s*p).*", "$1"))
+                .ifPresent(pagetotal -> bibEntry.setField(StandardField.PAGETOTAL, pagetotal));
     }
 
     private void putSeries(BibEntry bibEntry, Element datafield) {
         // tag 490 - Series
         // tag 830 - Series Added Entry
 
-        String name = getSubfield("a", datafield);
-        String volume = getSubfield("v", datafield);
-        String issn = getSubfield("x", datafield);
-
-        if (StringUtil.isNotBlank(name)) {
-            bibEntry.setField(StandardField.SERIES, name);
-        }
-
-        if (StringUtil.isNotBlank(volume)) {
-            bibEntry.setField(StandardField.VOLUME, volume);
-        }
-
-        if (StringUtil.isNotBlank(issn)) {
-            bibEntry.setField(StandardField.ISSN, issn);
-        }
+        getSubfield("a", datafield).ifPresent(name -> bibEntry.setField(StandardField.SERIES, name));
+        getSubfield("v", datafield).ifPresent(volume -> bibEntry.setField(StandardField.VOLUME, volume));
+        getSubfield("x", datafield).ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
     }
 
     private void putThesisDescription(BibEntry bibEntry, Element datafield) {
-        String thesisDegree = getSubfield("b", datafield);
-        String school = getSubfield("c", datafield);
         bibEntry.setType(StandardEntryType.MastersThesis);
+        getSubfield("c", datafield).ifPresent(school -> bibEntry.setField(StandardField.SCHOOL, school));
 
-        if (StringUtil.isNotBlank(school)) {
-            bibEntry.setField(StandardField.SCHOOL, school);
-        }
-
-        if ("Dissertation".equals(thesisDegree)) {
+        if (getSubfield("b", datafield).filter("Dissertation"::equals).isPresent()) {
             bibEntry.setType(StandardEntryType.PhdThesis);
         }
     }
 
     private void putSummary(BibEntry bibEntry, Element datafield) {
-        String summary = getSubfield("a", datafield);
-
-        if (StringUtil.isNotBlank(summary)) {
-            bibEntry.getField(StandardField.ABSTRACT).ifPresentOrElse(
-                    abstractValue -> bibEntry.setField(StandardField.ABSTRACT, abstractValue.concat(summary)),
-                    () -> bibEntry.setField(StandardField.ABSTRACT, summary));
-        }
+        getSubfield("a", datafield).ifPresent(summary ->
+                bibEntry.getField(StandardField.ABSTRACT).ifPresentOrElse(
+                        abstractValue -> bibEntry.setField(StandardField.ABSTRACT, abstractValue.concat(summary)),
+                        () -> bibEntry.setField(StandardField.ABSTRACT, summary)));
     }
 
     private void putKeywords(BibEntry bibEntry, Element datafield) {
-        String keyword = getSubfield("a", datafield);
-
-        if (StringUtil.isNotBlank(keyword)) {
-            Optional<String> keywords = bibEntry.getField(StandardField.KEYWORDS);
-            if (keywords.isPresent()) {
-                bibEntry.setField(StandardField.KEYWORDS, keywords.get() + ", " + keyword);
-            } else {
-                bibEntry.setField(StandardField.KEYWORDS, keyword);
-            }
-        }
+        getSubfield("a", datafield).ifPresent(keyword ->
+                bibEntry.getField(StandardField.KEYWORDS).ifPresentOrElse(
+                        keywords -> bibEntry.setField(StandardField.KEYWORDS, keywords + ", " + keyword),
+                        () -> bibEntry.setField(StandardField.KEYWORDS, keyword)));
     }
 
     private void putHostItem(BibEntry bibEntry, Element datafield, Optional<Character> hostItemBibliographicLevel) {
-        String hostTitle = getSubfield("t", datafield);
-        String hostIssn = getSubfield("x", datafield);
+        Optional<String> hostTitle = getSubfield("t", datafield);
+        Optional<String> hostIssn = getSubfield("x", datafield);
         // An ISSN still identifies a serial host when a source omits the bibliographic level.
         boolean serialHost = hostItemBibliographicLevel.filter(level -> level == 's').isPresent()
-                || (hostItemBibliographicLevel.isEmpty() && StringUtil.isNotBlank(hostIssn));
+                || (hostItemBibliographicLevel.isEmpty() && hostIssn.isPresent());
         if (serialHost) {
             bibEntry.setType(StandardEntryType.Article);
-            if (StringUtil.isNotBlank(hostTitle)) {
-                bibEntry.setField(StandardField.JOURNAL, hostTitle);
+            hostTitle.ifPresent(title -> bibEntry.setField(StandardField.JOURNAL, title));
+            if (bibEntry.getField(StandardField.ISSN).isEmpty()) {
+                hostIssn.ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
             }
-            if (StringUtil.isNotBlank(hostIssn) && bibEntry.getField(StandardField.ISSN).isEmpty()) {
-                bibEntry.setField(StandardField.ISSN, hostIssn);
-            }
-        } else if (hostItemBibliographicLevel.filter(level -> level == 'm').isPresent() && StringUtil.isNotBlank(hostTitle)) {
-            bibEntry.setField(StandardField.BOOKTITLE, hostTitle);
+        } else if (hostItemBibliographicLevel.filter(level -> level == 'm').isPresent()) {
+            hostTitle.ifPresent(title -> bibEntry.setField(StandardField.BOOKTITLE, title));
         }
 
         List<String> issues = getSubfields("g", datafield);
@@ -427,34 +352,32 @@ public class MarcXmlParser implements Parser {
     private Optional<Character> getHostItemBibliographicLevel(List<Element> datafields) {
         return datafields.stream()
                          .filter(datafield -> "773".equals(datafield.getAttribute("tag")))
-                         .map(datafield -> getSubfield("7", datafield))
-                         .filter(StringUtil::isNotBlank)
+                         .flatMap(datafield -> getSubfield("7", datafield).stream())
                          .filter(controlSubfield -> controlSubfield.length() > 3)
                          .map(controlSubfield -> controlSubfield.charAt(3))
                          .findFirst();
     }
 
     private void putDoi(BibEntry bibEntry, Element datafield) {
-        String ind1 = datafield.getAttribute("ind1");
-        String resource = getSubfield("u", datafield);
-
-        if ("e".equals(ind1) && StringUtil.isNotBlank("u") && StringUtil.isNotBlank(resource)) { // DOI
-            String fulltext = getSubfield("3", datafield);
-            handleVolltext(bibEntry, fulltext, resource, StandardField.DOI);
+        if ("e".equals(datafield.getAttribute("ind1"))) { // DOI
+            getSubfield("u", datafield).ifPresent(resource ->
+                    handleVolltext(bibEntry, isVolltext(datafield), resource, StandardField.DOI));
         }
     }
 
     private void putElectronicLocation(BibEntry bibEntry, Element datafield) {
-        String fulltext = getSubfield("3", datafield);
-        String resource = getSubfield("u", datafield);
-
-        if ("Volltext".equals(fulltext) && StringUtil.isNotBlank(resource)) {
-            handleVolltext(bibEntry, fulltext, resource, StandardField.URL);
+        if (isVolltext(datafield)) {
+            getSubfield("u", datafield).ifPresent(resource ->
+                    handleVolltext(bibEntry, true, resource, StandardField.URL));
         }
     }
 
-    private static void handleVolltext(BibEntry bibEntry, String fieldName, String resource, Field fallBackField) {
-        if ("Volltext".equals(fieldName) && StringUtil.isNotBlank(resource)) {
+    private boolean isVolltext(Element datafield) {
+        return getSubfield("3", datafield).filter("Volltext"::equals).isPresent();
+    }
+
+    private static void handleVolltext(BibEntry bibEntry, boolean isVolltext, String resource, Field fallBackField) {
+        if (isVolltext) {
             try {
                 LinkedFile linkedFile = new LinkedFile("", URLUtil.create(resource), StandardFileType.PDF.getName());
                 bibEntry.setFiles(List.of(linkedFile));
@@ -467,23 +390,8 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putNotes(BibEntry bibEntry, Element datafield) {
-        String[] notes = new String[] {
-                getSubfield("a", datafield),
-                getSubfield("0", datafield),
-                getSubfield("h", datafield),
-                getSubfield("S", datafield),
-                getSubfield("c", datafield),
-                getSubfield("f", datafield),
-                getSubfield("i", datafield),
-                getSubfield("k", datafield),
-                getSubfield("l", datafield),
-                getSubfield("z", datafield),
-                getSubfield("3", datafield),
-                getSubfield("5", datafield)
-        };
-
-        String notesJoined = Arrays.stream(notes)
-                                   .filter(StringUtil::isNotBlank)
+        String notesJoined = Stream.of("a", "0", "h", "S", "c", "f", "i", "k", "l", "z", "3", "5")
+                                   .flatMap(code -> getSubfield(code, datafield).stream())
                                    .collect(Collectors.joining("\n\n"));
 
         if (bibEntry.getField(StandardField.NOTE).isPresent()) {
@@ -493,22 +401,18 @@ public class MarcXmlParser implements Parser {
         }
     }
 
-    private String getSubfield(String a, Element datafield) {
-        List<Element> subfields = getChildren("subfield", datafield);
-
-        for (Element subfield : subfields) {
-            if (subfield.getAttribute("code").equals(a)) {
-                return subfield.getTextContent();
-            }
-        }
-
-        return null;
+    /// Returns the first subfield with the given code that has non-blank content
+    private Optional<String> getSubfield(String code, Element datafield) {
+        return getSubfields(code, datafield).stream().findFirst();
     }
 
-    private List<String> getSubfields(String a, Element datafield) {
-        List<Element> subfields = getChildren("subfield", datafield);
-
-        return subfields.stream().filter(field -> field.getAttribute("code").equals(a)).map(Node::getTextContent).toList();
+    /// Returns all subfields with the given code that have non-blank content
+    private List<String> getSubfields(String code, Element datafield) {
+        return getChildren("subfield", datafield).stream()
+                                                 .filter(subfield -> subfield.getAttribute("code").equals(code))
+                                                 .map(Node::getTextContent)
+                                                 .filter(StringUtil::isNotBlank)
+                                                 .toList();
     }
 
     private static String localName(String tagName) {
@@ -516,7 +420,7 @@ public class MarcXmlParser implements Parser {
         return colonIndex == -1 ? tagName : tagName.substring(colonIndex + 1);
     }
 
-    private Element getChild(String name, Element e) {
+    private @Nullable Element getChild(String name, @Nullable Element e) {
         if (e == null) {
             return null;
         }
