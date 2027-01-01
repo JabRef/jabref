@@ -12,7 +12,6 @@ import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
@@ -24,10 +23,12 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.ai.AiPrivacyNoticeView;
 import org.jabref.gui.ai.statuspane.UniversalStatusPaneView;
 import org.jabref.gui.icon.IconTheme;
+import org.jabref.gui.icon.JabRefIcon;
 import org.jabref.gui.keyboard.KeyBinding;
 import org.jabref.gui.keyboard.SearchShortcutTarget;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.util.ScrollUtils;
+import org.jabref.gui.util.ViewModelListCellFactory;
 import org.jabref.gui.util.component.HistoryTextArea;
 import org.jabref.gui.util.component.ListScrollPane;
 import org.jabref.gui.util.component.MarkdownTextFlow;
@@ -43,6 +44,7 @@ import org.jabref.model.ai.identifiers.FullBibEntry;
 
 import com.airhacks.afterburner.views.ViewLoader;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 /// General AI chat component with [org.jabref.model.entry.BibEntry]. Can be used for chatting with one entry ([AiEntryChatView]) or with several entries (like [AiGroupChatView]).
 ///
@@ -243,40 +245,14 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
     }
 
     private void setupAgentComboBox() {
-        agentComboBox.setButtonCell(new ListCell<>() {
-            @Override
-            protected void updateItem(AgentComboItem item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || !(item instanceof AgentComboItem.AgentChoice choice)) {
-                    setText("");
-                } else {
-                    setText(choice.agent().name());
-                }
-                setGraphic(null);
-            }
-        });
+        ViewModelListCellFactory<AgentComboItem> buttonCellFactory = new ViewModelListCellFactory<AgentComboItem>()
+                .withText(AiChatView::formatAgentComboButtonText);
+        agentComboBox.setButtonCell(buttonCellFactory.call(null));
 
-        agentComboBox.setCellFactory(_ -> new ListCell<>() {
-            @Override
-            protected void updateItem(AgentComboItem item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else if (item instanceof AgentComboItem.AgentChoice choice) {
-                    AiAgent agent = choice.agent();
-                    String providerLabel = preferences.getAiPreferences()
-                                                      .getProvider(agent.providerId())
-                                                      .map(LlmProvider::label)
-                                                      .orElse("");
-                    setText(Localization.lang("%0 (%1 — %2)", agent.name(), providerLabel, agent.chatModel()));
-                    setGraphic(null);
-                } else if (item instanceof AgentComboItem.ConfigureAgentsChoice) {
-                    setText(Localization.lang("Configure AI agents..."));
-                    setGraphic(IconTheme.JabRefIcons.PREFERENCES.getGraphicNode());
-                }
-            }
-        });
+        ViewModelListCellFactory<AgentComboItem> dropdownCellFactory = new ViewModelListCellFactory<AgentComboItem>()
+                .withText(this::formatAgentComboDropdownText)
+                .withIcon(AiChatView::getAgentComboDropdownIcon);
+        agentComboBox.setCellFactory(dropdownCellFactory);
 
         rebuildAgentComboItems();
         syncSelectedAgentToCombo();
@@ -302,6 +278,35 @@ public class AiChatView extends StackPane implements SearchShortcutTarget {
                         });
             }
         });
+    }
+
+    private static String formatAgentComboButtonText(AgentComboItem item) {
+        if (item instanceof AgentComboItem.AgentChoice choice) {
+            return choice.agent().name();
+        }
+        return "";
+    }
+
+    private String formatAgentComboDropdownText(AgentComboItem item) {
+        return switch (item) {
+            case AgentComboItem.AgentChoice choice -> {
+                AiAgent agent = choice.agent();
+                String providerLabel = preferences.getAiPreferences()
+                                                  .getProvider(agent.providerId())
+                                                  .map(LlmProvider::label)
+                                                  .orElse("");
+                yield Localization.lang("%0 (%1 — %2)", agent.name(), providerLabel, agent.chatModel());
+            }
+            case AgentComboItem.ConfigureAgentsChoice _ ->
+                    Localization.lang("Configure AI agents...");
+        };
+    }
+
+    private static @Nullable JabRefIcon getAgentComboDropdownIcon(AgentComboItem item) {
+        if (item instanceof AgentComboItem.ConfigureAgentsChoice) {
+            return IconTheme.JabRefIcons.PREFERENCES;
+        }
+        return null;
     }
 
     private void rebuildAgentComboItems() {
