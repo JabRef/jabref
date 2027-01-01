@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,10 +31,12 @@ import org.jabref.logic.citationkeypattern.CitationKeyGenerator;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
 import org.jabref.logic.citationkeypattern.GlobalCitationKeyPatterns;
 import org.jabref.logic.cleanup.AbbreviateJournalCleanup;
+import org.jabref.logic.cleanup.CleanupJob;
 import org.jabref.logic.cleanup.FieldFormatterCleanup;
 import org.jabref.logic.cleanup.FieldFormatterCleanupActions;
 import org.jabref.logic.cleanup.NormalizeWhitespacesCleanup;
 import org.jabref.logic.formatter.bibtexfields.TrimWhitespaceFormatter;
+import org.jabref.logic.journals.AbbreviationType;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
 import org.jabref.logic.lint.JabFix;
 import org.jabref.logic.lint.JabFixConfiguration;
@@ -58,8 +61,6 @@ import org.jabref.model.metadata.SaveOrder;
 import org.jabref.model.metadata.SelfContainedSaveOrder;
 
 import org.jooq.lambda.Unchecked;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -86,17 +87,17 @@ public class BibDatabaseWriter {
 
     private final List<Finding> findings = new ArrayList<>();
 
-    @Nullable private JournalAbbreviationRepository journalAbbreviationRepository;
+    /// Changes nothing until a repository is given: most callers write a library without abbreviating its journals.
+    private BiFunction<BibDatabase, AbbreviationType, CleanupJob> journalAbbreviation = (_, _) -> _ -> List.of();
     /// Present for a formatter run, with the settings it lays over the library's.
     private Optional<LintSettings> formatterRun = Optional.empty();
     /// What encloses an entry this save writes anew, which the rules it applies settle. A rule can
     /// only repair what was read, and what is written anew must not be what it reports next time.
     /// Empty where JabFix does not format the save, which writes braces as it always has.
     private Optional<EntryBracket> entryBracket = Optional.empty();
-    private boolean useFJournalField;
     private Consumer<Runnable> mutationScheduler = Runnable::run;
 
-    public BibDatabaseWriter(@NonNull BibWriter bibWriter,
+    public BibDatabaseWriter(BibWriter bibWriter,
                              SelfContainedSaveConfiguration saveConfiguration,
                              FieldPreferences fieldPreferences,
                              CitationKeyPatternPreferences keyPatternPreferences,
@@ -114,9 +115,9 @@ public class BibDatabaseWriter {
     /// @param writer             the output to use
     /// @param bibDatabaseContext - used to get the newline
     /// @param preferences        - used to read all the preferences
-    public BibDatabaseWriter(@NonNull Writer writer,
-                             @NonNull BibDatabaseContext bibDatabaseContext,
-                             @NonNull CliPreferences preferences) {
+    public BibDatabaseWriter(Writer writer,
+                             BibDatabaseContext bibDatabaseContext,
+                             CliPreferences preferences) {
         this(new BibWriter(writer, bibDatabaseContext.getDatabase().getNewLineSeparator()),
                 preferences.getSelfContainedExportConfiguration(),
                 preferences.getFieldPreferences(),
@@ -210,8 +211,8 @@ public class BibDatabaseWriter {
     /// We have begun to use getSortedEntries() for both database save operations and non-database save operations. In a
     /// non-database save operation (such as the exportDatabase call), we do not wish to use the global preference of
     /// saving in standard order.
-    public static List<BibEntry> getSortedEntries(@NonNull List<BibEntry> entriesToSort,
-                                                  @NonNull SelfContainedSaveOrder saveOrder) {
+    public static List<BibEntry> getSortedEntries(List<BibEntry> entriesToSort,
+                                                  SelfContainedSaveOrder saveOrder) {
         List<Comparator<BibEntry>> comparators = getSaveComparators(saveOrder);
         FieldComparatorStack<BibEntry> comparatorStack = new FieldComparatorStack<>(comparators);
 
@@ -224,9 +225,8 @@ public class BibDatabaseWriter {
         return Collections.unmodifiableList(saveActionsFieldChanges);
     }
 
-    public BibDatabaseWriter withJournalAbbreviationRepository(@NonNull JournalAbbreviationRepository repository, boolean useFJournalField) {
-        this.journalAbbreviationRepository = repository;
-        this.useFJournalField = useFJournalField;
+    public BibDatabaseWriter withJournalAbbreviationRepository(JournalAbbreviationRepository repository, boolean useFJournalField) {
+        this.journalAbbreviation = (database, abbreviationType) -> new AbbreviateJournalCleanup(database, repository, abbreviationType, useFJournalField);
         return this;
     }
 
@@ -245,7 +245,7 @@ public class BibDatabaseWriter {
     ///
     /// Even [LintSettings#NONE] makes a formatter run, so this is for a command that formats a
     /// library, not for an ordinary save that only wants rules of its own.
-    public BibDatabaseWriter asFormatterRun(@NonNull LintSettings runSettings) {
+    public BibDatabaseWriter asFormatterRun(LintSettings runSettings) {
         this.formatterRun = Optional.of(runSettings);
         return this;
     }
@@ -264,7 +264,7 @@ public class BibDatabaseWriter {
     }
 
     /// Saves the complete database.
-    public void writeDatabase(@NonNull BibDatabaseContext bibDatabaseContext) throws IOException {
+    public void writeDatabase(BibDatabaseContext bibDatabaseContext) throws IOException {
         List<BibEntry> entries = bibDatabaseContext.getDatabase().getEntries()
                                                    .stream()
                                                    .filter(entry -> !entry.isEmpty())
@@ -300,10 +300,9 @@ public class BibDatabaseWriter {
         //        The cleanup should be done before the write operation
         saveActionsFieldChanges.addAll(cleanupEntries(bibDatabaseContext, sortedEntries));
 
-        if (formatterRun.isEmpty() && journalAbbreviationRepository != null && saveConfiguration.getSaveType() == SaveType.WITH_JABREF_META_DATA) {
+        if (formatterRun.isEmpty() && saveConfiguration.getSaveType() == SaveType.WITH_JABREF_META_DATA) {
             bibDatabaseContext.getMetaData().getLibraryAbbreviationType().ifPresent(abbreviationType -> {
-                AbbreviateJournalCleanup cleanup = new AbbreviateJournalCleanup(
-                        bibDatabaseContext.getDatabase(), journalAbbreviationRepository, abbreviationType, useFJournalField);
+                CleanupJob cleanup = journalAbbreviation.apply(bibDatabaseContext.getDatabase(), abbreviationType);
                 for (BibEntry entry : sortedEntries) {
                     saveActionsFieldChanges.addAll(cleanup.cleanup(entry, mutationScheduler));
                 }
@@ -345,10 +344,9 @@ public class BibDatabaseWriter {
 
     protected void writeProlog(BibDatabaseContext bibDatabaseContext, Charset encoding) throws IOException {
         // We write the encoding if
-        //   - it is provided (!= null)
-        //   - explicitly set in the .bib file OR not equal to UTF_8
+        //   - it is explicitly set in the .bib file OR not equal to UTF_8
         // Otherwise, we do not write anything and return
-        if ((encoding == null) || (!bibDatabaseContext.getMetaData().getEncodingExplicitlySupplied() && (encoding.equals(StandardCharsets.UTF_8)))) {
+        if (!bibDatabaseContext.getMetaData().getEncodingExplicitlySupplied() && encoding.equals(StandardCharsets.UTF_8)) {
             return;
         }
 
@@ -366,14 +364,14 @@ public class BibDatabaseWriter {
     }
 
     protected void writeEpilogue(String epilogue) throws IOException {
-        if (!StringUtil.isNullOrEmpty(epilogue)) {
+        if (!epilogue.isEmpty()) {
             bibWriter.write(epilogue);
             bibWriter.finishBlock();
         }
     }
 
     /// Writes all data to the specified writer, using each object's toString() method.
-    protected void writeMetaData(@NonNull MetaData metaData,
+    protected void writeMetaData(MetaData metaData,
                                  GlobalCitationKeyPatterns globalCiteKeyPattern) throws IOException {
         Map<String, String> serializedMetaData = MetaDataSerializer.getSerializedStringMap(
                 metaData,
@@ -389,7 +387,7 @@ public class BibDatabaseWriter {
     /// Writes the metadata that is kept as one embedded JSON object, after the `jabref-meta:` items
     /// and only where there is any, so that a library which has never had such a comment is written
     /// exactly as it was before.
-    protected void writeMetaDataJson(@NonNull MetaData metaData) throws IOException {
+    protected void writeMetaDataJson(MetaData metaData) throws IOException {
         Optional<String> json = JsonMetaDataSerializer.serialize(metaData);
         if (json.isEmpty()) {
             return;
@@ -413,7 +411,7 @@ public class BibDatabaseWriter {
     }
 
     protected void writePreamble(String preamble) throws IOException {
-        if (!StringUtil.isNullOrEmpty(preamble)) {
+        if (!preamble.isEmpty()) {
             bibWriter.write(PREAMBLE_PREFIX + "{");
             bibWriter.write(preamble);
             bibWriter.writeLine("}");

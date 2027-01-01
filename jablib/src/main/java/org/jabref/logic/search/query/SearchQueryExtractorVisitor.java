@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.jabref.logic.search.query.SearchQueryConversion.ContainsTerm;
+import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldFactory;
 import org.jabref.model.entry.field.InternalField;
 import org.jabref.model.entry.field.StandardField;
@@ -19,10 +21,17 @@ import org.jabref.search.SearchParser;
 public class SearchQueryExtractorVisitor extends SearchBaseVisitor<List<SearchQueryNode>> {
 
     private final boolean searchBarRegex;
+    private final boolean searchBarCaseSensitive;
+    private final List<ContainsTerm> containsTerms = new ArrayList<>();
     private boolean isNegated = false;
 
     public SearchQueryExtractorVisitor(EnumSet<SearchFlags> searchFlags) {
         searchBarRegex = searchFlags.contains(SearchFlags.REGULAR_EXPRESSION);
+        searchBarCaseSensitive = searchFlags.contains(SearchFlags.CASE_SENSITIVE);
+    }
+
+    List<ContainsTerm> containsTerms() {
+        return containsTerms;
     }
 
     @Override
@@ -95,6 +104,7 @@ public class SearchQueryExtractorVisitor extends SearchBaseVisitor<List<SearchQu
         // unfielded terms, check the search bar flags
         if (ctx.FIELD() == null) {
             if (!searchBarRegex) {
+                containsTerms.add(new ContainsTerm(Optional.empty(), term, searchBarCaseSensitive));
                 term = SearchQueryConversion.escapeRegexLiteral(term);
             }
             return List.of(new SearchQueryNode(Optional.empty(), term));
@@ -115,16 +125,16 @@ public class SearchQueryExtractorVisitor extends SearchBaseVisitor<List<SearchQu
                     field;
         };
 
-        if (ctx.operator() != null) {
-            int operator = ctx.operator().getStart().getType();
-            if (operator != SearchParser.REQUAL && operator != SearchParser.CREEQUAL) {
-                term = SearchQueryConversion.escapeRegexLiteral(term);
-            }
+        Optional<Field> searchField = SearchFieldConstants.ANY_FIELD.equals(field)
+                                      ? Optional.empty()
+                                      : Optional.of(FieldFactory.parseField(field));
+        int operator = ctx.operator().getStart().getType();
+        if (operator == SearchParser.EQUAL || operator == SearchParser.CONTAINS || operator == SearchParser.CEQUAL) {
+            containsTerms.add(new ContainsTerm(searchField, term, operator == SearchParser.CEQUAL));
         }
-
-        if (SearchFieldConstants.ANY_FIELD.equals(field)) {
-            return List.of(new SearchQueryNode(Optional.empty(), term));
+        if (operator != SearchParser.REQUAL && operator != SearchParser.CREEQUAL) {
+            term = SearchQueryConversion.escapeRegexLiteral(term);
         }
-        return List.of(new SearchQueryNode(Optional.of(FieldFactory.parseField(field)), term));
+        return List.of(new SearchQueryNode(searchField, term));
     }
 }

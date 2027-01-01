@@ -19,7 +19,6 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,9 +35,9 @@ public class XmpPdfExporter extends Exporter {
     }
 
     @Override
-    public void export(@NonNull BibDatabaseContext databaseContext,
-                       @NonNull Path pdfFile,
-                       @NonNull List<BibEntry> entries)
+    public void export(BibDatabaseContext databaseContext,
+                       Path pdfFile,
+                       List<BibEntry> entries)
             throws IOException, TransformerException {
         Path filePath = pdfFile.toAbsolutePath();
 

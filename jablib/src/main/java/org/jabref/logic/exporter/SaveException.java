@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /// Exception thrown if saving goes wrong. If caused by a specific
 /// entry, keeps track of which entry caused the problem.
 public class SaveException extends Exception {
-    private @Nullable BibEntry entry;
+    private final @Nullable BibEntry entry;
 
     public SaveException(String message) {
         super(message);
@@ -21,22 +21,24 @@ public class SaveException extends Exception {
         entry = null;
     }
 
-    public SaveException(String message, @Nullable BibEntry entry) {
+    public SaveException(String message, BibEntry entry) {
         super(message);
         this.entry = entry;
     }
 
-    public SaveException(String message, @Nullable BibEntry entry, Throwable base) {
+    public SaveException(String message, BibEntry entry, Throwable base) {
         super(message, base);
         this.entry = entry;
     }
 
     public SaveException(Throwable base) {
         super(base.getMessage(), base);
+        entry = null;
     }
 
     public SaveException(Throwable base, BibEntry entry) {
-        this(base.getMessage(), entry, base);
+        super(base.getMessage(), base);
+        this.entry = entry;
     }
 
     public Optional<BibEntry> getEntry() {
