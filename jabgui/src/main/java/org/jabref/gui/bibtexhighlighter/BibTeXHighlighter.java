@@ -57,13 +57,13 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     private List<Range> extraHighlights = List.of();
     private String extraHighlightStyle = "";
     private @Nullable SearchQuery cachedMatchQuery;
-    private Optional<String> unfieldedPattern = Optional.empty();
+    private Optional<Highlighter.InMemoryPattern> unfieldedPattern = Optional.empty();
     private final List<FieldSearch> fieldSearches = new ArrayList<>();
     private final Map<FieldSearch, SourceMatches> matchesByField = new HashMap<>();
     private final Map<Integer, List<Range>> fieldMatchesByLine = new HashMap<>();
 
     @NullMarked
-    private record FieldSearch(Field field, Range range, String pattern) {
+    private record FieldSearch(Field field, Range range, Highlighter.InMemoryPattern pattern) {
     }
 
     // Match ranges are 1-based and end-inclusive relative to offset.
@@ -300,15 +300,14 @@ public class BibTeXHighlighter implements SyntaxDecorator {
         fieldSearches.clear();
         matchesByField.clear();
         fieldMatchesByLine.clear();
-        Map<Optional<Field>, List<String>> terms = Highlighter.groupTermsByField(query);
-        unfieldedPattern = Highlighter.buildSearchPattern(terms.getOrDefault(Optional.empty(), List.of()));
+        Map<Optional<Field>, Highlighter.InMemoryPattern> patterns = Highlighter.groupInMemoryPatternsByField(query);
+        unfieldedPattern = Optional.ofNullable(patterns.get(Optional.empty()));
         // The writer's offsets become stale as soon as the user edits the source.
         if (serializedSource.equals(cachedFullText)) {
-            terms.forEach((field, fieldTerms) -> field.ifPresent(value -> {
+            patterns.forEach((field, pattern) -> field.ifPresent(value -> {
                 Range fieldRange = fieldPositions.get(value);
                 if (fieldRange != null) {
-                    Highlighter.buildSearchPattern(fieldTerms)
-                               .ifPresent(pattern -> fieldSearches.add(new FieldSearch(value, fieldRange, pattern)));
+                    fieldSearches.add(new FieldSearch(value, fieldRange, pattern));
                 }
             }));
         }

@@ -12,7 +12,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4
+      - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4
         with:
           labels: first contrib
           pr-opened-msg: >
@@ -33,3 +33,23 @@ jobs:
 
 
             Please ensure that your pull request is in line with our [AI Usage Policy](https://github.com/JabRef/jabref/blob/main/AI_USAGE_POLICY.md) and make necessary disclosures.
+
+  # Without maintainer edits, neither maintainers nor "On PR opened/updated" can resolve merge conflicts.
+  # Forks owned by an organization are skipped: GitHub does not offer the option there.
+  ask-for-maintainer-edits:
+    if: >
+      github.repository == 'JabRef/jabref' &&
+      github.event.pull_request.head.repo.fork &&
+      github.event.pull_request.head.repo.owner.type == 'User' &&
+      !github.event.pull_request.maintainer_can_modify
+    runs-on: ubuntu-slim
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR_NUMBER" --body 'Maintainers cannot push to the branch of this pull request, for example to resolve merge conflicts. Please tick "Allow edits by maintainers" in the sidebar on the right ([GitHub documentation](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/allowing-changes-to-a-pull-request-branch-created-from-a-fork)).'

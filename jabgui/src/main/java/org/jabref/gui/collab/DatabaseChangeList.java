@@ -54,8 +54,7 @@ public final class DatabaseChangeList {
                         .ifPresent(changes::add));
 
         differences.getEntryDifferences().forEach(diff ->
-                createBibEntryDiff(originalDatabase, databaseChangeResolverFactory, diff)
-                        .ifPresent(changes::add));
+                changes.add(createBibEntryDiff(originalDatabase, databaseChangeResolverFactory, diff)));
 
         return Collections.unmodifiableList(changes);
     }
@@ -80,19 +79,14 @@ public final class DatabaseChangeList {
         return Optional.of(new BibTexStringRename(diff.getOriginalString().get(), diff.getNewString().get(), originalDatabase, databaseChangeResolverFactory));
     }
 
-    private static Optional<DatabaseChange> createBibEntryDiff(BibDatabaseContext originalDatabase, DatabaseChangeResolverFactory databaseChangeResolverFactory, BibEntryDiff diff) {
-        if (diff.originalEntry() == null && diff.newEntry() == null) {
-            return Optional.empty();
-        }
-
-        if (diff.originalEntry() == null) {
-            return Optional.of(new EntryAdd(diff.newEntry(), originalDatabase, databaseChangeResolverFactory));
-        }
-
-        if (diff.newEntry() == null) {
-            return Optional.of(new EntryDelete(diff.originalEntry(), originalDatabase, databaseChangeResolverFactory));
-        }
-
-        return Optional.of(new EntryChange(diff.originalEntry(), diff.newEntry(), originalDatabase, databaseChangeResolverFactory));
+    private static DatabaseChange createBibEntryDiff(BibDatabaseContext originalDatabase, DatabaseChangeResolverFactory databaseChangeResolverFactory, BibEntryDiff diff) {
+        return switch (diff) {
+            case BibEntryDiff.Added added ->
+                    new EntryAdd(added.newEntry(), originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Deleted deleted ->
+                    new EntryDelete(deleted.originalEntry(), originalDatabase, databaseChangeResolverFactory);
+            case BibEntryDiff.Modified modified ->
+                    new EntryChange(modified.originalEntry(), modified.newEntry(), originalDatabase, databaseChangeResolverFactory);
+        };
     }
 }

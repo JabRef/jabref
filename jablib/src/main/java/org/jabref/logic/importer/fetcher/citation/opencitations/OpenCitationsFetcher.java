@@ -20,11 +20,9 @@ import org.jabref.model.entry.identifier.DOI;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public class OpenCitationsFetcher implements CitationFetcher {
     public static final String FETCHER_NAME = "OpenCitations";
 

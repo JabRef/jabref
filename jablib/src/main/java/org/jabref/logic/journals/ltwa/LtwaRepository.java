@@ -73,13 +73,13 @@ public class LtwaRepository {
     /// @param title The title to be abbreviated
     /// @return The abbreviated title
     public Optional<String> abbreviate(String title) {
-        if (title == null || title.isEmpty()) {
+        if (title.isEmpty()) {
             return Optional.empty();
         }
 
         return Optional.of(title)
-                       .flatMap(NormalizeUtils::toNFKC)
-                       .flatMap(normalizedTitle -> {
+                       .map(NormalizeUtils::toNFKC)
+                       .map(normalizedTitle -> {
                            CharStream charStream = CharStreams.fromString(normalizedTitle);
                            LtwaLexer lexer = new LtwaLexer(charStream);
                            CommonTokenStream tokens = new CommonTokenStream(lexer);
@@ -102,7 +102,6 @@ public class LtwaRepository {
         private boolean addSpace = false;
         private int lastPartPosition = -1;
         private int abbreviatedTitlePosition = 0;
-        private boolean error = false;
 
         public AbbreviationListener(String originalTitle, PrefixTree<LtwaEntry> prefix, PrefixTree<LtwaEntry> suffix) {
             this.originalTitle = originalTitle;
@@ -169,16 +168,7 @@ public class LtwaRepository {
             }
 
             String remainingTitle = originalTitle.substring(position);
-            Optional<String> normalizedOpt = NormalizeUtils.normalize(remainingTitle)
-                                                           .map(String::toLowerCase);
-
-            if (normalizedOpt.isEmpty()) {
-                error = true;
-                appendWithSpace(initialText);
-                return;
-            }
-
-            String normalizedRemaining = normalizedOpt.get();
+            String normalizedRemaining = NormalizeUtils.normalize(remainingTitle).toLowerCase();
 
             List<LtwaEntry> matchingEntries = findMatchingEntries(normalizedRemaining);
 
@@ -195,12 +185,7 @@ public class LtwaRepository {
             }
 
             abbreviatedTitlePosition += bestEntry.word().length();
-            Optional<String> matchedOpt = restoreCapitalizationAndDiacritics(bestEntry.abbreviation(), remainingTitle);
-            if (matchedOpt.isPresent()) {
-                appendWithSpace(matchedOpt.get());
-            } else {
-                error = true;
-            }
+            appendWithSpace(restoreCapitalizationAndDiacritics(bestEntry.abbreviation(), remainingTitle));
         }
 
         /// Find matching entries from prefix and suffix trees
@@ -263,17 +248,13 @@ public class LtwaRepository {
             addSpace = true;
         }
 
-        public Optional<String> getResult() {
-            return error ? Optional.empty() : Optional.of(result.toString());
+        public String getResult() {
+            return result.toString();
         }
     }
 
     /// Restore capitalization and diacritics from the original text to the abbreviation
-    private static Optional<String> restoreCapitalizationAndDiacritics(String abbreviation, String original) {
-        if (abbreviation == null || original == null) {
-            return Optional.empty();
-        }
-
+    private static String restoreCapitalizationAndDiacritics(String abbreviation, String original) {
         int abbrCodePointCount = abbreviation.codePointCount(0, abbreviation.length());
         int origCodePointCount = original.codePointCount(0, original.length());
 
@@ -281,21 +262,18 @@ public class LtwaRepository {
             abbreviation = abbreviation.substring(0, abbreviation.offsetByCodePoints(0, origCodePointCount));
         }
 
-        return NormalizeUtils.toNFKC(abbreviation)
-                             .map(normalized -> {
-                                 int[] normalizedAbbrCodePoints = normalized.codePoints().toArray();
-                                 int[] origCodePoints = original.codePoints().toArray();
-                                 int[] resultCodePoints = Arrays.copyOf(normalizedAbbrCodePoints,
-                                         Math.min(normalizedAbbrCodePoints.length, origCodePoints.length));
-                                 IntStream.range(0, resultCodePoints.length)
-                                          .forEach(i -> preserveOriginalCharacterProperties(
-                                                  normalizedAbbrCodePoints[i],
-                                                  origCodePoints[i],
-                                                  resultCodePoints,
-                                                  i));
+        int[] normalizedAbbrCodePoints = NormalizeUtils.toNFKC(abbreviation).codePoints().toArray();
+        int[] origCodePoints = original.codePoints().toArray();
+        int[] resultCodePoints = Arrays.copyOf(normalizedAbbrCodePoints,
+                Math.min(normalizedAbbrCodePoints.length, origCodePoints.length));
+        IntStream.range(0, resultCodePoints.length)
+                 .forEach(i -> preserveOriginalCharacterProperties(
+                         normalizedAbbrCodePoints[i],
+                         origCodePoints[i],
+                         resultCodePoints,
+                         i));
 
-                                 return new String(resultCodePoints, 0, resultCodePoints.length);
-                             });
+        return new String(resultCodePoints, 0, resultCodePoints.length);
     }
 
     /// Helper method to preserve original character properties (case, diacritics)
@@ -305,10 +283,9 @@ public class LtwaRepository {
         String normalizedCharStr = new String(Character.toChars(normalizedChar));
         String origCharStr = new String(Character.toChars(originalChar));
 
-        NormalizeUtils.toNFKC(origCharStr)
-                      .filter(normalizedOrigChar -> !normalizedOrigChar.isEmpty() &&
-                              normalizedCharStr.equalsIgnoreCase(normalizedOrigChar))
-                      .ifPresent(_ -> resultCodePoints[index] = originalChar);
+        if (normalizedCharStr.equalsIgnoreCase(NormalizeUtils.toNFKC(origCharStr))) {
+            resultCodePoints[index] = originalChar;
+        }
     }
 
     /// Determines if a title matches an LTWA entry

@@ -105,15 +105,15 @@ class SynchronizationSimulatorTest {
         };
 
         clientContextA = new BibDatabaseContext();
-        DBMSSynchronizer synchronizerA = new DBMSSynchronizer(clientContextA, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdateExecutor, Runnable::run, offlineChangesDirectory.resolve("clientA"));
+        DBMSSynchronizer synchronizerA = new DBMSSynchronizer(clientContextA, dbmsConnection, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdateExecutor, Runnable::run, offlineChangesDirectory.resolve("clientA"));
         clientContextA.convertToSharedDatabase(synchronizerA);
-        clientContextA.getDBMSSynchronizer().openSharedDatabase(dbmsConnection);
+        clientContextA.getDBMSSynchronizer().openSharedDatabase();
 
         clientContextB = new BibDatabaseContext();
-        DBMSSynchronizer synchronizerB = new DBMSSynchronizer(clientContextB, ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdateExecutor, Runnable::run, offlineChangesDirectory.resolve("clientB"));
-        clientContextB.convertToSharedDatabase(synchronizerB);
         // use a second connection, because this is another client (typically on another machine)
-        clientContextB.getDBMSSynchronizer().openSharedDatabase(connectorTest.getTestDBMSConnection());
+        DBMSSynchronizer synchronizerB = new DBMSSynchronizer(clientContextB, connectorTest.getTestDBMSConnection(), ',', fieldPreferences, pattern, new DummyFileUpdateMonitor(), "UserAndHost", new VirtualThreadTaskExecutor(), remoteUpdateExecutor, Runnable::run, offlineChangesDirectory.resolve("clientB"));
+        clientContextB.convertToSharedDatabase(synchronizerB);
+        clientContextB.getDBMSSynchronizer().openSharedDatabase();
         eventListenerB = new SynchronizationEventListenerTest();
         clientContextB.getDBMSSynchronizer().registerListener(eventListenerB);
     }

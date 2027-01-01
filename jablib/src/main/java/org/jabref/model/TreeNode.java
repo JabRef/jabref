@@ -422,39 +422,32 @@ public abstract class TreeNode<T extends TreeNode<T>> {
         }
     }
 
-    /// Sorts the list of children according to the order induced by the specified [Comparator].
-    ///
-    /// All children must be mutually comparable using the specified comparator
-    /// (that is, `c.compare(e1, e2)` must not throw a `ClassCastException`
-    /// for any children `e1` and `e2` in the list).
+    /// Sorts the children according to the comparator and reports each changed order as a permutation.
     ///
     /// @param comparator the comparator used to compare the child nodes
     /// @param recursive  if true the whole subtree is sorted
-    /// @throws NullPointerException if the comparator is null
+    // [impl->req~groups.sorting.preserves-membership~1]
     public void sortChildren(Comparator<? super T> comparator, boolean recursive) {
-        if (this.isLeaf()) {
-            return; // nothing to sort
-        }
-
-        int j = getNumberOfChildren() - 1;
-        int lastModified;
-        while (j > 0) {
-            lastModified = j + 1;
-            j = -1;
-            for (int i = 1; i < lastModified; ++i) {
-                T child1 = getChildAt(i - 1).get();
-                T child2 = getChildAt(i).get();
-                if (comparator.compare(child1, child2) > 0) {
-                    child1.moveTo((T) this, i);
-                    j = i;
-                }
+        for (int i = 1; i < children.size(); i++) {
+            if (comparator.compare(children.get(i - 1), children.get(i)) > 0) {
+                reorderChildren(comparator);
+                break;
             }
         }
         if (recursive) {
-            for (T child : getChildren()) {
+            for (T child : children) {
                 child.sortChildren(comparator, true);
             }
         }
+    }
+
+    /// Sorts the direct children in place while preserving their identities and parent links.
+    ///
+    /// @param comparator the comparator used to compare the child nodes
+    public void reorderChildren(Comparator<? super T> comparator) {
+        FXCollections.sort(children, comparator);
+
+        notifyAboutDescendantChange((T) this);
     }
 
     /// Removes this node from its parent and makes it a child of the specified node

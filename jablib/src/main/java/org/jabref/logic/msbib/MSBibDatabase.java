@@ -3,14 +3,17 @@ package org.jabref.logic.msbib;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.SequencedSet;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.io.XmlParserFactory;
+import org.jabref.logic.util.io.XmlParserFactory.DoctypePolicy;
 import org.jabref.model.database.BibDatabase;
 import org.jabref.model.entry.BibEntry;
 
@@ -33,15 +36,10 @@ public class MSBibDatabase {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MSBibDatabase.class);
 
-    private final DocumentBuilderFactory factory;
-
-    private Set<MSBibEntry> entriesForExport;
+    private final SequencedSet<MSBibEntry> entriesForExport = new LinkedHashSet<>();
 
     /// Creates a [MSBibDatabase] for **import**
     public MSBibDatabase() {
-        entriesForExport = new HashSet<>();
-        factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
     }
 
     /// Creates a new [MSBibDatabase] for **export**.
@@ -50,28 +48,27 @@ public class MSBibDatabase {
     /// @param database The bib database
     /// @param entries  List of [BibEntry]
     public MSBibDatabase(BibDatabase database, List<BibEntry> entries) {
-        this();
-        List<BibEntry> resolvedEntries;
-        if (entries == null) {
-            resolvedEntries = database.resolveForStrings(database.getEntries(), false);
-        } else {
-            resolvedEntries = database.resolveForStrings(entries, false);
+        for (BibEntry entry : database.resolveForStrings(entries, false)) {
+            entriesForExport.add(MSBibConverter.convert(entry));
         }
-        setEntriesForExport(resolvedEntries);
     }
 
     /// Imports entries from an office XML file
     ///
     /// @return List of [BibEntry]
-    public List<BibEntry> importEntriesFromXml(BufferedReader reader) {
-        entriesForExport = new HashSet<>();
+    public List<BibEntry> importEntriesFromXml(BufferedReader reader) throws IOException {
+        entriesForExport.clear();
+        DocumentBuilderFactory factory = XmlParserFactory.createDocumentBuilderFactory(DoctypePolicy.REJECT);
+        if (factory != null) {
+            factory.setNamespaceAware(true);
+        }
         Document inputDocument;
         try {
-            DocumentBuilder documentBuilder = factory.newDocumentBuilder();
+            DocumentBuilder documentBuilder = XmlParserFactory.createDocumentBuilder(factory);
             inputDocument = documentBuilder.parse(new InputSource(reader));
-        } catch (ParserConfigurationException | SAXException | IOException e) {
+        } catch (ParserConfigurationException | SAXException e) {
             LOGGER.debug("Could not parse document", e);
-            return List.of();
+            throw new IOException(Localization.lang("Could not parse MSBib document"), e);
         }
         NodeList rootList = inputDocument.getElementsByTagNameNS("*", "Sources");
         if (rootList.getLength() == 0) {
@@ -92,34 +89,20 @@ public class MSBibDatabase {
         return bibitems;
     }
 
-    private void setEntriesForExport(List<BibEntry> entriesToAdd) {
-        entriesForExport = new HashSet<>();
-        for (BibEntry entry : entriesToAdd) {
-            MSBibEntry newMods = MSBibConverter.convert(entry);
-            entriesForExport.add(newMods);
+    public Document getDomForExport() throws ParserConfigurationException {
+        Document document = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder().newDocument();
+
+        Element rootNode = document.createElementNS(NAMESPACE, PREFIX + "Sources");
+        rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns", NAMESPACE);
+        rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/",
+                "xmlns:" + PREFIX.substring(0, PREFIX.length() - 1), NAMESPACE);
+        rootNode.setAttribute("SelectedStyle", "");
+
+        for (MSBibEntry entry : entriesForExport) {
+            Node node = entry.getEntryDom(document);
+            rootNode.appendChild(node);
         }
-    }
-
-    public Document getDomForExport() {
-        Document document = null;
-        try {
-            DocumentBuilder documentBuilder = factory.newDocumentBuilder();
-            document = documentBuilder.newDocument();
-
-            Element rootNode = document.createElementNS(NAMESPACE, PREFIX + "Sources");
-            rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns", NAMESPACE);
-            rootNode.setAttributeNS("http://www.w3.org/2000/xmlns/",
-                    "xmlns:" + PREFIX.substring(0, PREFIX.length() - 1), NAMESPACE);
-            rootNode.setAttribute("SelectedStyle", "");
-
-            for (MSBibEntry entry : entriesForExport) {
-                Node node = entry.getEntryDom(document);
-                rootNode.appendChild(node);
-            }
-            document.appendChild(rootNode);
-        } catch (ParserConfigurationException e) {
-            LOGGER.warn("Could not build XML document", e);
-        }
+        document.appendChild(rootNode);
         return document;
     }
 }

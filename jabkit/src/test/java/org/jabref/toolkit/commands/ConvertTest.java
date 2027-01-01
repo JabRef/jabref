@@ -90,6 +90,19 @@ class ConvertTest extends AbstractJabKitTest {
     }
 
     @Test
+    void inputFormatIsDetectedWhenNotGiven(@TempDir Path tempDir) throws IOException {
+        Path input = getClassResourceAsPath("origin.bib").toAbsolutePath();
+        Path output = tempDir.resolve("output.bib");
+
+        int exitCode = commandLine.executeToLog("convert",
+                "--input=" + input,
+                "--output=" + output);
+
+        assertEquals(0, exitCode);
+        assertTrue(Files.readString(output).contains("Darwin1888"));
+    }
+
+    @Test
     void noOutputGeneratesNothing(@TempDir Path tempDir) throws IOException {
         Path origin = getClassResourceAsPath("origin.bib").toAbsolutePath();
         Path newPath = tempDir.resolve("origin.bib");

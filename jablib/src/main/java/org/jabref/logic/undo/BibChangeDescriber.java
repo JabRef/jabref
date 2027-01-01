@@ -5,6 +5,8 @@ import org.jabref.model.entry.field.FieldTextMapper;
 import org.jabref.model.undo.BibChange;
 import org.jabref.model.undo.ChangeSet;
 import org.jabref.model.undo.UndoableChangeType;
+import org.jabref.model.undo.UndoableCommentsChange;
+import org.jabref.model.undo.UndoableConflictedCopyReceipt;
 import org.jabref.model.undo.UndoableFieldChange;
 import org.jabref.model.undo.UndoableGroupTreeChange;
 import org.jabref.model.undo.UndoableInsertEntries;
@@ -17,8 +19,6 @@ import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.undo.UndoableReplaceStrings;
 import org.jabref.model.undo.UndoableStringChange;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Names a change as the user would recognise it, for the message the Undo and Redo actions show.
 ///
 /// The text lives here rather than on the change records: a [BibChange] is a model value and
@@ -30,7 +30,6 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// The switch is exhaustive over the sealed interface: a new kind of change does not compile
 /// until it has been given a description here.
-@NullMarked
 public class BibChangeDescriber {
 
     private BibChangeDescriber() {
@@ -44,6 +43,8 @@ public class BibChangeDescriber {
                     Localization.lang("Change field %0", FieldTextMapper.getDisplayName(fieldChange.field()));
             case UndoableChangeType _ ->
                     Localization.lang("Change entry type");
+            case UndoableCommentsChange _ ->
+                    Localization.lang("Change entry comments");
             case UndoableInsertEntries insert ->
                     insert.entries().size() == 1 ? Localization.lang("Insert entry") : Localization.lang("Insert entries");
             case UndoableRemoveEntries remove ->
@@ -52,7 +53,8 @@ public class BibChangeDescriber {
                     Localization.lang("Replace entry");
             case UndoableGroupTreeChange _ ->
                     Localization.lang("Edit groups");
-            case UndoableMetaDataChange _ ->
+            case UndoableMetaDataChange _,
+                 UndoableConflictedCopyReceipt _ ->
                     Localization.lang("Change library settings");
             case UndoablePreambleChange _ ->
                     Localization.lang("Change preamble");

@@ -12,6 +12,7 @@ import org.jabref.model.search.query.SearchQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,6 +70,15 @@ class InMemoryLibrarySearcherTest {
     }
 
     @Test
+    void keywordSearchDecodesQueryWhenKeywordIsAlreadyUnicode() {
+        BibEntry entry = new BibEntry().withField(StandardField.KEYWORDS, "Düsseldorf, Köln");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("anykeyword==D{\\\"{u}}sseldorf")));
+    }
+
+    @Test
     void regexSearchFoldsDecodedUnicodeAccordingToCaseMode() {
         BibEntry entry = new BibEntry().withField(StandardField.TITLE, "{\\\"{O}}ln");
         databaseContext.getDatabase().insertEntry(entry);
@@ -97,5 +107,76 @@ class InMemoryLibrarySearcherTest {
         List<BibEntry> matches = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences)
                 .getMatches(new SearchQuery("key=Smith_2020"));
         assertEquals(List.of(), matches);
+    }
+
+    // [utest->req~search.unaccented-contains~1]
+    @Test
+    void literalSearchStillMatchesPartOfADecomposedHangulSyllable() {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "가");
+        databaseContext.getDatabase().insertEntry(entry);
+
+        assertEquals(List.of(entry), new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences)
+                .getMatches(new SearchQuery("title=ᄀ")));
+    }
+
+    // [utest->req~search.unaccented-contains~1]
+    @Test
+    void searchWithoutHamzaMatchesArabicTextWithHamza() {
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "أحمد");
+        databaseContext.getDatabase().insertEntry(entry);
+
+        assertEquals(List.of(entry), new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences)
+                .getMatches(new SearchQuery("author=احمد")));
+    }
+
+    // [utest->req~search.unaccented-contains~1]
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            か, が
+            は, ぱ
+            かき, かぎ
+            かき, か\u3099き
+            บน, บิน
+            कल, कुल
+            """)
+    void searchPreservesKanaVoicingAndVowelSigns(String term, String title) {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, title);
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("title=" + term)));
+    }
+
+    @Test
+    void voicedKanaInQueryStillAllowsAccentFolding() {
+        BibEntry entry = new BibEntry().withField(StandardField.TITLE, "がé");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("title=がe")));
+    }
+
+    @Test
+    void termWithoutAccentsMatchesAccentedText() {
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Képes");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("Kepes")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("author=kepes")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("Képes")));
+        assertEquals(List.of(entry), searcher.getMatches(new SearchQuery("author=!Kepes")));
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("author=!kepes")));
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("author==Kepes")));
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("author=~Kepes")));
+    }
+
+    @Test
+    void accentedTermDoesNotMatchPlainText() {
+        BibEntry entry = new BibEntry().withField(StandardField.AUTHOR, "Kepes");
+        databaseContext.getDatabase().insertEntry(entry);
+        InMemoryLibrarySearcher searcher = new InMemoryLibrarySearcher(databaseContext, bibEntryPreferences);
+
+        assertEquals(List.of(), searcher.getMatches(new SearchQuery("Képes")));
     }
 }

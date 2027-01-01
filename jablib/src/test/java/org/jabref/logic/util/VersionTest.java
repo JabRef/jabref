@@ -24,12 +24,6 @@ class VersionTest {
     }
 
     @Test
-    void unknownVersionAsNull() {
-        Version version = Version.parse(null);
-        assertEquals(BuildInfo.UNKNOWN_VERSION, version.getFullVersion());
-    }
-
-    @Test
     void unknownVersionAsEmptyString() {
         Version version = Version.parse("");
         assertEquals(BuildInfo.UNKNOWN_VERSION, version.getFullVersion());
@@ -248,13 +242,6 @@ class VersionTest {
     void changelogWithThreeDigits() {
         Version version = Version.parse("3.4.1");
         assertEquals("https://github.com/JabRef/jabref/blob/v3.4.1/CHANGELOG.md", version.getChangelogUrl());
-    }
-
-    @Test
-    void versionNull() {
-        String versionText = null;
-        Version version = Version.parse(versionText);
-        assertEquals(BuildInfo.UNKNOWN_VERSION, version.getFullVersion());
     }
 
     @Test

@@ -30,7 +30,7 @@ public class RTFChars implements LayoutFormatter {
     @Override
     public String format(String field) {
         StringBuilder sb = new StringBuilder();
-        StringBuilder currentCommand = null;
+        StringBuilder currentCommand = new StringBuilder();
         boolean escaped = false;
         boolean incommand = false;
         for (int i = 0; i < field.length(); i++) {
@@ -72,11 +72,7 @@ public class RTFChars implements LayoutFormatter {
                             combody = field.substring(i, i + 1);
                         }
 
-                        String result = RTF_CHARS.get(command + combody);
-
-                        if (result != null) {
-                            sb.append(result);
-                        }
+                        RTF_CHARS.get(command + combody).ifPresent(sb::append);
 
                         incommand = false;
                         escaped = false;
@@ -99,10 +95,7 @@ public class RTFChars implements LayoutFormatter {
                     } else if ((c == '}') && (!currentCommand.isEmpty())) {
                         // Seems to be the end of a command like \{aa}. Look it up:
                         String command = currentCommand.toString();
-                        String result = RTF_CHARS.get(command);
-                        if (result != null) {
-                            sb.append(result);
-                        }
+                        RTF_CHARS.get(command).ifPresent(sb::append);
                         incommand = false;
                         escaped = false;
                         continue;

@@ -8,7 +8,7 @@ public class RemoveLatexCommandsFormatter implements LayoutFormatter {
     @Override
     public String format(String field) {
         StringBuilder cleanedField = new StringBuilder();
-        StringBuilder currentCommand = null;
+        StringBuilder currentCommand = new StringBuilder();
         char currentCharacter;
         boolean escaped = false;
         boolean incommand = false;

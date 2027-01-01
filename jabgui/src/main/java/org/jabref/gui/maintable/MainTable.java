@@ -3,11 +3,15 @@ package org.jabref.gui.maintable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import javafx.collections.ListChangeListener;
 import javafx.css.PseudoClass;
@@ -353,6 +357,24 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
         }
     }
 
+    /// Selects those of the given entries again that are still shown, without scrolling to them.
+    /// The table clears its selection if many of its rows are replaced at once.
+    public void restoreSelection(List<BibEntry> entries) {
+        Set<BibEntry> entriesToSelect = Collections.newSetFromMap(new IdentityHashMap<>());
+        entriesToSelect.addAll(entries);
+        List<Integer> indices = IntStream.range(0, getItems().size())
+                                         .filter(index -> entriesToSelect.contains(getItems().get(index).getEntry()))
+                                         .boxed()
+                                         .toList();
+        if (indices.equals(getSelectionModel().getSelectedIndices())) {
+            return;
+        }
+        getSelectionModel().clearSelection();
+        if (!indices.isEmpty()) {
+            getSelectionModel().selectIndices(indices.getFirst(), indices.stream().skip(1).mapToInt(Integer::intValue).toArray());
+        }
+    }
+
     /// If the entries are equal according to the comparator, compare them by their index in the database.
     /// The comparison should ideally be based on the database index, but retrieving the index takes log(n), see [org.jabref.model.database.BibDatabase#indexOf].
     /// Using the entry ID is also valid since IDs are monotonically increasing.
@@ -661,8 +683,7 @@ public class MainTable extends TableView<BibEntryTableViewModel> {
                 .withField(StandardField.DOI, "10.47397/tb/44-3/tb138kopp-jabref")
                 .withField(StandardField.ISSN, "0896-3207")
                 .withField(StandardField.ISSUE, "138")
-                .withField(StandardField.YEAR, "2023")
-                .withChanged(true);
+                .withField(StandardField.YEAR, "2023");
 
         database.getDatabase().insertEntry(exampleEntry);
         return exampleEntry;

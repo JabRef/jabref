@@ -16,5 +16,6 @@
         <b:Number>3</b:Number>
         <b:StandardNumber> MRN: 0937-6429</b:StandardNumber>
         <b:ThesisType>Master's thesis</b:ThesisType>
+        <b:BIBTEX_ThesisTypeIsDefault>true</b:BIBTEX_ThesisTypeIsDefault>
     </b:Source>
 </b:Sources>

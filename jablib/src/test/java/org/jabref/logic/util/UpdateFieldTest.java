@@ -91,35 +91,35 @@ class UpdateFieldTest {
     }
 
     @Test
-    void updateFieldSetToNullClears() {
+    void updateFieldSetToEmptyClears() {
         entry.setField(StandardField.YEAR, "2016");
-        UpdateField.updateField(entry, StandardField.YEAR, null);
+        UpdateField.updateField(entry, StandardField.YEAR, "");
         assertFalse(entry.hasField(StandardField.YEAR));
     }
 
     @Test
-    void updateFieldSetEmptyToNullClears() {
-        UpdateField.updateField(entry, StandardField.YEAR, null);
+    void updateFieldSetUnsetFieldToEmptyDoesNothing() {
+        UpdateField.updateField(entry, StandardField.YEAR, "");
         assertFalse(entry.hasField(StandardField.YEAR));
     }
 
     @Test
-    void updateFieldSetToNullHasFieldChangeContents() {
+    void updateFieldSetToEmptyHasFieldChangeContents() {
         entry.setField(StandardField.YEAR, "2016");
-        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
+        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "");
         assertTrue(change.isPresent());
     }
 
     @Test
-    void updateFieldSetRmptyToNullHasNoFieldChangeContents() {
-        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
+    void updateFieldSetUnsetFieldToEmptyHasNoFieldChangeContents() {
+        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "");
         assertFalse(change.isPresent());
     }
 
     @Test
-    void updateFieldSetToNullCorrectFieldChangeContents() {
+    void updateFieldSetToEmptyCorrectFieldChangeContents() {
         entry.setField(StandardField.YEAR, "2016");
-        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, null);
+        Optional<FieldChange> change = UpdateField.updateField(entry, StandardField.YEAR, "");
         assertEquals("", change.get().newValue());
         assertEquals(StandardField.YEAR, change.get().field());
         assertEquals("2016", change.get().oldValue());
