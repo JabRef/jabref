@@ -5,11 +5,17 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import org.jabref.logic.importer.ImportFormatReader;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.preferences.OwnerPreferences;
 import org.jabref.logic.preferences.TimestampPreferences;
+import org.jabref.model.database.BibDatabase;
+import org.jabref.model.entry.BibEntry;
+import org.jabref.model.entry.BibtexString;
+import org.jabref.model.entry.field.StandardField;
+import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
@@ -117,5 +123,23 @@ class ImportResultsMergerTest {
 
         assertTrue(output.toString(StandardCharsets.UTF_8).contains("Imported library has errors: Missing comma at line 1"));
         assertEquals(List.of(warning), mergedResult.warnings());
+    }
+
+    @Test
+    void mergeImportResultsKeepsStringConstantsOfBibtexImport() {
+        BibEntry entry = new BibEntry(StandardEntryType.Article)
+                .withField(StandardField.JOURNAL, "#venue#");
+        BibDatabase importedDatabase = new BibDatabase(List.of(entry));
+        importedDatabase.addString(new BibtexString("venue", "Journal of Computer Science"));
+
+        ParserResult result = ImportResultsMerger.mergeImportResults(
+                List.of(new ImportFormatReader.ImportResult(ImportFormatReader.BIBTEX_FORMAT, new ParserResult(importedDatabase))),
+                ',',
+                mock(OwnerPreferences.class),
+                mock(TimestampPreferences.class));
+
+        assertEquals(Optional.of("Journal of Computer Science"),
+                result.getDatabase().getStringByName("venue").map(BibtexString::getContent));
+        assertEquals(Optional.of("#venue#"), entry.getField(StandardField.JOURNAL));
     }
 }

@@ -94,6 +94,8 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where searching without accents, such as `Kepes`, did not find `Képes`. [#12685](https://github.com/JabRef/jabref/issues/12685)
 - We fixed case-insensitive search highlighting for Unicode text, such as `αθηνα` matching `ΑΘΗΝΑ`. [#18236](https://github.com/JabRef/jabref/pull/18236)
 - We fixed data loss when exporting to MS Office 2007 and importing the file again. [#18297](https://github.com/JabRef/jabref/issues/18297)
+- We fixed an issue where importing a BibTeX file dropped its string constants, so entries silently used a different string definition. [#17895](https://github.com/JabRef/jabref/issues/17895)
+- (other people's lines stay below)
 
 ### Removed
 
