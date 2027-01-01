@@ -14,6 +14,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added digital signatures to the JabRef Windows installer and the JabRef and JabKit portable launchers for Windows. [#1879](https://github.com/JabRef/jabref/issues/1879)
 - We added a [WorldCat](https://search.worldcat.org/) fetcher, which requires an OCLC WSKey entered as `key:secret` in the web search preferences. [#1065](https://github.com/JabRef/jabref/issues/1065)
 - We added BibTeX syntax highlighting when reviewing backup and external library changes. [#18172](https://github.com/JabRef/jabref/pull/18172)
+- We added group counts and highlighted group changes in the "Review backup" dialog. [#17687](https://github.com/JabRef/jabref/issues/17687)
 - We added `jabkit fix`, which checks and repairs a library's formatting by the rules it configures; saving applies them too. [#17948](https://github.com/JabRef/jabref/pull/17948)
 - We added an option to automatically merge changes made to the library file outside JabRef into the open library. [#8431](https://github.com/JabRef/jabref/issues/8431)
 - We added merging of conflicted copies left by sync clients, per library or as a global default (off by default). [#16827](https://github.com/JabRef/jabref/pull/16827)

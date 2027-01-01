@@ -32,9 +32,12 @@ public final class DatabaseChangeList {
     /// @param otherDatabase    This is the other database.
     /// @return an unmodifiable list of `DatabaseChange` required to change `originalDatabase` into `otherDatabase`
     public static List<DatabaseChange> compareAndGetChanges(BibDatabaseContext originalDatabase, BibDatabaseContext otherDatabase, BibEntryTypesManager entryTypesManager, DatabaseChangeResolverFactory databaseChangeResolverFactory) {
-        List<DatabaseChange> changes = new ArrayList<>();
-
         BibDatabaseDiff differences = BibDatabaseDiff.compare(originalDatabase, otherDatabase, entryTypesManager);
+        return getChanges(originalDatabase, differences, databaseChangeResolverFactory);
+    }
+
+    public static List<DatabaseChange> getChanges(BibDatabaseContext originalDatabase, BibDatabaseDiff differences, DatabaseChangeResolverFactory databaseChangeResolverFactory) {
+        List<DatabaseChange> changes = new ArrayList<>();
 
         differences.getMetaDataDifferences().ifPresent(diff -> {
             changes.add(new MetadataChange(diff, originalDatabase, databaseChangeResolverFactory));

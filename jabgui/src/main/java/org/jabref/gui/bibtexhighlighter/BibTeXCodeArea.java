@@ -1,5 +1,6 @@
 package org.jabref.gui.bibtexhighlighter;
 
+import java.util.List;
 import java.util.Map;
 
 import javafx.util.Subscription;
@@ -49,6 +50,11 @@ public class BibTeXCodeArea extends CodeArea {
     /// Associates the writer's field positions with the source that produced them.
     public void setSourceFieldPositions(String source, Map<Field, Range> fieldPositions) {
         highlighter.setSourceFieldPositions(source, fieldPositions);
+    }
+
+    public void setExtraHighlights(List<Range> ranges, String style) {
+        highlighter.setExtraHighlights(ranges, style);
+        refreshHighlighting();
     }
 
     /// Renders the text again, so that it picks up the current colors of the theme.

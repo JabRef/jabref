@@ -54,6 +54,8 @@ public class BibTeXHighlighter implements SyntaxDecorator {
     private List<BibTeXHighlightRegion> cachedRegions = List.of();
     private int[] lineStarts = {0};
     private volatile boolean cacheDirty = true;
+    private List<Range> extraHighlights = List.of();
+    private String extraHighlightStyle = "";
     private @Nullable SearchQuery cachedMatchQuery;
     private Optional<Highlighter.InMemoryPattern> unfieldedPattern = Optional.empty();
     private final List<FieldSearch> fieldSearches = new ArrayList<>();
@@ -89,6 +91,11 @@ public class BibTeXHighlighter implements SyntaxDecorator {
         cachedMatchQuery = null;
     }
 
+    void setExtraHighlights(List<Range> ranges, String style) {
+        this.extraHighlights = List.copyOf(ranges);
+        this.extraHighlightStyle = style;
+    }
+
     /// Builds the styled paragraph for a single line of the model, applying both BibTeX syntax
     /// highlighting and (if a search query is active) search-match highlighting.
     ///
@@ -111,7 +118,13 @@ public class BibTeXHighlighter implements SyntaxDecorator {
 
         addSyntaxSegments(builder, text, lineStarts[index], matches);
         addSearchHighlights(builder, text, matches);
-
+        for (Range range : extraHighlights) {
+            int start = Math.max(0, range.start() - lineStarts[index]);
+            int end = Math.min(text.length(), range.end() - lineStarts[index]);
+            if (start < end) {
+                builder.addHighlight(start, end - start, extraHighlightStyle);
+            }
+        }
         return builder.build();
     }
 

@@ -23,6 +23,7 @@ import org.jabref.gui.collab.stringrename.BibTexStringRenameDetailsView;
 import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
+import org.jabref.logic.bibtex.comparator.GroupMembershipDiff;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -53,6 +54,11 @@ public class DatabaseChangeDetailsViewFactory {
     }
 
     public DatabaseChangeDetailsView create(DatabaseChange databaseChange) {
+        return create(databaseChange, GroupMembershipDiff.Comparison.EMPTY);
+    }
+
+    DatabaseChangeDetailsView create(DatabaseChange databaseChange, GroupMembershipDiff.Comparison comparison) {
+        var memberships = comparison.memberships();
         return switch (databaseChange) {
             case EntryChange entryChange ->
                     new EntryChangeDetailsView(
@@ -64,7 +70,8 @@ public class DatabaseChangeDetailsViewFactory {
                             entryTypesManager,
                             previewViewer,
                             taskExecutor,
-                            nativeDesktop
+                            nativeDesktop,
+                            comparison
                     );
             case EntryAdd entryAdd ->
                     new EntryWithPreviewAndSourceDetailsView(
@@ -93,10 +100,10 @@ public class DatabaseChangeDetailsViewFactory {
             case MetadataChange metadataChange ->
                     new MetadataChangeDetailsView(
                             metadataChange,
-                            preferences.getCitationKeyPatternPreferences().getKeyPatterns()
+                            preferences.getCitationKeyPatternPreferences().getKeyPatterns(), memberships
                     );
             case GroupChange groupChange ->
-                    new GroupChangeDetailsView(groupChange);
+                    new GroupChangeDetailsView(groupChange, memberships);
             case PreambleChange preambleChange ->
                     new PreambleChangeDetailsView(preambleChange);
         };

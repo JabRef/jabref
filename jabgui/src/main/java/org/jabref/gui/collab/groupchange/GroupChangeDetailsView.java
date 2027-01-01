@@ -1,10 +1,13 @@
 package org.jabref.gui.collab.groupchange;
 
+import java.util.List;
 import java.util.Optional;
 
 import javafx.geometry.Orientation;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -13,6 +16,7 @@ import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffHighlighter
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.DiffTextArea;
 import org.jabref.gui.mergeentries.threewaymerge.diffhighlighter.SplitDiffHighlighter;
 import org.jabref.gui.theme.StyleClasses;
+import org.jabref.logic.bibtex.comparator.GroupMembershipDiff;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.model.groups.GroupTreeNode;
 
@@ -22,21 +26,30 @@ import org.jspecify.annotations.NullMarked;
 public final class GroupChangeDetailsView extends DatabaseChangeDetailsView {
 
     public GroupChangeDetailsView(GroupChange groupChange) {
+        this(groupChange, List.of());
+    }
+
+    public GroupChangeDetailsView(GroupChange groupChange, List<GroupMembershipDiff> memberships) {
         this(groupChange,
                 Localization.lang("%0. Accepting the change replaces the complete groups tree with the externally modified groups tree.", groupChange.getName()),
                 Localization.lang("In JabRef"),
                 Localization.lang("On disk"),
-                DiffHighlighter.BasicDiffMethod.CHARS);
+                DiffHighlighter.BasicDiffMethod.CHARS, memberships);
     }
 
     public GroupChangeDetailsView(GroupChange groupChange, String labelValue, String leftLabelText, String rightLabelText, DiffHighlighter.BasicDiffMethod diffMethod) {
+        this(groupChange, labelValue, leftLabelText, rightLabelText, diffMethod, List.of());
+    }
+
+    private GroupChangeDetailsView(GroupChange groupChange, String labelValue, String leftLabelText, String rightLabelText,
+                                   DiffHighlighter.BasicDiffMethod diffMethod, List<GroupMembershipDiff> memberships) {
         Label label = new Label(labelValue);
         label.setWrapText(true);
 
         SplitPane diffPane = createGroupDiffSplitPane(
                 groupChange.getGroupDiff().originalGroupRoot(),
                 groupChange.getGroupDiff().newGroupRoot(),
-                leftLabelText, rightLabelText, diffMethod);
+                leftLabelText, rightLabelText, diffMethod, memberships);
         VBox container = new VBox(12, label, diffPane);
         VBox.setVgrow(diffPane, Priority.ALWAYS);
         setAllAnchorsAndAttachChild(container);
@@ -46,31 +59,62 @@ public final class GroupChangeDetailsView extends DatabaseChangeDetailsView {
     ///
     /// @return Configured SplitPane showing groups differences
     public static SplitPane createGroupDiffSplitPane(Optional<GroupTreeNode> originalGroups, Optional<GroupTreeNode> newGroups, String leftLabelText, String rightLabelText, DiffHighlighter.BasicDiffMethod diffMethod) {
+        return createGroupDiffSplitPane(originalGroups, newGroups, leftLabelText, rightLabelText, diffMethod, List.of());
+    }
+
+    public static SplitPane createGroupDiffSplitPane(Optional<GroupTreeNode> originalGroups, Optional<GroupTreeNode> newGroups,
+                                                     String leftLabelText, String rightLabelText, DiffHighlighter.BasicDiffMethod diffMethod,
+                                                     List<GroupMembershipDiff> memberships) {
         DiffTextArea jabrefTextArea = createConfiguredTextArea();
         DiffTextArea diskTextArea = createConfiguredTextArea();
 
-        String jabRefContent = originalGroups.map(GroupChangeDetailsView::convertGroupTreeToString).orElse("");
-        String diskContent = newGroups.map(GroupChangeDetailsView::convertGroupTreeToString).orElse("");
+        CheckBox showEntries = new CheckBox(Localization.lang("Show changed entries"));
+        if (memberships.isEmpty()) {
+            String jabRefContent = originalGroups.map(GroupChangeDetailsView::convertGroupTreeToString).orElse("");
+            String diskContent = newGroups.map(GroupChangeDetailsView::convertGroupTreeToString).orElse("");
 
-        jabrefTextArea.setText(jabRefContent);
-        diskTextArea.setText(diskContent);
+            jabrefTextArea.setText(jabRefContent);
+            diskTextArea.setText(diskContent);
 
-        if (originalGroups.isEmpty()) {
-            diskTextArea.highlight(0, diskTextArea.getText().length(), DiffTextArea.ADDITION);
+            if (originalGroups.isEmpty()) {
+                diskTextArea.highlight(0, diskTextArea.getText().length(), DiffTextArea.ADDITION);
+            } else {
+                SplitDiffHighlighter highlighter = new SplitDiffHighlighter(jabrefTextArea, diskTextArea, diffMethod);
+                highlighter.highlight();
+            }
         } else {
-            SplitDiffHighlighter highlighter = new SplitDiffHighlighter(jabrefTextArea, diskTextArea, diffMethod);
-            highlighter.highlight();
+            GroupMembershipDiffView view = new GroupMembershipDiffView(
+                    memberships, originalGroups, newGroups);
+            Runnable render = () -> {
+                view.render(jabrefTextArea, true, showEntries.isSelected());
+                view.render(diskTextArea, false, showEntries.isSelected());
+            };
+            render.run();
+            showEntries.selectedProperty().addListener((_, _, _) -> render.run());
         }
 
+        javafx.scene.Node leftContent = jabrefTextArea;
+        javafx.scene.Node rightContent = diskTextArea;
+        if (!memberships.isEmpty()) {
+            jabrefTextArea.setUseContentHeight(true);
+            diskTextArea.setUseContentHeight(true);
+            javafx.scene.control.ScrollPane leftScrollPane = new javafx.scene.control.ScrollPane(jabrefTextArea);
+            javafx.scene.control.ScrollPane rightScrollPane = new javafx.scene.control.ScrollPane(diskTextArea);
+            leftScrollPane.setFitToWidth(true);
+            rightScrollPane.setFitToWidth(true);
+            leftScrollPane.vvalueProperty().bindBidirectional(rightScrollPane.vvalueProperty());
+            leftContent = leftScrollPane;
+            rightContent = rightScrollPane;
+        }
         Label inJabRef = new Label(leftLabelText);
         inJabRef.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
         Label onDisk = new Label(rightLabelText);
         onDisk.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_HEADER);
 
-        VBox leftContainer = new VBox(4, inJabRef, jabrefTextArea);
-        VBox rightContainer = new VBox(4, onDisk, diskTextArea);
-        VBox.setVgrow(jabrefTextArea, Priority.ALWAYS);
-        VBox.setVgrow(diskTextArea, Priority.ALWAYS);
+        VBox leftContainer = new VBox(4, inJabRef, leftContent);
+        VBox rightContainer = new VBox(4, onDisk, rightContent);
+        VBox.setVgrow(leftContent, Priority.ALWAYS);
+        VBox.setVgrow(rightContent, Priority.ALWAYS);
 
         SplitPane splitPane = new SplitPane(leftContainer, rightContainer);
         splitPane.setOrientation(Orientation.HORIZONTAL);
@@ -79,7 +123,11 @@ public final class GroupChangeDetailsView extends DatabaseChangeDetailsView {
         Label legendLabel = new Label(Localization.lang("Red: Removed, Blue: Changed, Green: Added"));
         legendLabel.getStyleClass().addAll(StyleClasses.CHANGE_VIEW_LEGEND);
 
-        VBox resultContainer = new VBox(4, splitPane, legendLabel);
+        HBox footer = new HBox(16, legendLabel);
+        if (memberships.stream().anyMatch(GroupMembershipDiff::hasEntryChanges)) {
+            footer.getChildren().add(showEntries);
+        }
+        VBox resultContainer = new VBox(4, splitPane, footer);
         VBox.setVgrow(splitPane, Priority.ALWAYS);
 
         return new SplitPane(resultContainer);

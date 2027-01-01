@@ -40,6 +40,22 @@ See [JabRef/jabref#17423](https://github.com/JabRef/jabref/issues/17423).
 
 Needs: impl, utest
 
+## Review backup must show changes to explicit group membership
+`req~jabgui.backup.group-membership~1`
+
+The side-by-side group trees in "Review backup" show entry counts for explicit groups.
+Added groups appear in green, removed groups in red and changed groups in blue.
+Changes include group properties and membership swaps that leave the count unchanged.
+"Show changed entries" displays the affected entries under their groups.
+
+When only an entry changes, the user can compare the affected group counts under "Modified entry".
+The BibTeX or BibLaTeX source highlights removed group names in red and added group names in green.
+Reviewing these differences does not change how users accept or reject changes.
+
+See <https://github.com/JabRef/jabref/issues/17687>.
+
+Needs: impl, utest
+
 ## Backup system must not overwrite valid backups on write failure
 `req~jabgui.autosaveandbackup.complete-backup~1`
 

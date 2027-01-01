@@ -22,6 +22,7 @@ import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preview.PreviewViewer;
 import org.jabref.gui.util.BaseDialog;
+import org.jabref.logic.bibtex.comparator.GroupMembershipDiff;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
@@ -30,6 +31,7 @@ import org.jabref.model.entry.BibEntryTypesManager;
 import com.airhacks.afterburner.views.ViewLoader;
 import com.tobiasdiez.easybind.EasyBind;
 import jakarta.inject.Inject;
+import org.controlsfx.control.MasterDetailPane;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +44,8 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
     private final Map<DatabaseChange, DatabaseChangeDetailsView> DETAILS_VIEW_CACHE = new HashMap<>();
 
     @FXML
+    private MasterDetailPane materDetailPane;
+    @FXML
     private TableView<DatabaseChange> changesTableView;
     @FXML
     private TableColumn<DatabaseChange, String> changeName;
@@ -52,6 +56,7 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
 
     private final List<DatabaseChange> changes;
     private final BibDatabaseContext database;
+    private final GroupMembershipDiff.Comparison comparison;
     private final @Nullable Path backupPath;
 
     private ExternalChangesResolverViewModel viewModel;
@@ -75,7 +80,12 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
     }
 
     public DatabaseChangesResolverDialog(List<DatabaseChange> changes, BibDatabaseContext database, String dialogTitle, @Nullable Path backupPath) {
+        this(changes, database, dialogTitle, backupPath, GroupMembershipDiff.Comparison.EMPTY);
+    }
+
+    public DatabaseChangesResolverDialog(List<DatabaseChange> changes, BibDatabaseContext database, String dialogTitle, @Nullable Path backupPath, GroupMembershipDiff.Comparison comparison) {
         this.backupPath = backupPath;
+        this.comparison = comparison;
         this.changes = changes;
         this.database = database;
 
@@ -117,6 +127,10 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
         previewViewer.setDatabaseContext(database);
         DatabaseChangeDetailsViewFactory databaseChangeDetailsViewFactory = new DatabaseChangeDetailsViewFactory(database, dialogService, preferences, entryTypesManager, previewViewer, taskExecutor, nativeDesktop);
 
+        if (!comparison.memberships().isEmpty()) {
+            materDetailPane.setDividerPosition(0.4);
+        }
+
         Path reviewedBackup = backupPath;
         if (reviewedBackup != null) {
             addBackupLink(reviewedBackup);
@@ -135,7 +149,7 @@ public class DatabaseChangesResolverDialog extends BaseDialog<Boolean> {
         viewModel.selectedChangeProperty().bind(changesTableView.getSelectionModel().selectedItemProperty());
         EasyBind.subscribe(viewModel.selectedChangeProperty(), selectedChange -> {
             if (selectedChange != null) {
-                DatabaseChangeDetailsView detailsView = DETAILS_VIEW_CACHE.computeIfAbsent(selectedChange, databaseChangeDetailsViewFactory::create);
+                DatabaseChangeDetailsView detailsView = DETAILS_VIEW_CACHE.computeIfAbsent(selectedChange, change -> databaseChangeDetailsViewFactory.create(change, comparison));
                 changeInfoPane.setCenter(detailsView);
             }
         });
