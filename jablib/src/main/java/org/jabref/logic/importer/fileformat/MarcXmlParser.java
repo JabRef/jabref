@@ -7,7 +7,6 @@ import java.time.DateTimeException;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -157,7 +156,7 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putIsbn(BibEntry bibEntry, Element datafield) {
-        getSubfield("a", datafield).filter(Predicate.not(String::isEmpty)).ifPresentOrElse(
+        getSubfield("a", datafield).ifPresentOrElse(
                 isbn -> putIsbn(bibEntry, isbn),
                 () -> LOGGER.debug("Empty ISBN received"));
     }
@@ -177,19 +176,19 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putIssn(BibEntry bibEntry, Element datafield) {
-        getNonBlankSubfield("a", datafield).ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
+        getSubfield("a", datafield).ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
     }
 
     private void putOtherStandardIdentifier(BibEntry bibEntry, Element datafield) {
         boolean isDoi = getSubfield("2", datafield).filter("doi"::equalsIgnoreCase).isPresent();
         if (isDoi) {
-            getNonBlankSubfield("a", datafield).ifPresent(identifier -> bibEntry.setField(StandardField.DOI, identifier));
+            getSubfield("a", datafield).ifPresent(identifier -> bibEntry.setField(StandardField.DOI, identifier));
         }
     }
 
     private void putPersonalName(BibEntry bibEntry, Element datafield) {
-        getNonBlankSubfield("a", datafield).ifPresent(author ->
-                getNonBlankSubfield("4", datafield).ifPresent(relation ->
+        getSubfield("a", datafield).ifPresent(author ->
+                getSubfield("4", datafield).ifPresent(relation ->
                         putPersonalName(bibEntry, datafield, author, relation)));
     }
 
@@ -227,21 +226,21 @@ public class MarcXmlParser implements Parser {
 
     private void putConferenceDetail(BibEntry bibEntry, Element datafield) {
         bibEntry.setType(StandardEntryType.Proceedings);
-        getNonBlankSubfield("a", datafield).ifPresent(conference -> bibEntry.setField(StandardField.EVENTTITLE, conference));
+        getSubfield("a", datafield).ifPresent(conference -> bibEntry.setField(StandardField.EVENTTITLE, conference));
     }
 
     private void putTitle(BibEntry bibEntry, Element datafield) {
-        getNonBlankSubfield("a", datafield).ifPresent(title -> bibEntry.setField(StandardField.TITLE, title));
-        getNonBlankSubfield("b", datafield).ifPresent(subtitle -> bibEntry.setField(StandardField.SUBTITLE, subtitle));
-        getNonBlankSubfield("c", datafield).ifPresent(responsibility -> bibEntry.setField(StandardField.TITLEADDON, responsibility));
-        getNonBlankSubfield("n", datafield).ifPresent(number -> bibEntry.setField(StandardField.NUMBER, number));
-        getNonBlankSubfield("p", datafield).ifPresent(part -> bibEntry.setField(StandardField.PART, part));
+        getSubfield("a", datafield).ifPresent(title -> bibEntry.setField(StandardField.TITLE, title));
+        getSubfield("b", datafield).ifPresent(subtitle -> bibEntry.setField(StandardField.SUBTITLE, subtitle));
+        getSubfield("c", datafield).ifPresent(responsibility -> bibEntry.setField(StandardField.TITLEADDON, responsibility));
+        getSubfield("n", datafield).ifPresent(number -> bibEntry.setField(StandardField.NUMBER, number));
+        getSubfield("p", datafield).ifPresent(part -> bibEntry.setField(StandardField.PART, part));
     }
 
     private void putEdition(BibEntry bibEntry, Element datafield) {
         // e.g. '1st ed. 2020', optionally followed by an addendum such as 'revised by N.N.'
-        getSubfield("a", datafield).filter(Predicate.not(String::isEmpty)).ifPresent(edition ->
-                bibEntry.setField(StandardField.EDITION, getNonBlankSubfield("b", datafield)
+        getSubfield("a", datafield).ifPresent(edition ->
+                bibEntry.setField(StandardField.EDITION, getSubfield("b", datafield)
                         .map(editionAddendum -> edition + ", " + editionAddendum)
                         .orElse(edition)));
     }
@@ -249,9 +248,9 @@ public class MarcXmlParser implements Parser {
     private void putPublication(BibEntry bibEntry, Element datafield) {
         String ind2 = datafield.getAttribute("ind2");
         if (StringUtil.isNotBlank(ind2) && "1".equals(ind2)) { // Publisher
-            getNonBlankSubfield("a", datafield).ifPresent(place -> bibEntry.setField(StandardField.ADDRESS, place));
-            getNonBlankSubfield("b", datafield).ifPresent(name -> bibEntry.setField(StandardField.PUBLISHER, "{" + name + "}"));
-            getNonBlankSubfield("c", datafield).ifPresent(date -> {
+            getSubfield("a", datafield).ifPresent(place -> bibEntry.setField(StandardField.ADDRESS, place));
+            getSubfield("b", datafield).ifPresent(name -> bibEntry.setField(StandardField.PUBLISHER, "{" + name + "}"));
+            getSubfield("c", datafield).ifPresent(date -> {
                 String strippedDate = StringUtil.stripBrackets(date).trim();
                 if (strippedDate.endsWith(".")) {
                     strippedDate = strippedDate.substring(0, strippedDate.length() - 1);
@@ -268,7 +267,7 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putPhysicalDescription(BibEntry bibEntry, Element datafield) {
-        getNonBlankSubfield("a", datafield)
+        getSubfield("a", datafield)
                 .filter(pagetotal -> pagetotal.contains("pages") || pagetotal.contains("p.") || pagetotal.contains("S") || pagetotal.contains("Seiten"))
                 .map(pagetotal -> pagetotal.replaceAll(".*?(\\d+)(?:\\s*Seiten|\\s*S|\\s*pages|\\s*p).*", "$1"))
                 .ifPresent(pagetotal -> bibEntry.setField(StandardField.PAGETOTAL, pagetotal));
@@ -278,14 +277,14 @@ public class MarcXmlParser implements Parser {
         // tag 490 - Series
         // tag 830 - Series Added Entry
 
-        getNonBlankSubfield("a", datafield).ifPresent(name -> bibEntry.setField(StandardField.SERIES, name));
-        getNonBlankSubfield("v", datafield).ifPresent(volume -> bibEntry.setField(StandardField.VOLUME, volume));
-        getNonBlankSubfield("x", datafield).ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
+        getSubfield("a", datafield).ifPresent(name -> bibEntry.setField(StandardField.SERIES, name));
+        getSubfield("v", datafield).ifPresent(volume -> bibEntry.setField(StandardField.VOLUME, volume));
+        getSubfield("x", datafield).ifPresent(issn -> bibEntry.setField(StandardField.ISSN, issn));
     }
 
     private void putThesisDescription(BibEntry bibEntry, Element datafield) {
         bibEntry.setType(StandardEntryType.MastersThesis);
-        getNonBlankSubfield("c", datafield).ifPresent(school -> bibEntry.setField(StandardField.SCHOOL, school));
+        getSubfield("c", datafield).ifPresent(school -> bibEntry.setField(StandardField.SCHOOL, school));
 
         if (getSubfield("b", datafield).filter("Dissertation"::equals).isPresent()) {
             bibEntry.setType(StandardEntryType.PhdThesis);
@@ -293,22 +292,22 @@ public class MarcXmlParser implements Parser {
     }
 
     private void putSummary(BibEntry bibEntry, Element datafield) {
-        getNonBlankSubfield("a", datafield).ifPresent(summary ->
+        getSubfield("a", datafield).ifPresent(summary ->
                 bibEntry.getField(StandardField.ABSTRACT).ifPresentOrElse(
                         abstractValue -> bibEntry.setField(StandardField.ABSTRACT, abstractValue.concat(summary)),
                         () -> bibEntry.setField(StandardField.ABSTRACT, summary)));
     }
 
     private void putKeywords(BibEntry bibEntry, Element datafield) {
-        getNonBlankSubfield("a", datafield).ifPresent(keyword ->
+        getSubfield("a", datafield).ifPresent(keyword ->
                 bibEntry.getField(StandardField.KEYWORDS).ifPresentOrElse(
                         keywords -> bibEntry.setField(StandardField.KEYWORDS, keywords + ", " + keyword),
                         () -> bibEntry.setField(StandardField.KEYWORDS, keyword)));
     }
 
     private void putHostItem(BibEntry bibEntry, Element datafield, Optional<Character> hostItemBibliographicLevel) {
-        Optional<String> hostTitle = getNonBlankSubfield("t", datafield);
-        Optional<String> hostIssn = getNonBlankSubfield("x", datafield);
+        Optional<String> hostTitle = getSubfield("t", datafield);
+        Optional<String> hostIssn = getSubfield("x", datafield);
         // An ISSN still identifies a serial host when a source omits the bibliographic level.
         boolean serialHost = hostItemBibliographicLevel.filter(level -> level == 's').isPresent()
                 || (hostItemBibliographicLevel.isEmpty() && hostIssn.isPresent());
@@ -353,7 +352,7 @@ public class MarcXmlParser implements Parser {
     private Optional<Character> getHostItemBibliographicLevel(List<Element> datafields) {
         return datafields.stream()
                          .filter(datafield -> "773".equals(datafield.getAttribute("tag")))
-                         .flatMap(datafield -> getNonBlankSubfield("7", datafield).stream())
+                         .flatMap(datafield -> getSubfield("7", datafield).stream())
                          .filter(controlSubfield -> controlSubfield.length() > 3)
                          .map(controlSubfield -> controlSubfield.charAt(3))
                          .findFirst();
@@ -361,14 +360,14 @@ public class MarcXmlParser implements Parser {
 
     private void putDoi(BibEntry bibEntry, Element datafield) {
         if ("e".equals(datafield.getAttribute("ind1"))) { // DOI
-            getNonBlankSubfield("u", datafield).ifPresent(resource ->
+            getSubfield("u", datafield).ifPresent(resource ->
                     handleVolltext(bibEntry, isVolltext(datafield), resource, StandardField.DOI));
         }
     }
 
     private void putElectronicLocation(BibEntry bibEntry, Element datafield) {
         if (isVolltext(datafield)) {
-            getNonBlankSubfield("u", datafield).ifPresent(resource ->
+            getSubfield("u", datafield).ifPresent(resource ->
                     handleVolltext(bibEntry, true, resource, StandardField.URL));
         }
     }
@@ -392,7 +391,7 @@ public class MarcXmlParser implements Parser {
 
     private void putNotes(BibEntry bibEntry, Element datafield) {
         String notesJoined = Stream.of("a", "0", "h", "S", "c", "f", "i", "k", "l", "z", "3", "5")
-                                   .flatMap(code -> getNonBlankSubfield(code, datafield).stream())
+                                   .flatMap(code -> getSubfield(code, datafield).stream())
                                    .collect(Collectors.joining("\n\n"));
 
         if (bibEntry.getField(StandardField.NOTE).isPresent()) {
@@ -402,21 +401,18 @@ public class MarcXmlParser implements Parser {
         }
     }
 
+    /// Returns the first subfield with the given code that has non-blank content
     private Optional<String> getSubfield(String code, Element datafield) {
+        return getSubfields(code, datafield).stream().findFirst();
+    }
+
+    /// Returns all subfields with the given code that have non-blank content
+    private List<String> getSubfields(String code, Element datafield) {
         return getChildren("subfield", datafield).stream()
                                                  .filter(subfield -> subfield.getAttribute("code").equals(code))
-                                                 .findFirst()
-                                                 .map(Node::getTextContent);
-    }
-
-    private Optional<String> getNonBlankSubfield(String code, Element datafield) {
-        return getSubfield(code, datafield).filter(StringUtil::isNotBlank);
-    }
-
-    private List<String> getSubfields(String a, Element datafield) {
-        List<Element> subfields = getChildren("subfield", datafield);
-
-        return subfields.stream().filter(field -> field.getAttribute("code").equals(a)).map(Node::getTextContent).toList();
+                                                 .map(Node::getTextContent)
+                                                 .filter(StringUtil::isNotBlank)
+                                                 .toList();
     }
 
     private static String localName(String tagName) {
