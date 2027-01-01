@@ -11,7 +11,7 @@ import java.util.StringJoiner;
 import org.jabref.logic.util.strings.StringUtil;
 
 import org.apache.lucene.index.Term;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 public class ComplexSearchQuery {
     // Field for non-fielded search
@@ -19,13 +19,13 @@ public class ComplexSearchQuery {
     private final List<String> authors;
     private final List<String> titlePhrases;
     private final List<String> abstractPhrases;
-    private final Integer fromYear;
-    private final Integer toYear;
-    private final Integer singleYear;
-    private final String journal;
-    private final String doi;
+    private final @Nullable Integer fromYear;
+    private final @Nullable Integer toYear;
+    private final @Nullable Integer singleYear;
+    private final @Nullable String journal;
+    private final @Nullable String doi;
 
-    private ComplexSearchQuery(List<String> defaultField, List<String> authors, List<String> titlePhrases, List<String> abstractPhrases, Integer fromYear, Integer toYear, Integer singleYear, String journal, String doi) {
+    private ComplexSearchQuery(List<String> defaultField, List<String> authors, List<String> titlePhrases, List<String> abstractPhrases, @Nullable Integer fromYear, @Nullable Integer toYear, @Nullable Integer singleYear, @Nullable String journal, @Nullable String doi) {
         this.defaultField = defaultField;
         this.authors = authors;
         this.titlePhrases = titlePhrases;
@@ -173,16 +173,16 @@ public class ComplexSearchQuery {
         private final List<String> authors = new ArrayList<>();
         private final List<String> titlePhrases = new ArrayList<>();
         private final List<String> abstractPhrases = new ArrayList<>();
-        private String journal;
-        private String doi;
-        private Integer fromYear;
-        private Integer toYear;
-        private Integer singleYear;
+        private @Nullable String journal;
+        private @Nullable String doi;
+        private @Nullable Integer fromYear;
+        private @Nullable Integer toYear;
+        private @Nullable Integer singleYear;
 
         private ComplexSearchQueryBuilder() {
         }
 
-        public ComplexSearchQueryBuilder defaultFieldPhrase(@NonNull String defaultFieldPhrase) {
+        public ComplexSearchQueryBuilder defaultFieldPhrase(String defaultFieldPhrase) {
             if (defaultFieldPhrase.isBlank()) {
                 throw new IllegalArgumentException("Parameter must not be blank");
             }
@@ -192,7 +192,7 @@ public class ComplexSearchQuery {
         }
 
         /// Adds author and wraps it in quotes
-        public ComplexSearchQueryBuilder author(@NonNull String author) {
+        public ComplexSearchQueryBuilder author(String author) {
             if (author.isBlank()) {
                 throw new IllegalArgumentException("Parameter must not be blank");
             }
@@ -202,7 +202,7 @@ public class ComplexSearchQuery {
         }
 
         /// Adds title phrase and wraps it in quotes
-        public ComplexSearchQueryBuilder titlePhrase(@NonNull String titlePhrase) {
+        public ComplexSearchQueryBuilder titlePhrase(String titlePhrase) {
             if (titlePhrase.isBlank()) {
                 throw new IllegalArgumentException("Parameter must not be blank");
             }
@@ -212,7 +212,7 @@ public class ComplexSearchQuery {
         }
 
         /// Adds abstract phrase and wraps it in quotes
-        public ComplexSearchQueryBuilder abstractPhrase(@NonNull String abstractPhrase) {
+        public ComplexSearchQueryBuilder abstractPhrase(String abstractPhrase) {
             if (abstractPhrase.isBlank()) {
                 throw new IllegalArgumentException("Parameter must not be blank");
             }
@@ -221,7 +221,7 @@ public class ComplexSearchQuery {
             return this;
         }
 
-        public ComplexSearchQueryBuilder fromYearAndToYear(@NonNull Integer fromYear, @NonNull Integer toYear) {
+        public ComplexSearchQueryBuilder fromYearAndToYear(Integer fromYear, Integer toYear) {
             if (singleYear != null) {
                 throw new IllegalArgumentException("You cannot use single year and year range search.");
             }
@@ -230,7 +230,7 @@ public class ComplexSearchQuery {
             return this;
         }
 
-        public ComplexSearchQueryBuilder singleYear(@NonNull Integer singleYear) {
+        public ComplexSearchQueryBuilder singleYear(Integer singleYear) {
             if (fromYear != null || toYear != null) {
                 throw new IllegalArgumentException("You cannot use single year and year range search.");
             }
@@ -238,7 +238,7 @@ public class ComplexSearchQuery {
             return this;
         }
 
-        public ComplexSearchQueryBuilder journal(@NonNull String journal) {
+        public ComplexSearchQueryBuilder journal(String journal) {
             if (journal.isBlank()) {
                 throw new IllegalArgumentException("Parameter must not be blank");
             }
@@ -246,7 +246,7 @@ public class ComplexSearchQuery {
             return this;
         }
 
-        public ComplexSearchQueryBuilder DOI(@NonNull String doi) {
+        public ComplexSearchQueryBuilder DOI(String doi) {
             if (doi.isBlank()) {
                 throw new IllegalArgumentException("Parameter must not be blank");
             }
@@ -322,7 +322,7 @@ public class ComplexSearchQuery {
         }
 
         private boolean stringListIsBlank(List<String> stringList) {
-            return stringList == null || stringList.stream().allMatch(String::isBlank);
+            return stringList.stream().allMatch(String::isBlank);
         }
     }
 }

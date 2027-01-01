@@ -8,7 +8,6 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -33,8 +32,8 @@ import org.apache.hc.core5.net.URIBuilder;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,11 +60,11 @@ public class ResearchGate implements FulltextFetcher, EntryBasedFetcher, SearchB
     /// @throws IOException      if an IO operation has failed
     /// @throws FetcherException if the ResearchGate refuses to serve the page
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException, FetcherException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException, FetcherException {
         Document html;
         try {
             html = getHTML(entry);
-        } catch (FetcherException | NullPointerException e) {
+        } catch (FetcherException e) {
             LOGGER.debug("ResearchGate server is not available", e);
             return Optional.empty();
         }
@@ -131,8 +130,11 @@ public class ResearchGate implements FulltextFetcher, EntryBasedFetcher, SearchB
                                  .ignoreHttpErrors(true)
                                  .get();
 
-            link = HOST + Objects.requireNonNull(html.getElementById("content"))
-                                 .select("a[href^=publication/]")
+            Element content = html.getElementById("content");
+            if (content == null) {
+                return Optional.empty();
+            }
+            link = HOST + content.select("a[href^=publication/]")
                                  .attr("href");
             if (link.contains("?")) {
                 link = link.substring(0, link.indexOf("?"));
@@ -144,7 +146,7 @@ public class ResearchGate implements FulltextFetcher, EntryBasedFetcher, SearchB
         return Optional.of(link);
     }
 
-    Optional<String> getURLByDoi(DOI doi) throws IOException, NullPointerException {
+    Optional<String> getURLByDoi(DOI doi) throws IOException {
         String link;
         try {
             URIBuilder source = new URIBuilder(SEARCH);
@@ -159,8 +161,11 @@ public class ResearchGate implements FulltextFetcher, EntryBasedFetcher, SearchB
                     .ignoreHttpErrors(true)
                     .get();
 
-            link = Objects.requireNonNull(html.getElementById("search"))
-                          .select("a").attr("href");
+            Element searchResults = html.getElementById("search");
+            if (searchResults == null) {
+                return Optional.empty();
+            }
+            link = searchResults.select("a").attr("href");
         } catch (URISyntaxException _) {
             return Optional.empty();
         }
@@ -267,7 +272,7 @@ public class ResearchGate implements FulltextFetcher, EntryBasedFetcher, SearchB
     /// @return a list of [BibEntry], which are matched by the query (maybe empty)
     /// @throws FetcherException if the ResearchGate refuses to serve the page
     @Override
-    public List<BibEntry> performSearch(@NonNull BibEntry entry) throws FetcherException {
+    public List<BibEntry> performSearch(BibEntry entry) throws FetcherException {
         Optional<String> title = entry.getTitle();
         if (title.isEmpty()) {
             return new ArrayList<>();

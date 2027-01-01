@@ -12,11 +12,8 @@ import org.jabref.model.search.query.NotNode;
 import org.jabref.model.search.query.OperatorNode;
 import org.jabref.model.search.query.SearchQueryNode;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Applies the year terms of a search query to the entries returned by BibSonomy.
 /// The query tree is evaluated, because reducing all year terms to one range would lose the meaning of `OR` and `NOT`.
-@NullMarked
 final class BibSonomyYearFilter {
     private static final Pattern FOUR_DIGIT_YEAR = Pattern.compile("\\d{4}");
 

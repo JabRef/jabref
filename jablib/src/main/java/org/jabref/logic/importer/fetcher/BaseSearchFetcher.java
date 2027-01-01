@@ -31,12 +31,9 @@ import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public class BaseSearchFetcher implements PagedSearchBasedParserFetcher, CustomizableKeyFetcher {
 
     public static final String FETCHER_NAME = "Bielefeld Academic Search Engine";
@@ -78,7 +75,7 @@ public class BaseSearchFetcher implements PagedSearchBasedParserFetcher, Customi
 
     private final ImporterPreferences importerPreferences;
 
-    public BaseSearchFetcher(@NonNull ImporterPreferences importerPreferences) {
+    public BaseSearchFetcher(ImporterPreferences importerPreferences) {
         this.importerPreferences = importerPreferences;
     }
 

@@ -37,7 +37,6 @@ import kong.unirest.core.UnirestException;
 import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,10 +63,10 @@ public class IEEE implements FulltextFetcher, PagedSearchBasedParserFetcher, Cus
     private final ImportFormatPreferences importFormatPreferences;
     private final ImporterPreferences importerPreferences;
 
-    private IEEEQueryTransformer transformer;
+    private IEEEQueryTransformer transformer = new IEEEQueryTransformer();
 
-    public IEEE(@NonNull ImportFormatPreferences importFormatPreferences,
-                @NonNull ImporterPreferences importerPreferences) {
+    public IEEE(ImportFormatPreferences importFormatPreferences,
+                ImporterPreferences importerPreferences) {
         this.importFormatPreferences = importFormatPreferences;
         this.importerPreferences = importerPreferences;
     }
@@ -137,7 +136,7 @@ public class IEEE implements FulltextFetcher, PagedSearchBasedParserFetcher, Cus
     }
 
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws FetcherException {
+    public Optional<URL> findFullText(BibEntry entry) throws FetcherException {
         String stampString = "";
 
         // Try URL first -- will primarily work for entries from the old IEEE search
@@ -162,7 +161,7 @@ public class IEEE implements FulltextFetcher, PagedSearchBasedParserFetcher, Cus
             Optional<DOI> doi = entry.getField(StandardField.DOI).flatMap(DOI::parse);
             if (doi.isPresent() && doi.get().asString().startsWith(IEEE_DOI) && doi.get().getExternalURI().isPresent()) {
                 // Download the HTML page from IEEE
-                URLDownload urlDownload = null;
+                URLDownload urlDownload;
                 try {
                     urlDownload = new URLDownload(doi.get().getExternalURI().get().toURL());
                 } catch (MalformedURLException e) {

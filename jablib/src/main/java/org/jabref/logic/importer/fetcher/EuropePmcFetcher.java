@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import org.jabref.logic.cleanup.FieldFormatterCleanup;
@@ -90,18 +91,13 @@ public class EuropePmcFetcher implements IdBasedParserFetcher, SearchBasedParser
                  .withField(StandardField.PMID, result.optString("pmid"));
 
             // Prefer fulltext URLs (e.g., PDF) when available, otherwise fall back to DOI or PubMed page
-            String bestUrl = extractBestFullTextUrl(result).orElseGet(() -> {
-                if (result.has("pmid")) {
-                    return "https://pubmed.ncbi.nlm.nih.gov/" + result.optString("pmid") + "/";
-                }
-                if (doi != null && !doi.isBlank()) {
-                    return "https://doi.org/" + doi;
-                }
-                return null;
-            });
-            if (bestUrl != null && !bestUrl.isBlank()) {
-                entry.setField(StandardField.URL, bestUrl);
-            }
+            extractBestFullTextUrl(result)
+                    .or(() -> result.has("pmid")
+                              ? Optional.of("https://pubmed.ncbi.nlm.nih.gov/" + result.optString("pmid") + "/")
+                              : Optional.empty())
+                    .or(() -> doi.isBlank() ? Optional.empty() : Optional.of("https://doi.org/" + doi))
+                    .filter(Predicate.not(String::isBlank))
+                    .ifPresent(bestUrl -> entry.setField(StandardField.URL, bestUrl));
 
             if (result.has("journalInfo") && result.getJSONObject("journalInfo").has("issn")) {
                 entry.setField(StandardField.ISSN, result.getJSONObject("journalInfo").getString("issn"));
@@ -109,9 +105,9 @@ public class EuropePmcFetcher implements IdBasedParserFetcher, SearchBasedParser
 
             String printPubDate = result.optString("printPublicationDate");
             String dateOfPublication = result.optString("dateOfPublication");
-            if (printPubDate != null && DATE_PATTERN.matcher(printPubDate).matches()) {
+            if (DATE_PATTERN.matcher(printPubDate).matches()) {
                 entry.setField(StandardField.DATE, printPubDate);
-            } else if (dateOfPublication != null && DATE_PATTERN.matcher(dateOfPublication).matches()) {
+            } else if (DATE_PATTERN.matcher(dateOfPublication).matches()) {
                 entry.setField(StandardField.DATE, dateOfPublication);
             }
 
@@ -244,7 +240,7 @@ public class EuropePmcFetcher implements IdBasedParserFetcher, SearchBasedParser
                 String style = urlEntry.optString("documentStyle", "").toLowerCase(Locale.ROOT);
                 String availability = urlEntry.optString("availability", "").toLowerCase(Locale.ROOT);
                 String url = urlEntry.optString("url", "");
-                if (url == null || url.isBlank()) {
+                if (url.isBlank()) {
                     continue;
                 }
                 if ((availability.contains("open") || availability.contains("free")) && style.contains("pdf")) {
@@ -256,7 +252,7 @@ public class EuropePmcFetcher implements IdBasedParserFetcher, SearchBasedParser
                 JSONObject urlEntry = urls.getJSONObject(i);
                 String style = urlEntry.optString("documentStyle", "").toLowerCase(Locale.ROOT);
                 String url = urlEntry.optString("url", "");
-                if (url == null || url.isBlank()) {
+                if (url.isBlank()) {
                     continue;
                 }
                 if (style.contains("pdf")) {

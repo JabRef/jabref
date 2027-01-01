@@ -14,7 +14,6 @@ import org.jabref.model.entry.identifier.DOI;
 import org.jabref.model.sciteTallies.TalliesResponse;
 
 import kong.unirest.core.json.JSONObject;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,7 +48,7 @@ public class SciteAiFetcher implements CitationCountFetcher {
     }
 
     @Override
-    public @NonNull Optional<Integer> getCitationCount(BibEntry entry) throws FetcherException {
+    public Optional<Integer> getCitationCount(BibEntry entry) throws FetcherException {
         Optional<DOI> doi = entry.getDOI();
         if (doi.isEmpty()) {
             return Optional.empty();

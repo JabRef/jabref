@@ -43,7 +43,6 @@ import org.jabref.model.search.query.BaseQueryNode;
 
 import kong.unirest.core.UnirestException;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -140,7 +139,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     }
 
     @Override
-    public @NonNull Optional<HelpFile> getHelpPage() {
+    public Optional<HelpFile> getHelpPage() {
         return Optional.of(HelpFile.FETCHER_MEDLINE);
     }
 
@@ -210,7 +209,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     }
 
     @Override
-    public @NonNull List<BibEntry> performSearch(@NonNull BaseQueryNode queryNode) throws FetcherException {
+    public List<BibEntry> performSearch(BaseQueryNode queryNode) throws FetcherException {
         MedlineQueryTransformer transformer = new MedlineQueryTransformer();
         Optional<String> transformedQuery = transformer.transformSearchQuery(queryNode);
 
@@ -222,7 +221,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
 
     /// The raw query is sent as the `term` parameter of PubMed's esearch API (see SEARCH_URL)
     @Override
-    public @NonNull List<BibEntry> performRawSearchQuery(@NonNull String rawQuery) throws FetcherException {
+    public List<BibEntry> performRawSearchQuery(String rawQuery) throws FetcherException {
         if (rawQuery.isBlank()) {
             return List.of();
         }
@@ -244,7 +243,7 @@ public class MedlineFetcher implements IdBasedParserFetcher, SearchBasedFetcher,
     }
 
     @Override
-    public boolean isValidKey(@NonNull String apiKey) {
+    public boolean isValidKey(String apiKey) {
         try {
             URLDownload urlDownload = new URLDownload(getTestUrl(apiKey));
             int statusCode = ((HttpURLConnection) urlDownload.getSource().openConnection()).getResponseCode();

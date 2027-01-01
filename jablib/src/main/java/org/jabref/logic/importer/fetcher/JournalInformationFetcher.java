@@ -26,7 +26,6 @@ import kong.unirest.core.Unirest;
 import kong.unirest.core.UnirestException;
 import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONObject;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -259,11 +258,9 @@ public class JournalInformationFetcher implements WebFetcher {
         return values.stream().sorted(Comparator.comparing(Pair::getKey)).toList();
     }
 
-    @NullMarked
     private record JournalIdentity(String title, String publisher, String issn) {
     }
 
-    @NullMarked
     private record OpenAlexInformation(
             String title,
             String publisher,

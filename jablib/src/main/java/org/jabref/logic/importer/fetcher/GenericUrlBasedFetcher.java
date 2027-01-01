@@ -15,7 +15,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.StandardEntryType;
 
 import org.jsoup.Jsoup;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,7 +24,6 @@ import org.slf4j.LoggerFactory;
 /// interpret the URL's shape (e.g. a DOI or Semantic Scholar link), it only records the link itself, when it was
 /// added, and (best-effort) the target page's title.
 // [impl->feat~fetchers.generic-url~1]
-@NullMarked
 public class GenericUrlBasedFetcher implements UrlBasedFetcher {
 
     public static final String NAME = "URL";

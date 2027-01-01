@@ -36,11 +36,9 @@ import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public class ScholarFetcher implements FulltextFetcher, PagedSearchBasedFetcher, CustomizableKeyFetcher {
     public static final String FETCHER_NAME = "ScholarAPI";
 

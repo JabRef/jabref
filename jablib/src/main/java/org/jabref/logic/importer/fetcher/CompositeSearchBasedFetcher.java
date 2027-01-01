@@ -13,7 +13,6 @@ import org.jabref.logic.importer.SearchBasedFetcher;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.search.query.BaseQueryNode;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,7 +28,6 @@ public class CompositeSearchBasedFetcher implements SearchBasedFetcher {
     private final int maximumNumberOfReturnedResults;
 
     /// @param searchBasedFetchers all available search-based fetchers
-    @NullMarked
     public CompositeSearchBasedFetcher(Set<SearchBasedFetcher> searchBasedFetchers, ImporterPreferences importerPreferences, int maximumNumberOfReturnedResults) {
         this.searchBasedFetchers = Set.copyOf(searchBasedFetchers);
         this.importerPreferences = importerPreferences;

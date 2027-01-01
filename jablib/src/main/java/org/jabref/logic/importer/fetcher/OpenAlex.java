@@ -45,14 +45,12 @@ import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
 import org.jooq.lambda.Unchecked;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Fetcher for OpenAlex Works API
 /// Docs: <a href="https://docs.openalex.org/api-entities/works"> OpenAlex API Docs</a>
-@NullMarked
 public class OpenAlex implements CustomizableKeyFetcher, SearchBasedParserFetcher, FulltextFetcher, EntryBasedFetcher, CitationFetcher {
 
     public static final String FETCHER_NAME = "OpenAlex";

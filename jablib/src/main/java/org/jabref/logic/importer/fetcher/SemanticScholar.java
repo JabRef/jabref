@@ -37,7 +37,6 @@ import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -63,7 +62,7 @@ public class SemanticScholar implements FulltextFetcher, PagedSearchBasedParserF
     /// @throws IOException      if a page could not be fetched correctly
     /// @throws FetcherException if the received page differs from what was expected
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException, FetcherException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException, FetcherException {
         Optional<DOI> doi = entry.getField(StandardField.DOI).flatMap(DOI::parse);
         Optional<ArXivIdentifier> arXiv = entry.getField(StandardField.EPRINT).flatMap(ArXivIdentifier::parse);
 
@@ -236,7 +235,7 @@ public class SemanticScholar implements FulltextFetcher, PagedSearchBasedParserF
     /// @return a list of [BibEntry], which are matched by the query (may be empty)
     /// @throws FetcherException if an error linked to the Fetcher applies
     @Override
-    public List<BibEntry> performSearch(@NonNull BibEntry entry) throws FetcherException {
+    public List<BibEntry> performSearch(BibEntry entry) throws FetcherException {
         Optional<String> title = entry.getTitle();
         if (title.isEmpty()) {
             return new ArrayList<>();

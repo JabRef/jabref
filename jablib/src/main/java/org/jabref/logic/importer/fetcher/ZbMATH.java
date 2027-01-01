@@ -41,10 +41,8 @@ import org.jabref.model.search.query.SearchQueryNode;
 import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NullMarked;
 
 /// Fetches data from the Zentralblatt Math ([zbmath.org](https://www.zbmath.org/))
-@NullMarked
 public class ZbMATH implements SearchBasedParserFetcher, IdBasedParserFetcher, EntryBasedParserFetcher {
     private static final Pattern NON_ALNUM_OR_SPACE_PATTERN = Pattern.compile("[^\\p{IsAlphabetic}\\p{IsDigit}\\s]");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
