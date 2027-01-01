@@ -212,6 +212,25 @@ public class CffImporterTest {
         assertEquals(referenceEntry2, expectedReference2);
     }
 
+    @Test
+    void importEntryWithoutAuthorsAndSwhIdWithoutValue() throws IOException {
+        String cff = """
+                cff-version: 1.2.0
+                title: Test
+                identifiers:
+                  - type: swh
+                  - type: swh
+                    value: swh:1:rel:22ece559cc7cc2364edc5e5593d63ae8bd229f9f
+                """;
+
+        List<BibEntry> entries = importer.importDatabase(cff).getDatabase().getEntries();
+
+        BibEntry expected = new BibEntry(StandardEntryType.Software)
+                .withField(StandardField.TITLE, "Test")
+                .withField(BiblatexSoftwareField.SWHID, "swh:1:rel:22ece559cc7cc2364edc5e5593d63ae8bd229f9f");
+        assertEquals(List.of(expected), entries);
+    }
+
     public BibEntry getPopulatedEntry() {
         return new BibEntry(StandardEntryType.Software)
                 .withField(StandardField.AUTHOR, "Joe van Smith and Bob Jones, Jr.")
