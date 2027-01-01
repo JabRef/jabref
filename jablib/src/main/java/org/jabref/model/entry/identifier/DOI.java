@@ -4,7 +4,10 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.BitSet;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -101,9 +104,12 @@ public class DOI implements Identifier {
     private static final String CHARS_TO_REMOVE = "[\\s+" // remove white space characters, i.e, \t, \n, \x0B, \f, \r . + is a greedy quantifier
             + "\\\\"            // remove backslashes
             + "{}"              // remove curly brackets
-            + "\\[\\]`|"        // remove square brackets, backticks, and pipes
+            + "`|"              // remove backticks and pipes
             + "[^\\x00-\\x7F]"  // strips off all non-ASCII characters
             + "]";
+
+    private static final Pattern DOI_IN_INPUT = Pattern.compile(DOI_EXP, Pattern.CASE_INSENSITIVE);
+    private static final Pattern SQUARE_BRACKET = Pattern.compile("[\\[\\]]");
 
     // DOI
     private final String doi;
@@ -163,6 +169,7 @@ public class DOI implements Identifier {
             cleanedDOI = cleanedDOI.replaceAll("\\^", "");
             cleanedDOI = formatter.format(cleanedDOI);
             cleanedDOI = cleanedDOI.replaceAll(CHARS_TO_REMOVE, "");
+            cleanedDOI = cleanSquareBrackets(cleanedDOI);
 
             if (cleanedDOI.startsWith("_") && cleanedDOI.endsWith("_")) {
                 if (cleanedDOI.length() == 1) {
@@ -175,6 +182,35 @@ public class DOI implements Identifier {
         } catch (IllegalArgumentException | NullPointerException _) {
             return Optional.empty();
         }
+    }
+
+    // Brackets around a pasted DOI are wrappers, but a DOI suffix can contain nested pairs.
+    private static String cleanSquareBrackets(String input) {
+        if (!input.contains("[")) {
+            return input.replace("]", "");
+        }
+
+        Matcher doi = DOI_IN_INPUT.matcher(input);
+        int start = doi.find() ? doi.start(DOI_GROUP) : input.length();
+        Deque<Integer> openings = new ArrayDeque<>();
+        BitSet paired = new BitSet();
+        for (int i = start; i < input.length(); i++) {
+            if (input.charAt(i) == '[') {
+                openings.push(i);
+            } else if (input.charAt(i) == ']' && !openings.isEmpty()) {
+                int opening = openings.pop();
+                if (opening == i - 1) {
+                    // Discard runs of empty brackets such as [[[]].
+                    while (!openings.isEmpty() && openings.peek() == opening - 1) {
+                        opening = openings.pop();
+                    }
+                } else {
+                    paired.set(opening);
+                    paired.set(i);
+                }
+            }
+        }
+        return SQUARE_BRACKET.matcher(input).replaceAll(match -> paired.get(match.start()) ? match.group() : "");
     }
 
     /// The decoded identifier and its original representation in a DOI link.
