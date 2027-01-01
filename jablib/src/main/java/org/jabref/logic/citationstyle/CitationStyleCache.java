@@ -9,7 +9,6 @@ import org.jabref.model.entry.event.EntryChangedEvent;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.google.common.eventbus.Subscribe;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /// Caches the generated Citations for quicker access
@@ -42,7 +41,7 @@ public class CitationStyleCache {
     /// Set a new citation style and invalidate all cached styles
     ///
     /// @param citationStyle The new citation style
-    public void setCitationStyle(@NonNull PreviewLayout citationStyle) {
+    public void setCitationStyle(PreviewLayout citationStyle) {
         if (!citationStyle.equals(this.citationStyle)) {
             this.citationStyle = citationStyle;
             this.citationStyleCache.invalidateAll();

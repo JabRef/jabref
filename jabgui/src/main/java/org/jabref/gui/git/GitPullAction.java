@@ -105,21 +105,21 @@ public class GitPullAction extends SimpleCommand {
                     int autoModifiedCount = autoMergePlan.fieldPatches().size();
                     int autoDeletedCount = autoMergePlan.deletedEntryKeys().size();
 
-                    applyAutoPlan(activeDatabase, autoMergePlan);
-
                     int manualResolvedCount;
                     if (!conflicts.isEmpty()) {
                         // resolve via GUI (strategy jumps to FX thread internally; safe to call from background)
-                        GitConflictResolverStrategy resolver = new GuiGitConflictResolverStrategy(new GitConflictResolverDialog(dialogService, guiPreferences, stateManager, nativeDesktop));
+                        GitConflictResolverStrategy resolver = createConflictResolver();
                         List<BibEntry> resolved = resolver.resolveConflicts(conflicts);
                         if (resolved.isEmpty()) {
                             dialogService.notify(Localization.lang("Pull canceled."));
                             return;
                         }
                         manualResolvedCount = resolved.size();
+                        applyAutoPlan(activeDatabase, autoMergePlan);
                         applyResolved(activeDatabase, resolved);
                     } else {
                         manualResolvedCount = 0;
+                        applyAutoPlan(activeDatabase, autoMergePlan);
                     }
 
                     BackgroundTask.wrap(() -> saveAndFinalize(bibFilePath, activeDatabase, pullPlan))
@@ -159,16 +159,20 @@ public class GitPullAction extends SimpleCommand {
                 .executeWith(taskExecutor);
     }
 
+    GitConflictResolverStrategy createConflictResolver() {
+        return new GuiGitConflictResolverStrategy(new GitConflictResolverDialog(dialogService, guiPreferences, stateManager, nativeDesktop));
+    }
+
     /// Prepares a merge plan for the given library and file path.
     ///
     /// @return An Optional containing the PullPlan if a merge is needed,
     ///         or Optional.empty() if the local library is already up-to-date or ahead of the remote branch.
-    private Optional<PullPlan> prepareMergeResult(BibDatabaseContext databaseContext, Path bibPath, GitHandlerRegistry registry) throws IOException, GitAPIException, JabRefException {
+    Optional<PullPlan> prepareMergeResult(BibDatabaseContext databaseContext, Path bibPath, GitHandlerRegistry registry) throws IOException, GitAPIException, JabRefException {
         GitSyncService gitSyncService = GitSyncService.create(guiPreferences.getImportFormatPreferences(), registry);
         return gitSyncService.prepareMerge(databaseContext, bibPath);
     }
 
-    private BookkeepingResult saveAndFinalize(Path bibPath, BibDatabaseContext databaseContext, PullPlan pullPlan) throws IOException, GitAPIException, JabRefException {
+    BookkeepingResult saveAndFinalize(Path bibPath, BibDatabaseContext databaseContext, PullPlan pullPlan) throws IOException, GitAPIException, JabRefException {
         GitFileWriter.write(bibPath, databaseContext, guiPreferences.getImportFormatPreferences());
         GitSyncService gitSyncService = GitSyncService.create(guiPreferences.getImportFormatPreferences(), gitHandlerRegistry);
         return gitSyncService.finalizeMerge(bibPath, pullPlan);
