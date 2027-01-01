@@ -306,10 +306,11 @@ public class BibtexParser implements Parser {
                 GroupTreeNode bibDeskGroupTreeNode = createBibDeskGroupTree(keywordSeparator);
                 addBibDeskGroupEntriesToJabRefGroups(keywordSeparator);
                 metaData.getGroups().ifPresentOrElse(existingGroupTree -> {
-                            // A library saved by JabRef keeps the BibDesk comment, so its groups may already be anywhere in the tree
+                            // A library saved by JabRef keeps the BibDesk comment, so its groups may already be anywhere below the root
                             List<GroupTreeNode> groupsToAdd = bibDeskGroupTreeNode.getChildren()
                                                                                   .stream()
-                                                                                  .filter(bibDeskGroup -> existingGroupTree.findChildrenSatisfying(existingGroup -> existingGroup.getName().equals(bibDeskGroup.getName())).isEmpty())
+                                                                                  .filter(bibDeskGroup -> existingGroupTree.findChildrenSatisfying(existingGroup ->
+                                                                                          (existingGroup != existingGroupTree) && existingGroup.getName().equals(bibDeskGroup.getName())).isEmpty())
                                                                                   .toList();
                             groupsToAdd.forEach(bibDeskGroup -> bibDeskGroup.moveTo(existingGroupTree));
                         },

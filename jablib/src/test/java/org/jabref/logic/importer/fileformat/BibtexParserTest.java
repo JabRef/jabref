@@ -35,6 +35,7 @@ import org.jabref.logic.formatter.bibtexfields.LatexCleanupFormatter;
 import org.jabref.logic.formatter.bibtexfields.NormalizeMonthFormatter;
 import org.jabref.logic.formatter.bibtexfields.NormalizePagesFormatter;
 import org.jabref.logic.formatter.casechanger.LowerCaseFormatter;
+import org.jabref.logic.groups.GroupsFactory;
 import org.jabref.logic.importer.ImportFormatPreferences;
 import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.ParserResult;
@@ -2109,6 +2110,31 @@ class BibtexParserTest {
         GroupTreeNode root = result.getMetaData().getGroups().orElseThrow();
 
         assertEquals(List.of("existing", "static"),
+                root.getChildren().stream().map(GroupTreeNode::getName).toList());
+    }
+
+    @Test
+    void bibDeskStaticGroupNamedLikeTheRootIsAddedToExistingGroupTree() throws IOException {
+        String rootName = GroupsFactory.createAllEntriesGroup().getName();
+        ParserResult result = parser.parse(Reader.of("""
+                @article{test}
+
+                @comment{jabref-meta: groupsversion:3;}
+                @comment{jabref-meta: groupstree:
+                0 AllEntriesGroup:;
+                1 ExplicitGroup:existing\\;0\\;;}
+
+                @comment{BibDesk Static Groups{
+                <plist><array><dict>
+                    <key>group name</key><string>%s</string>
+                    <key>keys</key><string>test</string>
+                </dict></array></plist>
+                }}
+                """.formatted(rootName)));
+
+        GroupTreeNode root = result.getMetaData().getGroups().orElseThrow();
+
+        assertEquals(List.of("existing", rootName),
                 root.getChildren().stream().map(GroupTreeNode::getName).toList());
     }
 
