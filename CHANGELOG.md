@@ -54,6 +54,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where changing an existing group to a date group could create a group without a date field. [#18188](https://github.com/JabRef/jabref/pull/18188)
 - We fixed an issue where accepting an external change to an entry did not update the open entry editor. [#8901](https://github.com/JabRef/jabref/issues/8901)
 - We fixed missing warnings and incomplete error messages when importing multiple files. [#18160](https://github.com/JabRef/jabref/issues/18160)
+- We fixed an issue where some errors when opening or importing files were shown as "null". [#18321](https://github.com/JabRef/jabref/pull/18321)
 - We fixed silent failures and partial updates when leaving the Source tab with invalid or empty Bib(La)TeX. [#14806](https://github.com/JabRef/jabref/issues/14806)
 - We fixed an issue where JabRef could freeze when closing a library or using "Save as" during an autosave. [#18208](https://github.com/JabRef/jabref/issues/18208)
 - We fixed an issue where accepting an external change to an entry lost its table position, selection, and open entry editor. [#16813](https://github.com/JabRef/jabref/pull/16813)
