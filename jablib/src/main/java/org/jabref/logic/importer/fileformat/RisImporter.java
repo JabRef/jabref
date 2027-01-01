@@ -34,8 +34,6 @@ import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.IEEETranEntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
-
 public class RisImporter extends Importer {
 
     private static final Pattern LINK_SEPARATOR = Pattern.compile("(?<!\\\\);");
@@ -67,14 +65,14 @@ public class RisImporter extends Importer {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(reader);
         // Our strategy is to look for the "TY  - *" line.
         return bufferedReader.lines().anyMatch(line -> RECOGNIZED_FORMAT_PATTERN.matcher(line).find());
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         List<BibEntry> bibEntries = new ArrayList<>();
 
         // use optional here, so that no exception will be thrown if the file is empty

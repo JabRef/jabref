@@ -23,13 +23,11 @@ import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.l10n.Localization;
 import org.jabref.logic.util.StandardFileType;
 
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Reads MARCXML records and collections, including records inside SRU responses.
 // [impl->req~import.bibliographic.xml-formats~1]
-@NullMarked
 public class MarcXmlImporter extends Importer {
     private static final Logger LOGGER = LoggerFactory.getLogger(MarcXmlImporter.class);
     private static final String MARC_NAMESPACE = "http://www.loc.gov/MARC21/slim";

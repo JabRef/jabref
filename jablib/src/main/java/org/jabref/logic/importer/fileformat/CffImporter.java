@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.jabref.logic.citationkeypattern.CitationKeyGenerator;
 import org.jabref.logic.citationkeypattern.CitationKeyPatternPreferences;
@@ -28,7 +29,7 @@ import org.jabref.model.entry.types.StandardEntryType;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.HashBiMap;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.yaml.YAMLFactory;
@@ -70,19 +71,19 @@ public class CffImporter extends Importer {
         private final HashMap<String, String> values = new HashMap<>();
 
         @JsonProperty("authors")
-        private List<CffEntity> authors;
+        private @Nullable List<CffEntity> authors;
 
         @JsonProperty("identifiers")
-        private List<CffIdentifier> ids;
+        private @Nullable List<CffIdentifier> ids;
 
         @JsonProperty("keywords")
-        private List<String> keywords;
+        private @Nullable List<String> keywords;
 
         @JsonProperty("preferred-citation")
-        private CffReference preferred;
+        private @Nullable CffReference preferred;
 
         @JsonProperty("references")
-        private List<CffReference> references;
+        private @Nullable List<CffReference> references;
 
         public CffFormat() {
         }
@@ -107,9 +108,9 @@ public class CffImporter extends Importer {
 
     private static class CffIdentifier {
         @JsonProperty("type")
-        private String type;
+        private @Nullable String type;
         @JsonProperty("value")
-        private String value;
+        private @Nullable String value;
 
         public CffIdentifier() {
         }
@@ -119,49 +120,49 @@ public class CffImporter extends Importer {
         private final HashMap<String, String> values = new HashMap<>();
 
         @JsonProperty("authors")
-        private List<CffEntity> authors;
+        private @Nullable List<CffEntity> authors;
 
         @JsonProperty("conference")
-        private CffEntity conference;
+        private @Nullable CffEntity conference;
 
         @JsonProperty("contact")
-        private CffEntity contact;
+        private @Nullable CffEntity contact;
 
         @JsonProperty("editors")
-        private List<CffEntity> editors;
+        private @Nullable List<CffEntity> editors;
 
         @JsonProperty("editors-series")
-        private List<CffEntity> editorsSeries;
+        private @Nullable List<CffEntity> editorsSeries;
 
         @JsonProperty("database-provider")
-        private CffEntity databaseProvider;
+        private @Nullable CffEntity databaseProvider;
 
         @JsonProperty("institution")
-        private CffEntity institution;
+        private @Nullable CffEntity institution;
 
         @JsonProperty("keywords")
-        private List<String> keywords;
+        private @Nullable List<String> keywords;
 
         @JsonProperty("languages")
-        private List<String> languages;
+        private @Nullable List<String> languages;
 
         @JsonProperty("location")
-        private CffEntity location;
+        private @Nullable CffEntity location;
 
         @JsonProperty("publisher")
-        private CffEntity publisher;
+        private @Nullable CffEntity publisher;
 
         @JsonProperty("recipients")
-        private List<CffEntity> recipients;
+        private @Nullable List<CffEntity> recipients;
 
         @JsonProperty("senders")
-        private List<CffEntity> senders;
+        private @Nullable List<CffEntity> senders;
 
         @JsonProperty("translators")
-        private List<CffEntity> translators;
+        private @Nullable List<CffEntity> translators;
 
         @JsonProperty("type")
-        private String type;
+        private @Nullable String type;
 
         public CffReference() {
         }
@@ -173,7 +174,7 @@ public class CffImporter extends Importer {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         ObjectMapper mapper = new YAMLMapper(new YAMLFactory());
         CffFormat citation = mapper.readValue(reader, CffFormat.class);
         List<BibEntry> entriesList = new ArrayList<>();
@@ -187,7 +188,9 @@ public class CffImporter extends Importer {
         citation.values.remove("type");
 
         // Translate CFF author format to JabRef author format
-        entryMap.put(StandardField.AUTHOR, parseAuthors(citation.authors));
+        if (citation.authors != null) {
+            entryMap.put(StandardField.AUTHOR, parseAuthors(citation.authors));
+        }
 
         // Parse keywords
         if (citation.keywords != null) {
@@ -212,6 +215,7 @@ public class CffImporter extends Importer {
             List<String> swhIds = citation.ids.stream()
                                               .filter(id -> "swh".equals(id.type))
                                               .map(id -> id.value)
+                                              .filter(Objects::nonNull)
                                               .toList();
 
             if (swhIds.size() == 1) {
@@ -265,7 +269,7 @@ public class CffImporter extends Importer {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         ObjectMapper mapper = new YAMLMapper(new YAMLFactory());
         CffFormat citation;
 
@@ -291,7 +295,9 @@ public class CffImporter extends Importer {
     private BibEntry parseEntry(CffReference reference) {
         Map<Field, String> entryMap = new HashMap<>();
         EntryType entryType = TYPES_MAP.getOrDefault(reference.type, StandardEntryType.Article);
-        entryMap.put(StandardField.AUTHOR, parseAuthors(reference.authors));
+        if (reference.authors != null) {
+            entryMap.put(StandardField.AUTHOR, parseAuthors(reference.authors));
+        }
         parseFields(reference.values, entryMap);
         BibEntry entry = new BibEntry(entryType);
         entry.setField(entryMap);

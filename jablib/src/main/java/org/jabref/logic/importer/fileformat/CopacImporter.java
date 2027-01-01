@@ -18,8 +18,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
-
 /// Importer for COPAC format.
 ///
 /// Documentation can be found online at: <a href="http://copac.ac.uk/faq/#format">http://copac.ac.uk/faq/#format</a>
@@ -48,7 +46,7 @@ public class CopacImporter extends Importer {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(reader);
         String str;
         while ((str = bufferedReader.readLine()) != null) {
@@ -68,7 +66,7 @@ public class CopacImporter extends Importer {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         List<String> entries = new LinkedList<>();
         StringBuilder sb = new StringBuilder();
 

@@ -25,8 +25,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
-
 /// This is BibIX variant of Refer.
 /// There is hardly any official document so fields are added taking standard refer type.
 /// Originally number of fields were less and overtime some of these modified or added by various management systems.
@@ -62,7 +60,7 @@ public class ReferImporter extends Importer {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(reader);
         // look for the "%0 *" line;
         String str;
@@ -75,7 +73,7 @@ public class ReferImporter extends Importer {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         List<BibEntry> bibEntryList = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
         String str;

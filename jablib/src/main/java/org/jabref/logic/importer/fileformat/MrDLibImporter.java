@@ -18,7 +18,6 @@ import org.jabref.model.entry.field.StandardField;
 
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,13 +25,13 @@ import org.slf4j.LoggerFactory;
 public class MrDLibImporter extends Importer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MrDLibImporter.class);
-    public ParserResult parserResult;
-    private String recommendationsHeading;
-    private String recommendationsDescription;
-    private String recommendationSetId;
+    private ParserResult parserResult = new ParserResult();
+    private String recommendationsHeading = "";
+    private String recommendationsDescription = "";
+    private String recommendationSetId = "";
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader input) throws IOException {
+    public boolean isRecognizedFormat(Reader input) throws IOException {
         try {
             String body = new BufferedReader(input).lines().collect(Collectors.joining("\n"));
             JSONObject jsonObject = new JSONObject(body);
@@ -46,7 +45,7 @@ public class MrDLibImporter extends Importer {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
+    public ParserResult importDatabase(BufferedReader input) throws IOException {
         parse(input);
         return parserResult;
     }

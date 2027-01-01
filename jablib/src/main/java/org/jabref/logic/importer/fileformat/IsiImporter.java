@@ -26,7 +26,6 @@ import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,7 +68,7 @@ public class IsiImporter extends Importer {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         BufferedReader bufferedReader = new BufferedReader(reader);
         String str;
         int i = 0;
@@ -133,7 +132,7 @@ public class IsiImporter extends Importer {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         List<BibEntry> bibEntries = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
 
@@ -267,10 +266,7 @@ public class IsiImporter extends Importer {
                     case "DI" ->
                             hm.put(StandardField.DOI, value);
                     case "PD" -> {
-                        String month = IsiImporter.parseMonth(value);
-                        if (month != null) {
-                            hm.put(StandardField.MONTH, month);
-                        }
+                        IsiImporter.parseMonth(value).ifPresent(month -> hm.put(StandardField.MONTH, month));
                     }
                     case "DT" -> {
                         if ("Review".equals(value)) {
@@ -333,12 +329,12 @@ public class IsiImporter extends Importer {
     }
 
     /// Parses the month and returns it in the JabRef format
-    static String parseMonth(String value) {
+    static Optional<String> parseMonth(String value) {
         String[] parts = value.split("\\s|\\-");
         for (String part1 : parts) {
             Optional<Month> month = Month.getMonthByShortName(part1.toLowerCase(Locale.ROOT));
             if (month.isPresent()) {
-                return month.get().getJabRefFormat();
+                return month.map(Month::getJabRefFormat);
             }
         }
 
@@ -348,14 +344,14 @@ public class IsiImporter extends Importer {
                 int number = Integer.parseInt(part);
                 Optional<Month> month = Month.getMonthByNumber(number);
                 if (month.isPresent()) {
-                    return month.get().getJabRefFormat();
+                    return month.map(Month::getJabRefFormat);
                 }
             } catch (NumberFormatException e) {
                 LOGGER.info("The import file in ISI format cannot parse part of the content in PD into integers " +
                         "(If there is no month or PD displayed in the imported entity, this may be the reason)", e);
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     /// Will expand ISI first names.

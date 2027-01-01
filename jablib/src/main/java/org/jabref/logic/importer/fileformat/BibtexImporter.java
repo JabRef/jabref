@@ -24,7 +24,6 @@ import org.jabref.logic.util.StandardFileType;
 import org.jabref.model.database.BibDatabaseModeDetection;
 import org.jabref.model.util.FileUpdateMonitor;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,7 +46,7 @@ public class BibtexImporter extends Importer {
     /// @return true as we have no effective way to decide whether a file is in BibTeX format or not. See
     /// https://github.com/JabRef/jabref/pull/379#issuecomment-158685726 for more details.
     @Override
-    public boolean isRecognizedFormat(@NonNull BufferedReader reader) {
+    public boolean isRecognizedFormat(BufferedReader reader) {
         return true;
     }
 
@@ -131,7 +130,7 @@ public class BibtexImporter extends Importer {
     /// This method does not set the metadata encoding information. The caller needs to set the encoding of the supplied
     /// reader manually to the metadata
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         ParserResult result = new BibtexParser(importFormatPreferences, fileMonitor).parse(reader);
         normalizeKeywordDelimiters(result);
         return result;

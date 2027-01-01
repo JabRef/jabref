@@ -41,7 +41,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,12 +86,12 @@ public class MedlineImporter extends Importer implements Parser {
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull Reader reader) throws IOException {
+    public boolean isRecognizedFormat(Reader reader) throws IOException {
         return isRecognizedFormat(new BufferedReader(reader));
     }
 
     @Override
-    public boolean isRecognizedFormat(@NonNull BufferedReader reader) throws IOException {
+    public boolean isRecognizedFormat(BufferedReader reader) throws IOException {
         reader.mark(5_000);
         String str;
         int i = 0;
@@ -110,7 +109,7 @@ public class MedlineImporter extends Importer implements Parser {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader input) throws IOException {
+    public ParserResult importDatabase(BufferedReader input) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
 
         // [impl->req~import.xml-input-resources~1]
@@ -866,7 +865,7 @@ public class MedlineImporter extends Importer implements Parser {
 
         Optional<Date> date = Date.parse(year, month, day);
         date.ifPresent(dateValue ->
-                fields.put(new UnknownField(dateFieldMap.get(startElement)), dateValue.getNormalized()));
+                fields.put(new UnknownField(dateFieldMap.getOrDefault(startElement, "")), dateValue.getNormalized()));
     }
 
     private void addArticleIdList(Map<Field, String> fields, List<ArticleId> articleIdList) {

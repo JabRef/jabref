@@ -18,8 +18,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.types.EntryType;
 import org.jabref.model.entry.types.StandardEntryType;
 
-import org.jspecify.annotations.NonNull;
-
 /// Imports a Biblioscape Tag File. The format is described on
 /// http://www.biblioscape.com/download/Biblioscape8.pdf Several
 /// Biblioscape field types are ignored. Others are only included in the BibTeX
@@ -47,7 +45,7 @@ public class BiblioscapeImporter extends Importer {
     }
 
     @Override
-    public ParserResult importDatabase(@NonNull BufferedReader reader) throws IOException {
+    public ParserResult importDatabase(BufferedReader reader) throws IOException {
         List<BibEntry> bibItems = new ArrayList<>();
         String line;
         Map<Field, String> hm = new HashMap<>();

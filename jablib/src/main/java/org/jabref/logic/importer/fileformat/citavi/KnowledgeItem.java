@@ -1,11 +1,13 @@
 package org.jabref.logic.importer.fileformat.citavi;
 
+import org.jspecify.annotations.Nullable;
+
 public record KnowledgeItem(
-        String referenceId,
-        String coreStatement,
-        String text,
-        String pageRangeNumber,
-        String quotationType,
-        String quotationIndex
+        @Nullable String referenceId,
+        @Nullable String coreStatement,
+        @Nullable String text,
+        @Nullable String pageRangeNumber,
+        @Nullable String quotationType,
+        @Nullable String quotationIndex
 ) {
 }
