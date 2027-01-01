@@ -39,7 +39,7 @@ public class BibtexTextDocumentService implements TextDocumentService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BibtexTextDocumentService.class);
 
-    private final LspClientHandler clientHandler;
+    private final boolean standalone;
     private final LspDiagnosticHandler diagnosticHandler;
     private final LspLinkHandler linkHandler;
     private final RemoteMessageHandler messageHandler;
@@ -47,8 +47,8 @@ public class BibtexTextDocumentService implements TextDocumentService {
     private final Map<String, String> contentCache;
     private LanguageClient client;
 
-    public BibtexTextDocumentService(@NonNull RemoteMessageHandler messageHandler, @NonNull LspClientHandler clientHandler, @NonNull LspDiagnosticHandler diagnosticHandler, @NonNull LspLinkHandler linkHandler) {
-        this.clientHandler = clientHandler;
+    public BibtexTextDocumentService(@NonNull RemoteMessageHandler messageHandler, boolean standalone, @NonNull LspDiagnosticHandler diagnosticHandler, @NonNull LspLinkHandler linkHandler) {
+        this.standalone = standalone;
         this.diagnosticHandler = diagnosticHandler;
         this.linkHandler = linkHandler;
         this.fileUriToLanguageId = new ConcurrentHashMap<>();
@@ -128,7 +128,7 @@ public class BibtexTextDocumentService implements TextDocumentService {
 
     @Override
     public CompletableFuture<DocumentLink> documentLinkResolve(DocumentLink params) {
-        if (clientHandler.isStandalone()) {
+        if (standalone) {
             return CompletableFuture.completedFuture(null);
         }
         if (params.getData() instanceof JsonArray data) {

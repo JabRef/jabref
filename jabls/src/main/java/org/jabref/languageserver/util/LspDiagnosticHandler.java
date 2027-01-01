@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import org.jabref.languageserver.ExtensionSettings;
-import org.jabref.languageserver.LspClientHandler;
 import org.jabref.logic.JabRefException;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.journals.JournalAbbreviationRepository;
@@ -32,20 +31,20 @@ public class LspDiagnosticHandler {
 
     private final LspIntegrityCheck lspIntegrityCheck;
     private final LspConsistencyCheck lspConsistencyCheck;
-    private final LspClientHandler clientHandler;
+    private final ExtensionSettings settings;
     private final LspParserHandler parserHandler;
     private final CliPreferences cliPreferences;
     private final BibEntryTypesManager bibEntryTypesManager;
     private final Map<String, List<Diagnostic>> integrityDiagnosticsCache; // Maps file URIs to the corresponding list of integrity diagnostics
     private final Map<String, List<Diagnostic>> consistencyDiagnosticsCache; // Maps file URIs to the corresponding list of consistency diagnostics
 
-    public LspDiagnosticHandler(LspClientHandler clientHandler, LspParserHandler parserHandler, CliPreferences cliPreferences, JournalAbbreviationRepository abbreviationRepository, BibEntryTypesManager bibEntryTypesManager) {
-        this.clientHandler = clientHandler;
+    public LspDiagnosticHandler(ExtensionSettings settings, LspParserHandler parserHandler, CliPreferences cliPreferences, JournalAbbreviationRepository abbreviationRepository, BibEntryTypesManager bibEntryTypesManager) {
+        this.settings = settings;
         this.parserHandler = parserHandler;
         this.cliPreferences = cliPreferences;
         this.bibEntryTypesManager = bibEntryTypesManager;
         this.lspIntegrityCheck = new LspIntegrityCheck(cliPreferences, abbreviationRepository);
-        this.lspConsistencyCheck = new LspConsistencyCheck(clientHandler.getSettings());
+        this.lspConsistencyCheck = new LspConsistencyCheck(settings);
         this.integrityDiagnosticsCache = new ConcurrentHashMap<>();
         this.consistencyDiagnosticsCache = new ConcurrentHashMap<>();
     }
@@ -85,12 +84,12 @@ public class LspDiagnosticHandler {
             diagnostics.add(warningDiagnostic);
         });
 
-        if (clientHandler.getSettings().isIntegrityCheck()) {
+        if (settings.isIntegrityCheck()) {
             integrityDiagnosticsCache.put(uri, lspIntegrityCheck.check(parserResult));
             LOGGER.debug("Cached integrity diagnostics for {}", uri);
         }
 
-        if (clientHandler.getSettings().isConsistencyCheck()) {
+        if (settings.isConsistencyCheck()) {
             consistencyDiagnosticsCache.put(uri, lspConsistencyCheck.check(parserResult, bibEntryTypesManager));
             LOGGER.debug("Cached consistency diagnostics for {}", uri);
         }
@@ -99,7 +98,6 @@ public class LspDiagnosticHandler {
     }
 
     private List<Diagnostic> getFinalDiagnosticsList(String uri) {
-        ExtensionSettings settings = clientHandler.getSettings();
         return Stream.concat(
                 settings.isIntegrityCheck() ?
                 integrityDiagnosticsCache.getOrDefault(uri, List.of()).stream() :
