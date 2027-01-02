@@ -1,16 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import javafx.scene.control.ComboBox?>
-<?import javafx.scene.control.Control?>
 <?import javafx.scene.control.DialogPane?>
 <?import javafx.scene.control.Label?>
-<?import javafx.scene.control.ScrollPane?>
-<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.ToolBar?>
-<?import javafx.scene.layout.GridPane?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
+<?import org.jabref.gui.mergeentries.MergeGridView?>
 <DialogPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             fx:controller="org.jabref.gui.mergeentries.multiwaymerge.MultiMergeEntriesView"
             prefHeight="600.0" prefWidth="960.0"
@@ -23,35 +18,7 @@
                 <ComboBox fx:id="diffMode"/>
             </ToolBar>
             <Label fx:id="failedSuppliers" styleClass="padding-8"/>
-            <SplitPane dividerPositions="0.14, 0.70" VBox.vgrow="ALWAYS">
-                <VBox>
-                    <Region prefHeight="${topScrollPane.height}" styleClass="merge-header-cell" VBox.vgrow="NEVER">
-                        <minHeight><Control fx:constant="USE_PREF_SIZE" /></minHeight>
-                        <maxHeight><Control fx:constant="USE_PREF_SIZE" /></maxHeight>
-                    </Region>
-                    <ScrollPane fx:id="leftScrollPane" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
-                        <VBox fx:id="fieldHeader" spacing="0"/>
-                    </ScrollPane>
-                </VBox>
-                <VBox>
-                    <ScrollPane fx:id="topScrollPane" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="NEVER" styleClass="merge-header" VBox.vgrow="NEVER">
-                        <HBox fx:id="supplierHeader" spacing="0"/>
-                    </ScrollPane>
-                    <ScrollPane fx:id="centerScrollPane" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
-                        <GridPane fx:id="optionsGrid"/>
-                    </ScrollPane>
-                </VBox>
-                <VBox>
-                    <HBox alignment="CENTER_LEFT" prefHeight="${topScrollPane.height}" styleClass="merge-header-cell, padding-8" VBox.vgrow="NEVER">
-                        <minHeight><Control fx:constant="USE_PREF_SIZE" /></minHeight>
-                        <maxHeight><Control fx:constant="USE_PREF_SIZE" /></maxHeight>
-                        <Label text="%Merged entry"/>
-                    </HBox>
-                    <ScrollPane fx:id="rightScrollPane" fitToWidth="true" hbarPolicy="NEVER" VBox.vgrow="ALWAYS">
-                        <VBox fx:id="fieldEditor" spacing="0"/>
-                    </ScrollPane>
-                </VBox>
-            </SplitPane>
+            <MergeGridView fx:id="mergeGridView" VBox.vgrow="ALWAYS"/>
         </VBox>
     </content>
 </DialogPane>

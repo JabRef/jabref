@@ -20,8 +20,8 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public final class DiffTextArea extends RichTextArea {
     public static final StyleAttributeMap ADDITION = StyleAttributeMap.of(StyleAttributeMap.TEXT_HIGHLIGHT_3, true);
-    static final StyleAttributeMap DELETION = StyleAttributeMap.of(StyleAttributeMap.TEXT_HIGHLIGHT_1, true);
-    static final StyleAttributeMap UPDATED = StyleAttributeMap.of(StyleAttributeMap.TEXT_HIGHLIGHT_2, true);
+    public static final StyleAttributeMap DELETION = StyleAttributeMap.of(StyleAttributeMap.TEXT_HIGHLIGHT_1, true);
+    public static final StyleAttributeMap UPDATED = StyleAttributeMap.of(StyleAttributeMap.TEXT_HIGHLIGHT_2, true);
 
     public DiffTextArea() {
         setEditable(false);

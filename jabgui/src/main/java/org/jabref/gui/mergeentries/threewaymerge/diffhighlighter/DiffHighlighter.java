@@ -1,11 +1,11 @@
 package org.jabref.gui.mergeentries.threewaymerge.diffhighlighter;
 
-import java.util.Arrays;
 import java.util.List;
 
+import org.jabref.gui.mergeentries.multiwaymerge.DiffHighlighting;
 import org.jabref.gui.mergeentries.threewaymerge.DiffMethod;
 
-import org.jspecify.annotations.NonNull;
+import com.github.difflib.patch.AbstractDelta;
 
 public abstract sealed class DiffHighlighter permits SplitDiffHighlighter, UnifiedDiffHighlighter {
     protected final DiffTextArea sourceTextview;
@@ -13,8 +13,8 @@ public abstract sealed class DiffHighlighter permits SplitDiffHighlighter, Unifi
 
     protected DiffMethod diffMethod;
 
-    public DiffHighlighter(@NonNull DiffTextArea sourceTextview,
-                           @NonNull DiffTextArea targetTextview,
+    public DiffHighlighter(DiffTextArea sourceTextview,
+                           DiffTextArea targetTextview,
                            DiffMethod diffMethod) {
         this.sourceTextview = sourceTextview;
         this.targetTextview = targetTextview;
@@ -24,7 +24,11 @@ public abstract sealed class DiffHighlighter permits SplitDiffHighlighter, Unifi
     abstract void highlight();
 
     protected List<String> splitString(String str) {
-        return Arrays.asList(str.split(diffMethod.separator()));
+        return DiffHighlighting.split(str, diffMethod.separator());
+    }
+
+    protected List<AbstractDelta<String>> computeDeltas(List<String> sourceTokens, List<String> targetTokens) {
+        return DiffHighlighting.computeDeltas(sourceTokens, targetTokens);
     }
 
     private void setDiffMethod(DiffMethod diffMethod) {

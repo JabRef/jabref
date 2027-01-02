@@ -1214,28 +1214,12 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-fill: -color-danger-emphasis;
 }
 
-.multi-merge-entries .split-pane {
-    -fx-background-color: transparent;
-    -fx-padding: 0;
-}
-
-.multi-merge-entries .split-pane > .split-pane-divider {
-    -fx-padding: 0 1 0 1;
-    -fx-background-color: -color-border-light;
-}
-
-.multi-merge-entries .scroll-pane {
-    -fx-padding: 0;
-    -fx-background-insets: 0;
-}
-
-.multi-merge-entries .scroll-pane,
-.multi-merge-entries .scroll-pane > .viewport {
-    -fx-background-color: -color-bg-secondary;
-}
-
 .multi-merge-entries .merge-field-value .action-icon {
     -fx-icon-color: -color-fg-default;
+}
+
+.multi-merge-entries .merge-toolbox .label {
+    -fx-text-fill: -color-fg-default;
 }
 
 .multi-merge-entries .merge-header {
@@ -1248,6 +1232,15 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-background-color: -color-bg-secondary;
     -fx-font-weight: bold;
     -fx-text-fill: -color-fg-default;
+}
+
+.multi-merge-entries .merge-header-cell .label,
+.multi-merge-entries .field-name .label {
+    -fx-text-fill: -color-fg-default;
+}
+
+.multi-merge-entries .rich-text-area Text {
+    -fx-fill: -color-fg-default;
 }
 
 .multi-merge-entries .merge-header .merge-header-cell {
@@ -1276,13 +1269,12 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-opacity: 0.4;
 }
 
-.multi-merge-entries .merge-field-value .selection-box:hover {
+.multi-merge-entries .merge-field-value:hover .selection-box {
     -fx-background-color: -color-overlay-hover;
 }
 
-.multi-merge-entries .merge-field-value .selection-box:selected {
-    -fx-background-color: derive(-color-accent-subtle, 15%);
-    -fx-border-color: -color-accent-subtle;
+.multi-merge-entries .merge-field-value:disabled .selection-box {
+    -fx-opacity: 0.4;
 }
 
 .multi-merge-entries .merge-field-value .selection-box:focused {
@@ -1291,19 +1283,6 @@ We want to have a look that matches our icons in the tool-bar */
 
 .multi-merge-entries .merge-field-value .selection-box:disabled {
     -fx-opacity: 0.4;
-}
-
-.multi-merge-entries .merged-field .text-input {
-    -fx-background-color: -color-border-light, -color-bg-secondary;
-    -fx-background-insets: 0, 1;
-    -fx-prompt-text-fill: -color-fg-muted;
-}
-
-.multi-merge-entries .merged-field .text-input:focused {
-    -fx-highlight-fill: derive(-color-accent-subtle, 20%);
-    -fx-background-color: -color-accent, -color-bg-secondary;
-    -fx-background-insets: 0, 2;
-    -fx-highlight-text-fill: -fx-text-inner-color;
 }
 
 /* ParseLatexResult */
@@ -1743,13 +1722,15 @@ We want to have a look that matches our icons in the tool-bar */
 }
 
 /* ThreeWayMergeView */
-.three-way-merge .merged-field .rich-text-area {
+.three-way-merge .merged-field .rich-text-area,
+.multi-merge-entries .merged-field .rich-text-area {
     -fx-background-color: -color-border-light, -color-bg-secondary;
     -fx-background-insets: 0, 1;
     -fx-prompt-text-fill: -color-fg-muted;
 }
 
-.three-way-merge .merged-field .rich-text-area:focused {
+.three-way-merge .merged-field .rich-text-area:focused,
+.multi-merge-entries .merged-field .rich-text-area:focused {
     -fx-highlight-fill: derive(-color-accent-subtle, 20%);
     -fx-background-color: -color-accent, -color-bg-secondary;
     -fx-background-insets: 0, 2;
@@ -1760,9 +1741,14 @@ We want to have a look that matches our icons in the tool-bar */
     -fx-alignment: center-left;
 }
 
-.three-way-merge .merge-field-value:selected .selection-box {
+.three-way-merge .merge-field-value:selected .selection-box,
+.multi-merge-entries .merge-field-value:selected .selection-box {
     -fx-background-color: derive(-color-accent-subtle, 15%);
     -fx-border-color: -color-accent-subtle;
+}
+
+.multi-merge-entries .merge-field-value:focused .selection-box {
+    -fx-border-color: -color-accent;
 }
 
 .three-way-merge .merge-field-value .selection-box,

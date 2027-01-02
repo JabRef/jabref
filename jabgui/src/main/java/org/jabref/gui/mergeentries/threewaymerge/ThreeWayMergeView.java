@@ -4,15 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 
 import org.jabref.gui.StateManager;
 import org.jabref.gui.desktop.os.NativeDesktop;
+import org.jabref.gui.mergeentries.MergeGridView;
+import org.jabref.gui.mergeentries.threewaymerge.cell.HeaderCell;
 import org.jabref.gui.mergeentries.threewaymerge.fieldsmerger.FieldMergerFactory;
 import org.jabref.gui.mergeentries.threewaymerge.toolbar.ThreeWayMergeToolbar;
 import org.jabref.gui.preferences.GuiPreferences;
@@ -22,19 +20,15 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.FieldProperty;
 
 public class ThreeWayMergeView extends VBox {
-    public static final int GRID_COLUMN_MIN_WIDTH = 250;
+    public static final int GRID_COLUMN_MIN_WIDTH = MergeGridView.ENTRY_COLUMN_MIN_WIDTH;
 
     public static final String LEFT_DEFAULT_HEADER = Localization.lang("Left Entry");
     public static final String RIGHT_DEFAULT_HEADER = Localization.lang("Right Entry");
 
-    private final ColumnConstraints fieldNameColumnConstraints = new ColumnConstraints(150);
-    private final ColumnConstraints leftEntryColumnConstraints = new ColumnConstraints(GRID_COLUMN_MIN_WIDTH, 256, Double.MAX_VALUE);
-    private final ColumnConstraints rightEntryColumnConstraints = new ColumnConstraints(GRID_COLUMN_MIN_WIDTH, 256, Double.MAX_VALUE);
-    private final ColumnConstraints mergedEntryColumnConstraints = new ColumnConstraints(GRID_COLUMN_MIN_WIDTH, 256, Double.MAX_VALUE);
     private final ThreeWayMergeToolbar toolbar;
-    private final ThreeWayMergeHeaderView headerView;
-    private final ScrollPane scrollPane;
-    private final GridPane mergeGridPane;
+    private final HeaderCell leftHeaderCell;
+    private final HeaderCell rightHeaderCell;
+    private final MergeGridView mergeGridView;
 
     private final ThreeWayMergeViewModel viewModel;
     private final List<FieldRowView> fieldRows = new ArrayList<>();
@@ -62,21 +56,21 @@ public class ThreeWayMergeView extends VBox {
         this.fieldMergerFactory = new FieldMergerFactory(separator);
         this.keywordSeparator = separator.toString();
 
-        mergeGridPane = new GridPane();
-        scrollPane = new ScrollPane();
-        headerView = new ThreeWayMergeHeaderView(leftHeader, rightHeader);
+        leftHeaderCell = new HeaderCell(leftHeader);
+        rightHeaderCell = new HeaderCell(rightHeader);
+        mergeGridView = new MergeGridView(new HeaderCell(""), new HeaderCell(Localization.lang("Merged entry")));
+        mergeGridView.addSourceColumn(leftHeaderCell);
+        mergeGridView.addSourceColumn(rightHeaderCell);
+        mergeGridView.getScrollPane().setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         toolbar = new ThreeWayMergeToolbar();
 
-        initializeColumnConstraints();
         initializeMergeGridPane();
-        initializeScrollPane();
-        initializeHeaderView();
         initializeToolbar();
 
         this.setPrefHeight(Screen.getPrimary().getBounds().getHeight() * 0.76);
         this.setPrefWidth(Screen.getPrimary().getBounds().getWidth() * 0.97);
 
-        getChildren().addAll(toolbar, headerView, scrollPane);
+        getChildren().addAll(toolbar, mergeGridView);
 
         getStyleClass().add("three-way-merge");
     }
@@ -99,14 +93,10 @@ public class ThreeWayMergeView extends VBox {
     }
 
     private void showOrHideEqualFields() {
-        for (FieldRowView row : fieldRows) {
-            if (toolbar.shouldHideEqualFields()) {
-                if (row.hasEqualLeftAndRightValues()) {
-                    row.hide();
-                }
-            } else {
-                row.show();
-            }
+        for (int fieldIndex = 0; fieldIndex < fieldRows.size(); fieldIndex++) {
+            FieldRowView row = fieldRows.get(fieldIndex);
+            boolean shouldHide = toolbar.shouldHideEqualFields() && row.hasEqualLeftAndRightValues();
+            mergeGridView.setRowVisible(fieldIndex, !shouldHide);
         }
     }
 
@@ -124,33 +114,9 @@ public class ThreeWayMergeView extends VBox {
         }
     }
 
-    private void initializeHeaderView() {
-        headerView.getColumnConstraints().addAll(fieldNameColumnConstraints,
-                leftEntryColumnConstraints,
-                rightEntryColumnConstraints,
-                mergedEntryColumnConstraints);
-    }
-
-    private void initializeScrollPane() {
-        scrollPane.setFitToWidth(true);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setContent(mergeGridPane);
-    }
-
-    private void initializeColumnConstraints() {
-        fieldNameColumnConstraints.setHgrow(Priority.NEVER);
-        leftEntryColumnConstraints.setHgrow(Priority.ALWAYS);
-        rightEntryColumnConstraints.setHgrow(Priority.ALWAYS);
-        mergedEntryColumnConstraints.setHgrow(Priority.ALWAYS);
-    }
-
     private void initializeMergeGridPane() {
-        mergeGridPane.getColumnConstraints().addAll(fieldNameColumnConstraints, leftEntryColumnConstraints, rightEntryColumnConstraints, mergedEntryColumnConstraints);
-
         for (int fieldIndex = 0; fieldIndex < viewModel.numberOfVisibleFields(); fieldIndex++) {
             addRow(fieldIndex);
-
-            mergeGridPane.getRowConstraints().add(new RowConstraints());
         }
     }
 
@@ -170,10 +136,11 @@ public class ThreeWayMergeView extends VBox {
 
         fieldRows.add(fieldIndex, fieldRow);
 
-        mergeGridPane.add(fieldRow.getFieldNameCell(), 0, fieldIndex);
-        mergeGridPane.add(fieldRow.getLeftValueCell(), 1, fieldIndex);
-        mergeGridPane.add(fieldRow.getRightValueCell(), 2, fieldIndex);
-        mergeGridPane.add(fieldRow.getMergedValueCell(), 3, fieldIndex);
+        mergeGridView.addFieldRow(
+                fieldIndex,
+                fieldRow.getFieldNameCell(),
+                fieldRow.getMergedValueCell(),
+                List.of(fieldRow.getLeftValueCell(), fieldRow.getRightValueCell()));
     }
 
     public BibEntry getMergedEntry() {
@@ -181,11 +148,11 @@ public class ThreeWayMergeView extends VBox {
     }
 
     public void setLeftHeader(String leftHeader) {
-        headerView.setLeftHeader(leftHeader);
+        leftHeaderCell.setText(leftHeader);
     }
 
     public void setRightHeader(String rightHeader) {
-        headerView.setRightHeader(rightHeader);
+        rightHeaderCell.setText(rightHeader);
     }
 
     public void selectLeftEntryValues() {

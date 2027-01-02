@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.jabref.gui.mergeentries.threewaymerge.DiffMethod;
 
-import com.github.difflib.DiffUtils;
 import com.github.difflib.patch.AbstractDelta;
 
 /// A diff highlighter in which changes are split between source and target text view.
@@ -26,7 +25,7 @@ public final class SplitDiffHighlighter extends DiffHighlighter {
         List<String> sourceTokens = splitString(sourceContent);
         List<String> targetTokens = splitString(targetContent);
 
-        List<AbstractDelta<String>> deltaList = DiffUtils.diff(sourceTokens, targetTokens).getDeltas();
+        List<AbstractDelta<String>> deltaList = computeDeltas(sourceTokens, targetTokens);
 
         for (AbstractDelta<String> delta : deltaList) {
             int affectedSourceTokensPosition = delta.getSource().getPosition();
