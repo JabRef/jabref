@@ -22,6 +22,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 
 ### Changed
 
+- The add button in the citations tab now remembers whether entries were last added directly or reviewed one by one. [#17892](https://github.com/JabRef/jabref/issues/17892)
 - We changed the multi-entry merge dialog styling to match the three-way merge dialog. [#18254](https://github.com/JabRef/jabref/pull/18254)
 - We changed the preferences dialog to show each setting as a tile, with switches instead of checkboxes. [#17952](https://github.com/JabRef/jabref/pull/17952)
 - We changed the theme selection in the preferences to a gallery of screenshots. [#16029](https://github.com/JabRef/jabref/issues/16029)

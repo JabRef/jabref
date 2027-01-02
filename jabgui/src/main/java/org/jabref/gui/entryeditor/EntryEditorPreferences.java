@@ -47,6 +47,7 @@ public class EntryEditorPreferences {
     private final ObjectProperty<JournalPopupEnabled> enablementStatus;
     private final ObjectProperty<CitationFetcherType> citationFetcherType;
     private final ObjectProperty<CitationCountFetcherType> citationCountFetcherType;
+    private final BooleanProperty reviewCitationsBeforeAdding;
     private final DoubleProperty previewWidthDividerPosition;
 
     /// Field-level toggle: whether the user-specific comments field is shown inside the Comments tab.
@@ -64,6 +65,7 @@ public class EntryEditorPreferences {
                 JournalPopupEnabled.DISABLED,              // Fetch journal information online to show
                 CitationFetcherType.SEMANTIC_SCHOLAR,      // Citation Fetcher Type
                 CitationCountFetcherType.SEMANTIC_SCHOLAR, // Citation Count Fetcher Type
+                false,                                     // Review citations before adding them to the library
                 true,                                      // Show user comments field
                 0.5                                        // Preview Width Divider Position
         );
@@ -78,6 +80,7 @@ public class EntryEditorPreferences {
                                   JournalPopupEnabled journalPopupEnabled,
                                   CitationFetcherType citationFetcherType,
                                   CitationCountFetcherType citationCountFetcherType,
+                                  boolean reviewCitationsBeforeAdding,
                                   boolean showUserCommentsFields,
                                   double previewWidthDividerPosition) {
         this.tabModels = FXCollections.observableArrayList(tabModels);
@@ -89,6 +92,7 @@ public class EntryEditorPreferences {
         this.enablementStatus = new SimpleObjectProperty<>(journalPopupEnabled);
         this.citationFetcherType = new SimpleObjectProperty<>(citationFetcherType);
         this.citationCountFetcherType = new SimpleObjectProperty<>(citationCountFetcherType);
+        this.reviewCitationsBeforeAdding = new SimpleBooleanProperty(reviewCitationsBeforeAdding);
         this.showUserCommentsFields = new SimpleBooleanProperty(showUserCommentsFields);
         this.previewWidthDividerPosition = new SimpleDoubleProperty(previewWidthDividerPosition);
     }
@@ -225,6 +229,19 @@ public class EntryEditorPreferences {
 
     public void setCitationCountFetcherType(CitationCountFetcherType citationCountFetcherType) {
         this.citationCountFetcherType.set(citationCountFetcherType);
+    }
+    /// Whether the main action of the add button in the citations tab reviews the selected entries one by one
+    /// instead of adding them directly. Remembers the action that was used last.
+    public boolean shouldReviewCitationsBeforeAdding() {
+        return reviewCitationsBeforeAdding.get();
+    }
+
+    public BooleanProperty reviewCitationsBeforeAddingProperty() {
+        return reviewCitationsBeforeAdding;
+    }
+
+    public void setReviewCitationsBeforeAdding(boolean reviewCitationsBeforeAdding) {
+        this.reviewCitationsBeforeAdding.set(reviewCitationsBeforeAdding);
     }
 
     public boolean shouldShowUserCommentsFields() {

@@ -3,6 +3,7 @@ package org.jabref.gui.entryeditor.citationrelationtab;
 import java.util.List;
 import java.util.Optional;
 
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 
@@ -102,6 +103,7 @@ class CitationRelationsTabTest {
 
         EntryEditorPreferences entryEditorPreferences = mock(EntryEditorPreferences.class);
         when(entryEditorPreferences.citationFetcherTypeProperty()).thenReturn(new SimpleObjectProperty<>(CitationFetcherType.SEMANTIC_SCHOLAR));
+        when(entryEditorPreferences.reviewCitationsBeforeAddingProperty()).thenReturn(new SimpleBooleanProperty(false));
         when(preferences.getEntryEditorPreferences()).thenReturn(entryEditorPreferences);
 
         when(stateManager.activeTabProperty()).thenReturn(OptionalObjectProperty.empty());
