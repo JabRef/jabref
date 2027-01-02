@@ -84,6 +84,10 @@ LAUNCHER_AS_SERVICE_COMMANDS_INSTALL
 install -D -m0755 /opt/jabref/lib/native-messaging-host/firefox/org.jabref.jabref.json /usr/lib/mozilla/native-messaging-hosts/org.jabref.jabref.json
 install -D -m0755 /opt/jabref/lib/native-messaging-host/chromium/org.jabref.jabref.json /etc/chromium/native-messaging-hosts/org.jabref.jabref.json
 install -D -m0755 /opt/jabref/lib/native-messaging-host/chromium/org.jabref.jabref.json /etc/opt/chrome/native-messaging-hosts/org.jabref.jabref.json
+# Install the fulltext native-messaging host (jabext_bridge, launches jabext_host.py)
+install -D -m0755 /opt/jabref/lib/native-messaging-host/firefox/jabext_bridge.json /usr/lib/mozilla/native-messaging-hosts/jabext_bridge.json
+install -D -m0755 /opt/jabref/lib/native-messaging-host/chromium/jabext_bridge.json /etc/chromium/native-messaging-hosts/jabext_bridge.json
+install -D -m0755 /opt/jabref/lib/native-messaging-host/chromium/jabext_bridge.json /etc/opt/chrome/native-messaging-hosts/jabext_bridge.json
 # Trigger an auto-install of the browser addon for chrome/chromium browsers
 install -D -m0644 /opt/jabref/lib/native-messaging-host/chromium/bifehkofibaamoeaopjglfkddgkijdlh.json /opt/google/chrome/extensions/bifehkofibaamoeaopjglfkddgkijdlh.json
 install -D -m0644 /opt/jabref/lib/native-messaging-host/chromium/bifehkofibaamoeaopjglfkddgkijdlh.json /usr/share/google-chrome/extensions/bifehkofibaamoeaopjglfkddgkijdlh.json
@@ -107,7 +111,10 @@ LAUNCHER_AS_SERVICE_COMMANDS_UNINSTALL
 # Remove the native-messaging hosts script only if relative to the deb package
 for NATIVE_MESSAGING_JSON in "/usr/lib/mozilla/native-messaging-hosts/org.jabref.jabref.json"\
                      "/etc/chromium/native-messaging-hosts/org.jabref.jabref.json"\
-                     "/etc/opt/chrome/native-messaging-hosts/org.jabref.jabref.json"; do
+                     "/etc/opt/chrome/native-messaging-hosts/org.jabref.jabref.json"\
+                     "/usr/lib/mozilla/native-messaging-hosts/jabext_bridge.json"\
+                     "/etc/chromium/native-messaging-hosts/jabext_bridge.json"\
+                     "/etc/opt/chrome/native-messaging-hosts/jabext_bridge.json"; do
     if [ -e $NATIVE_MESSAGING_JSON ] && grep --quiet '"path": "/opt' $NATIVE_MESSAGING_JSON; then
         rm $NATIVE_MESSAGING_JSON
     fi

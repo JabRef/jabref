@@ -56,7 +56,7 @@ Entirely implemented in the `JabRef-Browser-Extension-experimental` repo (`maths
 ## MathSciNet browser sync must reuse existing bridge transport
 `req~mathscinet.sync.transport~1`
 
-The feature adds one HTTP endpoint (e.g. `POST /v1/mathscinet/open`) and one native-messaging command to the *same* bridge process and discovery file (`jabext-experimental`) used by the fulltext-fetch protocol — it does not stand up a second bridge, discovery file, or native-messaging host. Requests carry the same bearer-token and loopback-origin checks as `/v1/fulltext`.
+The feature adds one HTTP endpoint (e.g. `POST /v1/mathscinet/open`) and one native-messaging command to the *same* bridge process and discovery file (provider name `jabext-bridge`) used by the fulltext-fetch protocol — it does not stand up a second bridge, discovery file, or native-messaging host. Requests carry the same bearer-token and loopback-origin checks as `/v1/fulltext`.
 
 The endpoint/command itself is implemented in the `JabRef-Browser-Extension-experimental` repo; on the JabRef side, `impl` here covers only reusing the same discovery file/provider name rather than inventing a second one.
 

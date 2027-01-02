@@ -35,18 +35,22 @@ plugs:
     interface: system-files
     write:
       - /var/lib/snapd/hostfs/usr/lib/mozilla/native-messaging-hosts/org.jabref.jabref.json
+      - /var/lib/snapd/hostfs/usr/lib/mozilla/native-messaging-hosts/jabext_bridge.json
   etc-opt-chrome-native-messaging-jabref:
     interface: system-files
     write:
       - /etc/opt/chrome/native-messaging-hosts/org.jabref.jabref.json
+      - /etc/opt/chrome/native-messaging-hosts/jabext_bridge.json
   etc-opt-edge-native-messaging-jabref:
     interface: system-files
     write:
       - /etc/opt/edge/native-messaging-hosts/org.jabref.jabref.json
+      - /etc/opt/edge/native-messaging-hosts/jabext_bridge.json
   etc-chromium-native-messaging-jabref:
     interface: system-files
     write:
       - /etc/chromium/native-messaging-hosts/org.jabref.jabref.json
+      - /etc/chromium/native-messaging-hosts/jabext_bridge.json
 
 layout:
   /usr/share/libdrm:
@@ -59,6 +63,8 @@ apps:
   browser-proxy:
     command: lib/jabrefHost.py
     extensions: [ gnome ]
+  browser-bridge:
+    command: lib/jabext_host.py
 
 environment:
   _JAVA_OPTIONS: "-Duser.home=$SNAP_USER_DATA"
@@ -80,7 +86,8 @@ parts:
       snapcraftctl build
       snapcraftctl set-version "$(cat $SNAPCRAFT_PART_INSTALL/lib/app/.jpackage.xml | grep "app-version" | cut -d">" -f2 | cut -d"<" -f1)"
       sed -i 's|/opt/jabref/lib/jabrefHost.py|/snap/bin/jabref.browser-proxy|g' $SNAPCRAFT_PART_INSTALL/lib/native-messaging-host/*/org.jabref.jabref.json
-      sed -i 's/usr\/bin\/env python3/usr\/bin\/python3/g' $SNAPCRAFT_PART_INSTALL/lib/jabrefHost.py
+      sed -i 's|/opt/jabref/lib/jabext_host.py|/snap/bin/jabref.browser-bridge|g' $SNAPCRAFT_PART_INSTALL/lib/native-messaging-host/*/jabext_bridge.json
+      sed -i 's/usr\/bin\/env python3/usr\/bin\/python3/g' $SNAPCRAFT_PART_INSTALL/lib/jabrefHost.py $SNAPCRAFT_PART_INSTALL/lib/jabext_host.py
       rm $SNAPCRAFT_PART_INSTALL/bin/JabRef
   jabref-launcher:
     after:

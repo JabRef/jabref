@@ -33,6 +33,8 @@ import org.jabref.logic.importer.ImporterPreferences;
 import org.jabref.logic.importer.SearchBasedFetcher;
 import org.jabref.logic.importer.WebFetcher;
 import org.jabref.logic.importer.WebFetchers;
+import org.jabref.logic.importer.fetcher.BrowserExtensionProvider;
+import org.jabref.logic.importer.fetcher.BrowserExtensionProviderDiscovery;
 import org.jabref.logic.importer.fetcher.CompositeSearchBasedFetcher;
 import org.jabref.logic.importer.fetcher.CustomizableKeyFetcher;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserChoice;
@@ -44,7 +46,12 @@ import org.jabref.logic.preferences.FetcherApiKey;
 import org.jabref.logic.util.BackgroundTask;
 import org.jabref.logic.util.TaskExecutor;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class WebSearchTabViewModel implements PreferenceTabViewModel {
+    private static final Logger LOGGER = LoggerFactory.getLogger(WebSearchTabViewModel.class);
+
     private final BooleanProperty enableWebSearchProperty = new SimpleBooleanProperty();
     private final BooleanProperty warnAboutDuplicatesOnImportProperty = new SimpleBooleanProperty();
     private final BooleanProperty shouldDownloadLinkedOnlineFiles = new SimpleBooleanProperty();
@@ -70,6 +77,8 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
     private final ReadOnlyBooleanProperty apikeyPersistAvailableProperty;
 
     private final ObservableList<SearchEngineItem> searchEngines = FXCollections.observableArrayList();
+
+    private final ObservableList<ExternalFetcherItem> externalFetchers = FXCollections.observableArrayList();
 
     private final DOIPreferences doiPreferences;
     private final GrobidPreferences grobidPreferences;
@@ -105,6 +114,28 @@ public class WebSearchTabViewModel implements PreferenceTabViewModel {
 
         setupPlainCitationParsers();
         setupSearchEngines();
+        setupExternalFetchers();
+    }
+
+    /// Reads the discovery files and probes each provider in the background: both block.
+    private void setupExternalFetchers() {
+        BackgroundTask.wrap(() -> BrowserExtensionProviderDiscovery
+                              .discover().stream()
+                              .map(provider -> new ExternalFetcherItem(provider, BrowserExtensionProviderDiscovery.isReachable(provider)))
+                              .toList())
+                      .onSuccess(externalFetchers::setAll)
+                      .onFailure(e -> LOGGER.warn("Could not list the browser-extension fulltext providers", e))
+                      .executeWith(taskExecutor);
+    }
+
+    /// A discovered provider and the result of its health check, so that a discovery file left behind by a
+    /// stopped bridge is visible as such.
+    public record ExternalFetcherItem(BrowserExtensionProvider provider, boolean reachable) {
+    }
+
+    /// Empty until the background lookup has finished, and if no provider is installed.
+    public ObservableList<ExternalFetcherItem> getExternalFetchers() {
+        return externalFetchers;
     }
 
     private void setupPlainCitationParsers() {

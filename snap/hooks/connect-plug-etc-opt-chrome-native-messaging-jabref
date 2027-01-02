@@ -6,4 +6,7 @@ if [ ! -d /etc/opt/chrome/native-messaging-hosts ]; then
     exit 1
 fi
 
-cp "$SNAP/lib/native-messaging-host/chromium/org.jabref.jabref.json" /etc/opt/chrome/native-messaging-hosts/org.jabref.jabref.json
+# org.jabref.jabref: import host, jabext_bridge: fulltext host
+for MANIFEST in org.jabref.jabref.json jabext_bridge.json; do
+    cp "$SNAP/lib/native-messaging-host/chromium/$MANIFEST" "/etc/opt/chrome/native-messaging-hosts/$MANIFEST"
+done
