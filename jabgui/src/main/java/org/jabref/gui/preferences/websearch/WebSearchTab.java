@@ -24,14 +24,18 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import org.jabref.gui.DialogService;
+import org.jabref.gui.desktop.os.NativeDesktop;
 import org.jabref.gui.icon.IconTheme;
 import org.jabref.gui.preferences.AbstractPreferenceTabView;
+import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.preferences.forms.PreferencesFormBuilder;
 import org.jabref.gui.util.component.HelpButton;
 import org.jabref.logic.ai.preferences.AiPreferences;
 import org.jabref.logic.help.HelpFile;
 import org.jabref.logic.importer.plaincitation.PlainCitationParserChoice;
 import org.jabref.logic.l10n.Localization;
+import org.jabref.logic.util.TaskExecutor;
 import org.jabref.logic.util.strings.StringUtil;
 
 public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewModel> {
@@ -54,7 +58,13 @@ public class WebSearchTab extends AbstractPreferenceTabView<WebSearchTabViewMode
     private final Label externalFetcherNote = new Label(Localization.lang("These browser extensions can download a fulltext through your browser, for example if the publisher asks for a login."));
 
     /// @param workingAiPreferences the dialog-scoped working copy edited by the AI tab; this tab observes its master switch to offer or hide the LLM citation parser
-    public WebSearchTab(AiPreferences workingAiPreferences, ReadOnlyBooleanProperty keyringAvailable) {
+    public WebSearchTab(GuiPreferences preferences,
+                        DialogService dialogService,
+                        TaskExecutor taskExecutor,
+                        NativeDesktop nativeDesktop,
+                        AiPreferences workingAiPreferences,
+                        ReadOnlyBooleanProperty keyringAvailable) {
+        super(preferences, dialogService, taskExecutor, nativeDesktop);
         this.viewModel = new WebSearchTabViewModel(
                 preferences,
                 preferences.getGrobidPreferences(),

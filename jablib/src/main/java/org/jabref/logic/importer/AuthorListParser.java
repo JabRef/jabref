@@ -18,8 +18,6 @@ import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.entry.Author;
 import org.jabref.model.entry.AuthorList;
 
-import org.jspecify.annotations.NonNull;
-
 public class AuthorListParser {
 
     // Avoid partition where these values are contained
@@ -59,7 +57,7 @@ public class AuthorListParser {
     private static final Pattern AND_SEPARATOR = Pattern.compile("(?i)and(?=\\p{javaWhitespace}|$)");
 
     /// the raw bibtex author/editor field
-    private String original;
+    private String original = "";
     /// index of the start in original, for example to point to 'abc' in 'abc xyz', tokenStart=2
     private int tokenStart;
     /// index of the end in original, for example to point to 'abc' in 'abc xyz', tokenEnd=5
@@ -166,7 +164,7 @@ public class AuthorListParser {
     ///
     /// @param listOfNames the String containing the person names to be parsed
     /// @return a parsed list of persons
-    public AuthorList parse(@NonNull String listOfNames) {
+    public AuthorList parse(String listOfNames) {
         String source = listOfNames;
         boolean containsExtendedSyntax = containsExtendedName(source);
         SimpleNormalFormResult simpleNormalForm = getSimpleNormalForm(listOfNames, containsExtendedSyntax);

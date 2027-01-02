@@ -1,5 +1,6 @@
 package org.jabref.logic.importer;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -105,6 +106,20 @@ class ParserResultTest {
     void hasEmptyMessageForNoWarnings() {
         ParserResult parserResult = new ParserResult();
         assertEquals("", parserResult.getErrorMessage());
+    }
+
+    @Test
+    void fromErrorUsesTypeOfExceptionWithoutMessage() {
+        ParserResult parserResult = ParserResult.fromError(new EOFException());
+
+        assertEquals("java.io.EOFException", parserResult.getErrorMessage());
+    }
+
+    @Test
+    void fromErrorUsesTypeOfCauseWithoutMessage() {
+        ParserResult parserResult = ParserResult.fromError(new IOException("Could not read file.", new EOFException()));
+
+        assertEquals("Could not read file. Caused by: java.io.EOFException", parserResult.getErrorMessage());
     }
 
     @Test

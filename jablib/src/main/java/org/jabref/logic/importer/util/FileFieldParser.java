@@ -21,16 +21,12 @@ public class FileFieldParser {
 
     private final String value;
 
-    private StringBuilder charactersOfCurrentElement;
+    private StringBuilder charactersOfCurrentElement = new StringBuilder();
 
     private boolean windowsPath;
 
     private FileFieldParser(String value) {
-        if (value == null) {
-            this.value = null;
-        } else {
-            this.value = value.replace("$\\backslash$", "\\");
-        }
+        this.value = value.replace("$\\backslash$", "\\");
     }
 
     /// Converts the string representation of LinkedFileData to a List of LinkedFile
@@ -59,7 +55,7 @@ public class FileFieldParser {
     private List<LinkedFilePosition> parse() {
         List<LinkedFilePosition> files = new ArrayList<>();
 
-        if ((value == null) || value.isBlank()) {
+        if (value.isBlank()) {
             return files;
         }
 
@@ -161,7 +157,7 @@ public class FileFieldParser {
             entry.add("");
         }
 
-        LinkedFile field = null;
+        LinkedFile field;
         if (LinkedFile.isOnlineLink(entry.get(1))) {
             try {
                 field = new LinkedFile(entry.getFirst(), URLUtil.create(entry.get(1)), entry.get(2));

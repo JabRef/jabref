@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +21,6 @@ import org.slf4j.LoggerFactory;
 /// @param exists           whether the file existed; when `false`, size and modification time carry no meaning
 /// @param size             the file size in bytes, `-1` when the file did not exist
 /// @param lastModifiedTime the modification time, `null` when the file did not exist
-@NullMarked
 public record FileSnapshot(boolean exists, long size, @Nullable FileTime lastModifiedTime) {
     private static final Logger LOGGER = LoggerFactory.getLogger(FileSnapshot.class);
 

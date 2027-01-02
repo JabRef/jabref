@@ -20,12 +20,10 @@ import org.jabref.model.database.BibDatabaseModeDetection;
 
 import com.ibm.icu.text.CharsetDetector;
 import com.ibm.icu.text.CharsetMatch;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Role of an importer for JabRef.
-@NullMarked
 public abstract class Importer implements Comparable<Importer> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Importer.class);
@@ -130,24 +128,22 @@ public abstract class Importer implements Comparable<Importer> {
             charsetDetector.setText(bufferedInputStream);
 
             CharsetMatch[] matches = charsetDetector.detectAll();
-            if ((matches == null) || (matches.length == 0)) {
+            if (matches.length == 0) {
                 return defaultCharSet;
             }
 
-            if (matches[0] != null) {
-                /// ICU orders candidates by confidence. UTF-16 input can still produce a lower-confidence ASCII
-                /// candidate because of its alternating zero bytes, so a UTF-16 top candidate must take precedence.
-                String topMatch = matches[0].getName();
-                if ("UTF-16BE".equals(topMatch) || "UTF-16LE".equals(topMatch)) {
-                    return Charset.forName(topMatch);
-                }
-
-                // If we have UTF-8 with 100 confidence or any ASCII candidate, UTF-8 is the safer fallback.
-                if (Arrays.stream(matches).anyMatch(charset -> "ASCII".equals(charset.getName()) || ("UTF-8".equals(charset.getName()) && charset.getConfidence() == 100))) {
-                    return defaultCharSet;
-                }
+            /// ICU orders candidates by confidence. UTF-16 input can still produce a lower-confidence ASCII
+            /// candidate because of its alternating zero bytes, so a UTF-16 top candidate must take precedence.
+            String topMatch = matches[0].getName();
+            if ("UTF-16BE".equals(topMatch) || "UTF-16LE".equals(topMatch)) {
                 return Charset.forName(topMatch);
             }
+
+            // If we have UTF-8 with 100 confidence or any ASCII candidate, UTF-8 is the safer fallback.
+            if (Arrays.stream(matches).anyMatch(charset -> "ASCII".equals(charset.getName()) || ("UTF-8".equals(charset.getName()) && charset.getConfidence() == 100))) {
+                return defaultCharSet;
+            }
+            return Charset.forName(topMatch);
         } catch (IOException e) {
             LOGGER.error("Could not determine charset. Using default one.", e);
         }

@@ -137,6 +137,18 @@ class DBMSProcessorTest {
     }
 
     @Test
+    void entryWithNegativeSharedIdIsRead() throws SQLException {
+        try (Statement statement = dbmsConnection.getConnection().createStatement()) {
+            statement.executeUpdate("INSERT INTO jabref.entry (shared_id, entrytype) VALUES (-5, 'Misc')");
+            statement.executeUpdate("INSERT INTO jabref.field (entry_shared_id, name, value) VALUES (-5, 'title', 'Negative')");
+        }
+
+        assertEquals(
+                List.of(new BibEntry(StandardEntryType.Misc).withField(StandardField.TITLE, "Negative")),
+                dbmsProcessor.getSharedEntries());
+    }
+
+    @Test
     void blankEntryTypeFallsBackToMiscWhenSharedEntriesAreRead() throws SQLException {
         try (Statement statement = dbmsConnection.getConnection().createStatement()) {
             statement.executeUpdate("INSERT INTO jabref.entry (entrytype) VALUES (' ')");

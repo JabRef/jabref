@@ -3,7 +3,9 @@ package org.jabref.gui.walkthrough.declarative;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -12,6 +14,8 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeView;
 
 import org.jabref.gui.actions.StandardActions;
 import org.jabref.gui.icon.IconTheme;
@@ -164,6 +168,40 @@ public interface NodeResolver {
                             return false;
                         }
                 )).findFirst();
+    }
+
+    /// Creates a resolver that finds the cell of a tree row by the text of the row's item (its
+    /// `toString()`). A tree renders cells only for the rows in view, so a row outside the view is
+    /// scrolled into it first; otherwise the row could never be found.
+    ///
+    /// @param treeSelector the CSS selector of the tree
+    /// @param textMatcher  predicate to match the text of the row's item
+    /// @return a resolver that finds the cell of the matching row
+    static NodeResolver treeCellWithText(@NonNull String treeSelector, @NonNull Predicate<String> textMatcher) {
+        return scene -> scene.getRoot()
+                             .lookupAll(treeSelector)
+                             .stream()
+                             .filter(NodeHelper::isTreeVisible)
+                             .filter(TreeView.class::isInstance)
+                             .map(node -> (TreeView<?>) node)
+                             .findFirst()
+                             .flatMap(tree -> IntStream.range(0, tree.getExpandedItemCount())
+                                                       .filter(row -> textMatcher.test(String.valueOf(tree.getTreeItem(row).getValue())))
+                                                       .boxed()
+                                                       .findFirst()
+                                                       .flatMap(row -> cellInView(tree, row).or(() -> {
+                                                           tree.scrollTo(row);
+                                                           tree.layout();
+                                                           return cellInView(tree, row);
+                                                       })));
+    }
+
+    private static Optional<Node> cellInView(TreeView<?> tree, int row) {
+        Bounds view = tree.localToScene(tree.getLayoutBounds());
+        return tree.lookupAll(".tree-cell").stream()
+                   .filter(node -> node instanceof TreeCell<?> cell && cell.getIndex() == row && !cell.isEmpty())
+                   .filter(cell -> view.contains(cell.localToScene(cell.getLayoutBounds())))
+                   .findFirst();
     }
 
     /// Creates a resolver that finds a menu item by its text.

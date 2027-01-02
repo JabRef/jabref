@@ -139,6 +139,11 @@ jobs:
       # required to avoid obsolete builds in case of labels != "dev: binaries"
       should-build: ${{ steps.binary.outputs.should-build }}
       should-notarize: ${{ steps.binary.outputs.should-notarize }}
+      should-sign-windows: >-
+        ${{ steps.binary.outputs.should-build == 'true' &&
+            github.repository == 'JabRef/jabref' &&
+            github.event_name == 'push' &&
+            startsWith(github.ref, 'refs/tags/v') }}
       jvmDistribution:  ${{ steps.binary.outputs.jvmDistribution }}
       useEaJdk:  ${{ steps.binary.outputs.useEaJdk }}
       jdkVersion: ${{ steps.binary.outputs.jdkVersion }}
@@ -529,13 +534,13 @@ jobs:
       - name: Install GitVersion
         if: needs.conditions.outputs.should-build == 'true'
         id: pre-gitversion
-        uses: gittools/actions/gitversion/setup@7417b1089e2c7de93510f1901d656ddf60bb024f # v4.7.0
+        uses: gittools/actions/gitversion/setup@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
         with:
-          versionSpec: "6.x"
+          versionSpec: "7.0.x"
       - name: Run GitVersion
         if: needs.conditions.outputs.should-build == 'true'
         id: gitversion
-        uses: gittools/actions/gitversion/execute@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
+        uses: gittools/actions/gitversion/execute@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
       - name: Normalize branch name
         if: needs.conditions.outputs.should-build == 'true'
         id: normalize
@@ -599,6 +604,12 @@ jobs:
       matrix:
         ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+      pull-requests: write
+    environment: ${{ matrix.os == 'windows-latest' && needs.conditions.outputs.should-sign-windows == 'true' && 'windows-signing' || '' }}
     outputs:
       major: ${{ needs.pre-build.outputs.Major }}
       minor: ${{ needs.pre-build.outputs.Minor }}
@@ -628,7 +639,7 @@ jobs:
         id: pigz
         if: needs.conditions.outputs.should-build == 'true' && startsWith(matrix.os, 'ubuntu')
         background: true
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: pigz
           version: 1.0
@@ -819,6 +830,58 @@ jobs:
 
       - name: Sync pigz
         wait: pigz
+
+      - name: Log in to Azure for Windows signing
+        if: &sign-windows matrix.os == 'windows-latest' && needs.conditions.outputs.should-sign-windows == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Prepare the portable launchers for signing
+        id: portable-launchers
+        if: *sign-windows
+        shell: pwsh
+        run: |
+          $launchers = Get-Item -LiteralPath @(
+            'jabgui/build/packages/windows-latest/JabRef/JabRef.exe'
+            'jabkit/build/packages/windows-latest/jabkit/jabkit.exe'
+          )
+          foreach ($launcher in $launchers) {
+            $launcher.IsReadOnly = $false
+          }
+          "paths=$($launchers.FullName -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Sign the Windows installer and portable launchers
+        if: *sign-windows
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://weu.codesigning.azure.net/
+          signing-account-name: jabref-artifact-signing
+          certificate-profile-name: jabref-public-trust
+          exclude-environment-credential: true
+          files: ${{ steps.portable-launchers.outputs.paths }}
+          files-folder: ${{ github.workspace }}/jabgui/build/packages/windows-latest
+          files-folder-filter: msi
+
+      - name: Verify the Windows signatures
+        if: *sign-windows
+        shell: pwsh
+        env:
+          PORTABLE_LAUNCHER_PATHS: ${{ steps.portable-launchers.outputs.paths }}
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath 'jabgui/build/packages/windows-latest' -Filter '*.msi' -File)
+          if ($installers.Count -eq 0) {
+            throw 'The JabRef Windows installer is missing.'
+          }
+          $launchers = Get-Item -LiteralPath ($env:PORTABLE_LAUNCHER_PATHS -split ',')
+          foreach ($file in ($installers + $launchers)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "Signature verification failed for $($file.Name) ($($signature.Status)) or the timestamp is missing."
+            }
+          }
 
       # package all components, JabKit should be available the fastest - JabGui as last, because build requires the most time
 

@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,11 +53,7 @@ public class LtwaTsvParser {
                 String abbreviationStr = matcher.group(2);
                 String languageStr = matcher.group(3);
 
-                Optional<String> normalizeResult = NormalizeUtils.normalize(ANNOTATION.matcher(word).replaceAll("").strip());
-                if (normalizeResult.isEmpty()) {
-                    continue;
-                }
-                word = normalizeResult.get();
+                word = NormalizeUtils.normalize(ANNOTATION.matcher(word).replaceAll("").strip());
                 String abbreviation = NO_ABBREVIATION.equals(abbreviationStr) ? null : abbreviationStr;
                 List<String> languages = Arrays.stream(languageStr.split("\\s*,\\s*")).map(String::trim)
                                                .filter(not(String::isEmpty)).toList();

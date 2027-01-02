@@ -81,60 +81,52 @@ import static org.jabref.model.entry.field.StandardField.ISSN;
 
 public class WebFetchers {
 
-    private static SortedSet<SearchBasedFetcher> searchBasedFetchers;
+    private static final SortedSet<SearchBasedFetcher> SEARCH_BASED_FETCHERS = new TreeSet<>(new CompositeSearchFirstComparator());
 
     private WebFetchers() {
     }
 
     /// @implNote Needs to be consistent with [#getIdBasedFetcherFoIdentifier(Identifier, ImportFormatPreferences)]
     public static Optional<IdBasedFetcher> getIdBasedFetcherForField(Field field, ImportFormatPreferences importFormatPreferences) {
-        IdBasedFetcher fetcher;
-
-        switch (field) {
+        return switch (field) {
             case DOI ->
-                    fetcher = new DoiFetcher(importFormatPreferences);
+                    Optional.of(new DoiFetcher(importFormatPreferences));
             case EPRINT ->
-                    fetcher = new ArXivFetcher(importFormatPreferences);
+                    Optional.of(new ArXivFetcher(importFormatPreferences));
             case ISBN ->
-                    fetcher = new IsbnFetcher(importFormatPreferences);
+                    Optional.of(new IsbnFetcher(importFormatPreferences));
             case ISSN ->
-                    fetcher = new IssnFetcher();
-            case null,
-                 default -> {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(fetcher);
+                    Optional.of(new IssnFetcher());
+            default ->
+                    Optional.empty();
+        };
     }
 
     /// @implNote Needs to be consistent with [#getIdBasedFetcherForField(Field, ImportFormatPreferences)]
     public static Optional<IdBasedFetcher> getIdBasedFetcherForIdentifier(Identifier identifier, ImportFormatPreferences importFormatPreferences) {
-        IdBasedFetcher fetcher;
-
         // All identifiers listed here should also appear at {@link org.jabref.gui.mergeentries.FetchAndMergeEntry.SUPPORTED_FIELDS} and vice versa.
 
-        return Optional.ofNullable(
-                switch (identifier) {
-                    case ArXivIdentifier _ ->
-                            new ArXivFetcher(importFormatPreferences);
-                    case DOI _ ->
-                            new DoiFetcher(importFormatPreferences);
-                    case IacrEprint _ ->
-                            new IacrEprintFetcher(importFormatPreferences);
-                    case ISBN _ ->
-                            new IsbnFetcher(importFormatPreferences);
-                    case ISSN _ ->
-                            new IssnFetcher();
-                    case RFC _ ->
-                            new RfcFetcher(importFormatPreferences);
-                    case SSRN _ ->
-                            new SsrnFetcher(importFormatPreferences);
-                    case SWHID _ ->
-                            new SwhidFetcher(importFormatPreferences);
-                    // No fetcher for ARK and MathSciNet
-                    default ->
-                            null;
-                });
+        return switch (identifier) {
+            case ArXivIdentifier _ ->
+                    Optional.of(new ArXivFetcher(importFormatPreferences));
+            case DOI _ ->
+                    Optional.of(new DoiFetcher(importFormatPreferences));
+            case IacrEprint _ ->
+                    Optional.of(new IacrEprintFetcher(importFormatPreferences));
+            case ISBN _ ->
+                    Optional.of(new IsbnFetcher(importFormatPreferences));
+            case ISSN _ ->
+                    Optional.of(new IssnFetcher());
+            case RFC _ ->
+                    Optional.of(new RfcFetcher(importFormatPreferences));
+            case SSRN _ ->
+                    Optional.of(new SsrnFetcher(importFormatPreferences));
+            case SWHID _ ->
+                    Optional.of(new SwhidFetcher(importFormatPreferences));
+            // No fetcher for ARK and MathSciNet
+            default ->
+                    Optional.empty();
+        };
     }
 
     @SuppressWarnings("unchecked")
@@ -156,51 +148,49 @@ public class WebFetchers {
     /// @return sorted set containing search based fetchers
     public static synchronized SortedSet<SearchBasedFetcher> getSearchBasedFetchers(ImportFormatPreferences importFormatPreferences, ImporterPreferences importerPreferences) {
         // Caching is allowed as the properties work with observables -> any update of the preferences will be used by the fetchers at the next call
-        if (searchBasedFetchers != null) {
-            return searchBasedFetchers;
+        if (!SEARCH_BASED_FETCHERS.isEmpty()) {
+            return SEARCH_BASED_FETCHERS;
         }
 
-        searchBasedFetchers = new TreeSet<>(new CompositeSearchFirstComparator());
-
-        searchBasedFetchers.add(new ArXivFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new ISIDOREFetcher());
-        searchBasedFetchers.add(new INSPIREFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new GvkFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new DnbFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new BvbFetcher());
-        searchBasedFetchers.add(new BibSonomyFetcher(importFormatPreferences, importerPreferences));
-        searchBasedFetchers.add(new MedlineFetcher(importerPreferences));
-        searchBasedFetchers.add(new AstrophysicsDataSystem(importFormatPreferences, importerPreferences));
-        searchBasedFetchers.add(new MathSciNet(importFormatPreferences));
-        searchBasedFetchers.add(new ZbMATH(importFormatPreferences));
-        searchBasedFetchers.add(new ACMPortalFetcher());
+        SEARCH_BASED_FETCHERS.add(new ArXivFetcher(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new ISIDOREFetcher());
+        SEARCH_BASED_FETCHERS.add(new INSPIREFetcher(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new GvkFetcher(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new DnbFetcher(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new BvbFetcher());
+        SEARCH_BASED_FETCHERS.add(new BibSonomyFetcher(importFormatPreferences, importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new MedlineFetcher(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new AstrophysicsDataSystem(importFormatPreferences, importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new MathSciNet(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new ZbMATH(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new ACMPortalFetcher());
         // set.add(new GoogleScholar(importFormatPreferences));
-        searchBasedFetchers.add(new DBLPFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new SpringerNatureWebFetcher(importerPreferences));
-        searchBasedFetchers.add(new CrossRef(importerPreferences));
-        searchBasedFetchers.add(new OpenAlex(importerPreferences));
-        searchBasedFetchers.add(new DOAJFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new IEEE(importFormatPreferences, importerPreferences));
-        searchBasedFetchers.add(new BaseSearchFetcher(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new DBLPFetcher(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new SpringerNatureWebFetcher(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new CrossRef(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new OpenAlex(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new DOAJFetcher(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new IEEE(importFormatPreferences, importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new BaseSearchFetcher(importerPreferences));
         // set.add(new CollectionOfComputerScienceBibliographiesFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new DOABFetcher());
+        SEARCH_BASED_FETCHERS.add(new DOABFetcher());
         // set.add(new JstorFetcher(importFormatPreferences));
-        searchBasedFetchers.add(new ScholarFetcher(importerPreferences));
-        searchBasedFetchers.add(new SemanticScholar(importerPreferences));
-        searchBasedFetchers.add(new ResearchGate(importFormatPreferences));
-        searchBasedFetchers.add(new BiodiversityLibrary(importerPreferences));
-        searchBasedFetchers.add(new LOBIDFetcher());
-        searchBasedFetchers.add(new ScholarArchiveFetcher());
-        searchBasedFetchers.add(new EuropePmcFetcher());
-        searchBasedFetchers.add(new Scopus(importerPreferences));
-        searchBasedFetchers.add(new WorldCatFetcher(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new ScholarFetcher(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new SemanticScholar(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new ResearchGate(importFormatPreferences));
+        SEARCH_BASED_FETCHERS.add(new BiodiversityLibrary(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new LOBIDFetcher());
+        SEARCH_BASED_FETCHERS.add(new ScholarArchiveFetcher());
+        SEARCH_BASED_FETCHERS.add(new EuropePmcFetcher());
+        SEARCH_BASED_FETCHERS.add(new Scopus(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new WorldCatFetcher(importerPreferences));
         // Even though Unpaywall is used differently, adding it here enables "smooth" setting of the email (as fetcher key) in the preferences UI
-        searchBasedFetchers.add(new UnpaywallFetcher(importerPreferences));
+        SEARCH_BASED_FETCHERS.add(new UnpaywallFetcher(importerPreferences));
 
         // Make all search-based fetchers available for pre-selection
-        searchBasedFetchers.add(new CompositeSearchBasedFetcher(searchBasedFetchers, importerPreferences, 30));
+        SEARCH_BASED_FETCHERS.add(new CompositeSearchBasedFetcher(SEARCH_BASED_FETCHERS, importerPreferences, 30));
 
-        return searchBasedFetchers;
+        return SEARCH_BASED_FETCHERS;
     }
 
     /// @return sorted set containing id based fetchers

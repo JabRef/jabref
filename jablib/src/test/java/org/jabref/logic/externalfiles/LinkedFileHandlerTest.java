@@ -20,6 +20,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -122,6 +123,30 @@ class LinkedFileHandlerTest {
         linkedFileHandler.renameToName(newFileName, false);
         final String result = Path.of(linkedFile.getLink()).getFileName().toString();
         assertEquals(expectedFileName, result);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void renameFileWithoutParentDirectory(boolean overwriteExistingFile) throws IOException {
+        // A path without parent is resolved against the working directory, thus @TempDir cannot be used
+        Path sourceFile = Files.createTempFile(Path.of(""), "rename", ".pdf");
+        Path targetFile = Path.of("renamed-" + sourceFile);
+        try {
+            Files.writeString(sourceFile, "article");
+            if (overwriteExistingFile) {
+                Files.writeString(targetFile, "existing");
+            }
+            LinkedFile linkedFile = new LinkedFile("", sourceFile, "pdf");
+            LinkedFileHandler linkedFileHandler = new LinkedFileHandler(linkedFile, entryWithCitationKeyAsdf, databaseContext, filePreferences);
+
+            linkedFileHandler.renameToName(targetFile.toString(), overwriteExistingFile);
+
+            assertEquals(targetFile.toString(), linkedFile.getLink());
+            assertEquals("article", Files.readString(targetFile));
+        } finally {
+            Files.deleteIfExists(sourceFile);
+            Files.deleteIfExists(targetFile);
+        }
     }
 
     @ParameterizedTest(name = "{1} with {2} should be {0} for citation key 'asdf'")

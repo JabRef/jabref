@@ -352,6 +352,10 @@ For changes to groups, the main table, search logic, BibTeX parsing, or opening 
 
 See the [existing JMH benchmarks](jablib/src/jmh/java/org/jabref/benchmarks) for examples and the [benchmark instructions](docs/code-howtos/index.md#benchmarks) for how to run them.
 
+### Live GUI checks on macOS
+
+Use the [macOS UI helper](scripts/README-jabref-macos-ui.md) to inspect and drive a running JabRef instance through the macOS Accessibility API. Identify the PID of the build under test, use a disposable library for edits, and refresh the accessibility tree after opening or closing a dialog.
+
 ### Linting checks
 
 ```bash

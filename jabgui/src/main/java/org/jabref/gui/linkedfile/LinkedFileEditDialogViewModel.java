@@ -149,7 +149,7 @@ public class LinkedFileEditDialogViewModel extends AbstractViewModel {
         Optional<ExternalFileType> fileType = ExternalFileTypes.getExternalFileTypeByLinkedFile(linkedFile, false, externalApplicationsPreferences);
         if (fileType.isPresent() && !(fileType.get() instanceof UnknownExternalFileType)) {
             selectedExternalFileType.setValue(fileType.get());
-        } else if ((linkedFile.getLink() != null) && (!linkedFile.getLink().isEmpty())) {
+        } else if (!linkedFile.getLink().isEmpty()) {
             setExternalFileTypeByExtension(linkedFile.getLink());
         }
     }

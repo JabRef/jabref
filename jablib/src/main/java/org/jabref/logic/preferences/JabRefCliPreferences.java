@@ -157,6 +157,8 @@ public class JabRefCliPreferences implements CliPreferences {
     public static final String LIBRARY_BIBLATEX_DEFAULT_MODE = "biblatexMode";
     public static final String LIBRARY_REFORMAT_ON_SAVE_AND_EXPORT = "reformatFileOnSaveAndExport";
     public static final String LIBRARY_AUTO_SAVE = "localAutoSave";
+    public static final String LIBRARY_SYNCHRONIZE_WITH_FILE = "synchronizeWithFile";
+    public static final String LIBRARY_MERGE_CONFLICTED_COPIES = "mergeConflictedCopies";
     public static final String LIBRARY_ADD_IMPORTED_ENTRIES = "addImportedEntries";
     public static final String LIBRARY_ADD_IMPORTED_ENTRIES_GROUP_NAME = "addImportedEntriesGroupName";
     // endregion
@@ -728,6 +730,10 @@ public class JabRefCliPreferences implements CliPreferences {
                 LOGGER.warn("Could not export preferences for memory stick mode: {}", e.getMessage(), e);
             }
         }
+        flushBackingStore();
+    }
+
+    private void flushBackingStore() {
         try {
             preferencesNode.flush();
         } catch (BackingStoreException ex) {
@@ -1504,6 +1510,8 @@ public class JabRefCliPreferences implements CliPreferences {
                 getBoolean(LIBRARY_BIBLATEX_DEFAULT_MODE, defaultValues.getDefaultBibDatabaseMode() == BibDatabaseMode.BIBLATEX) ? BibDatabaseMode.BIBLATEX : BibDatabaseMode.BIBTEX,
                 getBoolean(LIBRARY_REFORMAT_ON_SAVE_AND_EXPORT, defaultValues.shouldAlwaysReformatOnSave()),
                 getBoolean(LIBRARY_AUTO_SAVE, defaultValues.shouldAutoSave()),
+                getBoolean(LIBRARY_SYNCHRONIZE_WITH_FILE, defaultValues.shouldSynchronizeWithFile()),
+                getBoolean(LIBRARY_MERGE_CONFLICTED_COPIES, defaultValues.shouldMergeConflictedCopies()),
                 getBoolean(LIBRARY_ADD_IMPORTED_ENTRIES, defaultValues.shouldAddImportedEntries()),
                 get(LIBRARY_ADD_IMPORTED_ENTRIES_GROUP_NAME, defaultValues.getAddImportedEntriesGroupName()));
 
@@ -1514,6 +1522,8 @@ public class JabRefCliPreferences implements CliPreferences {
                 Map.entry(LIBRARY_BIBLATEX_DEFAULT_MODE, BibDatabaseMode.BIBLATEX));
         bindBoolean(libraryPreferences.alwaysReformatOnSaveProperty(), LIBRARY_REFORMAT_ON_SAVE_AND_EXPORT, defaultValues.shouldAlwaysReformatOnSave());
         bindBoolean(libraryPreferences.autoSaveProperty(), LIBRARY_AUTO_SAVE, defaultValues.shouldAutoSave());
+        bindBoolean(libraryPreferences.synchronizeWithFileProperty(), LIBRARY_SYNCHRONIZE_WITH_FILE, defaultValues.shouldSynchronizeWithFile());
+        bindBoolean(libraryPreferences.mergeConflictedCopiesProperty(), LIBRARY_MERGE_CONFLICTED_COPIES, defaultValues.shouldMergeConflictedCopies());
         bindBoolean(libraryPreferences.addImportedEntriesProperty(), LIBRARY_ADD_IMPORTED_ENTRIES, defaultValues.shouldAddImportedEntries());
         bindString(libraryPreferences.addImportedEntriesGroupNameProperty(), LIBRARY_ADD_IMPORTED_ENTRIES_GROUP_NAME, defaultValues.getAddImportedEntriesGroupName());
 
@@ -2366,6 +2376,10 @@ public class JabRefCliPreferences implements CliPreferences {
         bindPath(lastFilesOpenedPreferences.lastFocusedFileProperty(), LAST_FOCUSED, defaultValues.getLastFocusedFile());
         bindCustomList(lastFilesOpenedPreferences.getLastSharedDatabasesOpened(), LAST_SHARED_DATABASES, defaultValues.getLastSharedDatabasesOpened(),
                 JabRefCliPreferences::convertListToString, JabRefCliPreferences::convertStringToList);
+
+        // Preferences reach the disk at a regular shutdown only. Opening or saving a library is rare enough to write the
+        // store through right away, so that a killed JabRef still lists the library under "Recent libraries".
+        lastFilesOpenedPreferences.getFileHistory().addListener((ListChangeListener<Path>) _ -> flushBackingStore());
 
         return lastFilesOpenedPreferences;
     }

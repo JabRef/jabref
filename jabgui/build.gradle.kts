@@ -285,9 +285,8 @@ javaModulePackaging {
     }
     targetsWithOs("macos") {
         options.addAll(
-            // Needs to be listed everyhwere, because of https://github.com/gradlex-org/java-module-packaging/issues/104
-            "--license-file", "$projectDir/buildres/LICENSE_with_Privacy.md",
-
+            // PKG uses the RTF file. DMG takes its plain text from JabRef-license.plist.
+            "--license-file", "$projectDir/buildres/macos/LICENSE_with_Privacy.rtf",
             "--file-associations", "$projectDir/buildres/macos/bibtexAssociations.properties",
             "--resource-dir", layout.projectDirectory.dir("buildres").dir("macos").asFile.absolutePath,
 

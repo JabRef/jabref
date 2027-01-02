@@ -226,7 +226,6 @@ public class FulltextFetchers {
 
     private static Optional<FetcherResult> best(Collection<FetcherResult> results) {
         return results.stream()
-                      .filter(res -> res.source() != null)
                       .max(Comparator.comparingInt((FetcherResult res) -> res.trust().getTrustScore()));
     }
 

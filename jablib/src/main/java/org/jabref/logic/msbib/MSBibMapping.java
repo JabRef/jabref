@@ -1,7 +1,9 @@
 package org.jabref.logic.msbib;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.InternalField;
@@ -13,12 +15,23 @@ import org.jabref.model.entry.types.StandardEntryType;
 
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Mapping between Msbib and biblatex All Fields: <a href = "https://msdn.microsoft.com/de-de/library/office/documentformat.openxml.bibliography">List
 /// of all MSBib fields</a>
 public class MSBibMapping {
+    /// Marks that the export wrote a default thesis type because the entry has no `type` field
+    public static final String THESIS_TYPE_IS_DEFAULT = "BIBTEX_ThesisTypeIsDefault";
+    private static final Logger LOGGER = LoggerFactory.getLogger(MSBibMapping.class);
 
     private static final String BIBTEX_PREFIX = "BIBTEX_";
+
+    private static final Map<EntryType, String> DEFAULT_THESIS_TYPES = Map.of(
+            StandardEntryType.TechReport, "Tech. rep.",
+            StandardEntryType.MastersThesis, "Master's thesis",
+            StandardEntryType.PhdThesis, "Ph.D. dissertation",
+            StandardEntryType.Unpublished, "unpublished");
     private static final String MSBIB_PREFIX = "msbib-";
     private static final BiMap<String, Integer> LANG_TO_LCID = HashBiMap.create();
     private static final BiMap<Field, String> BIBLATEX_TO_MS_BIB = HashBiMap.create();
@@ -157,6 +170,11 @@ public class MSBibMapping {
     private MSBibMapping() {
     }
 
+    /// The thesis type the export writes if an entry has no `type` field
+    public static Optional<String> getDefaultThesisType(EntryType entryType) {
+        return Optional.ofNullable(DEFAULT_THESIS_TYPES.get(entryType));
+    }
+
     public static EntryType getBiblatexEntryType(String msbibType) {
         return MSBIB_ENTRYTYPE_MAPPING.getOrDefault(msbibType, StandardEntryType.Misc);
     }
@@ -181,11 +199,25 @@ public class MSBibMapping {
         return LANG_TO_LCID.inverse().getOrDefault(LCID, "english");
     }
 
-    public static String getMSBibField(Field field) {
-        return BIBLATEX_TO_MS_BIB.get(field);
+    /// The Office schema defines the LCID as a string, which may also be a language tag such as `de-DE`.
+    ///
+    /// @param lcid The numeric LCID or the language tag to transform
+    /// @return "english" as default. Corresponding language otherwise.
+    public static String getLanguage(String lcid) {
+        try {
+            return getLanguage(Integer.parseInt(lcid.trim()));
+        } catch (NumberFormatException e) {
+            LOGGER.debug("LCID '{}' is not a number, reading it as language tag", lcid, e);
+        }
+        String language = Locale.forLanguageTag(lcid.trim()).getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.ROOT);
+        return LANG_TO_LCID.containsKey(language) ? language : "english";
     }
 
-    public static Field getBibTeXField(String msbibFieldName) {
-        return BIBLATEX_TO_MS_BIB.inverse().get(msbibFieldName);
+    public static Optional<String> getMSBibField(Field field) {
+        return Optional.ofNullable(BIBLATEX_TO_MS_BIB.get(field));
+    }
+
+    public static Optional<Field> getBibTeXField(String msbibFieldName) {
+        return Optional.ofNullable(BIBLATEX_TO_MS_BIB.inverse().get(msbibFieldName));
     }
 }

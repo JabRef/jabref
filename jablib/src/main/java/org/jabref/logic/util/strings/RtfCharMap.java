@@ -1,6 +1,7 @@
 package org.jabref.logic.util.strings;
 
 import java.util.HashMap;
+import java.util.Optional;
 
 public class RtfCharMap {
 
@@ -262,7 +263,7 @@ public class RtfCharMap {
         rtfMap.put(key, value);
     }
 
-    public String get(String key) {
-        return rtfMap.get(key);
+    public Optional<String> get(String key) {
+        return Optional.ofNullable(rtfMap.get(key));
     }
 }

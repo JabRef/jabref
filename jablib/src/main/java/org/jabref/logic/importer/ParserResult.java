@@ -22,7 +22,6 @@ import org.jabref.model.metadata.MetaData;
 
 import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 public class ParserResult {
@@ -33,8 +32,9 @@ public class ParserResult {
     /// up by its context: a change recorded while the library is still loading (e.g., an accepted backup change) has
     /// to land in the journal of the tab that later shows the library.
     /// [impl->req~jabgui.autosaveandbackup.accepted-backup-changes-undoable~1]
-    @NonNull private BibDatabaseContext databaseContext;
+    private BibDatabaseContext databaseContext;
     private boolean invalid;
+    private boolean skippedEntries;
     private boolean changedOnMigration = false;
     @Nullable private FileSnapshot loadedFileState;
 
@@ -53,9 +53,9 @@ public class ParserResult {
         this(database, new MetaData(), new HashSet<>());
     }
 
-    public ParserResult(@NonNull BibDatabase database,
-                        @NonNull MetaData metaData,
-                        @NonNull Set<BibEntryType> entryTypes) {
+    public ParserResult(BibDatabase database,
+                        MetaData metaData,
+                        Set<BibEntryType> entryTypes) {
         this.databaseContext = new BibDatabaseContext(database, metaData);
         this.entryTypes = entryTypes;
         this.warnings = MultimapBuilder.hashKeys().hashSetValues().build();
@@ -69,18 +69,23 @@ public class ParserResult {
     }
 
     private static String getErrorMessage(Exception exception) {
-        String errorMessage = exception.getLocalizedMessage();
+        String errorMessage = getMessageOrType(exception);
         if (exception.getCause() != null) {
-            errorMessage += " Caused by: " + exception.getCause().getLocalizedMessage();
+            errorMessage += " Caused by: " + getMessageOrType(exception.getCause());
         }
         return errorMessage;
+    }
+
+    /// Exceptions do not need to have a message, for example most [NullPointerException]s and [java.io.EOFException]s.
+    private static String getMessageOrType(Throwable throwable) {
+        return Optional.ofNullable(throwable.getLocalizedMessage()).orElseGet(throwable::toString);
     }
 
     public static ParserResult fromError(Exception exception) {
         return fromErrorMessage(getErrorMessage(exception));
     }
 
-    public @NonNull BibDatabase getDatabase() {
+    public BibDatabase getDatabase() {
         return databaseContext.getDatabase();
     }
 
@@ -91,10 +96,11 @@ public class ParserResult {
     /// A context cannot exchange its metadata, so this starts a new context. Meant for the parser, which sets the
     /// metadata before anyone asks for the context.
     public void setMetaData(MetaData md) {
-        databaseContext = new BibDatabaseContext(databaseContext.getDatabase(), md, databaseContext.getDatabasePath().orElse(null));
+        Optional<Path> path = getPath();
+        databaseContext = new BibDatabaseContext(databaseContext.getDatabase(), md);
+        path.ifPresent(this::setPath);
     }
 
-    @NonNull
     public Set<BibEntryType> getEntryTypes() {
         return entryTypes;
     }
@@ -110,11 +116,11 @@ public class ParserResult {
     /// Add a parser warning.
     ///
     /// @param s String Warning text. Must be pre-translated. Only added if there isn't already a dupe.
-    public void addWarning(@NonNull String s) {
+    public void addWarning(String s) {
         addWarning(Range.NULL_RANGE, s);
     }
 
-    public void addWarning(Range range, @NonNull String s) {
+    public void addWarning(Range range, String s) {
         warnings.put(range, s);
     }
 
@@ -135,6 +141,15 @@ public class ParserResult {
         return warnings;
     }
 
+    public void addSkippedEntryWarning(Range range, String message) {
+        addWarning(range, message);
+        skippedEntries = true;
+    }
+
+    public boolean hasSkippedEntries() {
+        return skippedEntries;
+    }
+
     public boolean isInvalid() {
         return invalid;
     }
@@ -151,7 +166,7 @@ public class ParserResult {
         return databaseContext;
     }
 
-    public void setDatabaseContext(@NonNull BibDatabaseContext bibDatabaseContext) {
+    public void setDatabaseContext(BibDatabaseContext bibDatabaseContext) {
         databaseContext = bibDatabaseContext;
     }
 
