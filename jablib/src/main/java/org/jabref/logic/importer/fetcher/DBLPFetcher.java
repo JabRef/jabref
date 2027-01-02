@@ -23,7 +23,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.query.BaseQueryNode;
 
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 
 /// Fetches BibTeX data from DBLP (dblp.org)
 ///
@@ -35,7 +34,7 @@ public class DBLPFetcher implements SearchBasedParserFetcher {
 
     private final ImportFormatPreferences importFormatPreferences;
 
-    public DBLPFetcher(@NonNull ImportFormatPreferences importFormatPreferences) {
+    public DBLPFetcher(ImportFormatPreferences importFormatPreferences) {
         this.importFormatPreferences = importFormatPreferences;
     }
 

@@ -3,11 +3,9 @@ package org.jabref.logic.importer.fetcher;
 import java.time.Duration;
 
 import com.google.common.util.concurrent.RateLimiter;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 // [impl->req~fetchers.rate-limiting~1]
 final class FetcherRateLimiter {
 

@@ -28,7 +28,6 @@ import org.jabref.model.search.query.BaseQueryNode;
 import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,7 +45,7 @@ public class DOAJFetcher implements SearchBasedParserFetcher {
 
     private final ImportFormatPreferences preferences;
 
-    public DOAJFetcher(@NonNull ImportFormatPreferences preferences) {
+    public DOAJFetcher(ImportFormatPreferences preferences) {
         this.preferences = preferences;
     }
 

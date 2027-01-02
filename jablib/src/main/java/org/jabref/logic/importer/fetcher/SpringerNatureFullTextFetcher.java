@@ -17,7 +17,6 @@ import kong.unirest.core.JsonNode;
 import kong.unirest.core.Unirest;
 import kong.unirest.core.UnirestException;
 import kong.unirest.core.json.JSONObject;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +41,7 @@ public class SpringerNatureFullTextFetcher implements FulltextFetcher, Customiza
     }
 
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException {
         // Try unique DOI first
         Optional<DOI> doi = entry.getField(StandardField.DOI).flatMap(DOI::parse);
 

@@ -14,8 +14,6 @@ import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.identifier.DOI;
 
-import org.jspecify.annotations.NonNull;
-
 /// Fulltext fetcher that downloads PDFs from Wiley journals via the
 /// <a href="https://onlinelibrary.wiley.com/library-info/resources/text-and-datamining">Wiley TDM API</a>.
 ///
@@ -35,7 +33,7 @@ public class WileyFetcher implements FulltextFetcher, CustomizableKeyFetcher {
     }
 
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException, FetcherException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException, FetcherException {
         Optional<String> apiKey = importerPreferences.getApiKey(FETCHER_NAME);
         if (apiKey.isEmpty() || apiKey.get().isBlank()) {
             return Optional.empty();
@@ -75,7 +73,6 @@ public class WileyFetcher implements FulltextFetcher, CustomizableKeyFetcher {
                                   .orElse(Map.of());
     }
 
-    @NonNull
     @Override
     public String getName() {
         return FETCHER_NAME;

@@ -23,13 +23,11 @@ import org.jabref.model.entry.identifier.SWHID;
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Fetches bibliographic citation entries from Software Heritage using SWHID identifiers.
 // [impl->feat~fetchers.swhid~1]
-@NullMarked
 public class SwhidFetcher implements IdBasedFetcher {
 
     public static final String FETCHER_NAME = "Software Heritage";

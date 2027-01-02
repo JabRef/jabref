@@ -46,10 +46,6 @@ public class MergingIdBasedFetcher {
     }
 
     public Optional<FetcherResult> fetchEntry(BibEntry entryFromLibrary) {
-        if (entryFromLibrary == null) {
-            return Optional.empty();
-        }
-
         logEntryProcessing(entryFromLibrary);
         return findFirstValidFetch(entryFromLibrary);
     }

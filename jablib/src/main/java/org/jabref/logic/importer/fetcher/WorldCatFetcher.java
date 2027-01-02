@@ -32,7 +32,6 @@ import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +42,6 @@ import org.slf4j.LoggerFactory;
 /// The API key in the preferences has the form `key:secret`.
 /// It is exchanged for a short-lived access token using the
 /// [OAuth client credentials grant](https://www.oclc.org/developer/api/keys/oauth/client-credentials-grant.en.html).
-@NullMarked
 public class WorldCatFetcher implements PagedSearchBasedParserFetcher, CustomizableKeyFetcher {
     public static final String FETCHER_NAME = "WorldCat";
 

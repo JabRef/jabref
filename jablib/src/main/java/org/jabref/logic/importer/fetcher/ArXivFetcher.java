@@ -55,7 +55,7 @@ import org.jabref.model.util.OptionalUtil;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -104,22 +104,22 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
             "Distributed, Parallel, and Cluster Computing", "Distributed / Parallel / Cluster Computing");
 
     private final ArXiv arXiv;
-    private final DoiFetcher doiFetcher;
+    private final @Nullable DoiFetcher doiFetcher;
     private final ImportFormatPreferences importFormatPreferences;
 
     public ArXivFetcher(ImportFormatPreferences importFormatPreferences) {
         this(importFormatPreferences, new DoiFetcher(importFormatPreferences));
     }
 
-    /// @param doiFetcher The fetcher, maybe be NULL if no additional search is desired.
-    public ArXivFetcher(ImportFormatPreferences importFormatPreferences, DoiFetcher doiFetcher) {
+    /// @param doiFetcher The fetcher for the additional search with the DOIs of an entry, or `null` if no additional search is desired.
+    public ArXivFetcher(ImportFormatPreferences importFormatPreferences, @Nullable DoiFetcher doiFetcher) {
         this.arXiv = new ArXiv(importFormatPreferences);
         this.doiFetcher = doiFetcher;
         this.importFormatPreferences = importFormatPreferences;
     }
 
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException {
         return arXiv.findFullText(entry);
     }
 
@@ -266,12 +266,12 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
     /// Infuse arXivBibEntryPromise with additional fields in an asynchronous way
     ///
     /// @param arXivBibEntry An existing entry to be updated with new/modified fields
-    private void inplaceAsyncInfuseArXivWithDoi(BibEntry arXivBibEntry) {
+    private void inplaceAsyncInfuseArXivWithDoi(DoiFetcher doiFetcher, BibEntry arXivBibEntry) {
         CompletableFuture<Optional<BibEntry>> arXivBibEntryCompletedFuture = CompletableFuture.completedFuture(Optional.of(arXivBibEntry));
         Optional<ArXivIdentifier> arXivBibEntryId = arXivBibEntry.getField(StandardField.EPRINT).flatMap(ArXivIdentifier::parse);
 
         try {
-            this.inplaceAsyncInfuseArXivWithDoi(arXivBibEntryCompletedFuture, arXivBibEntryId);
+            this.inplaceAsyncInfuseArXivWithDoi(doiFetcher, arXivBibEntryCompletedFuture, arXivBibEntryId);
         } catch (FetcherException e) {
             LOGGER.error("FetcherException should not be found here, as main Bibtex Entry already exists " +
                     "(and failing additional fetches should be skipped)", e);
@@ -283,7 +283,7 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
     /// @param arXivBibEntryFuture A future entry that (if it exists) will be updated with new/modified fields
     /// @param arXivId             An ArXiv ID for the main reference (from ArXiv), so that the retrieval of ArXiv-issued DOI metadata can be faster
     /// @throws FetcherException when failed to fetch the main ArtXiv Bibtex entry ('arXivBibEntryFuture').
-    private void inplaceAsyncInfuseArXivWithDoi(CompletableFuture<Optional<BibEntry>> arXivBibEntryFuture, Optional<ArXivIdentifier> arXivId) throws FetcherException {
+    private void inplaceAsyncInfuseArXivWithDoi(DoiFetcher doiFetcher, CompletableFuture<Optional<BibEntry>> arXivBibEntryFuture, Optional<ArXivIdentifier> arXivId) throws FetcherException {
 
         Optional<CompletableFuture<Optional<BibEntry>>> automaticDoiBibEntryFuture;
         Optional<BibEntry> arXivBibEntry;
@@ -330,10 +330,10 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
     @Override
     public Page<BibEntry> performSearchPaged(BaseQueryNode queryNode, int pageNumber) throws FetcherException {
         Page<BibEntry> result = arXiv.performSearchPaged(queryNode, pageNumber);
-        if (this.doiFetcher == null) {
+        if (doiFetcher == null) {
             return result;
         }
-        return enrichPageWithDoi(result);
+        return enrichPageWithDoi(doiFetcher, result);
     }
 
     @Override
@@ -342,14 +342,14 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
             return new Page<>(rawQuery, pageNumber, List.of());
         }
         Page<BibEntry> result = arXiv.performRawSearchQueryPaged(rawQuery, pageNumber);
-        if (this.doiFetcher == null) {
+        if (doiFetcher == null) {
             return result;
         }
-        return enrichPageWithDoi(result);
+        return enrichPageWithDoi(doiFetcher, result);
     }
 
     /// Enriches each entry in the page with additional metadata from ArXiv-issued and user-issued DOIs using parallel async requests.
-    private Page<BibEntry> enrichPageWithDoi(Page<BibEntry> result) {
+    private Page<BibEntry> enrichPageWithDoi(DoiFetcher doiFetcher, Page<BibEntry> result) {
         try (ExecutorService executor = Executors.newFixedThreadPool(getPageSize())) {
             // All futures must be submitted before any .join() is called, so that tasks run in parallel.
             // Collecting to a list here forces full submission before the join step below.
@@ -357,7 +357,7 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
                                                                                .stream()
                                                                                .map(bibEntry ->
                                                                                        CompletableFuture.supplyAsync(() -> {
-                                                                                           this.inplaceAsyncInfuseArXivWithDoi(bibEntry);
+                                                                                           this.inplaceAsyncInfuseArXivWithDoi(doiFetcher, bibEntry);
                                                                                            return bibEntry;
                                                                                        }, executor))
                                                                                .toList();
@@ -373,8 +373,8 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
     @Override
     public Optional<BibEntry> performSearchById(String identifier) throws FetcherException {
         CompletableFuture<Optional<BibEntry>> arXivBibEntryPromise = arXiv.asyncPerformSearchById(identifier);
-        if (this.doiFetcher != null) {
-            inplaceAsyncInfuseArXivWithDoi(arXivBibEntryPromise, ArXivIdentifier.parse(identifier));
+        if (doiFetcher != null) {
+            inplaceAsyncInfuseArXivWithDoi(doiFetcher, arXivBibEntryPromise, ArXivIdentifier.parse(identifier));
         }
         Optional<BibEntry> result = arXivBibEntryPromise.join();
         result.ifPresent(this::infuseWithInspireCitationKeyIfMissing);
@@ -475,7 +475,7 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
         }
 
         @Override
-        public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException {
+        public Optional<URL> findFullText(BibEntry entry) throws IOException {
             try {
                 Optional<URL> pdfUrl = searchForEntries(entry).stream()
                                                               .map(ArXivEntry::getPdfUrl)
@@ -840,11 +840,11 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
                 for (Node linkNode : XMLUtil.getNodesByName(item, "link")) {
                     Optional<String> linkTitle = XMLUtil.getAttributeContent(linkNode, "title");
                     if (linkTitle.equals(Optional.of("pdf"))) {
-                        pdfUrlParsed = XMLUtil.getAttributeContent(linkNode, "href").map(url -> {
+                        pdfUrlParsed = XMLUtil.getAttributeContent(linkNode, "href").flatMap(url -> {
                             try {
-                                return URLUtil.create(url);
+                                return Optional.of(URLUtil.create(url));
                             } catch (MalformedURLException _) {
-                                return null;
+                                return Optional.empty();
                             }
                         });
                     }
@@ -891,13 +891,8 @@ public class ArXivFetcher implements FulltextFetcher, PagedSearchBasedFetcher, I
             /// Returns the date when the first version was put on the arXiv
             public Optional<String> getDate() {
                 // Publication string also contains time, e.g. 2014-05-09T14:49:43Z
-                return publishedDate.map(date -> {
-                    if (date.length() < 10) {
-                        return null;
-                    } else {
-                        return date.substring(0, 10);
-                    }
-                });
+                return publishedDate.filter(date -> date.length() >= 10)
+                                    .map(date -> date.substring(0, 10));
             }
 
             public BibEntry toBibEntry(Character keywordDelimiter) {

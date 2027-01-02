@@ -19,7 +19,6 @@ import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.search.query.BaseQueryNode;
 
 import kong.unirest.core.UnirestException;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -48,12 +47,12 @@ public class UnpaywallFetcher implements SearchBasedFetcher, CustomizableKeyFetc
     }
 
     @Override
-    public @NonNull String getName() {
+    public String getName() {
         return FETCHER_NAME;
     }
 
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException, FetcherException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException, FetcherException {
         Optional<String> doiOpt = entry.getField(StandardField.DOI);
         if (doiOpt.isEmpty()) {
             return Optional.empty();
@@ -89,7 +88,7 @@ public class UnpaywallFetcher implements SearchBasedFetcher, CustomizableKeyFetc
         }
     }
 
-    private static @NonNull String getUrl(String doi, String email) {
+    private static String getUrl(String doi, String email) {
         return URL_PATTERN
                 .replace("<DOI>", doi)
                 .replace("<EMAIL>", email);

@@ -23,9 +23,8 @@ import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
-import org.jsoup.select.Elements;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,7 +55,7 @@ public class ScienceDirect implements FulltextFetcher, CustomizableKeyFetcher {
     }
 
     @Override
-    public Optional<URL> findFullText(@NonNull BibEntry entry) throws IOException {
+    public Optional<URL> findFullText(BibEntry entry) throws IOException {
         Optional<DOI> doi = entry.getField(StandardField.DOI).flatMap(DOI::parse);
         if (doi.isEmpty()) {
             // Full text fetching works only if a DOI is present
@@ -77,7 +76,7 @@ public class ScienceDirect implements FulltextFetcher, CustomizableKeyFetcher {
         // @formatter:on
     }
 
-    private @NonNull Optional<URL> parseArticlePage(String url) throws IOException {
+    private Optional<URL> parseArticlePage(String url) throws IOException {
         // Scrape the web page as desktop client (not as mobile client!)
         Document html = Jsoup.connect(url)
                              .userAgent(URLDownload.USER_AGENT)
@@ -86,10 +85,9 @@ public class ScienceDirect implements FulltextFetcher, CustomizableKeyFetcher {
                              .get();
 
         // Retrieve PDF link from meta data (most recent)
-        Elements metaLinks = html.getElementsByAttributeValue("name", "citation_pdf_url");
-        if (!metaLinks.isEmpty()) {
-            String link = metaLinks.first().attr("content");
-            return Optional.of(URLUtil.create(link));
+        Element metaLink = html.getElementsByAttributeValue("name", "citation_pdf_url").first();
+        if (metaLink != null) {
+            return Optional.of(URLUtil.create(metaLink.attr("content")));
         }
 
         // We use the ScienceDirect web page which contains the article (presented using HTML).

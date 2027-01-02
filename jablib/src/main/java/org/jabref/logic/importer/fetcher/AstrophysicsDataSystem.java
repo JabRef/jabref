@@ -38,7 +38,6 @@ import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 
 /// Fetches data from the SAO/NASA Astrophysics Data System (<a href="https://ui.adsabs.harvard.edu/">https://ui.adsabs.harvard.edu/</a>)
 public class AstrophysicsDataSystem
@@ -51,7 +50,7 @@ public class AstrophysicsDataSystem
     private final ImportFormatPreferences importFormatPreferences;
     private final ImporterPreferences importerPreferences;
 
-    public AstrophysicsDataSystem(@NonNull ImportFormatPreferences importFormatPreferences, ImporterPreferences importerPreferences) {
+    public AstrophysicsDataSystem(ImportFormatPreferences importFormatPreferences, ImporterPreferences importerPreferences) {
         this.importFormatPreferences = importFormatPreferences;
         this.importerPreferences = importerPreferences;
     }
@@ -156,7 +155,7 @@ public class AstrophysicsDataSystem
     }
 
     @Override
-    public List<BibEntry> performSearch(@NonNull BibEntry entry) throws FetcherException {
+    public List<BibEntry> performSearch(BibEntry entry) throws FetcherException {
         if (entry.getFieldOrAlias(StandardField.TITLE).isEmpty() && entry.getFieldOrAlias(StandardField.AUTHOR).isEmpty()) {
             return List.of();
         }

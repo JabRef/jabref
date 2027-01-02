@@ -40,7 +40,6 @@ import kong.unirest.core.json.JSONArray;
 import kong.unirest.core.json.JSONException;
 import kong.unirest.core.json.JSONObject;
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,7 +59,7 @@ public class MathSciNet implements SearchBasedParserFetcher, EntryBasedParserFet
 
     private final ImportFormatPreferences preferences;
 
-    public MathSciNet(@NonNull ImportFormatPreferences preferences) {
+    public MathSciNet(ImportFormatPreferences preferences) {
         this.preferences = preferences;
     }
 

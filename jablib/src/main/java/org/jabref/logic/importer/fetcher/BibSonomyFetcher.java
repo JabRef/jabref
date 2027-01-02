@@ -41,13 +41,11 @@ import org.jabref.model.http.SimpleHttpResponse;
 import org.jabref.model.search.query.BaseQueryNode;
 
 import org.apache.hc.core5.net.URIBuilder;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Searches publications on [BibSonomy](https://www.bibsonomy.org) via its REST API.
 /// The API requires HTTP Basic authentication; the per-fetcher key holds `username:apikey`.
-@NullMarked
 public class BibSonomyFetcher implements SearchBasedParserFetcher, CustomizableKeyFetcher {
     public static final String FETCHER_NAME = "BibSonomy";
 
