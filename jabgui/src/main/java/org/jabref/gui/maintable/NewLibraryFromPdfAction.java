@@ -68,6 +68,10 @@ public abstract class NewLibraryFromPdfAction extends SimpleCommand {
                           .onFailure(dialogService::showErrorDialogAndWait)
                           .onSuccess(result -> {
                               LOGGER.trace("Finished processing PDF(s): {}", result);
+                              if (result.isInvalid()) {
+                                  dialogService.showErrorDialogAndWait(result.getErrorMessage());
+                                  return;
+                              }
                               libraryTabContainer.addTab(result.getDatabaseContext(), true);
                           })
                           .executeWith(taskExecutor);
