@@ -40,8 +40,6 @@ import org.jabref.logic.xmp.XmpPreferences;
 import org.jabref.model.entry.BibEntryPreferences;
 import org.jabref.model.entry.BibEntryTypesManager;
 
-import org.jspecify.annotations.NullMarked;
-
 public interface CliPreferences {
     void clear() throws BackingStoreException;
 
@@ -143,7 +141,6 @@ public interface CliPreferences {
     Optional<CredentialSave> prepareCiteDriveTokenSave(String apiBaseUrl, CredentialPersistence persistence);
 
     /// Determines whether a credential is saved for later sessions.
-    @NullMarked
     enum CredentialPersistence {
         /// Keep the credential in the system keyring.
         SAVE,
@@ -154,7 +151,6 @@ public interface CliPreferences {
     /// A prepared credential update. Create it on the thread that owns the preferences.
     /// Run its keyring phase on a worker and apply the returned operation on the preference-owning thread.
     @FunctionalInterface
-    @NullMarked
     interface CredentialSave {
         /// Performs any required keyring write or deletion without applying the new preference values.
         ///
@@ -164,7 +160,6 @@ public interface CliPreferences {
     }
 
     /// A failed keyring operation whose new credential can still be applied for the session.
-    @NullMarked
     final class CredentialSaveException extends JabRefException {
         private final Runnable sessionUpdate;
 
@@ -180,7 +175,6 @@ public interface CliPreferences {
 
     /// Applies a credential update on the preference-owning thread, or requests another worker pass.
     @FunctionalInterface
-    @NullMarked
     interface CredentialCommit {
         Optional<CredentialSave> apply();
 

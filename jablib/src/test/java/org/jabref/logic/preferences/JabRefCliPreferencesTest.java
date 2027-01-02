@@ -25,6 +25,7 @@ import org.jabref.logic.openoffice.jstyle.JStyle;
 import org.jabref.logic.openoffice.jstyle.JStyleLoader;
 import org.jabref.logic.openoffice.style.OOStyle;
 import org.jabref.logic.shared.prefs.SharedDatabasePreferences;
+import org.jabref.logic.util.io.AutoLinkPreferences;
 
 import com.github.javakeyring.Keyring;
 import com.github.javakeyring.PasswordAccessException;
@@ -175,6 +176,21 @@ class JabRefCliPreferencesTest {
 
             preferences.flush();
             verify(preferences).exportPreferences(Path.of("jabref.xml"));
+        } finally {
+            node.removeNode();
+        }
+    }
+
+    @Test
+    void autoLinkPreferencesFollowKeywordSeparatorWhenLoadedFirst() throws BackingStoreException {
+        Preferences node = Preferences.userRoot().node("/org/jabref-auto-link-test-" + UUID.randomUUID());
+        try {
+            JabRefCliPreferences preferences = new JabRefCliPreferences(node);
+
+            AutoLinkPreferences autoLinkPreferences = preferences.getAutoLinkPreferences();
+            preferences.getBibEntryPreferences().setKeywordSeparator(';');
+
+            assertEquals(';', autoLinkPreferences.getKeywordSeparator());
         } finally {
             node.removeNode();
         }

@@ -130,7 +130,6 @@ import com.tobiasdiez.easybind.EasyBind;
 import jakarta.inject.Singleton;
 import net.minidev.json.JSONObject;
 import net.minidev.json.parser.JSONParser;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -488,7 +487,7 @@ public class JabRefCliPreferences implements CliPreferences {
     private static final Logger LOGGER = LoggerFactory.getLogger(JabRefCliPreferences.class);
 
     // The only instance of this class:
-    private static JabRefCliPreferences singleton;
+    private static @Nullable JabRefCliPreferences singleton;
 
     private final Preferences preferencesNode;
     private final boolean resetsGlobalStores;
@@ -498,41 +497,41 @@ public class JabRefCliPreferences implements CliPreferences {
     private final ThreadLocal<Boolean> publishingCredentials = ThreadLocal.withInitial(() -> false);
 
     /// Cache variables
-    private LibraryPreferences libraryPreferences;
-    private DOIPreferences doiPreferences;
-    private OwnerPreferences ownerPreferences;
-    private TimestampPreferences timestampPreferences;
-    private OpenOfficePreferences openOfficePreferences;
-    private ImporterPreferences importerPreferences;
+    private @Nullable LibraryPreferences libraryPreferences;
+    private @Nullable DOIPreferences doiPreferences;
+    private @Nullable OwnerPreferences ownerPreferences;
+    private @Nullable TimestampPreferences timestampPreferences;
+    private @Nullable OpenOfficePreferences openOfficePreferences;
+    private @Nullable ImporterPreferences importerPreferences;
     private Map<String, String> loadedFetcherKeyBundle = Map.of();
-    private GrobidPreferences grobidPreferences;
-    private ProtectedTermsPreferences protectedTermsPreferences;
-    private FilePreferences filePreferences;
-    private RemotePreferences remotePreferences;
-    private ProxyPreferences proxyPreferences;
-    private CiteDrivePreferences citeDrivePreferences;
-    private SSLPreferences sslPreferences;
-    private SearchPreferences searchPreferences;
-    private AutoLinkPreferences autoLinkPreferences;
-    private ExportPreferences exportPreferences;
-    private NameFormatterPreferences nameFormatterPreferences;
-    private BibEntryPreferences bibEntryPreferences;
-    private InternalPreferences internalPreferences;
-    private XmpPreferences xmpPreferences;
-    private CleanupPreferences cleanupPreferences;
-    private CitationKeyPatternPreferences citationKeyPatternPreferences;
-    private AbbreviationPreferences abbreviationPreferences;
-    private FieldPreferences fieldPreferences;
-    private AiPreferences aiPreferences;
-    private OcrPreferences ocrPreferences;
-    private LastFilesOpenedPreferences lastFilesOpenedPreferences;
+    private @Nullable GrobidPreferences grobidPreferences;
+    private @Nullable ProtectedTermsPreferences protectedTermsPreferences;
+    private @Nullable FilePreferences filePreferences;
+    private @Nullable RemotePreferences remotePreferences;
+    private @Nullable ProxyPreferences proxyPreferences;
+    private @Nullable CiteDrivePreferences citeDrivePreferences;
+    private @Nullable SSLPreferences sslPreferences;
+    private @Nullable SearchPreferences searchPreferences;
+    private @Nullable AutoLinkPreferences autoLinkPreferences;
+    private @Nullable ExportPreferences exportPreferences;
+    private @Nullable NameFormatterPreferences nameFormatterPreferences;
+    private @Nullable BibEntryPreferences bibEntryPreferences;
+    private @Nullable InternalPreferences internalPreferences;
+    private @Nullable XmpPreferences xmpPreferences;
+    private @Nullable CleanupPreferences cleanupPreferences;
+    private @Nullable CitationKeyPatternPreferences citationKeyPatternPreferences;
+    private @Nullable AbbreviationPreferences abbreviationPreferences;
+    private @Nullable FieldPreferences fieldPreferences;
+    private @Nullable AiPreferences aiPreferences;
+    private @Nullable OcrPreferences ocrPreferences;
+    private @Nullable LastFilesOpenedPreferences lastFilesOpenedPreferences;
     private @Nullable SharedDatabasePreferences sharedDatabasePreferences;
-    private PushToApplicationPreferences pushToApplicationPreferences;
-    private GitPreferences gitPreferences;
+    private @Nullable PushToApplicationPreferences pushToApplicationPreferences;
+    private @Nullable GitPreferences gitPreferences;
 
     private final List<PreferenceBinding> allBindings = new ArrayList<>();
 
-    private record PreferenceBinding(Observable property, Object defaultValue, String preferencesKey, Runnable importFromStore, Runnable resetToDefaults) {
+    private record PreferenceBinding(Observable property, @Nullable Object defaultValue, String preferencesKey, Runnable importFromStore, Runnable resetToDefaults) {
     }
 
     public JabRefCliPreferences() {
@@ -668,11 +667,6 @@ public class JabRefCliPreferences implements CliPreferences {
     /// STRINGLIST_DELIMITER into a single string. Escape characters make the process
     /// transparent even if strings contains a STRINGLIST_DELIMITER.
     public void putStringList(String key, List<String> value) {
-        if (value == null) {
-            remove(key);
-            return;
-        }
-
         put(key, convertListToString(value));
     }
 
@@ -686,10 +680,10 @@ public class JabRefCliPreferences implements CliPreferences {
         return FieldFactory.parseFieldList(get(key, FieldFactory.serializeFieldsList(def)));
     }
 
-    /// Returns a Path
-    private Path getPath(String key, Path defaultValue) {
+    /// Returns the stored path, or an empty optional if no path or a blank one is stored
+    private Optional<Path> getPath(String key) {
         String rawPath = get(key, "");
-        return StringUtil.isNotBlank(rawPath) ? Path.of(rawPath) : defaultValue;
+        return StringUtil.isNotBlank(rawPath) ? Optional.of(Path.of(rawPath)) : Optional.empty();
     }
 
     private void clearTruststoreFromCustomCertificates() {
@@ -749,7 +743,7 @@ public class JabRefCliPreferences implements CliPreferences {
     /// @param resetToDefaults restores the property to its default value
     protected <T> void bindCustom(Property<T> property,
                                   String key,
-                                  T defaultValue,
+                                  @Nullable T defaultValue,
                                   ChangeListener<? super T> persistListener,
                                   Runnable importFromStore,
                                   Runnable resetToDefaults) {
@@ -821,7 +815,7 @@ public class JabRefCliPreferences implements CliPreferences {
     private void bindPath(ObjectProperty<@Nullable Path> property, String key, @Nullable Path defaultValue) {
         bindCustom(property, key, defaultValue,
                 (_, _, newValue) -> put(key, newValue != null ? newValue.toString() : ""),
-                () -> property.set(getPath(key, defaultValue)),
+                () -> property.set(getPath(key).orElse(defaultValue)),
                 () -> property.set(defaultValue));
     }
 
@@ -1084,7 +1078,7 @@ public class JabRefCliPreferences implements CliPreferences {
         return result;
     }
 
-    private Object getObject(Observable observable) {
+    private @Nullable Object getObject(Observable observable) {
         return switch (observable) {
             case BooleanProperty booleanProperty ->
                     booleanProperty.get();
@@ -1102,8 +1096,7 @@ public class JabRefCliPreferences implements CliPreferences {
                     observableMap;
             case ObjectProperty<?> objectProperty ->
                     objectProperty.get();
-            case null,
-                 default ->
+            default ->
                     null;
         };
     }
@@ -1120,7 +1113,7 @@ public class JabRefCliPreferences implements CliPreferences {
         int i = 0;
         List<String> series = new ArrayList<>();
         String item;
-        while (!StringUtil.isBlank(item = get(key + i, null))) {
+        while (!StringUtil.isBlank(item = get(key + i, ""))) {
             series.add(item);
             i++;
         }
@@ -1133,7 +1126,7 @@ public class JabRefCliPreferences implements CliPreferences {
     /// @param number or higher.
     protected void purgeSeries(String prefix, int number) {
         int n = number;
-        while (get(prefix + n, null) != null) {
+        while (hasKey(prefix + n)) {
             remove(prefix + n);
             n++;
         }
@@ -1573,11 +1566,11 @@ public class JabRefCliPreferences implements CliPreferences {
                 },
                 () -> {
                     String owner = get(OWNER_DEFAULT, defaultValues.getDefaultOwner());
-                    ownerPreferences.defaultOwnerProperty().set(owner);
+                    getOwnerPreferences().defaultOwnerProperty().set(owner);
                     getInternalPreferences().setUserHostInfo(OS.getUserHostInfo(owner));
                 },
                 () -> {
-                    ownerPreferences.defaultOwnerProperty().set(defaultValues.getDefaultOwner());
+                    getOwnerPreferences().defaultOwnerProperty().set(defaultValues.getDefaultOwner());
                     getInternalPreferences().setUserHostInfo(OS.getUserHostInfo(defaultValues.getDefaultOwner()));
                 });
         bindBoolean(ownerPreferences.overwriteOwnerProperty(), OWNER_OVERWRITE, defaultValues.shouldOverwriteOwner());
@@ -1676,14 +1669,14 @@ public class JabRefCliPreferences implements CliPreferences {
                 },
                 () -> {
                     boolean shouldPersist = getBoolean(PROXY_PERSIST_PASSWORD, defaultValues.shouldPersistPassword());
-                    proxyPreferences.persistPasswordProperty().set(shouldPersist);
-                    proxyPreferences.passwordProperty().set(
+                    getProxyPreferences().persistPasswordProperty().set(shouldPersist);
+                    getProxyPreferences().passwordProperty().set(
                             shouldPersist ? readKeyring(KeyringSlot.PROXY_PASSWORD).orElse(defaultValues.getPassword())
                                           : defaultValues.getPassword());
                 },
                 () -> {
-                    proxyPreferences.persistPasswordProperty().set(defaultValues.shouldPersistPassword());
-                    proxyPreferences.passwordProperty().set(defaultValues.getPassword());
+                    getProxyPreferences().persistPasswordProperty().set(defaultValues.shouldPersistPassword());
+                    getProxyPreferences().passwordProperty().set(defaultValues.getPassword());
                 });
 
         return proxyPreferences;
@@ -1751,8 +1744,8 @@ public class JabRefCliPreferences implements CliPreferences {
         // KeyPatterns are persisted in a dedicated child node, so they need a custom binding.
         bindCustom(citationKeyPatternPreferences.keyPatternsProperty(), CITATION_KEY_DEFAULT_PATTERN, defaultValues.getKeyPatterns(),
                 (_, _, newValue) -> storeGlobalCitationKeyPattern(newValue),
-                () -> citationKeyPatternPreferences.keyPatternsProperty().set(getGlobalCitationKeyPattern(defaultValues)),
-                () -> citationKeyPatternPreferences.keyPatternsProperty().set(defaultValues.getKeyPatterns()));
+                () -> getCitationKeyPatternPreferences().keyPatternsProperty().set(getGlobalCitationKeyPattern(defaultValues)),
+                () -> getCitationKeyPatternPreferences().keyPatternsProperty().set(defaultValues.getKeyPatterns()));
 
         return citationKeyPatternPreferences;
     }
@@ -1769,7 +1762,7 @@ public class JabRefCliPreferences implements CliPreferences {
         EasyBind.listen(citeDrivePreferences.persistRefreshTokenProperty(), (_, _, newValue) -> {
             putBoolean(CITE_DRIVE_PERSIST_TOKEN, newValue);
             if (!publishingCredentials.get()) {
-                setCiteDriveToken(newValue ? citeDrivePreferences.getRefreshToken() : null);
+                setCiteDriveToken(newValue ? getCiteDrivePreferences().getRefreshToken() : null);
             }
         });
 
@@ -1778,7 +1771,7 @@ public class JabRefCliPreferences implements CliPreferences {
         EasyBind.listen(citeDrivePreferences.appBaseUrlProperty(), (_, _, newValue) -> put(CITE_DRIVE_APP_BASE_URL, newValue));
 
         EasyBind.listen(citeDrivePreferences.getRefreshTokenProperty(), (_, _, newValue) -> {
-            if (!publishingCredentials.get() && citeDrivePreferences.shouldPersistRefreshToken()) {
+            if (!publishingCredentials.get() && getCiteDrivePreferences().shouldPersistRefreshToken()) {
                 setCiteDriveToken(newValue);
             }
         });
@@ -1874,7 +1867,7 @@ public class JabRefCliPreferences implements CliPreferences {
             if (refreshToken == null) {
                 KeyringUtil.clearCiteDriveToken();
             } else {
-                KeyringUtil.writeCiteDriveToken(serializeCiteDriveToken(refreshToken, citeDrivePreferences.getApiBaseUrl()));
+                KeyringUtil.writeCiteDriveToken(serializeCiteDriveToken(refreshToken, getCiteDrivePreferences().getApiBaseUrl()));
             }
         } catch (PasswordAccessException _) {
             LOGGER.debug("No CiteDrive token stored in keyring, nothing to remove");
@@ -1908,7 +1901,7 @@ public class JabRefCliPreferences implements CliPreferences {
     }
     // endRegion: CiteDrive Preferences
 
-    private @NonNull GlobalCitationKeyPatterns getGlobalCitationKeyPattern(CitationKeyPatternPreferences defaults) {
+    private GlobalCitationKeyPatterns getGlobalCitationKeyPattern(CitationKeyPatternPreferences defaults) {
         GlobalCitationKeyPatterns citationKeyPattern = GlobalCitationKeyPatterns.fromPattern(
                 get(CITATION_KEY_DEFAULT_PATTERN, defaults.getKeyPatterns().getDefaultValue().stringRepresentation()));
         Preferences preferences = preferencesNode.node(CITATION_KEY_PATTERNS_NODE);
@@ -1928,8 +1921,7 @@ public class JabRefCliPreferences implements CliPreferences {
 
     // public for use in PreferenceMigrations
     public void storeGlobalCitationKeyPattern(GlobalCitationKeyPatterns pattern) {
-        if ((pattern.getDefaultValue() == null)
-                || pattern.getDefaultValue().equals(CitationKeyPattern.NULL_CITATION_KEY_PATTERN)) {
+        if (pattern.getDefaultValue().equals(CitationKeyPattern.NULL_CITATION_KEY_PATTERN)) {
             put(CITATION_KEY_DEFAULT_PATTERN, "");
         } else {
             put(CITATION_KEY_DEFAULT_PATTERN, pattern.getDefaultValue().stringRepresentation());
@@ -1998,7 +1990,7 @@ public class JabRefCliPreferences implements CliPreferences {
         internalPreferences = new InternalPreferences(
                 Version.parse(get(VERSION_IGNORED_UPDATE, defaultValues.getIgnoredVersion().toString())),
                 getBoolean(VERSION_CHECK_ENABLED, defaultValues.isVersionCheckEnabled()),
-                getPath(PREFS_EXPORT_PATH, defaultValues.getLastPreferencesExportPath()),
+                getPath(PREFS_EXPORT_PATH).orElse(defaultValues.getLastPreferencesExportPath()),
                 // userHostInfo is derived from the owner and persisted/restored by the OwnerPreferences binding
                 OS.getUserHostInfo(get(OWNER_DEFAULT, OwnerPreferences.getDefault().getDefaultOwner())),
                 getBoolean(MEMORY_STICK_MODE, defaultValues.isMemoryStickMode()));
@@ -2008,8 +2000,8 @@ public class JabRefCliPreferences implements CliPreferences {
         bindBoolean(internalPreferences.versionCheckEnabledProperty(), VERSION_CHECK_ENABLED, defaultValues.isVersionCheckEnabled());
         bindCustom(internalPreferences.lastPreferencesExportPathProperty(), PREFS_EXPORT_PATH, defaultValues.getLastPreferencesExportPath(),
                 (_, _, newValue) -> put(PREFS_EXPORT_PATH, newValue.toString()),
-                () -> internalPreferences.lastPreferencesExportPathProperty().set(getPath(PREFS_EXPORT_PATH, defaultValues.getLastPreferencesExportPath())),
-                () -> internalPreferences.lastPreferencesExportPathProperty().set(defaultValues.getLastPreferencesExportPath()));
+                () -> getInternalPreferences().lastPreferencesExportPathProperty().set(getPath(PREFS_EXPORT_PATH).orElse(defaultValues.getLastPreferencesExportPath())),
+                () -> getInternalPreferences().lastPreferencesExportPathProperty().set(defaultValues.getLastPreferencesExportPath()));
         bindCustom(internalPreferences.memoryStickModeProperty(), MEMORY_STICK_MODE, defaultValues.isMemoryStickMode(),
                 (_, _, newValue) -> {
                     putBoolean(MEMORY_STICK_MODE, newValue);
@@ -2021,8 +2013,8 @@ public class JabRefCliPreferences implements CliPreferences {
                         }
                     }
                 },
-                () -> internalPreferences.memoryStickModeProperty().set(getBoolean(MEMORY_STICK_MODE, defaultValues.isMemoryStickMode())),
-                () -> internalPreferences.memoryStickModeProperty().set(defaultValues.isMemoryStickMode()));
+                () -> getInternalPreferences().memoryStickModeProperty().set(getBoolean(MEMORY_STICK_MODE, defaultValues.isMemoryStickMode())),
+                () -> getInternalPreferences().memoryStickModeProperty().set(defaultValues.isMemoryStickMode()));
 
         return internalPreferences;
     }
@@ -2065,7 +2057,7 @@ public class JabRefCliPreferences implements CliPreferences {
 
         filePreferences = new FilePreferences(
                 getInternalPreferences().getUserAndHostInfoProperty(),
-                getPath(FILES_MAIN_DIRECTORY, defaultValues.mainFileDirectoryProperty().get()),
+                getPath(FILES_MAIN_DIRECTORY).orElse(defaultValues.mainFileDirectoryProperty().get()),
                 getBoolean(FILES_STORE_RELATIVE_TO_BIB, defaultValues.shouldStoreFilesRelativeToBibFile()),
                 getBoolean(FILES_AUTO_RENAME_ON_CHANGE, defaultValues.shouldAutoRenameFilesOnChange()),
                 get(FILES_IMPORT_NAMEPATTERN, defaultValues.getFileNamePattern()),
@@ -2073,17 +2065,17 @@ public class JabRefCliPreferences implements CliPreferences {
                 getBoolean(FILES_DOWNLOAD_LINKED, defaultValues.shouldDownloadLinkedFiles()),
                 getBoolean(IMPORT_DIALOG_DOWNLOAD_LINKED_FILES, defaultValues.shouldImportDialogDownloadLinkedFiles()),
                 getBoolean(FILES_FULLTEXT_INDEX, defaultValues.shouldFulltextIndexLinkedFiles()),
-                getPath(FILES_WORKING_DIRECTORY, defaultValues.getWorkingDirectory()),
+                getPath(FILES_WORKING_DIRECTORY).orElse(defaultValues.getWorkingDirectory()),
                 getBoolean(BACKUP_ENABLED, defaultValues.shouldCreateBackup()),
                 // Backups should sit in the data directory, because a backup file should survive cache cleanups
-                getPath(BACKUP_DIRECTORY, defaultValues.getBackupDirectory()),
+                getPath(BACKUP_DIRECTORY).orElse(defaultValues.getBackupDirectory()),
                 getBoolean(FILES_CONFIRM_DELETE_LINKED, defaultValues.confirmDeleteLinkedFile()),
                 getBoolean(FILES_TRASH_INSTEAD_OF_DELETE, defaultValues.moveToTrash()),
                 getBoolean(FILES_ADJUST_FILE_LINKS_ON_TRANSFER, defaultValues.shouldAdjustFileLinksOnTransfer()),
                 getBoolean(FILES_COPY_LINKED_FILES_ON_TRANSFER, defaultValues.shouldCopyLinkedFilesOnTransfer()),
                 getBoolean(FILES_MOVE_LINKED_FILES_ON_TRANSFER, defaultValues.shouldMoveLinkedFilesOnTransfer()),
                 getBoolean(FILES_KEEP_DOWNLOAD_URL, defaultValues.shouldKeepDownloadUrl()),
-                getPath(FILES_LAST_USED_DIRECTORY, defaultValues.getLastUsedDirectory()),
+                getPath(FILES_LAST_USED_DIRECTORY).orElse(defaultValues.getLastUsedDirectory()),
                 getBoolean(FILES_OPEN_FILE_EXPLORER_IN_FILE_DIRECTORY, defaultValues.shouldOpenFileExplorerInFileDirectory()),
                 getBoolean(FILES_OPEN_FILE_EXPLORER_IN_LAST_USED_DIRECTORY, defaultValues.shouldOpenFileExplorerInLastUsedDirectory()));
 
@@ -2129,7 +2121,7 @@ public class JabRefCliPreferences implements CliPreferences {
                         Map.entry(AUTOLINK_USE_REG_EXP_SEARCH_KEY, AutoLinkPreferences.CitationKeyDependency.REGEX)),
                 get(AUTOLINK_REG_EXP_SEARCH_EXPRESSION_KEY, defaultValues.getRegularExpression()),
                 getBoolean(ASK_AUTO_NAMING_PDFS_AGAIN, defaultValues.shouldAskAutoNamingPdfs()),
-                bibEntryPreferences.keywordSeparatorProperty());
+                getBibEntryPreferences().keywordSeparatorProperty());
 
         bindExclusiveFlags(autoLinkPreferences.citationKeyDependencyProperty(),
                 defaultValues.getCitationKeyDependency(), AutoLinkPreferences.CitationKeyDependency.START,
@@ -2163,8 +2155,8 @@ public class JabRefCliPreferences implements CliPreferences {
         // exportSaveOrder is persisted across several backing-store keys, so it needs a custom binding.
         bindCustom(exportPreferences.exportSaveOrderProperty(), EXPORT_PRIMARY_SORT_FIELD, defaultValues.getExportSaveOrder(),
                 (_, _, newValue) -> storeExportSaveOrder(newValue),
-                () -> exportPreferences.exportSaveOrderProperty().set(getExportSaveOrder(defaultValues.getExportSaveOrder())),
-                () -> exportPreferences.exportSaveOrderProperty().set(defaultValues.getExportSaveOrder()));
+                () -> getExportPreferences().exportSaveOrderProperty().set(getExportSaveOrder(defaultValues.getExportSaveOrder())),
+                () -> getExportPreferences().exportSaveOrderProperty().set(defaultValues.getExportSaveOrder()));
         // customExporters are persisted as a numbered series, so they need a delegated list binding.
         bindCustomList(exportPreferences.getCustomExporters(), CUSTOM_EXPORT_FORMAT, defaultValues.getCustomExporters(),
                 this::storeCustomExportFormats,
@@ -2327,8 +2319,8 @@ public class JabRefCliPreferences implements CliPreferences {
                     putBoolean(CLEANUP_FIELD_FORMATTERS_ENABLED, newValue.isEnabled());
                     put(CLEANUP_FIELD_FORMATTERS, FieldFormatterCleanupActions.getMetaDataString(newValue.getConfiguredActions(), OS.NEWLINE));
                 },
-                () -> cleanupPreferences.setFieldFormatterCleanups(getCleanupFieldFormatters(defaultValues.getFieldFormatterCleanups())),
-                () -> cleanupPreferences.setFieldFormatterCleanups(defaultValues.getFieldFormatterCleanups()));
+                () -> getCleanupPreferences().setFieldFormatterCleanups(getCleanupFieldFormatters(defaultValues.getFieldFormatterCleanups())),
+                () -> getCleanupPreferences().setFieldFormatterCleanups(defaultValues.getFieldFormatterCleanups()));
 
         return cleanupPreferences;
     }
@@ -2367,7 +2359,7 @@ public class JabRefCliPreferences implements CliPreferences {
 
         lastFilesOpenedPreferences = new LastFilesOpenedPreferences(
                 getStringList(LAST_EDITED).stream().map(Path::of).toList(),
-                getPath(LAST_FOCUSED, defaultValues.getLastFocusedFile()),
+                getPath(LAST_FOCUSED).orElse(defaultValues.getLastFocusedFile()),
                 getStringList(LAST_SHARED_DATABASES),
                 FileHistory.of(getStringList(RECENT_DATABASES).stream().map(Path::of).toList()));
 
@@ -2546,9 +2538,9 @@ public class JabRefCliPreferences implements CliPreferences {
         bindObject(ocrPreferences.engineSelectionProperty(), OCR_ENGINE_SELECTION, defaultValues.getEngineSelection(), EngineSelection::name, EngineSelection::safeValueOf);
 
         ocrPreferences.getOcrLanguages().addListener((ListChangeListener<OcrLanguage>) _ ->
-                putStringList(OCR_LANGUAGES, ocrPreferences.getOcrLanguages().stream()
-                                                           .map(OcrLanguage::getCode)
-                                                           .toList()));
+                putStringList(OCR_LANGUAGES, getOcrPreferences().getOcrLanguages().stream()
+                                                                .map(OcrLanguage::getCode)
+                                                                .toList()));
 
         return ocrPreferences;
     }
@@ -2725,9 +2717,9 @@ public class JabRefCliPreferences implements CliPreferences {
         bindBoolean(importerPreferences.warnAboutDuplicatesOnImportProperty(), IMPORTER_WARN_ABOUT_DUPLICATES, defaultValues.shouldWarnAboutDuplicatesOnImport());
         bindBoolean(importerPreferences.persistCustomKeysProperty(), FETCHER_CUSTOM_KEY_PERSIST, defaultValues.shouldPersistCustomKeys());
         bindSet(importerPreferences.getApiKeys(), FETCHER_CUSTOM_KEY_NAMES, defaultValues.getApiKeys(),
-                _ -> storeFetcherKeys(importerPreferences),
+                _ -> storeFetcherKeys(getImporterPreferences()),
                 () -> getFetcherKeys(defaultValues.getApiKeys()));
-        EasyBind.listen(importerPreferences.persistCustomKeysProperty(), (_, _, _) -> storeFetcherKeys(importerPreferences));
+        EasyBind.listen(importerPreferences.persistCustomKeysProperty(), (_, _, _) -> storeFetcherKeys(getImporterPreferences()));
         bindSet(importerPreferences.getCustomImporters(), IMPORTER_CUSTOM_FORMAT, defaultValues.getCustomImporters(),
                 this::storeCustomImportFormats,
                 () -> getCustomImportFormats(defaultValues.getCustomImporters()));
@@ -2736,8 +2728,8 @@ public class JabRefCliPreferences implements CliPreferences {
         // defaultPlainCitationParser falls back to the default on an unparseable stored value, so it needs a custom binding.
         bindCustom(importerPreferences.defaultPlainCitationParserProperty(), IMPORTER_DEFAULT_PLAIN_CITATION_PARSER, defaultValues.getDefaultPlainCitationParser(),
                 (_, _, newValue) -> put(IMPORTER_DEFAULT_PLAIN_CITATION_PARSER, newValue.name()),
-                () -> importerPreferences.defaultPlainCitationParserProperty().set(getDefaultPlainCitationParser(defaultValues.getDefaultPlainCitationParser())),
-                () -> importerPreferences.defaultPlainCitationParserProperty().set(defaultValues.getDefaultPlainCitationParser()));
+                () -> getImporterPreferences().defaultPlainCitationParserProperty().set(getDefaultPlainCitationParser(defaultValues.getDefaultPlainCitationParser())),
+                () -> getImporterPreferences().defaultPlainCitationParserProperty().set(defaultValues.getDefaultPlainCitationParser()));
         bindInt(importerPreferences.citationsRelationsStoreTTLProperty(), IMPORTER_CITATIONS_RELATIONS_STORE_TTL, defaultValues.getCitationsRelationsStoreTTL());
 
         return importerPreferences;
@@ -3021,18 +3013,18 @@ public class JabRefCliPreferences implements CliPreferences {
         bindCustom(openOfficePreferences.bstCitationFormatProperty(), OO_BST_CITATION_FORMAT,
                 defaultValues.getBstCitationFormat(),
                 (_, _, newValue) -> put(OO_BST_CITATION_FORMAT, newValue.name()),
-                () -> openOfficePreferences.bstCitationFormatProperty().set(getBstCitationFormatFromPrefs(defaultValues.getBstCitationFormat())),
-                () -> openOfficePreferences.bstCitationFormatProperty().set(defaultValues.getBstCitationFormat()));
+                () -> getOpenOfficePreferences(journalAbbreviationRepository).bstCitationFormatProperty().set(getBstCitationFormatFromPrefs(defaultValues.getBstCitationFormat())),
+                () -> getOpenOfficePreferences(journalAbbreviationRepository).bstCitationFormatProperty().set(defaultValues.getBstCitationFormat()));
         bindCustom(openOfficePreferences.citeSpecialCitationTypeProperty(), OO_CITE_SPECIAL_CITATION_TYPE,
                 defaultValues.getCiteSpecialCitationType(),
                 (_, _, newValue) -> put(OO_CITE_SPECIAL_CITATION_TYPE, newValue.name()),
-                () -> openOfficePreferences.citeSpecialCitationTypeProperty().set(getCitationTypeFromPrefs(defaultValues.getCiteSpecialCitationType())),
-                () -> openOfficePreferences.citeSpecialCitationTypeProperty().set(defaultValues.getCiteSpecialCitationType()));
+                () -> getOpenOfficePreferences(journalAbbreviationRepository).citeSpecialCitationTypeProperty().set(getCitationTypeFromPrefs(defaultValues.getCiteSpecialCitationType())),
+                () -> getOpenOfficePreferences(journalAbbreviationRepository).citeSpecialCitationTypeProperty().set(defaultValues.getCiteSpecialCitationType()));
         // currentStyle is persisted as a style path and reconstructed into a CSL style, JStyle, or BST style on load, so it needs a custom binding.
         bindCustom(openOfficePreferences.currentStyleProperty(), OO_CURRENT_STYLE, defaultValues.getCurrentStyle(),
                 (_, _, newValue) -> put(OO_CURRENT_STYLE, newValue.getPath()),
-                () -> openOfficePreferences.currentStyleProperty().set(getCurrentOOStyle(defaultValues.getCurrentStyle(), journalAbbreviationRepository)),
-                () -> openOfficePreferences.currentStyleProperty().set(defaultValues.getCurrentStyle()));
+                () -> getOpenOfficePreferences(journalAbbreviationRepository).currentStyleProperty().set(getCurrentOOStyle(defaultValues.getCurrentStyle(), journalAbbreviationRepository)),
+                () -> getOpenOfficePreferences(journalAbbreviationRepository).currentStyleProperty().set(defaultValues.getCurrentStyle()));
 
         bindString(openOfficePreferences.cslBibliographyTitleProperty(), OO_CSL_BIBLIOGRAPHY_TITLE, defaultValues.getCslBibliographyTitle());
         bindString(openOfficePreferences.cslBibliographyHeaderFormatProperty(), OO_CSL_BIBLIOGRAPHY_HEADER_FORMAT, defaultValues.getCslBibliographyHeaderFormat());
@@ -3065,7 +3057,7 @@ public class JabRefCliPreferences implements CliPreferences {
             } catch (IOException e) {
                 LOGGER.warn("Could not load BST style: {}", currentStylePath, e);
             }
-        } else if (journalAbbreviationRepository != null) {
+        } else {
             try {
                 return new JStyle(currentStylePath, getLayoutFormatterPreferences(), journalAbbreviationRepository);
             } catch (IOException ex) {
@@ -3125,14 +3117,14 @@ public class JabRefCliPreferences implements CliPreferences {
                 },
                 () -> {
                     boolean shouldRemember = getBoolean(GITHUB_REMEMBER_PAT_KEY, defaultValues.getPersistPat());
-                    gitPreferences.rememberPatProperty().set(shouldRemember);
-                    gitPreferences.patProperty().set(
+                    getGitPreferences().rememberPatProperty().set(shouldRemember);
+                    getGitPreferences().patProperty().set(
                             shouldRemember ? readKeyring(KeyringSlot.GITHUB_PAT).orElse(defaultValues.getPat())
                                            : defaultValues.getPat());
                 },
                 () -> {
-                    gitPreferences.rememberPatProperty().set(defaultValues.getPersistPat());
-                    gitPreferences.patProperty().set(defaultValues.getPat());
+                    getGitPreferences().rememberPatProperty().set(defaultValues.getPersistPat());
+                    getGitPreferences().patProperty().set(defaultValues.getPat());
                 });
 
         return gitPreferences;
