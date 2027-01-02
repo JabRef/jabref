@@ -2,9 +2,6 @@ package org.jabref.logic.util;
 
 import java.util.List;
 
-import org.jspecify.annotations.NullMarked;
-
-@NullMarked
 public enum BackupFileType implements FileType {
 
     // Used at BackupManager.

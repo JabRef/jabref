@@ -145,6 +145,9 @@ public class SaveDatabaseAction {
 
     /// Asks the user for the path and saves afterward
     public void saveAs() {
+        if (isStillLoading()) {
+            return;
+        }
         askForSavePath().ifPresent(this::saveAs);
     }
 
@@ -271,7 +274,20 @@ public class SaveDatabaseAction {
         return selectedPath;
     }
 
+    /// Until loading has finished, the tab holds an empty placeholder. Saving it would write an empty library.
+    private boolean isStillLoading() {
+        if (!libraryTab.isLoading()) {
+            return false;
+        }
+        dialogService.notify(Localization.lang("The library is still being loaded. Please try again."));
+        return true;
+    }
+
     private SaveResult save(BibDatabaseContext bibDatabaseContext, SaveDatabaseMode mode, boolean mayAutoCommit) {
+        if (isStillLoading()) {
+            return SaveResult.FAILURE;
+        }
+
         Optional<Path> databasePath = bibDatabaseContext.getDatabasePath();
         if (databasePath.isEmpty()) {
             Optional<Path> savePath = askForSavePath();

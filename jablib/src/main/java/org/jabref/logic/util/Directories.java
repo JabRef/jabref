@@ -15,14 +15,12 @@ import org.jabref.model.search.LinkedFilesConstants;
 
 import com.google.common.annotations.VisibleForTesting;
 import net.harawata.appdirs.AppDirsFactory;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
 /// This collects all directories based on AppDirs.
 /// OS-dependent directories are handled in the NativeDesktop class.
 /// See e.g. `org.jabref.gui.desktop.os.NativeDesktop#getApplicationDirectory()`
-@NullMarked
 public class Directories {
     /// Returns the path to the system's user directory.
     ///

@@ -89,7 +89,7 @@ class SharedDatabaseErrorTabTest extends JavaFxTest {
     @Test
     void missingDatabaseNameFallsBackToAGenericName() {
         DBMSConnectionProperties incompleteProperties = mock(DBMSConnectionProperties.class);
-        when(incompleteProperties.getDatabase()).thenReturn(null);
+        when(incompleteProperties.getDatabase()).thenReturn("");
 
         interact(() -> tab = new SharedDatabaseErrorTab("shared-1", incompleteProperties));
 

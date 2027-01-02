@@ -8,9 +8,6 @@ import org.jabref.logic.importer.fetcher.DoiFetcher;
 import org.jabref.logic.importer.fileformat.pdf.RuleBasedBibliographyPdfImporter;
 import org.jabref.logic.importer.util.GrobidPreferences;
 
-import org.jspecify.annotations.NullMarked;
-
-@NullMarked
 public class PlainCitationParserFactory {
 
     /// Creates a parser for any choice that does not require AI dependencies.

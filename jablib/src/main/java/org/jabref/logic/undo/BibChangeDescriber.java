@@ -19,8 +19,6 @@ import org.jabref.model.undo.UndoableReplaceEntry;
 import org.jabref.model.undo.UndoableReplaceStrings;
 import org.jabref.model.undo.UndoableStringChange;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Names a change as the user would recognise it, for the message the Undo and Redo actions show.
 ///
 /// The text lives here rather than on the change records: a [BibChange] is a model value and
@@ -32,7 +30,6 @@ import org.jspecify.annotations.NullMarked;
 ///
 /// The switch is exhaustive over the sealed interface: a new kind of change does not compile
 /// until it has been given a description here.
-@NullMarked
 public class BibChangeDescriber {
 
     private BibChangeDescriber() {

@@ -12,8 +12,6 @@ import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntry;
 import org.jabref.model.entry.field.InternalField;
 
-import org.jspecify.annotations.NonNull;
-
 /// A custom exporter to write bib entries to a .xmp file for further processing
 /// in other scenarios and applications. The xmp metadata are written in dublin
 /// core format.
@@ -32,9 +30,9 @@ public class XmpExporter extends Exporter {
     /// @param file            the file to write to. If it contains "split", then the output is split into different files
     /// @param entries         a list containing all entries that should be exported
     @Override
-    public void export(@NonNull BibDatabaseContext databaseContext,
-                       @NonNull Path file,
-                       @NonNull List<BibEntry> entries) throws IOException {
+    public void export(BibDatabaseContext databaseContext,
+                       Path file,
+                       List<BibEntry> entries) throws IOException {
         if (entries.isEmpty()) {
             return;
         }
@@ -44,14 +42,8 @@ public class XmpExporter extends Exporter {
         if (XMP_SPLIT_DIRECTORY_INDICATOR.equals(file.getFileName().toString().trim())) {
             for (BibEntry entry : entries) {
                 // Avoid situations, where two citation keys are null
-                Path entryFile;
                 String suffix = entry.getId() + "_" + entry.getField(InternalField.KEY_FIELD).orElse("null") + ".xmp";
-                if (file.getParent() == null) {
-                    entryFile = Path.of(suffix);
-                } else {
-                    entryFile = Path.of(file.getParent() + "/" + suffix);
-                }
-                this.writeBibToXmp(entryFile, List.of(entry));
+                this.writeBibToXmp(file.resolveSibling(suffix), List.of(entry));
             }
         } else {
             this.writeBibToXmp(file, entries);

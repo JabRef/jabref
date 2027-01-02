@@ -91,12 +91,12 @@ class GroupTreeSharedDatabaseProfileTest {
                     GlobalCitationKeyPatterns.fromPattern("[auth][year]")));
 
             BibDatabaseContext targetContext = new BibDatabaseContext();
-            DBMSSynchronizer targetSynchronizer = newSynchronizer(targetContext);
+            DBMSSynchronizer targetSynchronizer = newSynchronizer(targetContext, targetConnection);
             targetContext.convertToSharedDatabase(targetSynchronizer);
 
             try {
                 long synchronizationStarted = System.nanoTime();
-                targetSynchronizer.openSharedDatabase(targetConnection);
+                targetSynchronizer.openSharedDatabase();
                 long synchronizationDuration = System.nanoTime() - synchronizationStarted;
 
                 long treeCreationStarted = System.nanoTime();
@@ -133,9 +133,11 @@ class GroupTreeSharedDatabaseProfileTest {
 
             @Override
             public java.sql.Connection getConnection() {
-                java.sql.Connection connection = postgres.getConnection();
-                assertNotNull(connection);
-                return connection;
+                try {
+                    return postgres.getConnection();
+                } catch (SQLException e) {
+                    throw new AssertionError("Could not connect to Postgres", e);
+                }
             }
 
             @Override
@@ -158,11 +160,12 @@ class GroupTreeSharedDatabaseProfileTest {
         }
     }
 
-    private DBMSSynchronizer newSynchronizer(BibDatabaseContext context) {
+    private DBMSSynchronizer newSynchronizer(BibDatabaseContext context, DatabaseConnection connection) {
         FieldPreferences fieldPreferences = mock(FieldPreferences.class);
         when(fieldPreferences.getNonWrappableFields()).thenReturn(FXCollections.observableArrayList());
         return new DBMSSynchronizer(
                 context,
+                connection,
                 ',',
                 fieldPreferences,
                 GlobalCitationKeyPatterns.fromPattern("[auth][year]"),

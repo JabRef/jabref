@@ -83,7 +83,6 @@ public class FulltextFetchers {
                      .map(FulltextFetchers::getResults)
                      .filter(Optional::isPresent)
                      .map(Optional::get)
-                     .filter(res -> (res.source()) != null)
                      .max(Comparator.comparingInt((FetcherResult res) -> res.trust().getTrustScore()));
     }
 

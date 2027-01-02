@@ -8,7 +8,6 @@ import org.jabref.logic.util.NotificationService;
 
 import org.h2.mvstore.MVStore;
 import org.h2.mvstore.MVStoreException;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,34 +17,33 @@ import org.slf4j.LoggerFactory;
 public abstract class MVStoreBase implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(MVStoreBase.class);
 
-    protected MVStore mvStore;
+    protected final MVStore mvStore;
 
-    public MVStoreBase(@NonNull Path path, NotificationService dialogService) {
-        Path mvStorePath = path;
-
-        if (path.getParent() != null) {
-            try {
-                Files.createDirectories(path.getParent());
-            } catch (IOException e) {
-                LOGGER.error(errorMessageForOpening(), e);
-                dialogService.notify(errorMessageForOpeningLocalized());
-                mvStorePath = null;
-            }
-        }
-
-        try {
-            this.mvStore = new MVStore.Builder()
-                    .autoCommitDisabled()
-                    .fileName(mvStorePath == null ? null : mvStorePath.toString())
-                    .open();
-        } catch (MVStoreException e) {
-            this.mvStore = openInMemoryStore();
-            LOGGER.error(errorMessageForOpening(), e);
-        }
+    public MVStoreBase(Path path, NotificationService dialogService) {
+        this.mvStore = openStore(path, dialogService);
     }
 
     protected MVStoreBase() {
         this.mvStore = openInMemoryStore();
+    }
+
+    private MVStore openStore(Path path, NotificationService dialogService) {
+        try {
+            Path directory = path.getParent();
+            if (directory != null) {
+                Files.createDirectories(directory);
+            }
+            return new MVStore.Builder()
+                    .autoCommitDisabled()
+                    .fileName(path.toString())
+                    .open();
+        } catch (IOException e) {
+            LOGGER.error(errorMessageForOpening(), e);
+            dialogService.notify(errorMessageForOpeningLocalized());
+        } catch (MVStoreException e) {
+            LOGGER.error(errorMessageForOpening(), e);
+        }
+        return openInMemoryStore();
     }
 
     private MVStore openInMemoryStore() {
@@ -56,22 +54,16 @@ public abstract class MVStoreBase implements AutoCloseable {
     }
 
     public void commit() {
-        if (mvStore != null) {
-            mvStore.commit();
-        }
+        mvStore.commit();
     }
 
     /// Discards everything written since the last [#commit()].
     public void rollback() {
-        if (mvStore != null) {
-            mvStore.rollback();
-        }
+        mvStore.rollback();
     }
 
     public void close() {
-        if (mvStore != null) {
-            mvStore.close();
-        }
+        mvStore.close();
     }
 
     protected abstract String errorMessageForOpening();

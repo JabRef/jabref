@@ -4,12 +4,9 @@ import java.util.List;
 
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Searches web resources for bibliographic information based on a [BibEntry].
 /// Useful to **complete** an existing entry with fetched information.
 /// May return multiple search hits.
-@NullMarked
 public interface EntryBasedFetcher extends WebFetcher {
 
     /// Looks for hits which are matched by the given [BibEntry].
