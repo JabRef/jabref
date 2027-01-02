@@ -125,7 +125,7 @@ public class CitationRelationsTab extends EntryEditorTab {
     private final MainTableTooltip previewTooltip;
     private ComboBox<CitationFetcherType> fetcherCombo;
     private final SplitMenuButton importButton;
-    private final MenuItem reviewMenuItem;
+    private final MenuItem otherActionMenuItem;
     private @Nullable CitationComponents currentCitingComponents;
     private @Nullable CitationComponents currentCitedByComponents;
     private Optional<DOI> lastSearchedDoi = Optional.empty();
@@ -180,21 +180,23 @@ public class CitationRelationsTab extends EntryEditorTab {
         // Close the preview automatically when the user clicks somewhere outside of it.
         this.previewTooltip.setAutoHide(true);
 
-        this.reviewMenuItem = new MenuItem(
-                Localization.lang("Review and add selected entry(s) one by one"),
-                IconTheme.JabRefIcons.EDIT_ENTRY.getGraphicNode());
-        this.importButton = new SplitMenuButton(reviewMenuItem);
-        importButton.setText(Localization.lang("Add selected entry(s) to library"));
-        importButton.setGraphic(IconTheme.JabRefIcons.ADD_ENTRY.getGraphicNode());
+        this.otherActionMenuItem = new MenuItem();
+        this.importButton = new SplitMenuButton(otherActionMenuItem);
         importButton.setDisable(true);
-        importButton.setOnAction(_ -> importCheckedEntries());
-        reviewMenuItem.setOnAction(_ -> reviewCheckedEntries());
+        // The main button runs the action that was used last, the menu offers the other one
+        importButton.setOnAction(_ -> runImportAction(entryEditorPreferences.shouldReviewCitationsBeforeAdding()));
+        otherActionMenuItem.setOnAction(_ -> {
+            boolean reviewBeforeAdding = !entryEditorPreferences.shouldReviewCitationsBeforeAdding();
+            entryEditorPreferences.setReviewCitationsBeforeAdding(reviewBeforeAdding);
+            runImportAction(reviewBeforeAdding);
+        });
+        EasyBind.subscribe(entryEditorPreferences.reviewCitationsBeforeAddingProperty(), this::updateImportButton);
         importButton.getStyleClass().add("citation-import-button");
-        // Before the menu is placed: make the button wide enough for the longer menu text,
+        // Before the menu is placed: make the button wide enough for the menu text,
         // so the button does not change its width (and position) after the menu opened.
         importButton.setOnShowing(_ -> {
             String buttonText = importButton.getText();
-            importButton.setText(reviewMenuItem.getText());
+            importButton.setText(otherActionMenuItem.getText());
             importButton.applyCss();
             double neededWidth = importButton.prefWidth(-1);
             importButton.setText(buttonText);
@@ -205,7 +207,7 @@ public class CitationRelationsTab extends EntryEditorTab {
         });
         // After the menu opened: give the visible menu box the same width as the button
         importButton.setOnShown(_ -> {
-            ContextMenu popup = reviewMenuItem.getParentPopup();
+            ContextMenu popup = otherActionMenuItem.getParentPopup();
             if (popup == null || !(popup.getSkin().getNode() instanceof Region menuContent)) {
                 return;
             }
@@ -216,6 +218,29 @@ public class CitationRelationsTab extends EntryEditorTab {
         });
 
         initFetcherCombo();
+    }
+
+    /// Shows the action that was used last on the main button and the other action in the dropdown menu.
+    private void updateImportButton(boolean reviewBeforeAdding) {
+        if (reviewBeforeAdding) {
+            importButton.setText(Localization.lang("Review and add selected entry(s) one by one"));
+            importButton.setGraphic(IconTheme.JabRefIcons.EDIT_ENTRY.getGraphicNode());
+            otherActionMenuItem.setText(Localization.lang("Add selected entry(s) to library"));
+            otherActionMenuItem.setGraphic(IconTheme.JabRefIcons.ADD_ENTRY.getGraphicNode());
+        } else {
+            importButton.setText(Localization.lang("Add selected entry(s) to library"));
+            importButton.setGraphic(IconTheme.JabRefIcons.ADD_ENTRY.getGraphicNode());
+            otherActionMenuItem.setText(Localization.lang("Review and add selected entry(s) one by one"));
+            otherActionMenuItem.setGraphic(IconTheme.JabRefIcons.EDIT_ENTRY.getGraphicNode());
+        }
+    }
+
+    private void runImportAction(boolean reviewBeforeAdding) {
+        if (reviewBeforeAdding) {
+            reviewCheckedEntries();
+        } else {
+            importCheckedEntries();
+        }
     }
 
     private void setSciteResultsPane() {
