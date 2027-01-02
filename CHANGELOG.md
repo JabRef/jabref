@@ -19,6 +19,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We added merging of conflicted copies left by sync clients, per library or as a global default (off by default). [#16827](https://github.com/JabRef/jabref/pull/16827)
 - We added support for Anthropic as an AI provider and made the AI temperature setting optional. [#18175](https://github.com/JabRef/jabref/pull/18175)
 - We added support for original-date in Zotero-compactability mode. [#18200](https://github.com/JabRef/jabref/pull/18200)
+- We added the plain citation parser "DOI lookup", which imports the metadata registered for the DOI contained in a citation. [#17900](https://github.com/JabRef/jabref/pull/17900)
 
 ### Changed
 
@@ -71,6 +72,7 @@ Note that this project **does not** adhere to [Semantic Versioning](https://semv
 - We fixed an issue where `jabkit convert` failed when `--input-format` was not given. [#18264](https://github.com/JabRef/jabref/pull/18264)
 - We fixed an issue where some imported or fetched entries, such as from BIBFRAME, were missing when written as BibTeX. [#18275](https://github.com/JabRef/jabref/pull/18275). [#18281](https://github.com/JabRef/jabref/pull/18281)
 - We fixed an issue where the chat with groups font color would blend into the background. [#18147](https://github.com/JabRef/jabref/issues/18147)
+- We fixed the rule-based IEEE reference parser to recognize DOIs without the lowercase `doi:` prefix. [#17900](https://github.com/JabRef/jabref/pull/17900)
 - We fixed an issue where custom fields in "Do not wrap when saving" were not saved. [#10154](https://github.com/JabRef/jabref/issues/10154)
 - We fixed an exception when a custom export layout used `WrapFileLinks` without an argument. [#18252](https://github.com/JabRef/jabref/pull/18252)
 - We fixed an issue where clicking "Ignore this update" in the new version dialog did not ignore the update. [#9095](https://github.com/JabRef/jabref/issues/9095)

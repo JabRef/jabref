@@ -114,6 +114,11 @@
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/server/CORSFilter.java
 //SOURCES ../jabsrv/src/main/java/org/jabref/http/server/Server.java
 
+// new jablib sources not yet in the 6.1-SNAPSHOT artifact
+//SOURCES ../jablib/src/main/java/org/jabref/logic/importer/plaincitation/PlainCitationParserFactory.java
+//SOURCES ../jablib/src/main/java/org/jabref/logic/importer/plaincitation/DoiLookupPlainCitationParser.java
+//SOURCES ../jablib/src/main/java/org/jabref/logic/importer/plaincitation/PlainCitationParserChoice.java
+
 //FILES tinylog.properties=../jabsrv-cli/src/main/resources/tinylog.properties
 
 // This is the main class - directly called by JBang
