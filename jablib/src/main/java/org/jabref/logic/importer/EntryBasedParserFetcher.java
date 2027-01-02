@@ -9,7 +9,6 @@ import java.util.List;
 
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.LoggerFactory;
 
 /// Provides a convenient interface for entry-based fetcher, which follow the usual three-step procedure:
@@ -28,12 +27,10 @@ public interface EntryBasedParserFetcher extends EntryBasedFetcher, ParserFetche
     Parser getParser();
 
     @Override
-    default List<BibEntry> performSearch(@NonNull BibEntry entry) throws FetcherException {
+    default List<BibEntry> performSearch(BibEntry entry) throws FetcherException {
         URL urlForEntry;
         try {
-            if ((urlForEntry = getURLForEntry(entry)) == null) {
-                return List.of();
-            }
+            urlForEntry = getURLForEntry(entry);
         } catch (MalformedURLException | URISyntaxException e) {
             throw new FetcherException("Search URI is malformed", e);
         }

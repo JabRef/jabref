@@ -4,12 +4,9 @@ import java.util.List;
 
 import org.jabref.model.entry.BibEntry;
 
-import org.jspecify.annotations.NullMarked;
-
 /// Searches web resources for bibliographic information based on a URL pointing to the resource.
 /// May return multiple search hits, since a single URL can represent several works
 /// (e.g. an author's publication list or a conference proceedings page).
-@NullMarked
 public interface UrlBasedFetcher extends WebFetcher {
 
     /// Looks for bibliographic information for the resource located at the given URL.
