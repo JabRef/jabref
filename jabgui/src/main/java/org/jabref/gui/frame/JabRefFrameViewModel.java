@@ -242,7 +242,7 @@ public class JabRefFrameViewModel {
 
             uiCommands.stream().filter(UiCommand.AppendFileOrUrlToCurrentLibrary.class::isInstance)
                       .map(UiCommand.AppendFileOrUrlToCurrentLibrary.class::cast)
-                      .findAny().ifPresent(importFile -> importFromFileAndOpen(importFile.location()));
+                      .findAny().ifPresent(importFile -> waitForLoadingFinished(() -> importFromFileAndOpen(importFile.location())));
 
             uiCommands.stream().filter(UiCommand.AppendBibTeXToLibrary.class::isInstance)
                       .map(UiCommand.AppendBibTeXToLibrary.class::cast)

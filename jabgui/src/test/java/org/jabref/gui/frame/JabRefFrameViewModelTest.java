@@ -1,9 +1,13 @@
 package org.jabref.gui.frame;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 
@@ -17,8 +21,10 @@ import org.jabref.gui.importer.actions.OpenDatabaseAction;
 import org.jabref.gui.preferences.GuiPreferences;
 import org.jabref.gui.testutils.JavaFxTest;
 import org.jabref.gui.undo.GuiUndoManager;
+import org.jabref.logic.UiCommand;
 import org.jabref.logic.ai.AiService;
 import org.jabref.logic.importer.ParserResult;
+import org.jabref.logic.util.CurrentThreadTaskExecutor;
 import org.jabref.logic.util.TaskExecutor;
 import org.jabref.model.database.BibDatabaseContext;
 import org.jabref.model.entry.BibEntryTypesManager;
@@ -28,12 +34,15 @@ import com.airhacks.afterburner.injection.Injector;
 import com.tobiasdiez.easybind.EasyBind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Answers;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,7 +68,7 @@ class JabRefFrameViewModelTest extends JavaFxTest {
         FileUpdateMonitor fileUpdateMonitor = mock(FileUpdateMonitor.class);
         GuiUndoManager undoManager = mock(GuiUndoManager.class);
         ClipBoardManager clipBoardManager = mock(ClipBoardManager.class);
-        taskExecutor = mock(TaskExecutor.class);
+        taskExecutor = new CurrentThreadTaskExecutor();
 
         Injector.setModelOrService(TaskExecutor.class, taskExecutor);
         Injector.setModelOrService(DialogService.class, dialogService);
@@ -164,5 +173,33 @@ class JabRefFrameViewModelTest extends JavaFxTest {
         interact(() -> assertTrue(viewModel.close()));
 
         verify(preferences.getLastFilesOpenedPreferences()).setLastSharedDatabasesOpened(List.of("shared-1"));
+    }
+
+    @Test
+    void appendFileOrUrlWaitsForLoadingTabsBeforeImporting(@TempDir Path tempDir) throws IOException {
+        Path bibFile = tempDir.resolve("import.bib");
+        Files.writeString(bibFile, "@article{cli2026, title={Imported via CLI}}");
+
+        BibDatabaseContext existingContext = new BibDatabaseContext();
+        BooleanProperty loading = new SimpleBooleanProperty(true);
+        LibraryTab loadingTab = mock(LibraryTab.class);
+        when(loadingTab.getLoading()).thenReturn(loading);
+        when(loadingTab.getBibDatabaseContext()).thenReturn(existingContext);
+
+        when(preferences.getImporterPreferences().getCustomImporters()).thenReturn(FXCollections.emptyObservableSet());
+        when(tabContainer.getLibraryTabs()).thenReturn(FXCollections.observableArrayList(loadingTab));
+        when(tabContainer.getCurrentLibraryTab()).thenReturn(loadingTab);
+        when(stateManager.getOpenDatabases()).thenReturn(FXCollections.observableArrayList(existingContext));
+        when(stateManager.getActiveDatabase()).thenReturn(Optional.of(existingContext));
+
+        interact(() -> viewModel.handleUiCommands(List.of(new UiCommand.AppendFileOrUrlToCurrentLibrary(bibFile.toString()))));
+
+        verify(dialogService, never()).showCustomDialogAndWait(any());
+        verify(tabContainer, never()).addTab(any(BibDatabaseContext.class), anyBoolean());
+
+        interact(() -> loading.set(false));
+
+        verify(dialogService).showCustomDialogAndWait(any());
+        verify(tabContainer, never()).addTab(any(BibDatabaseContext.class), anyBoolean());
     }
 }
