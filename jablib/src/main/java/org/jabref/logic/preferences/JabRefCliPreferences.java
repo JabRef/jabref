@@ -2539,8 +2539,8 @@ public class JabRefCliPreferences implements CliPreferences {
 
         ocrPreferences.getOcrLanguages().addListener((ListChangeListener<OcrLanguage>) _ ->
                 putStringList(OCR_LANGUAGES, getOcrPreferences().getOcrLanguages().stream()
-                                                           .map(OcrLanguage::getCode)
-                                                           .toList()));
+                                                                .map(OcrLanguage::getCode)
+                                                                .toList()));
 
         return ocrPreferences;
     }
