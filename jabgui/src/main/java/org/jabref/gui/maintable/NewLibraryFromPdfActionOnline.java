@@ -9,6 +9,7 @@ import org.jabref.gui.DialogService;
 import org.jabref.gui.LibraryTabContainer;
 import org.jabref.gui.StateManager;
 import org.jabref.logic.ai.AiService;
+import org.jabref.logic.importer.ParseException;
 import org.jabref.logic.importer.ParserResult;
 import org.jabref.logic.importer.fileformat.pdf.CitationsFromPdf;
 import org.jabref.logic.importer.util.GrobidService;
@@ -41,7 +42,7 @@ public class NewLibraryFromPdfActionOnline extends NewLibraryFromPdfAction {
             List<BibEntry> entries;
             try {
                 entries = new GrobidService(this.preferences.getGrobidPreferences()).processReferences(path, preferences.getImportFormatPreferences());
-            } catch (IOException e) {
+            } catch (IOException | ParseException e) {
                 if (!preferences.getAiPreferences().getAiFeaturesEnabled()) {
                     throw e;
                 }
