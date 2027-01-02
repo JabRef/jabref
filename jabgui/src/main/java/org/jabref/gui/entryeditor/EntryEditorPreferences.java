@@ -230,7 +230,6 @@ public class EntryEditorPreferences {
     public void setCitationCountFetcherType(CitationCountFetcherType citationCountFetcherType) {
         this.citationCountFetcherType.set(citationCountFetcherType);
     }
-    
     /// Whether the main action of the add button in the citations tab reviews the selected entries one by one
     /// instead of adding them directly. Remembers the action that was used last.
     public boolean shouldReviewCitationsBeforeAdding() {
