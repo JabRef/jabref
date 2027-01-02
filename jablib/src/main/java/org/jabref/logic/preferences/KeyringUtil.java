@@ -18,11 +18,9 @@ import com.github.javakeyring.KeyringStorageType;
 import com.github.javakeyring.PasswordAccessException;
 import net.minidev.json.JSONObject;
 import net.minidev.json.parser.JSONParser;
-import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 final class KeyringUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(KeyringUtil.class);
     private static final String CITE_DRIVE_SERVICE = "org.jabref";
