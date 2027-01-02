@@ -47,8 +47,7 @@ public class CitationsFromPdf {
                 importFormatPreferences.filePreferences());
     }
 
-    public static ParserResult extractCitationsUsingLLM(CliPreferences preferences, NotificationService notificationService, Path path) {
-        ChatModel chatModel = ChatModelFactory.create(preferences.getAiPreferences());
+    public static ParserResult extractCitationsUsingLLM(CliPreferences preferences, ChatModel chatModel, Path path) {
         LlmPlainCitationParser importer = new LlmPlainCitationParser(
                 preferences.getImportFormatPreferences(),
                 preferences.getAiPreferences().getCitationParsingSystemMessageTemplate(),
@@ -56,5 +55,9 @@ public class CitationsFromPdf {
         );
 
         return importer.importDatabase(path);
+    }
+
+    public static ParserResult extractCitationsUsingLLM(CliPreferences preferences, NotificationService notificationService, Path path) {
+        return extractCitationsUsingLLM(preferences, ChatModelFactory.create(preferences.getAiPreferences()), path);
     }
 }
