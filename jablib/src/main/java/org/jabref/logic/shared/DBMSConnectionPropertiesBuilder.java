@@ -1,12 +1,12 @@
 package org.jabref.logic.shared;
 
 public class DBMSConnectionPropertiesBuilder {
-    private DBMSType type;
-    private String host;
+    private DBMSType type = DBMSType.POSTGRESQL;
+    private String host = "";
     private int port = -1;
-    private String database;
-    private String user;
-    private String password;
+    private String database = "";
+    private String user = "";
+    private String password = "";
     private boolean useSSL;
     private boolean allowPublicKeyRetrieval;
     private boolean expertMode = false;

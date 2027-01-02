@@ -290,12 +290,13 @@ public class SharedDatabaseLoginDialogViewModel extends AbstractViewModel {
 
         onConnected.run();
 
-        BibDatabaseContext dummyContext = manager.createDummyContext(connectionProperties);
-        sharedDatabaseId.ifPresent(dummyContext.getDatabase()::setSharedDatabaseID);
+        BibDatabaseContext placeholderContext = manager.createPlaceholderContext();
+        sharedDatabaseId.ifPresent(placeholderContext.getDatabase()::setSharedDatabaseID);
 
         LibraryTab libraryTab = LibraryTab.createLibraryTab(
                 () -> manager.connect(connectionProperties),
-                dummyContext,
+                placeholderContext,
+                connectionProperties.getDatabase(),
                 dialogService,
                 aiService,
                 preferences,

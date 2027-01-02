@@ -33,7 +33,6 @@ import org.apache.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecifica
 import org.apache.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,9 +57,9 @@ public class EmbeddedBibFilePdfExporter extends Exporter {
     /// @param file            the file to write to. If it contains "split", then the output is split into different files
     /// @param entries         a list containing all entries that should be exported
     @Override
-    public void export(@NonNull BibDatabaseContext databaseContext,
-                       @NonNull Path file,
-                       @NonNull List<BibEntry> entries) throws IOException {
+    public void export(BibDatabaseContext databaseContext,
+                       Path file,
+                       List<BibEntry> entries) throws IOException {
         if (!Files.exists(file)) {
             try (PDDocument document = new PDDocument()) {
                 PDPage page = new PDPage();
@@ -124,26 +123,24 @@ public class EmbeddedBibFilePdfExporter extends Exporter {
                 } else {
                     fileSpecification = new PDComplexFileSpecification();
                 }
-                if (efTree != null) {
-                    InputStream inputStream = new ByteArrayInputStream(bibTeX.getBytes(StandardCharsets.UTF_8));
-                    fileSpecification.setFile(EMBEDDED_FILE_NAME);
-                    PDEmbeddedFile embeddedFile = new PDEmbeddedFile(document, inputStream);
-                    embeddedFile.setSubtype("text/x-bibtex");
-                    embeddedFile.setSize(bibTeX.length());
-                    fileSpecification.setEmbeddedFile(embeddedFile);
+                InputStream inputStream = new ByteArrayInputStream(bibTeX.getBytes(StandardCharsets.UTF_8));
+                fileSpecification.setFile(EMBEDDED_FILE_NAME);
+                PDEmbeddedFile embeddedFile = new PDEmbeddedFile(document, inputStream);
+                embeddedFile.setSubtype("text/x-bibtex");
+                embeddedFile.setSize(bibTeX.length());
+                fileSpecification.setEmbeddedFile(embeddedFile);
 
-                    if (!names.containsKey(EMBEDDED_FILE_NAME)) {
-                        try {
-                            names.put(EMBEDDED_FILE_NAME, fileSpecification);
-                        } catch (UnsupportedOperationException _) {
-                            throw new IOException(Localization.lang("File '%0' is write protected.", path.toString()));
-                        }
+                if (!names.containsKey(EMBEDDED_FILE_NAME)) {
+                    try {
+                        names.put(EMBEDDED_FILE_NAME, fileSpecification);
+                    } catch (UnsupportedOperationException _) {
+                        throw new IOException(Localization.lang("File '%0' is write protected.", path.toString()));
                     }
-
-                    efTree.setNames(names);
-                    nameDictionary.setEmbeddedFiles(efTree);
-                    document.getDocumentCatalog().setNames(nameDictionary);
                 }
+
+                efTree.setNames(names);
+                nameDictionary.setEmbeddedFiles(efTree);
+                document.getDocumentCatalog().setNames(nameDictionary);
                 document.save(out);
             }
             out.close();

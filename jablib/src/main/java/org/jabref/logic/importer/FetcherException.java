@@ -9,12 +9,10 @@ import org.jabref.logic.JabRefException;
 import org.jabref.logic.util.strings.StringUtil;
 import org.jabref.model.http.SimpleHttpResponse;
 
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@NullMarked
 public class FetcherException extends JabRefException {
     private static final Logger LOGGER = LoggerFactory.getLogger(FetcherException.class);
     private static final String SENSITIVE_PARAM_NAME = "sensitiveParamName";
@@ -28,7 +26,7 @@ public class FetcherException extends JabRefException {
     @Nullable
     private final SimpleHttpResponse httpResponse;
 
-    public FetcherException(@Nullable String url, @Nullable SimpleHttpResponse httpResponse) {
+    public FetcherException(String url, SimpleHttpResponse httpResponse) {
         // Empty string handled at org.jabref.logic.importer.FetcherException.getPrefix.
         super("");
         this.url = url;

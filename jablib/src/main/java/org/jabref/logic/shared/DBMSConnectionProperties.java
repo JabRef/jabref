@@ -7,39 +7,38 @@ import java.util.Properties;
 
 import org.jabref.logic.shared.prefs.SharedDatabasePreferences;
 
-import org.jspecify.annotations.Nullable;
-
 /// Keeps all essential data for establishing a new connection to a DBMS using [DBMSConnection].
 public class DBMSConnectionProperties implements DatabaseConnectionProperties {
 
-    private DBMSType type;
-    private String host;
-    private int port;
-    private String database;
-    private String user;
-    private String password;
-    private boolean allowPublicKeyRetrieval;
-    private boolean useSSL;
-    private String jdbcUrl = "";
-    private boolean expertMode;
+    private final DBMSType type;
+    // Connections stored by older versions may belong to a DBMS that JabRef no longer supports
+    private final boolean typeSupported;
+    private final String host;
+    private final int port;
+    private final String database;
+    private final String user;
+    private final String password;
+    private final boolean allowPublicKeyRetrieval;
+    private final boolean useSSL;
+    private final String jdbcUrl;
+    private final boolean expertMode;
 
-    /// Gets all required data from [SharedDatabasePreferences] and sets them if present.
+    /// Gets all required data from [SharedDatabasePreferences]. Missing texts are empty, see [#isValid].
     public DBMSConnectionProperties(SharedDatabasePreferences prefs) {
-        if (prefs.getType().isPresent()) {
-            Optional<DBMSType> dbmsType = DBMSType.fromString(prefs.getType().get());
-            dbmsType.ifPresent(value -> this.type = value);
-        }
+        Optional<DBMSType> storedType = prefs.getType().flatMap(DBMSType::fromString);
+        this.type = storedType.orElse(DBMSType.POSTGRESQL);
+        this.typeSupported = storedType.isPresent();
 
-        prefs.getHost().ifPresent(theHost -> this.host = theHost);
-        prefs.getPort().ifPresent(thePort -> this.port = Integer.parseInt(thePort));
-        prefs.getName().ifPresent(theDatabase -> this.database = theDatabase);
-        prefs.getJdbcUrl().ifPresent(theJdbcUrl -> this.jdbcUrl = theJdbcUrl);
+        this.host = prefs.getHost().orElse("");
+        this.port = prefs.getPort().map(Integer::parseInt).orElse(0);
+        this.database = prefs.getName().orElse("");
+        this.jdbcUrl = prefs.getJdbcUrl().orElse("");
 
         this.expertMode = prefs.isUseExpertMode();
         this.useSSL = prefs.isUseSSL();
+        this.allowPublicKeyRetrieval = false;
 
-        prefs.getUser().ifPresent(theUser -> this.user = theUser);
-        // The driver requires a non-null password even when none is stored
+        this.user = prefs.getUser().orElse("");
         this.password = prefs.getPassword().orElse("");
     }
 
@@ -47,6 +46,7 @@ public class DBMSConnectionProperties implements DatabaseConnectionProperties {
                              String password, boolean useSSL, boolean allowPublicKeyRetrieval,
                              String jdbcUrl, boolean expertMode) {
         this.type = type;
+        this.typeSupported = true;
         this.host = host;
         this.port = port;
         this.database = database;
@@ -123,7 +123,9 @@ public class DBMSConnectionProperties implements DatabaseConnectionProperties {
     /// @return Properties with values for user, password and ssl
     public Properties asProperties() {
         Properties props = new Properties();
-        props.setProperty("user", user);
+        if (!user.isBlank()) {
+            props.setProperty("user", user);
+        }
         props.setProperty("password", password);
         // Without keepalives, NAT/firewall timeouts silently kill idle connections
         // (issue #11211: connection lost after ~2h)
@@ -159,8 +161,9 @@ public class DBMSConnectionProperties implements DatabaseConnectionProperties {
         if (!(obj instanceof DBMSConnectionProperties properties)) {
             return false;
         }
-        return Objects.equals(type, properties.getType())
-                && Objects.equals(canonicalHost(host), canonicalHost(properties.getHost()))
+        return Objects.equals(type, properties.type)
+                && typeSupported == properties.typeSupported
+                && host.toLowerCase(Locale.ROOT).equals(properties.getHost().toLowerCase(Locale.ROOT))
                 && Objects.equals(port, properties.getPort())
                 && Objects.equals(database, properties.getDatabase())
                 && Objects.equals(user, properties.getUser())
@@ -172,22 +175,14 @@ public class DBMSConnectionProperties implements DatabaseConnectionProperties {
 
     @Override
     public int hashCode() {
-        return Objects.hash(type, canonicalHost(host), port, database, user, useSSL, allowPublicKeyRetrieval, jdbcUrl, expertMode);
+        return Objects.hash(type, typeSupported, host.toLowerCase(Locale.ROOT), port, database, user, useSSL, allowPublicKeyRetrieval, jdbcUrl, expertMode);
     }
 
-    /// Host names are case-insensitive; one canonical form serves `equals` and `hashCode` alike. Remembered preferences
-    /// may lack the host, which must not make the comparison throw.
-    private static @Nullable String canonicalHost(@Nullable String host) {
-        return (host == null) ? null : host.toLowerCase(Locale.ROOT);
-    }
-
+    /// Database and user may be empty: a connection URL can leave them to the driver's defaults.
     @Override
     public boolean isValid() {
-        return type != null
-                && host != null
+        return typeSupported
                 && port > 0
-                && database != null
-                && user != null
-                && password != null;
+                && !(expertMode ? jdbcUrl : host).isBlank();
     }
 }

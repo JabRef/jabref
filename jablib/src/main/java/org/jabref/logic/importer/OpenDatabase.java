@@ -17,7 +17,6 @@ public class OpenDatabase {
     /// Load database (bib-file)
     ///
     /// @param fileToOpen Name of the BIB-file to open
-    /// @return ParserResult which never is null
     public static ParserResult loadDatabase(Path fileToOpen, ImportFormatPreferences importFormatPreferences, FileUpdateMonitor fileMonitor)
             throws IOException {
         // Before reading, so that a write during or after the parsing is recognized as an external change

@@ -2,7 +2,10 @@ package org.jabref.logic.msbib;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -13,10 +16,20 @@ import org.jabref.model.entry.field.Field;
 import org.jabref.model.entry.field.StandardField;
 import org.jabref.model.entry.field.UnknownField;
 import org.jabref.model.entry.types.EntryType;
+import org.jabref.model.entry.types.EntryTypeFactory;
 
 public class BibTeXConverter {
 
     private static final String MSBIB_PREFIX = "msbib-";
+    private static final String BIBTEX_ENTRY = "BIBTEX_Entry";
+
+    private static final Pattern STANDARD_NUMBER_KEY = Pattern.compile("(ISBN|ISSN|LCCN|MRN|DOI)\\s*:", Pattern.CASE_INSENSITIVE);
+    private static final Map<String, Field> STANDARD_NUMBER_FIELDS = Map.of(
+            "ISBN", StandardField.ISBN,
+            "ISSN", StandardField.ISSN,
+            "LCCN", new UnknownField("lccn"),
+            "MRN", StandardField.MR_NUMBER,
+            "DOI", StandardField.DOI);
 
     private BibTeXConverter() {
     }
@@ -26,7 +39,12 @@ public class BibTeXConverter {
         BibEntry result;
         Map<Field, String> fieldValues = new HashMap<>();
 
-        EntryType bibTexEntryType = MSBibMapping.getBiblatexEntryType(entry.getType());
+        // The export memorizes the original entry type, because several types share one SourceType
+        EntryType bibTexEntryType = Optional.ofNullable(entry.fields.get(BIBTEX_ENTRY))
+                                            .map(String::trim)
+                                            .filter(type -> !type.isEmpty())
+                                            .map(EntryTypeFactory::parse)
+                                            .orElseGet(() -> MSBibMapping.getBiblatexEntryType(entry.getType()));
         result = new BibEntry(bibTexEntryType);
 
         // add String fields
@@ -62,8 +80,8 @@ public class BibTeXConverter {
         if (!entry.address.isEmpty()) {
             fieldValues.put(StandardField.LOCATION, entry.address);
         }
-        // TODO: ConferenceName is saved as booktitle when converting from MSBIB to BibTeX
-        if (!entry.conferenceName.isEmpty()) {
+        // The export writes booktitle also as ConferenceName, so only a different ConferenceName carries extra information
+        if (!entry.conferenceName.isEmpty() && !entry.conferenceName.equals(entry.fields.get("BookTitle"))) {
             fieldValues.put(StandardField.ORGANIZATION, entry.conferenceName);
         }
 
@@ -77,6 +95,10 @@ public class BibTeXConverter {
         Month.parse(entry.month).ifPresent(result::setMonth);
         if (!entry.number.isEmpty()) {
             fieldValues.put(StandardField.NUMBER, entry.number);
+        }
+        // A thesis type the export filled in as default should not become a field
+        if (!entry.thesisType.isEmpty() && !entry.fields.containsKey(MSBibMapping.THESIS_TYPE_IS_DEFAULT)) {
+            fieldValues.put(StandardField.TYPE, entry.thesisType);
         }
 
         // set all fields
@@ -94,19 +116,18 @@ public class BibTeXConverter {
         map.put(field, allAuthors);
     }
 
-    private static void parseSingleStandardNumber(String type, Field field, String standardNum, Map<Field, String> map) {
-        Pattern pattern = Pattern.compile(':' + type + ":(.[^:]+)");
-        Matcher matcher = pattern.matcher(standardNum);
-        if (matcher.matches()) {
-            map.put(field, matcher.group(1));
-        }
-    }
-
+    /// Reads `ISBN: 978-3-16-148410-0 ISSN: 1234-5678` as well as the older form `:ISBN:978-3-16-148410-0`
     private static void parseStandardNumber(String standardNum, Map<Field, String> map) {
-        parseSingleStandardNumber("ISBN", StandardField.ISBN, standardNum, map);
-        parseSingleStandardNumber("ISSN", StandardField.ISSN, standardNum, map);
-        parseSingleStandardNumber("LCCN", new UnknownField("lccn"), standardNum, map);
-        parseSingleStandardNumber("MRN", StandardField.MR_NUMBER, standardNum, map);
-        parseSingleStandardNumber("DOI", StandardField.DOI, standardNum, map);
+        Matcher matcher = STANDARD_NUMBER_KEY.matcher(standardNum);
+        List<MatchResult> keys = matcher.results().toList();
+        for (int i = 0; i < keys.size(); i++) {
+            MatchResult key = keys.get(i);
+            int valueEnd = (i + 1 < keys.size()) ? keys.get(i + 1).start() : standardNum.length();
+            String value = standardNum.substring(key.end(), valueEnd).replaceAll("^[\\s:]+|[\\s:;,]+$", "");
+            Field field = STANDARD_NUMBER_FIELDS.get(key.group(1).toUpperCase(Locale.ROOT));
+            if (!value.isEmpty()) {
+                map.put(field, value);
+            }
+        }
     }
 }
