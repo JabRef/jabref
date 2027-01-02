@@ -1,6 +1,10 @@
 package org.jabref.logic.search.sqlbased.indexing;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,6 +42,7 @@ public final class DocumentReader {
     private static final Logger LOGGER = LoggerFactory.getLogger(DocumentReader.class);
     private static final Pattern HYPHEN_LINEBREAK_PATTERN = Pattern.compile("\\-\n");
     private static final Pattern LINEBREAK_WITHOUT_PERIOD_PATTERN = Pattern.compile("([^\\\\.])\\n");
+    private static final long MAX_TEXT_FILE_SIZE_BYTES = 10L * 1024 * 1024;
 
     public List<Document> readPdfContents(String fileLink, Path resolvedPdfPath) {
         List<Document> pages = new ArrayList<>();
@@ -66,6 +71,40 @@ public final class DocumentReader {
             pages.add(newDocument);
         }
         return pages;
+    }
+
+    public List<Document> readTextContents(String fileLink, Path resolvedTextPath) {
+        MDC.put("file", fileLink);
+        try {
+            long fileSize = Files.size(resolvedTextPath);
+            if (fileSize > MAX_TEXT_FILE_SIZE_BYTES) {
+                LOGGER.warn("Skipping text file {} because its size {} exceeds limit of {} bytes", resolvedTextPath.toAbsolutePath(), fileSize, MAX_TEXT_FILE_SIZE_BYTES);
+                return List.of();
+            }
+            byte[] rawBytes = Files.readAllBytes(resolvedTextPath);
+            String textContent = decodeUtf8(rawBytes);
+
+            Document newDocument = new Document();
+            addIdentifiers(newDocument, fileLink);
+            addMetaData(newDocument, resolvedTextPath, 1);
+            if (StringUtil.isNotBlank(textContent)) {
+                newDocument.add(new TextField(CONTENT.toString(), textContent, Field.Store.YES));
+                newDocument.add(new TextField(CONTENT_CASE_SENSITIVE.toString(), textContent, Field.Store.NO));
+            }
+            return List.of(newDocument);
+        } catch (IOException e) {
+            LOGGER.warn("Could not read {}", resolvedTextPath.toAbsolutePath(), e);
+            return List.of();
+        } finally {
+            MDC.remove("file");
+        }
+    }
+
+    private static String decodeUtf8(byte[] bytes) throws IOException {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                                                       .onMalformedInput(CodingErrorAction.REPLACE)
+                                                       .onUnmappableCharacter(CodingErrorAction.REPLACE);
+        return decoder.decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private void addStringField(Document newDocument, String field, String value) {

@@ -7,14 +7,13 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-
-import javafx.util.Pair;
 
 import org.jabref.logic.FilePreferences;
 import org.jabref.logic.importer.util.FileFieldParser;
@@ -49,7 +48,21 @@ import org.slf4j.LoggerFactory;
 public class DefaultLinkedFilesIndexer implements LuceneIndexer {
     private static final Logger LOGGER = LoggerFactory.getLogger(DefaultLinkedFilesIndexer.class);
     private static final DocumentReader DOCUMENT_READER = new DocumentReader();
+    private static final Set<String> PLAIN_TEXT_EXTENSIONS = Set.of(
+            StandardFileType.TXT.getExtensions().getFirst(),
+            StandardFileType.MARKDOWN.getExtensions().getFirst(),
+            "org");
+    private static final Set<String> PLAIN_TEXT_FILE_TYPES = Set.of(
+            StandardFileType.TXT.getName().toLowerCase(Locale.ROOT),
+            StandardFileType.MARKDOWN.getName().toLowerCase(Locale.ROOT),
+            "text",
+            "txt",
+            "md",
+            "org");
     private static int NUMBER_OF_UNSAVED_LIBRARIES = 1;
+
+    private record LinkedFileInfo(long modifiedTime, Path resolvedPath, boolean pdf) {
+    }
 
     private final BibDatabaseContext databaseContext;
     private final FilePreferences filePreferences;
@@ -85,7 +98,7 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
             return;
         }
         indexedFiles = filesFromIndex;
-        Map<String, Pair<Long, Path>> currentFiles = getLinkedFilesFromEntries(databaseContext.getEntries(), task);
+        Map<String, LinkedFileInfo> currentFiles = getLinkedFilesFromEntries(databaseContext.getEntries(), task);
         if (task.isCancelled()) {
             return;
         }
@@ -100,15 +113,15 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
             if (!currentFiles.containsKey(fileLink)) {
                 LOGGER.debug("File {} has been removed from the library. Will be removed from the index", fileLink);
                 filesToRemove.add(fileLink);
-            } else if (currentFiles.get(fileLink).getKey() > modification) {
+            } else if (currentFiles.get(fileLink).modifiedTime() > modification) {
                 LOGGER.debug("File {} has been modified since last indexing. Will be removed from the index.", fileLink);
                 filesToRemove.add(fileLink);
             }
         }
         removeFromIndex(filesToRemove);
 
-        Map<String, Pair<Long, Path>> filesToAdd = new HashMap<>();
-        for (Map.Entry<String, Pair<Long, Path>> entry : currentFiles.entrySet()) {
+        Map<String, LinkedFileInfo> filesToAdd = new HashMap<>();
+        for (Map.Entry<String, LinkedFileInfo> entry : currentFiles.entrySet()) {
             if (task.isCancelled()) {
                 return;
             }
@@ -127,7 +140,7 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
     }
 
     private void addToIndex(Set<LinkedFile> linkedFiles, BackgroundTask<?> task) {
-        Map<String, Pair<Long, Path>> filesToAdd = new HashMap<>();
+        Map<String, LinkedFileInfo> filesToAdd = new HashMap<>();
         for (LinkedFile linkedFile : linkedFiles) {
             if (task.isCancelled()) {
                 return;
@@ -137,7 +150,7 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         addToIndex(filesToAdd, task);
     }
 
-    private void addToIndex(Map<String, Pair<Long, Path>> linkedFiles, BackgroundTask<?> task) {
+    private void addToIndex(Map<String, LinkedFileInfo> linkedFiles, BackgroundTask<?> task) {
         for (String fileLink : linkedFiles.keySet()) {
             if (indexedFiles.containsKey(fileLink)) {
                 LOGGER.debug("File {} is already indexed.", fileLink);
@@ -150,27 +163,30 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
 
         LOGGER.debug("Adding {} files to index", linkedFiles.size());
         int i = 1;
-        for (Map.Entry<String, Pair<Long, Path>> entry : linkedFiles.entrySet()) {
+        for (Map.Entry<String, LinkedFileInfo> entry : linkedFiles.entrySet()) {
             if (task.isCancelled()) {
                 LOGGER.debug("Adding files to index canceled");
                 return;
             }
-            addToIndex(entry.getKey(), entry.getValue().getKey(), entry.getValue().getValue());
+            LinkedFileInfo fileInfo = entry.getValue();
+            addToIndex(entry.getKey(), fileInfo);
             task.setTitle(Localization.lang("Indexing files for %1 | %2 of %0 file(s) indexed.", linkedFiles.size(), libraryName, i));
             task.updateProgress(i, linkedFiles.size());
-            task.updateMessage(Localization.lang("Indexing %0", FileUtil.shortenFileName(entry.getValue().getValue().getFileName().toString(), 68)));
+            task.updateMessage(Localization.lang("Indexing %0", FileUtil.shortenFileName(fileInfo.resolvedPath().getFileName().toString(), 68)));
             task.showToUser(true);
             i++;
         }
         LOGGER.debug("Added {} files to index", linkedFiles.size());
     }
 
-    private void addToIndex(String fileLink, long modifiedTime, Path resolvedPath) {
+    private void addToIndex(String fileLink, LinkedFileInfo fileInfo) {
         LOGGER.debug("Adding file {} to the index.", fileLink);
-        List<Document> pages = DOCUMENT_READER.readPdfContents(fileLink, resolvedPath);
+        List<Document> pages = fileInfo.pdf()
+                ? DOCUMENT_READER.readPdfContents(fileLink, fileInfo.resolvedPath())
+                : DOCUMENT_READER.readTextContents(fileLink, fileInfo.resolvedPath());
         try {
             indexWriter.addDocuments(pages);
-            indexedFiles.put(fileLink, modifiedTime);
+            indexedFiles.put(fileLink, fileInfo.modifiedTime());
         } catch (IOException e) {
             LOGGER.warn("Could not add the document {} to the index.", fileLink, e);
         }
@@ -178,7 +194,7 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
 
     @Override
     public void removeFromIndex(Collection<BibEntry> entries, BackgroundTask<?> task) {
-        Map<String, Pair<Long, Path>> linkedFiles = getLinkedFilesFromEntries(entries, task);
+        Map<String, LinkedFileInfo> linkedFiles = getLinkedFilesFromEntries(entries, task);
         if (task.isCancelled()) {
             return;
         }
@@ -280,8 +296,8 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         return linkedFiles;
     }
 
-    private Map<String, Pair<Long, Path>> getLinkedFilesFromEntries(Collection<BibEntry> entries, BackgroundTask<?> task) {
-        Map<String, Pair<Long, Path>> linkedFiles = new HashMap<>();
+    private Map<String, LinkedFileInfo> getLinkedFilesFromEntries(Collection<BibEntry> entries, BackgroundTask<?> task) {
+        Map<String, LinkedFileInfo> linkedFiles = new HashMap<>();
         for (BibEntry entry : entries) {
             if (task.isCancelled()) {
                 return Map.of();
@@ -296,9 +312,14 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         return linkedFiles;
     }
 
-    private Optional<Pair<Long, Path>> getLinkedFileInfo(LinkedFile linkedFile) {
-        if (linkedFile.isOnlineLink() || !StandardFileType.PDF.getName().equals(linkedFile.getFileType())) {
-            LOGGER.debug("Linked file {} is not a local PDF file. The file will not be indexed.", linkedFile.getLink());
+    private Optional<LinkedFileInfo> getLinkedFileInfo(LinkedFile linkedFile) {
+        if (linkedFile.isOnlineLink()) {
+            LOGGER.debug("Linked file {} is an online link. The file will not be indexed.", linkedFile.getLink());
+            return Optional.empty();
+        }
+        boolean isPdf = isPdfFile(linkedFile);
+        if (!isPdf && !isPlainTextFile(linkedFile)) {
+            LOGGER.debug("Linked file {} is not a supported local PDF or plain-text file. The file will not be indexed.", linkedFile.getLink());
             return Optional.empty();
         }
         Optional<Path> resolvedPath = linkedFile.findIn(databaseContext, filePreferences);
@@ -308,11 +329,26 @@ public class DefaultLinkedFilesIndexer implements LuceneIndexer {
         }
         try {
             long fsModifiedTime = Files.getLastModifiedTime(resolvedPath.get()).to(TimeUnit.SECONDS);
-            return Optional.of(new Pair<>(fsModifiedTime, resolvedPath.get()));
+            return Optional.of(new LinkedFileInfo(fsModifiedTime, resolvedPath.get(), isPdf));
         } catch (IOException e) {
             LOGGER.warn("Could not check the modification time of file {}.", linkedFile.getLink(), e);
             return Optional.empty();
         }
+    }
+
+    private static boolean isPdfFile(LinkedFile linkedFile) {
+        return StandardFileType.PDF.getName().equals(linkedFile.getFileType());
+    }
+
+    private static boolean isPlainTextFile(LinkedFile linkedFile) {
+        String fileType = linkedFile.getFileType().toLowerCase(Locale.ROOT);
+        if (PLAIN_TEXT_FILE_TYPES.contains(fileType)) {
+            return true;
+        }
+        return FileUtil.getFileExtension(linkedFile.getLink())
+                       .map(extension -> extension.toLowerCase(Locale.ROOT))
+                       .filter(PLAIN_TEXT_EXTENSIONS::contains)
+                       .isPresent();
     }
 
     @Override
